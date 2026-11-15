@@ -12,6 +12,10 @@ const TITLE_HEIGHT: f32 = 30.0;
 const FRAME_MARGIN: f32 = 24.0;
 /// The room inside a dialog's edge: its sides, over its title and under its buttons. egui's own (a menu's) is too tight for a form.
 const PAD: Margin = Margin { left: 20, right: 20, top: 12, bottom: 18 };
+/// The room a dialog's title bar leaves under it, before its body.
+const TITLE_SPACE: f32 = 6.0;
+/// The room a dialog's footer has over its buttons: over its rule (a third) and under it (two thirds).
+const FOOTER_SPACE: f32 = 18.0;
 /// The gap between a dialog's rows and between the fields of a row.
 const ROW_GAP: egui::Vec2 = vec2(8.0, 8.0);
 
@@ -66,7 +70,7 @@ impl Modal {
             // An Area starts with last frame's size. Give scrolling a stable budget on the first frame,
             // so controls do not shift while a click or a combo-box selection is in progress.
             ui.set_max_height((ctx.content_rect().height() - FRAME_MARGIN - PAD.sum().y).max(80.0));
-            ui.set_min_height(self.min_height.min((ctx.content_rect().height() - FRAME_MARGIN).max(0.0)));
+            ui.set_min_height(self.min_height.min((ctx.content_rect().height() - FRAME_MARGIN - PAD.sum().y).max(0.0)));
             let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), TITLE_HEIGHT), Sense::hover());
             ui.painter().rect_filled(bar, 3.0, pal().panel);
             let close_rect = egui::Rect::from_min_max(egui::pos2(bar.right() - TITLE_HEIGHT, bar.top()), bar.right_bottom());
@@ -94,7 +98,7 @@ impl Modal {
             let label = t("Close dialog");
             r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, self.closable, label));
             close = r.on_hover_text(t("Close")).clicked();
-            ui.add_space(6.0);
+            ui.add_space(TITLE_SPACE);
             content(ui)
         });
         if previous.is_some_and(|rect| (rect.size() - response.response.rect.size()).length() > 0.5) {
@@ -127,8 +131,12 @@ impl<R> Response<R> {
 /// The form scrolls independently of the footer. A dialog's minimum height is filled by its body, so tab changes never
 /// leave its action buttons halfway up the window.
 pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let footer = dialog_row(ui) + 12.0;
-    let max_height = (ui.ctx().content_rect().height() - FRAME_MARGIN - PAD.sum().y - TITLE_HEIGHT - footer - 12.0).max(40.0);
+    // The footer: the room over and under its rule, and its row of buttons with the gap before them.
+    let footer = dialog_row(ui) + FOOTER_SPACE;
+    // The title bar, its gap and the room under it come before the body.
+    let max_height =
+        (ui.ctx().content_rect().height() - FRAME_MARGIN - PAD.sum().y - TITLE_HEIGHT - TITLE_SPACE - ui.spacing().item_spacing.y - footer)
+            .max(40.0);
     let min_height = (ui.min_rect().bottom() - ui.cursor().top() - footer).clamp(0.0, max_height);
     ScrollArea::vertical()
         .id_salt("dialog-body")
@@ -144,10 +152,10 @@ pub(crate) fn body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// A footer remains outside the body's scroll area, at the bottom of the dialog.
 pub(crate) fn footer<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.add_space(6.0);
+    ui.add_space(FOOTER_SPACE / 3.0);
     let y = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, pal().border));
-    ui.add_space(12.0);
+    ui.add_space(FOOTER_SPACE * 2.0 / 3.0);
     let result = add(ui);
     // Dialogs apply their commands after drawing. Paint the resulting validation message on the next frame,
     // even when the pointer stays on a button that was already hovered.
