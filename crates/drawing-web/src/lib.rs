@@ -68,6 +68,13 @@ pub fn add_font(name: &str, bytes: &[u8]) -> Result<String, JsError> {
     }
 }
 
+/// Which reader this is (cadcraft-index's READER): raised whenever it reads more of a file or otherwise, so that an index
+/// an older one made is made again (Arqiflow's engine.json `drawing_reader`, written from this by its build).
+#[wasm_bindgen]
+pub fn reader_version() -> u32 {
+    cadcraft_index::READER
+}
+
 /// Whether a font a text style names is here (given, or built in).
 #[wasm_bindgen]
 pub fn has_font(name: &str) -> bool {
@@ -151,8 +158,9 @@ impl Drawing {
     /// The drawing's lines as a reader of plans takes them (cadcraft-index's `Opened::lines`): model space flattened,
     /// blocks exploded, dimensions as the lines they draw, each straight piece a segment and each circular piece a true
     /// arc, by layer, in metres less `offset`. JSON params: `layers?`, `unit?` (what the drawing was made in; none: the
-    /// header's), `chord?` (metres), `solids?`, `most?`. JSON {segs, arcs, circles, order, bbox, unit, header_unit,
-    /// metres, offset, left_out}.
+    /// header's), `chord?` (metres), `solids?`, `fills?` (hatches' and solids' outlines, apart: fill_segs, fill_arcs),
+    /// `linetypes?` (seg_dash, arc_dash, circle_dash: whether each piece is drawn broken), `most?`. JSON {segs, arcs,
+    /// circles, order, bbox, unit, header_unit, metres, offset, left_out}, with what `fills` and `linetypes` add.
     pub fn lines(&self, params: &str) -> Result<String, JsError> {
         let p: Value = if params.trim().is_empty() { json!({}) } else { serde_json::from_str(params).map_err(err)? };
         self.o.lines(&p).map(|v| v.to_string()).map_err(err)

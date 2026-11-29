@@ -934,3 +934,40 @@ fn a_real_drawing_s_plan_is_counted_extracted_and_indexed_again() {
     eprintln!("its extents: {} (asked: {})", c["extents"], about["extents"]);
     assert_eq!(c["extents"], about["extents"]);
 }
+
+/// A region of another program's (an ACIS body: a 10 × 10 square under a half circle, with a round hole; the test's
+/// own) cut out is the REGION it was in the cut DWG, as AutoCAD opens it; moved with the cut, its body is moved too.
+#[test]
+fn a_region_cut_out_is_the_region_it_was() {
+    use cadcraft_dwg::acadrust::entities::acis::{SabWriter, SatDocument};
+    let sat = include_str!("region.sat");
+    let sab = SabWriter::write(&SatDocument::parse(sat).expect("parsed"));
+    let r = cadcraft_dwg::acis_region::region_from_sab(&sab).expect("decoded");
+    let area = r.area();
+    // In millimetres, as the room is: scaled up from the body's units would change it, so the body is placed at 1000, 1000.
+    let (mut d, ..) = room();
+    let groups = cadcraft_doc::Unknown { dxf_type: "REGION".into(), tags: Vec::new() };
+    let acis = cadcraft_doc::RegionAcis { body: cadcraft_doc::AcisBody::Sab(sab.as_slice().into()), loops: r.loops.clone(), groups };
+    let h = d.new_handle();
+    d.model.push(Entity {
+        handle: h,
+        common: on("WALL"),
+        kind: EntityKind::Region(cadcraft_doc::Region { loops: r.loops.clone(), acis: Some(Arc::new(acis)) }),
+    });
+    let (o, m) = open(&d);
+    for (shift, dx) in [(None, 0.0), (Some([1000.0, 0.0]), 1000.0)] {
+        let mut p = json!({"box": ROOM});
+        if let Some(s) = shift {
+            p["move"] = json!(s);
+        }
+        let (bytes, about) = extract(&o, &m, &p.to_string(), "").expect("extracted");
+        assert_eq!(about["kinds"]["region"], 1, "{about}");
+        let back = cadcraft_io::read(&bytes, "cut.dwg").expect("read");
+        let got: Vec<&cadcraft_doc::Region> =
+            back.model.iter().filter_map(|e| if let EntityKind::Region(r) = &e.kind { Some(r) } else { None }).collect();
+        assert_eq!(got.len(), 1, "the REGION is in the cut");
+        assert!(got[0].acis.is_some(), "as its body");
+        assert!((got[0].area() - area).abs() < 1e-6);
+        assert!((got[0].bounds().min.x - dx).abs() < 1e-6, "{:?}", got[0].bounds());
+    }
+}
