@@ -1463,6 +1463,10 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
 /// How tall a card floating over a view is (its tabs, its view control bar), points.
 const FLOATING_CARD: f32 = 30.0;
 
+/// How much of the app bar's right end a hosting page keeps for its own (who else has the model open, Saved, Close), points:
+/// the title stays clear of it.
+const HOST_BAR_END: f32 = 240.0;
+
 /// The ribbon's tabs, in order (the contextual tab comes after them).
 const TABS: [(Tab, &str); 12] = [
     (Tab::Architecture, msg!("Architecture")),
@@ -3802,12 +3806,17 @@ impl BimApp {
         // as that room allows, and cut short where even it is too little.
         let gap = 12.0;
         // Which palettes show, at the bar's right end where an editor keeps its layout's buttons: a closed palette comes back from
-        // here. The title's middle stays the window's.
+        // here. The title's middle stays the window's. In a hosting page the bar's right end is the page's own (who else has the
+        // model open, Saved, Close): no Palettes there, View > User Interface has them, and the title keeps clear of the page's.
         let end = ui.max_rect().right() + if self.own_bar() { 8.0 - 3.0 * titlebar::BUTTON_WIDTH } else { 0.0 } - 4.0;
-        let at = Rect::from_min_size(pos2(end - 26.0, row.center().y - 12.0), vec2(26.0, 24.0));
-        let palettes = ui.put(at, |ui: &mut Ui| icon_button(ui, Icon::Interface, msg!("Palettes")));
-        egui::Popup::menu(&palettes).show(|ui| self.palette_switches(ui));
-        let right = at.left() - gap;
+        let right = if self.hosted {
+            end - HOST_BAR_END
+        } else {
+            let at = Rect::from_min_size(pos2(end - 26.0, row.center().y - 12.0), vec2(26.0, 24.0));
+            let palettes = ui.put(at, |ui: &mut Ui| icon_button(ui, Icon::Interface, msg!("Palettes")));
+            egui::Popup::menu(&palettes).show(|ui| self.palette_switches(ui));
+            at.left() - gap
+        };
         let left = row.right() + gap;
         let mut title = egui::text::LayoutJob::simple_singleline(
             format!("{} · {view}", self.session.model.name),
