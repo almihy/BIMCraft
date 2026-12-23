@@ -48,9 +48,14 @@ pub fn dxf_of(bytes: &[u8], name: &str) -> Result<Vec<u8>, JsError> {
 }
 
 pub(crate) fn dwg_bytes(bytes: &[u8], name: &str, asked: &str) -> Result<Vec<u8>, String> {
+    version(asked)?;
+    written(&cadcraft_index::read(bytes, name)?, asked)
+}
+
+/// A drawing written as a DWG of the version asked.
+pub(crate) fn written(d: &cadcraft_doc::Drawing, asked: &str) -> Result<Vec<u8>, String> {
     let v = version(asked)?;
-    let d = cadcraft_index::read(bytes, name)?;
-    cadcraft_io::write_with(&d, "drawing.dwg", &SaveOptions { version: Some(v), binary: false }).map_err(|e| e.to_string())
+    cadcraft_io::write_with(d, "drawing.dwg", &SaveOptions { version: Some(v), binary: false }).map_err(|e| e.to_string())
 }
 
 pub(crate) fn dxf_bytes(bytes: &[u8], name: &str) -> Result<Vec<u8>, String> {

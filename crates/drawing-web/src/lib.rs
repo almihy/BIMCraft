@@ -22,6 +22,8 @@ use wasm_bindgen::prelude::*;
 mod clean;
 mod convert;
 pub use convert::{dwg_of, dxf_of};
+mod join;
+pub use join::Joiner;
 
 fn err(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
