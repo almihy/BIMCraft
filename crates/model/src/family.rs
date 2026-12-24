@@ -5471,6 +5471,73 @@ mod tests {
         }
     }
 
+    /// The volume of a saved family of one form `form`, which a project that holds it opens with, and what it was when saved.
+    fn held(form: Value) -> [f64; 2] {
+        let family = json!({"types": {"A": {}}, "forms": [form]});
+        let old: crate::convert::before::family::Family = serde_json::from_value(family.clone()).unwrap();
+        let was = old.pieces("A", &old.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        let f = opened(family);
+        f.check_held(&|_| true).unwrap();
+        let now = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        assert_eq!((now.len(), was.len()), (1, 1));
+        [volume(&now[0].tris), volume(&was[0].tris)]
+    }
+
+    #[test]
+    fn a_hole_a_hair_over_an_edge_is_still_a_hole() {
+        let plate = json!([[0, 0], [1000, 0], [1000, 500], [0, 500]]);
+        let square = |x: f64, y: f64, s: f64| json!([[x, y], [x + s, y], [x + s, y + s], [x, y + s]]);
+        for holes in [
+            // A corner 0.2 over the edge; an edge that crosses the plate's far from any corner; two holes a hair into each other.
+            json!([[[400, -0.2], [600, 200], [200, 200]]]),
+            json!([[[400, -0.5], [600, 3], [600, 200], [400, 200]]]),
+            json!([square(100.0, 100.0, 100.0), square(199.7, 150.0, 100.0)]),
+            // One hole said twice.
+            json!([square(100.0, 100.0, 100.0), square(100.0, 100.0, 100.0)]),
+        ] {
+            let [now, was] = held(json!({"profile": plate, "holes": holes, "to": 10}));
+            assert!((now - was).abs() < 1e-3, "{holes}: {now}, and it was {was}");
+        }
+        // Half out of the plate: refused, as it was, and by the lines that cross.
+        let f = opened(json!({"types": {"A": {}}, "forms": [{"profile": plate, "holes": [square(100.0, -50.0, 100.0)], "to": 10}]}));
+        assert!(f.check_held(&|_| true).unwrap_err().contains("intersect"));
+    }
+
+    #[test]
+    fn the_holes_of_a_revolve_are_turned_each_by_itself() {
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| json!([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+        for holes in [
+            // Two that overlap, one that reaches 50 over the profile, and both at once.
+            json!([rect(150.0, 100.0, 220.0, 400.0), rect(200.0, 200.0, 250.0, 300.0)]),
+            json!([rect(250.0, 100.0, 350.0, 400.0)]),
+            json!([rect(250.0, 100.0, 350.0, 400.0), rect(200.0, 200.0, 320.0, 300.0)]),
+        ] {
+            for turn in [360, 90] {
+                let profile = rect(100.0, 0.0, 300.0, 500.0);
+                let axis = json!([[0, 0], [0, 1]]);
+                let [now, was] = held(json!({"plane": "xz", "profile": profile, "holes": holes, "axis": axis, "to": turn}));
+                assert!((now / was - 1.0).abs() < 1e-6, "{holes} turned {turn}: {now}, and it was {was}");
+            }
+        }
+    }
+
+    #[test]
+    fn outlines_that_overlap_are_refused() {
+        // Along a shared line, where no two of their lines cross; across each other; and one over two others.
+        let side = [rectangle([0.0, 0.0], [10.0, 10.0]), rectangle([5.0, 0.0], [15.0, 10.0])].concat();
+        let cross = [rectangle([0.0, 40.0], [100.0, 60.0]), rectangle([40.0, 0.0], [60.0, 100.0])].concat();
+        let two =
+            [rectangle([0.0, 0.0], [50.0, 50.0]), rectangle([200.0, 0.0], [250.0, 50.0]), rectangle([40.0, 10.0], [210.0, 20.0])].concat();
+        for lines in [side, cross, two] {
+            let e = built(json!([{"sketch": lines, "from": 0, "to": 10}])).unwrap_err();
+            assert!(e.contains("intersect"), "{e}");
+        }
+        // Side by side with a shared line, they are two.
+        let beside = [rectangle([0.0, 0.0], [10.0, 10.0]), rectangle([10.0, 0.0], [20.0, 10.0])].concat();
+        let pieces = built(json!([{"sketch": beside, "from": 0, "to": 10}])).unwrap();
+        assert!((volume(&pieces[0].tris) - 2000.0).abs() < 1e-6, "{}", volume(&pieces[0].tris));
+    }
+
     #[test]
     fn an_edge_shorter_than_a_millimetre_still_builds() {
         // A corner cut off by 0.4 mm, and the whole swept over 0.5 mm: a laminate's edge, a gasket.

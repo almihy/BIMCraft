@@ -7,8 +7,9 @@
 //!
 //! Built here into triangles, every one turned out (by the solid's signed volume, whatever way it was drawn), as closed
 //! solids: a Blend's sides join its base's and top's vertices as [`joined`] pairs them (curve to curve where they have as many,
-//! else Revit's default vertex connection, turned by `twist`, Edit Vertices' Twist); a Sweep's profile is carried along the path, mitred at each bend, capped at
-//! an open path's ends; a Swept Blend's profile turns from the first into the second along its one line or arc.
+//! else Revit's default vertex connection, turned by `twist`, Edit Vertices' Twist); a Sweep's profile is carried along the
+//! path, mitred at each bend, capped at an open path's ends; a Swept Blend's profile turns from the first into the second along
+//! its one line or arc.
 
 use serde::{Deserialize, Serialize};
 
@@ -136,7 +137,7 @@ fn profile_lines<'a>(
     if lines.iter().any(|l| l.axis) {
         return Err(format!("its {what} has an axis line: only a revolve's sketch has one"));
     }
-    super::sketch::loops_of(&lines.iter().collect::<Vec<_>>(), Some(what), num)
+    super::sketch::loops_of(&lines.iter().collect::<Vec<_>>(), Some(what), false, num)
 }
 
 /// The loops a profile's `lines` make, read by `num`: each outline counter-clockwise with its holes clockwise. `what` names the

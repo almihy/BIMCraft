@@ -26,8 +26,8 @@ fn places(forms: &[Form]) -> HashMap<Guid, usize> {
 
 /// Whether `forms` hold sound cutting lists: every GUID named a form of the family with a GUID (a form drawn in the editor
 /// may not have one yet), not the form itself, none twice in a list, at most [`MAX_CUTTERS`] in each; a void with none of the
-/// lists; `cut_by` naming no void that cuts the host alone, nor one listed after the form (it cuts it already); `joined_by` naming solid forms; `uncut_by` naming voids listed
-/// after the form that would cut it; and no loop of cutting.
+/// lists; `cut_by` naming no void that cuts the host alone, nor one listed after the form (it cuts it already); `joined_by`
+/// naming solid forms; `uncut_by` naming voids listed after the form that would cut it; and no loop of cutting.
 pub fn check_cutting(forms: &[Form]) -> Result<(), String> {
     if forms.iter().all(|f| f.cut_by.is_empty() && f.uncut_by.is_empty() && f.joined_by.is_empty()) {
         return Ok(());
@@ -165,7 +165,10 @@ impl Family {
         let Some(form) = self.forms.get(i).filter(|f| !f.void) else { return Vec::new() };
         let places = places(&self.forms);
         let place = |g: &Guid| places.get(g).copied();
-        let mut out: Vec<usize> = (i + 1..self.forms.len()).filter(|&k| self.forms[k].void && self.cutter_applies(i, k)).collect();
+        // What [`Family::cutter_applies`] says of the voids after it, its `uncut_by` looked up.
+        let spared: BTreeSet<Guid> = form.uncut_by.iter().copied().collect();
+        let cuts = |by: &Form| by.void && by.cuts().forms() && !spared.contains(&by.guid);
+        let mut out: Vec<usize> = (i + 1..self.forms.len()).filter(|&k| cuts(&self.forms[k])).collect();
         for m in form.cut_by.iter().chain(&form.joined_by).filter_map(place) {
             if self.cutter_applies(i, m) && !out.contains(&m) {
                 out.push(m);
@@ -321,8 +324,9 @@ mod tests {
         Guid::seeded(11, i as u64)
     }
 
-    /// A family of one type of 100 cubes and of voids 40 wide through each, listed as `forms` says: a letter for a cube, `-` for a
-    /// void, form `i` with the GUID `guid(i)`. Every cube is in one place, so every void reaches every cube, each void its own share.
+    /// A family of one type of 100 cubes and of voids 20 wide through each, listed as `forms` says: a letter for a cube, `-` for a
+    /// void, form `i` with the GUID `guid(i)`. Every cube is in one place, so every void reaches every cube; the voids stand 5
+    /// apart, so each takes a share of its own.
     fn listed(forms: &str) -> Family {
         let mut voids = 0;
         let forms: Vec<Value> = forms

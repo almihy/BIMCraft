@@ -321,8 +321,11 @@ fn chained(lines: &[&FormLine]) -> Option<Vec<std::ops::Range<usize>>> {
 }
 
 /// The loops `lines` are as they are listed ([`chained`]), `drawn` the points each is built through, sorted by which lies in
-/// which: two side by side are two outlines, one in an outline its hole, one in a hole an outline again.
-fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
+/// which: two side by side are two outlines, one in an outline its hole, one in a hole an outline again. One a hair ([`TOL`])
+/// over another's edge lies where the rest of it does. Of two that overlap by more, the later is a hole of the earlier, or
+/// beside it where that one is a hole: a revolve (`turned`) turns each ring by itself, whatever they share; any other form's
+/// are refused where their caps can't be cut, or where they are no outline and hole of one cap.
+fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)], turned: bool) -> Rings {
     fn around<'p>(points: impl Iterator<Item = &'p P2>) -> [f64; 4] {
         points.fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
             [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
@@ -349,12 +352,14 @@ fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
     let boxes: Vec<[f64; 4]> = rings.iter().map(|(ring, _)| around(ring.iter())).collect();
     // The rings each ring lies in.
     let mut within: Vec<Vec<usize>> = vec![Vec::new(); rings.len()];
+    // The pairs that overlap by more than a hair, or lie one on the other: the later, the earlier.
+    let mut tangled: Vec<(usize, usize)> = Vec::new();
     for i in 0..rings.len() {
         for j in 0..i {
             if apart(&boxes[i], &boxes[j]) {
                 continue;
             }
-            // Only the edges that reach the other ring's box can cross it.
+            // Only the edges that reach the other ring's box can meet it.
             let near = |k: usize, other: usize| -> Vec<(P2, P2)> {
                 crate::geom::ring_edges(&rings[k].0).filter(|(a, b)| !apart(&around([*a, *b].iter()), &boxes[other])).collect()
             };
@@ -363,16 +368,32 @@ fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
             if work > MAX_CROSSINGS {
                 return Rings::Loose;
             }
-            if mine.iter().any(|(a, b)| its.iter().any(|(c, d)| super::segments_cross(*a, *b, *c, *d))) {
-                return Rings::Unsound(CROSSES);
+            let any = |test: &dyn Fn((P2, P2), (P2, P2)) -> bool| mine.iter().any(|e| its.iter().any(|f| test(*e, *f)));
+            let meet = any(&|(a, b), (c, d)| super::segments_meet(a, b, c, d));
+            let sides = [(i, j), (j, i)].map(|(ring, other)| {
+                let (ring, outer) = (&rings[ring].0, &rings[other].0);
+                if meet { side_of(ring, outer, &boxes[other], &mut work) } else { lies_in(ring, outer) }
+            });
+            if work > MAX_CROSSINGS {
+                return Rings::Loose;
             }
-            for (inner, outer) in [(i, j), (j, i)] {
-                match lies_in(&rings[inner].0, &rings[outer].0) {
-                    Some(true) => within[inner].push(outer),
-                    Some(false) => {}
-                    None => return Rings::Unsound(CROSSES),
-                }
+            // Across each other with none of the four ends near the other edge.
+            let clear = |p: P2, (a, b): (P2, P2)| crate::geom::dist_to_segment(p, a, b) > TOL;
+            let deep = || {
+                any(&|e, f| super::segments_cross(e.0, e.1, f.0, f.1) && clear(e.0, f) && clear(e.1, f) && clear(f.0, e) && clear(f.1, e))
+            };
+            match sides {
+                _ if meet && deep() => tangled.push((i, j)),
+                [Some(Side::In), Some(Side::Out) | None] => within[i].push(j),
+                [Some(Side::Out) | None, Some(Side::In)] => within[j].push(i),
+                [Some(Side::Out), Some(Side::Out) | None] | [None, Some(Side::Out)] => {}
+                _ => tangled.push((i, j)),
             }
+        }
+    }
+    for (i, j) in &tangled {
+        if within[*j].is_empty() {
+            within[*i].push(*j);
         }
     }
     let mut out: Vec<Loop> = Vec::new();
@@ -385,10 +406,20 @@ fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
         out.push(Loop { region: Region { outer: ring.clone(), holes: Vec::new() }, breaks: breaks.clone() });
     }
     for (i, (ring, _)) in rings.iter().enumerate().filter(|(i, _)| !within[*i].len().is_multiple_of(2)) {
-        // Of those it lies in, the innermost.
-        let of = within[i].iter().find(|j| within[**j].len() + 1 == within[i].len());
-        if let Some(l) = of.and_then(|j| out.get_mut(place[*j])) {
+        // Of the outlines it lies in, the innermost; the first of all where it lies in holes alone.
+        let of = within[i].iter().filter(|j| within[**j].len().is_multiple_of(2)).max_by_key(|j| within[**j].len());
+        place[i] = of.map_or(0, |j| place[*j]);
+        if let Some(l) = out.get_mut(place[i]) {
             l.region.holes.push(ring.iter().rev().copied().collect());
+        }
+    }
+    if !turned {
+        if tangled.iter().any(|(i, j)| place[*i] != place[*j]) {
+            return Rings::Unsound(CROSSES);
+        }
+        let shared: std::collections::BTreeSet<usize> = tangled.iter().map(|(i, _)| place[*i]).collect();
+        if shared.iter().filter_map(|k| out.get(*k)).any(|l| super::caps(std::slice::from_ref(&l.region)).is_err()) {
+            return Rings::Unsound(CROSSES);
         }
     }
     if out.iter().any(|l| l.region.holes.is_empty() && super::cap(&l.region.outer).is_err()) {
@@ -397,19 +428,65 @@ fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
     Rings::Sound(out)
 }
 
-/// Whether `ring` lies in `outer`, which it doesn't cross: by a point of it that isn't on `outer`'s edge. None where it has none.
-fn lies_in(ring: &[P2], outer: &[P2]) -> Option<bool> {
-    let middles = crate::geom::ring_edges(ring).map(|(a, b)| (a + b) * 0.5);
+/// Where a ring lies of another.
+enum Side {
+    In,
+    Out,
+    /// Partly in it and partly out, each by more than [`TOL`].
+    Across,
+}
+
+/// The corners of `ring` and the middles of its edges.
+fn marks_of(ring: &[P2]) -> impl Iterator<Item = P2> + '_ {
+    ring.iter().copied().chain(crate::geom::ring_edges(ring).map(|(a, b)| (a + b) * 0.5))
+}
+
+/// Where `ring` lies of `outer`, which it doesn't meet: by a point of it that isn't on `outer`'s edge. None where it has none.
+fn lies_in(ring: &[P2], outer: &[P2]) -> Option<Side> {
     let on = |p: P2| crate::geom::ring_edges(outer).any(|(a, b)| crate::geom::dist_to_segment(p, a, b) < ONE_POINT);
-    ring.iter().copied().chain(middles).find(|p| !on(*p)).map(|p| crate::geom::contains(outer, p))
+    marks_of(ring).find(|p| !on(*p)).map(|p| if crate::geom::contains(outer, p) { Side::In } else { Side::Out })
+}
+
+/// Where `ring` lies of `outer`, whose box is `reach` and which it meets: by its points further than [`TOL`] from `outer`'s
+/// edge, by the furthest where none is. None where all of it is on that edge. `work` counts the edges looked at.
+fn side_of(ring: &[P2], outer: &[P2], reach: &[f64; 4], work: &mut usize) -> Option<Side> {
+    let (mut inside, mut outside) = (false, false);
+    let mut furthest: Option<(f64, bool)> = None;
+    for p in marks_of(ring) {
+        if p.0 < reach[0] - TOL || p.1 < reach[1] - TOL || p.0 > reach[2] + TOL || p.1 > reach[3] + TOL {
+            outside = true;
+        } else {
+            *work = work.saturating_add(outer.len());
+            if *work > MAX_CROSSINGS {
+                return None;
+            }
+            let off = crate::geom::ring_edges(outer).map(|(a, b)| crate::geom::dist_to_segment(p, a, b)).fold(f64::INFINITY, f64::min);
+            if off < ONE_POINT {
+                continue;
+            }
+            let lies = crate::geom::contains(outer, p);
+            if off > TOL {
+                inside |= lies;
+                outside |= !lies;
+            } else if furthest.is_none_or(|(d, _)| off > d) {
+                furthest = Some((off, lies));
+            }
+        }
+        if inside && outside {
+            return Some(Side::Across);
+        }
+    }
+    let lies = if inside || outside { Some(inside) } else { furthest.map(|(_, lies)| lies) };
+    lies.map(|lies| if lies { Side::In } else { Side::Out })
 }
 
 /// The loops `lines` make, read by `num`: as they are listed where each goes on from the one before ([`rings`]), else joined by
 /// [`crate::sketch::solve`]. Each outline is counter-clockwise, its holes clockwise. `what` names them in what is said, a
-/// profile beside the form's own sketch; none, that sketch.
+/// profile beside the form's own sketch; none, that sketch. `turned`, it is a revolve's.
 pub(super) fn loops_of<'a>(
     lines: &[&'a FormLine],
     what: Option<&str>,
+    turned: bool,
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
 ) -> Result<Vec<Loop>, String> {
     let said = |e: String| match what {
@@ -428,7 +505,7 @@ pub(super) fn loops_of<'a>(
         }
         drawn.push(points);
     }
-    let why = match rings(lines, &drawn) {
+    let why = match rings(lines, &drawn, turned) {
         Rings::Sound(loops) => return Ok(loops),
         Rings::Unsound(why) => Some(why),
         Rings::Loose => None,
@@ -453,8 +530,8 @@ pub(super) fn loops_of<'a>(
                 Loop { region, breaks }
             })
             .collect()),
-        // Rings that are listed so and cross are named where, as any lines that cross are.
-        (Err(problems), why) if why.is_none() || problems.iter().any(|p| matches!(p, Problem::Cross { .. })) => {
+        // Rings that are listed so and cross or run along each other are named where, as any lines that do are.
+        (Err(problems), why) if why.is_none() || problems.iter().any(|p| matches!(p, Problem::Cross { .. } | Problem::Overlap { .. })) => {
             Err(said(crate::sketch::say(&problems, &crate::sketch::namer(&sketch))))
         }
         (_, why) => Err(format!("its {name} {}", why.unwrap_or(CROSSES))),
@@ -718,7 +795,7 @@ impl Form {
         if lines.is_empty() {
             return Err("its sketch has no lines: draw its profile".into());
         }
-        Ok(loops_of(&lines, None, num)?.into_iter().map(|l| l.region).collect())
+        Ok(loops_of(&lines, None, self.revolves(), num)?.into_iter().map(|l| l.region).collect())
     }
 }
 
