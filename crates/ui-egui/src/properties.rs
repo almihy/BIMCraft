@@ -4849,6 +4849,9 @@ type {"category": "room", "name": "Wet Room", "colour": [211, 227, 244]}"#,
         let mut h =
             Harness::builder().with_size([1280.0, 1000.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         h.run();
+        // Under the point's own rows, out of sight until the palette is scrolled to it.
+        h.get_by_label("Plot Checked").scroll_to_me();
+        h.run();
         h.get_by_label("Plot Checked").click();
         h.run();
         let held = h.state().session.model.coordinates.survey_params.get("Plot Checked").cloned();

@@ -388,8 +388,8 @@ pub(crate) struct ParameterManager {
     family_to: BTreeSet<String>,
     // Dictionaries.
     open: Option<Open>,
-    /// Each loaded dictionary's file, by its path: read when the tab opens, and none where it can't be read.
-    loaded: Option<Arc<BTreeMap<String, Option<Dictionary>>>>,
+    /// Each loaded dictionary's file, by its path: read when the tab opens, or why it can't be read.
+    loaded: Option<Arc<BTreeMap<String, Result<Dictionary, String>>>>,
     /// The name of the loaded dictionary in use.
     pick: Option<String>,
 }
@@ -450,9 +450,9 @@ impl ParameterManager {
     }
 
     /// The loaded dictionaries' files, read once: from what was `given`, else the disk.
-    fn loaded(&mut self, m: &Model, given: &Given) -> Arc<BTreeMap<String, Option<Dictionary>>> {
+    fn loaded(&mut self, m: &Model, given: &Given) -> Arc<BTreeMap<String, Result<Dictionary, String>>> {
         let loaded = self.loaded.get_or_insert_with(|| {
-            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(given, &r.path).ok();
+            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(given, &r.path);
             Arc::new(m.dictionaries.values().map(|r| (r.path.clone(), read(r))).collect())
         });
         Arc::clone(loaded)
@@ -466,7 +466,7 @@ impl ParameterManager {
         let path = pick.as_ref().and_then(|n| m.dictionaries.get(n)).map(|r| r.path.clone());
         if self.open.as_ref().map(|o| &o.path) != path.as_ref() {
             let loaded = self.loaded(m, given);
-            let file = path.as_ref().and_then(|p| loaded.get(p).cloned().flatten());
+            let file = path.as_ref().and_then(|p| loaded.get(p)).and_then(|f| f.as_ref().ok()).cloned();
             self.open = path.zip(file).map(|(p, f)| Open::of(&p, f));
         }
         self.pick = pick;
@@ -1198,7 +1198,7 @@ impl BimApp {
                 });
                 let loaded = d.loaded(model, &self.session.files.given);
                 for (source, r) in &model.dictionaries {
-                    let Some(file) = loaded.get(&r.path).and_then(Option::as_ref) else { continue };
+                    let Some(file) = loaded.get(&r.path).and_then(|f| f.as_ref().ok()) else { continue };
                     let mut picked = None;
                     ui.menu_button(tf("From {}", &[source]), |ui| {
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -1505,7 +1505,8 @@ impl BimApp {
                 for (name, r) in &model.dictionaries {
                     ui.label(name);
                     ui.label(&r.version);
-                    let file = loaded.get(&r.path).and_then(Option::as_ref).map(|f| f.revision);
+                    let read = loaded.get(&r.path);
+                    let file = read.and_then(|f| f.as_ref().ok()).map(|f| f.revision);
                     let said = match file {
                         None if !is_dictionary_file(&r.path) => RichText::new(t("Imported from this file")).color(pal().muted),
                         None => RichText::new(tf("{}; the file can't be read", &[&r.revision.to_string()])).color(pal().error),
@@ -1516,7 +1517,13 @@ impl BimApp {
                         }
                         Some(_) => RichText::new(tf("{}, up to date", &[&r.revision.to_string()])),
                     };
-                    ui.label(said);
+                    let said = ui.label(said);
+                    // Why it can't be read.
+                    if let Some(Err(why)) = read
+                        && is_dictionary_file(&r.path)
+                    {
+                        said.on_hover_text(why);
+                    }
                     wrapped(ui, r.path.as_str(), 320.0);
                     if ui
                         .add_enabled(!r.path.is_empty(), Button::new(tf("Check {}", &[name])))
