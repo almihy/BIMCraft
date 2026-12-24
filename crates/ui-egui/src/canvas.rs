@@ -13,16 +13,8 @@ use bimcraft_core::model::{
     Clearance, Column, Component, DEFAULT_HEIGHT, DimKind, Dimension, Element, Extrusion, Face, Floor, Id, Landing, Line, MAX_COORD, Mass,
     Model, Ramp, Reference, Roof, Section, Spot, Stair, TOL, Tag, Wall,
 };
-<<<<<<< HEAD
 use bimcraft_core::render::{self, Drawing, Prim, Rgb, View, curtain_grid};
-use bimcraft_core::snap::{self, Found, Kind, Reach};
-||||||| 445c3dcfb
-use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
-use bimcraft_core::snap::{self, Found, Kind, Reach};
-=======
-use bimcraft_core::render::{self, Drawing, Prim, Rgb, View};
 use bimcraft_core::snap::{self, Found, Kind, Reach, Snaps};
->>>>>>> bim-par-upstream-moved-s1b
 use bimcraft_core::view3d::shape_snap_plan;
 use bimcraft_core::walls::{self, Axis};
 use bimcraft_core::{floor_outline, opening_of, roof_footprint};
@@ -35,21 +27,13 @@ use serde_json::{Value, json};
 use crate::draw;
 use crate::lang::{t, tf};
 use crate::properties::number;
-<<<<<<< HEAD
-use crate::style::{canvas_pal, pal};
+use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, pal};
 use crate::{BimApp, Sheet, Status, Tool, top_params};
 
 pub(crate) mod navigation;
 mod picking;
 
 mod wall_dims;
-||||||| 445c3dcfb
-use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet, Status, Tool, icon_button, top_params};
-=======
-use crate::style::{GuideInk, GuideStyle, canvas_pal, guide_ink, pal};
-use crate::{BimApp, Sheet, Status, Tool, icon_button, top_params};
->>>>>>> bim-par-upstream-moved-s1b
 
 /// How near the cursor an element is picked, in px.
 pub(crate) const PICK: f32 = 6.0;
@@ -475,14 +459,9 @@ pub struct Canvas {
     /// A crop region's grip being dragged: the view, and which edge (see [`grips`]).
     crop_drag: Option<(Id, usize)>,
     /// A selected wall's end being dragged: the wall, and whether it's its start.
-<<<<<<< HEAD
     pub(crate) grip: Option<(Id, bool)>,
     /// The point several selected walls end at, while their shared end is dragged (Revit's Drag Wall End on a join).
     pub(crate) joint: Option<P2>,
-||||||| 445c3dcfb
-    grip: Option<(Id, bool)>,
-=======
-    grip: Option<(Id, bool)>,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
     /// clip) and the model point it was taken at.
     view_grip: Option<(Id, bimcraft_core::elevation::Part, P2)>,
@@ -491,7 +470,6 @@ pub struct Canvas {
     /// A part of the selected stair picked on its own (a flight, a landing): the stair, and which part
     /// (`stairs::stair_parts`).
     pub(crate) stair_part: Option<(Id, usize)>,
->>>>>>> bim-par-upstream-moved-s1b
     /// A selected level's end being dragged in a section or an elevation: the level, and whether
     /// it's its far end.
     level_grip: Option<(Id, bool)>,
@@ -606,14 +584,10 @@ impl Default for Canvas {
             hovered: None,
             crop_drag: None,
             grip: None,
-<<<<<<< HEAD
             joint: None,
-||||||| 445c3dcfb
-=======
             view_grip: None,
             stair_grip: None,
             stair_part: None,
->>>>>>> bim-par-upstream-moved-s1b
             level_grip: None,
             press: None,
             lifted: None,
@@ -796,7 +770,6 @@ impl Canvas {
         }
     }
 
-<<<<<<< HEAD
     /// View `level` at `scale` px per mm about its middle.
     pub(crate) fn set_scale(&mut self, level: Id, scale: f64) {
         if let Some(v) = self.view(level) {
@@ -806,8 +779,6 @@ impl Canvas {
         }
     }
 
-||||||| 445c3dcfb
-=======
     /// How far view `id` is turned on screen, degrees counter-clockwise: what its plan's orientation says, each frame.
     pub(crate) fn turn(&mut self, id: Id, angle: f64) {
         if angle == 0.0 {
@@ -817,7 +788,6 @@ impl Canvas {
         }
     }
 
->>>>>>> bim-par-upstream-moved-s1b
     /// Keep model point `p` at pixel `at` (canvas coordinates) with `scale` px per mm.
     fn hold(&mut self, level: Id, p: P2, at: Vec2, scale: f64) {
         let scale = scale.clamp(SCALE.0, SCALE.1);
@@ -1997,20 +1967,19 @@ impl BimApp {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn snap_skipping(&self, m: &Model, level: Id, v: &View, at: (f32, f32), from: &[P2], square: bool, skip: &[Id]) -> Found {
         let reach = Reach { point: SNAP / v.scale, line: f64::from(PICK) / v.scale };
-<<<<<<< HEAD
-        let snaps = self.snaps_in(v, at, from);
+        // Drafting a stair, the stairs there offer only their location lines' corners; Tab's wall face holds while the pointer
+        // is on it.
+        let snaps = Snaps {
+            stair_corners: matches!(self.tool, Tool::Stair(_)),
+            preferred_face: self.canvas.wall_face,
+            ..self.snaps_in(v, at, from)
+        };
         // Close (SZ): the first point of what is being drawn, wherever the cursor is.
         if self.snap_once == Some(crate::Once::Close)
             && let Some(first) = from.first()
         {
-            return Found { at: *first, kind: Kind::Endpoint, guide: None, source: None };
+            return Found { at: *first, kind: Kind::Endpoint, guide: None, source: None, face: None };
         }
-||||||| 445c3dcfb
-        let snaps = self.snaps_now();
-=======
-        // Drafting a stair, the stairs there offer only their location lines' corners; Tab's wall face holds while the pointer is on it.
-        let snaps = Snaps { stair_corners: matches!(self.tool, Tool::Stair(_)), preferred_face: self.canvas.wall_face, ..self.snaps_now() };
->>>>>>> bim-par-upstream-moved-s1b
         // A camera's mark is a symbol, not a set of snap points: anywhere on it lands on its eye.
         if snaps.endpoint
             && let Some((id, eye)) = render::camera_at(m, level, v, at, &crate::camgrips::shown_cameras(m, &self.selection))
@@ -2028,36 +1997,19 @@ impl BimApp {
             }
             None => snap::snap_skipping(m, view, v.mm(at), reach, from, square, &snaps, skip),
         };
-<<<<<<< HEAD
         // The grid's crossings: while Grid snapping is on, or for the one point Snap to Work Plane Grid (SW) is for.
         let gridded = if self.snap_once.is_none() { self.grid_snapping } else { self.snap_once == Some(crate::Once::Grid) };
         let found =
             match self.background_grid().nearest(v.mm(at)).filter(|_| matches!(found.kind, Kind::Free | Kind::Angle) && !square && gridded)
             {
-                Some(at) => Found { at, kind: Kind::Intersection, guide: None, source: None },
+                // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
+                Some(at) => Found { at, kind: Kind::Free, guide: None, source: None, face: None },
                 None => found,
             };
         // Mid Between 2 Points (S2), its first point picked: midway from it to where the cursor snaps.
         if let Some(crate::Once::Between(Some(a))) = self.snap_once {
-            return Found { at: P2((a.0 + found.at.0) / 2.0, (a.1 + found.at.1) / 2.0), kind: Kind::Midpoint, guide: None, source: None };
-||||||| 445c3dcfb
-        if matches!(found.kind, Kind::Free | Kind::Angle)
-            && !square
-            && self.snap_once.is_none()
-            && self.grid_snapping
-            && let Some(at) = self.background_grid().nearest(v.mm(at))
-        {
-            return Found { at, kind: Kind::Intersection, guide: None, source: None };
-=======
-        if matches!(found.kind, Kind::Free | Kind::Angle)
-            && !square
-            && self.snap_once.is_none()
-            && self.grid_snapping
-            && let Some(at) = self.background_grid().nearest(v.mm(at))
-        {
-            // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
-            return Found { at, kind: Kind::Free, guide: None, source: None, face: None };
->>>>>>> bim-par-upstream-moved-s1b
+            let at = P2((a.0 + found.at.0) / 2.0, (a.1 + found.at.1) / 2.0);
+            return Found { at, kind: Kind::Midpoint, guide: None, source: None, face: None };
         }
         found
     }
@@ -2393,42 +2345,24 @@ impl BimApp {
             Some(pipeline) => c.drawing.moving(ui.ctx(), &model, key, view, up, pipeline, look),
             None => c.drawing.drawing(&model, key, view, up),
         };
-<<<<<<< HEAD
         let mut d = Shown::new(d, view, rect.min);
         let cameras = crate::camgrips::shown_cameras(&model, &self.selection);
         if !up && !cameras.is_empty() {
             d.marks = Some(render::camera_marks(&model, key, view, &cameras));
         }
-||||||| 445c3dcfb
-        let d = Shown::new(d, view, rect.min);
-=======
-        let d = Shown::new(d, view, rect.min);
         // What the pointer is over, for a snap reference to mark: the plan's picking, whichever tool is drawing.
-        let picked = local.map(|q| d.pick_all(q, PICK)).unwrap_or_default();
+        let picked = picking.map(|q| d.pick_all(q, PICK)).unwrap_or_default();
         c.under_cursor = picked.clone();
->>>>>>> bim-par-upstream-moved-s1b
 
         // What's under the cursor; Tab steps through it. (Without the app's input hook, as in
         // tests, egui moved the keyboard to a widget on that Tab: give it back.)
         let sketching = self.sketch.is_some();
-<<<<<<< HEAD
-        let under = match (&self.tool, picking) {
-            (Tool::Modify, Some(q)) if !sketching => d.pick_all(q, PICK),
-            _ => Vec::new(),
-        };
-||||||| 445c3dcfb
-        let under = match (&self.tool, local) {
-            (Tool::Modify, Some(q)) if !sketching => d.pick_all(q, PICK),
-            _ => Vec::new(),
-        };
-=======
         let under = if matches!(self.tool, Tool::Modify) && !sketching { picked } else { Vec::new() };
         // A dimension under the cursor: Tab steps through its segments before its element.
         let dim_under = under.iter().copied().find(|id| {
             matches!(model.elements.get(*id), Some(Element::Dimension(d))
                 if matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !d.alignment)
         });
->>>>>>> bim-par-upstream-moved-s1b
         if under != c.under {
             (c.under, c.cycle) = (under, 0);
             self.tab_forget();
@@ -2442,32 +2376,27 @@ impl BimApp {
             });
         }
         let tabbed = std::mem::take(&mut self.tab_cycle) || tab;
-<<<<<<< HEAD
         // The snap Tab stepped to is the cursor's where it was stepped: moved, it is the nearest again.
         if self.snap_turn_at != local {
             (self.snap_turn, self.snap_turn_at) = (0, local);
         }
         // With the cursor of a tool that picks points snapped to something, Tab steps the snap on to the next there, as
-        // Revit's (Shift and Tab back): another end or middle within reach, another line of the wall it is at.
-        // A number being typed keeps Tab for its fields.
+        // Revit's (Shift and Tab back): another end or middle within reach, another line of the wall it is at. That Tab is
+        // the snap's alone; a number being typed keeps Tab for its fields.
         let typing = !(self.typed_length.trim().is_empty() && self.drawing.other.trim().is_empty());
         let snapped =
             !typing && self.tool != Tool::Modify && self.canvas.found.get().is_some_and(|f| !matches!(f.kind, Kind::Free | Kind::Angle));
-        if tabbed && snapped {
-            let back = std::mem::take(&mut self.flow.back) || (tab && ui.input(|i| i.modifiers.shift));
+        let snap_tabbed = tabbed && snapped;
+        // Shift and Tab go back: from the app's hook, or from the key itself.
+        let back = tabbed && (std::mem::take(&mut self.flow.back) || (tab && ui.input(|i| i.modifiers.shift)));
+        if snap_tabbed {
             self.snap_turn += if back { -1 } else { 1 };
-        } else if tabbed {
-            // Shift and Tab go back: from the app's hook, or from the key itself.
-            let back = std::mem::take(&mut self.flow.back) || (tab && ui.input(|i| i.modifiers.shift));
-            self.tab_step(&model, back);
-||||||| 445c3dcfb
-        if tabbed && !c.under.is_empty() {
-            c.cycle = (c.cycle + 1) % c.under.len();
-=======
+        }
         // Drawing a stair outside the rules, Tab takes the nearest stair that fits: its riser, tread and width. That Tab is the
         // stair's, not a wall face's.
         let mut stair_tabbed = false;
         if tabbed
+            && !snap_tabbed
             && matches!(self.tool, Tool::Stair(_))
             && let Some((riser, tread, width)) = self.stair_offer.take()
         {
@@ -2482,9 +2411,9 @@ impl BimApp {
             (None, Tool::Dimension(_, refs)) => Some(refs.clone()),
             _ => None,
         };
-        let element_under =
-            local.and_then(|q| d.pick_all(q, PICK).into_iter().find(|id| !matches!(model.elements.get(*id), Some(Element::Dimension(_)))));
-        let reference_context: Option<(Id, Vec<Reference>)> = match (local, reference_refs, element_under) {
+        let element_under = picking
+            .and_then(|q| d.pick_all(q, PICK).into_iter().find(|id| !matches!(model.elements.get(*id), Some(Element::Dimension(_)))));
+        let reference_context: Option<(Id, Vec<Reference>)> = match (picking, reference_refs, element_under) {
             (Some(q), Some(refs), Some(id)) => {
                 let candidates = dimension_references(&model, &refs, id, view.mm(q), 2.0 * f64::from(PICK) / view.scale);
                 (!candidates.is_empty()).then_some((id, candidates))
@@ -2499,7 +2428,10 @@ impl BimApp {
             self.dimension_reference_hover = None;
         }
         let mut reference_tabbed = false;
-        if tabbed && let Some((id, candidates)) = &reference_context {
+        if tabbed
+            && !snap_tabbed
+            && let Some((id, candidates)) = &reference_context
+        {
             let next = match &self.dimension_reference_hover {
                 Some((held, r)) if held == id => {
                     let i = candidates.iter().position(|x| x == r).unwrap_or(0);
@@ -2516,6 +2448,7 @@ impl BimApp {
         let mut segment_tabbed = false;
         if !reference_tabbed
             && tabbed
+            && !snap_tabbed
             && let Some(id) = dim_under
             && let Some(Element::Dimension(d)) = model.elements.get(id)
         {
@@ -2531,14 +2464,12 @@ impl BimApp {
                 segment_tabbed = true;
             }
         }
-        if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
-            c.cycle = (c.cycle + 1) % c.under.len();
->>>>>>> bim-par-upstream-moved-s1b
+        if tabbed && !snap_tabbed && !reference_tabbed && !segment_tabbed {
+            self.tab_step(&model, back);
         }
         // Tab over a wall, while a line or a wall is being drawn from a point, steps through the wall's three references —
         // its exterior face, its centre line and its interior face — starting from the one the pick has now, so the first
         // Tab always moves the point. A number already typed keeps Tab for the field it belongs to.
-        let typing = !self.typed_length.trim().is_empty() || !self.drawing.other.trim().is_empty();
         let chain = matches!(
             self.tool,
             Tool::Wall(_)
@@ -2553,6 +2484,7 @@ impl BimApp {
         );
         let mut wall_tabbed = false;
         if tabbed
+            && !snap_tabbed
             && !stair_tabbed
             && !reference_tabbed
             && !segment_tabbed
@@ -2583,13 +2515,7 @@ impl BimApp {
             wall_tabbed = true;
         }
         // While a rectangle is drawn, Tab moves between its width and its height; a line's or a wall's, its length and its angle.
-<<<<<<< HEAD
-        if tabbed && !snapped && (self.typed_fields() == 2 || self.line_angle_field()) {
-||||||| 445c3dcfb
-        if tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
-=======
-        if tabbed && !wall_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
->>>>>>> bim-par-upstream-moved-s1b
+        if tabbed && !snap_tabbed && !wall_tabbed && (self.typed_fields() == 2 || self.line_angle_field()) {
             std::mem::swap(&mut self.typed_length, &mut self.drawing.other);
             self.drawing.field = 1 - self.drawing.field.min(1);
         }
@@ -2698,12 +2624,8 @@ impl BimApp {
         let dragged = self.sketch_drag(ui, &response, rect, &view, level);
         self.canvas.found.set(None);
         self.grip_drag(ui, &response, rect, &view, level);
-<<<<<<< HEAD
         self.joint_drag(ui, &response, rect, &view, level);
-||||||| 445c3dcfb
-=======
         self.stair_grip_drag(ui, &response, rect, &view, level);
->>>>>>> bim-par-upstream-moved-s1b
         self.line_grip_drag(ui, &response, rect, &view, level);
         self.adaptive_grip_drag(ui, &response, rect, &view, level);
         self.view_grip_drag(ui, &response, rect, &view);
@@ -2723,22 +2645,14 @@ impl BimApp {
             && !on_control
             && self.canvas.crop_drag.is_none()
             && self.canvas.grip.is_none()
-<<<<<<< HEAD
             && self.canvas.joint.is_none()
-||||||| 445c3dcfb
-=======
             && self.canvas.view_grip.is_none()
             && self.canvas.stair_grip.is_none()
->>>>>>> bim-par-upstream-moved-s1b
             && self.drawing.grip.is_none()
-<<<<<<< HEAD
             && self.site_grip.is_none()
             && self.camera_grip.is_none()
-||||||| 445c3dcfb
-=======
             && self.adaptive_grip.is_none()
             && self.spot_grip.is_none()
->>>>>>> bim-par-upstream-moved-s1b
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
         {
             let o = (o.x - rect.min.x, o.y - rect.min.y);
@@ -2765,29 +2679,7 @@ impl BimApp {
         {
             self.flow.preview.clear();
             match drag {
-<<<<<<< HEAD
                 Drag::Move(from) => self.drop_selection(&model, level, &view, from, q, click_modifiers(ui)),
-||||||| 445c3dcfb
-                Drag::Move(from) => {
-                    let by = self.dragged(&model, &view, from, view.mm(q));
-                    if by.length() > 0.0 {
-                        self.run("move", json!({"ids": self.selection, "by": point(by)}));
-                    }
-                }
-=======
-                Drag::Move(from) => {
-                    let by = self.dragged(&model, &view, from, view.mm(q));
-                    if by.length() > 0.0 && !self.move_point(by) {
-                        // An elevation taken alone is taken by its mark, which goes apart from its line.
-                        match self.selection.as_slice() {
-                            &[id] if matches!(model.elements.get(id), Some(Element::Elevation(_))) => {
-                                self.run("move", json!({"ids": [id], "by": point(by), "end": "mark"}))
-                            }
-                            _ => self.run("move", json!({"ids": self.selection, "by": point(by)})),
-                        };
-                    }
-                }
->>>>>>> bim-par-upstream-moved-s1b
                 Drag::Box(from) => self.pick_up(d.in_box(from, q, q.0 < from.0), click_modifiers(ui)),
             }
         }
@@ -2833,21 +2725,6 @@ impl BimApp {
             curtain_click = Some(q);
             // What lay under the press, which the hand may have left by the time the button came up.
             let found = if Some(q) == local { hovered } else { under_at(q) };
-<<<<<<< HEAD
-            if self.snap_once == Some(crate::Once::Between(None)) {
-                // Mid Between 2 Points (S2): the first of the two, which the tool takes no point from.
-                let first = self.snap(&model, level, &view, q, &[], false).at;
-                self.snap_once = Some(crate::Once::Between(Some(first)));
-            } else {
-                self.click(&model, (level, key), &view, q, found, click_modifiers(ui));
-                // A snap override typed was for that point.
-                self.snap_once = None;
-            }
-||||||| 445c3dcfb
-            self.click(&model, (level, key), &view, q, found, click_modifiers(ui));
-            // A snap override typed was for that point.
-            self.snap_once = None;
-=======
             // A dimension's control keeps a click over it (its number, EQ, padlock or text button), but a mark that
             // opens a view or a note, or is written in, is the click's: a double click there must not be held back.
             let opens = found.is_some_and(|id| {
@@ -2857,6 +2734,10 @@ impl BimApp {
             });
             if self.over_dimension_control && !opens {
                 self.snap_once = None;
+            } else if self.snap_once == Some(crate::Once::Between(None)) {
+                // Mid Between 2 Points (S2): the first of the two, which the tool takes no point from.
+                let first = self.snap(&model, level, &view, q, &[], false).at;
+                self.snap_once = Some(crate::Once::Between(Some(first)));
             } else {
                 // Tab has picked a segment of the dimension under the cursor: a click selects that segment.
                 if let Some((dim, segment)) = self.dimension_segment_hover
@@ -2873,7 +2754,6 @@ impl BimApp {
                 // A snap override typed was for that point.
                 self.snap_once = None;
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
         // A double click ends a spline or a polyline at the point clicked, as Enter does.
         if response.double_clicked() && !on_control && !dragged && !writing && self.finishable() {
@@ -2881,6 +2761,7 @@ impl BimApp {
         }
         // And a stair drawn along a line: the stair of what is drawn so far.
         if response.double_clicked()
+            && !on_control
             && !dragged
             && !writing
             && matches!(self.stair_shape, crate::StairShape::Straight | crate::StairShape::Arc)
@@ -2924,7 +2805,6 @@ impl BimApp {
         if !kept {
             paint(&p, place, &d, &marked, painted_hover, self.thin, &pictures);
         }
-<<<<<<< HEAD
         if let Some(marks) = &d.marks {
             paint(&p, Place::at(rect.min), marks, &marked, painted_hover, self.thin, &[]);
         }
@@ -2932,16 +2812,6 @@ impl BimApp {
         if !self.flow.preview.is_empty() {
             paint_preview(&p, place, &d, &self.flow.preview, self.thin);
         }
-        // The working aids: where the project's 0, 0 is, and which view this is. On the screen only; no drawing is made of them.
-        if self.show_origin {
-            let (x, y) = view.px(P2(0.0, 0.0));
-            origin_marker(&p, pos(rect.min, (x, y)));
-||||||| 445c3dcfb
-        // The working aids: where the project's 0, 0 is, and which view this is. On the screen only; no drawing is made of them.
-        if self.show_origin {
-            let (x, y) = view.px(P2(0.0, 0.0));
-            origin_marker(&p, pos(rect.min, (x, y)));
-=======
         // The guides' marks and the dwell ring are aids over the plan, not part of it: the retained plan is painted
         // after the preview pass, so they are drawn again here, on top.
         let marks = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
@@ -2961,7 +2831,6 @@ impl BimApp {
                     .collect();
                 p.add(Shape::line(pts, Stroke::new(2.0, ink.core)));
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
         let kind = if up { "ceiling" } else { "plan" };
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, (kind, key), rect, &view, (&d.drawing, d.place));
@@ -3013,26 +2882,12 @@ impl BimApp {
             // A pinned element stays: nothing follows the cursor.
             (Some(Drag::Move(_)), Some(_)) if !self.pinned_selection().is_empty() => {}
             (Some(Drag::Move(from)), Some(q)) => {
-<<<<<<< HEAD
                 let (by, found) = self.dragged(&model, level, &view, from, q, mods);
                 let (a, b) = (view.px(from), view.px(from + by));
-                ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
-                let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
-                if let Some(f) = found.filter(|f| !matches!(f.kind, Kind::Free | Kind::Angle)) {
-                    self.show_snap(&scene, &f);
-                }
-                if mods.command {
-                    tag(&p, pos(rect.min, q) + vec2(14.0, 18.0), Align2::LEFT_TOP, t("Copy"));
-                }
-||||||| 445c3dcfb
-                let (a, b) = (view.px(from), view.px(from + self.dragged(&model, &view, from, view.mm(q))));
-                ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1));
-=======
-                let by = self.dragged(&model, &view, from, view.mm(q));
-                let (a, b) = (view.px(from), view.px(from + by));
-                // An elevation dragged alone: its mark as it will stand, turned round past the line it looks at.
+                // An elevation dragged alone: its mark as it will stand, turned round past the line it looks at. A copy
+                // goes whole.
                 let turned = match self.selection.as_slice() {
-                    &[id] => match model.elements.get(id) {
+                    &[id] if !mods.command => match model.elements.get(id) {
                         Some(Element::Elevation(e)) => bimcraft_core::elevation::dragged(e, true, bimcraft_core::elevation::Part::Mark, by)
                             .ok()
                             .map(Element::Elevation),
@@ -3047,7 +2902,13 @@ impl BimApp {
                     }
                     None => ghost(&p, d.place, &d, &self.selection, &|q| q + vec2(b.0 - a.0, b.1 - a.1)),
                 }
->>>>>>> bim-par-upstream-moved-s1b
+                let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
+                if let Some(f) = found.filter(|f| !matches!(f.kind, Kind::Free | Kind::Angle)) {
+                    self.show_snap(&scene, &f, Lock::Free);
+                }
+                if mods.command {
+                    tag(&p, pos(rect.min, q) + vec2(14.0, 18.0), Align2::LEFT_TOP, t("Copy"));
+                }
             }
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
             _ => {}
@@ -3081,7 +2942,6 @@ impl BimApp {
             }
         }
         self.grip_overlay(ui, &model, &view, rect, level, &d, d.place);
-<<<<<<< HEAD
         self.joint_overlay(ui, &model, &view, rect, level);
         self.dimension_grips(ui, &model, &view, rect);
         self.image_grips(ui, &model, &view, rect);
@@ -3108,12 +2968,9 @@ impl BimApp {
         self.flip_overlay(ui, &model, &view, rect, self.canvas.drag.is_some());
         self.site_grip_overlay(ui, &model, &view, rect, level);
         self.camera_grip_overlay(ui, &model, &view, rect, level);
-||||||| 445c3dcfb
-=======
         self.adaptive_overlay(ui, rect, &view);
         self.view_extent_overlay(ui, &model, &view, rect);
         self.stair_grip_overlay(ui, &model, &view, rect, level);
->>>>>>> bim-par-upstream-moved-s1b
         // Where the cursor snaps is worked out only while a grip is held to it.
         let cursor = self
             .drawing
@@ -3128,12 +2985,8 @@ impl BimApp {
         self.spot_grip_overlay(&ui.painter_at(rect), rect, &view, spot_cursor);
         self.shape_overlay(ui, &model, &view, rect, level);
         self.temporary_dimension(ui, &model, &view, rect);
-<<<<<<< HEAD
         self.wall_neighbour_dimensions(ui, &model, &view, rect, key);
-||||||| 445c3dcfb
-=======
         self.dimension_overlays(ui, &model, &view, rect, key);
->>>>>>> bim-par-upstream-moved-s1b
         self.locks(ui, &model, &view, rect, key);
         self.context_menu(&response);
         self.plan_cursor(ui, &view, local, hovered);
@@ -3435,8 +3288,14 @@ impl BimApp {
             if let Some(made) = self.run("copy", json!({"ids": self.selection, "by": point(by)})) {
                 self.selection = made["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
             }
-        } else {
-            self.run("move", json!({"ids": self.selection, "by": point(by)}));
+        } else if !self.move_point(by) {
+            // An elevation taken alone is taken by its mark, which goes apart from its line.
+            match self.selection.as_slice() {
+                &[id] if matches!(m.elements.get(id), Some(Element::Elevation(_))) => {
+                    self.run("move", json!({"ids": [id], "by": point(by), "end": "mark"}))
+                }
+                _ => self.run("move", json!({"ids": self.selection, "by": point(by)})),
+            };
         }
     }
 
@@ -7309,3 +7168,29 @@ pub(crate) fn snap_mark(p: &Painter, at: Pos2, from: Option<Pos2>, kind: Kind, l
     }
 }
 >>>>>>> bim-par-upstream-moved-s1b
+
+#[cfg(test)]
+mod alignment_line_tests {
+    use super::*;
+    use bimcraft_core::engine::Session;
+
+    #[test]
+    fn an_alignment_line_shows_only_when_its_setting_is_on() {
+        let mut session = Session::new();
+        assert!(session.script("wall {\"points\": [[0, 0], [0, 5000]]}").is_ok());
+        let mut app = BimApp::new(session);
+        let v = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 1000, height: 700 };
+        // 6 px beside the x of a chain's first point, while its second is the one drawn from.
+        let guides = |app: &BimApp| {
+            let m = &app.session.model;
+            let level = m.levels().first().map_or(0, |(id, _)| *id);
+            app.alignments(m, level, &v, P2(60.0, 2500.0), &[P2(0.0, 0.0), P2(0.0, 2500.0)])
+        };
+        app.snaps.alignment_guides = true;
+        let found = guides(&app);
+        assert!(found.iter().any(|a| matches!(a.axis, AlignmentAxis::X)), "the chain's x, on: {found:?}");
+        app.snaps.alignment_guides = false;
+        let found = guides(&app);
+        assert!(found.is_empty(), "off: {found:?}");
+    }
+}
