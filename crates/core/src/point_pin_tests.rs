@@ -34,7 +34,6 @@ fn a_pinned_base_point_stays_pinned() {
         let one = id(&s, point);
         let before = s.model.coordinates.clone();
         for (c, p) in [
-            ("base_point", json!({"which": which, "at": [1000, 2000]})),
             ("move", json!({"ids": [one], "by": [1000, 0]})),
             ("mirror", json!({"ids": [one], "axis": [[500, 0], [500, 1000]]})),
         ] {
@@ -44,8 +43,11 @@ fn a_pinned_base_point_stays_pinned() {
         let e = s.execute("rotate", &json!({"ids": [one], "about": [500, 0], "angle": 90})).unwrap_err();
         assert!(e.contains("Can't rotate pinned element."), "{e}");
         assert_eq!(s.model.coordinates, before);
-        // What is no move in plan goes through.
+        // `base_point` says where it stands, pinned or not, and it stays pinned.
         run(&mut s, "base_point", json!({"which": which, "east": 7000, "at": [0, 0]}));
+        run(&mut s, "base_point", json!({"which": which, "at": [3000, 4000]}));
+        assert_eq!(point.at(&s.model.coordinates), [3000.0, 4000.0, 0.0]);
+        assert_eq!(run(&mut s, "pin", json!({"ids": [one]}))["already"], json!([one]));
         // Unpinned, it goes.
         assert_eq!(run(&mut s, "unpin", json!({"ids": [one]}))["unpinned"], json!([one]));
         run(&mut s, "base_point", json!({"which": which, "at": [1000, 2000]}));
