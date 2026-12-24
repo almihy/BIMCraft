@@ -10,8 +10,8 @@
 //! and one definition of a shared family is kept across the target. The instances are built into the host either way: a
 //! shared instance as an element of its own in the project (scheduled, tagged, selected apart) is T6b's.
 use super::*;
+use crate::geom::v3::{dot, sub};
 use crate::ids::{Guid, Id};
-use crate::view3d::{dot, sub};
 
 /// How many levels of nested families a project's family may hold under it.
 pub const MAX_NESTING: usize = 5;
@@ -21,6 +21,8 @@ pub const MAX_NESTED: usize = 256;
 pub const MAX_NESTED_INSTANCES: usize = 256;
 /// How many nested definitions one family's tree may hold, at every depth.
 pub const MAX_NESTED_TOTAL: usize = 1024;
+/// The most a nested instance may be scaled by.
+const MAX_SCALE: f64 = 1000.0;
 /// How many nested instances one build of a family may build, at every depth: what a hostile tree (a thousand instances of a
 /// thousand instances) is stopped by.
 pub const MAX_NESTED_BUILDS: usize = 2048;
@@ -131,23 +133,30 @@ impl Meter {
         }
     }
 
+    /// Whether it is a nested instance's family being built, not the one asked for.
+    pub(super) fn nested(&self) -> bool {
+        self.builds > 0
+    }
+
     /// The triangles of the shared families' copies it counted.
     pub(super) fn shared(&self) -> usize {
         self.shared
     }
 }
 
-/// Where an instance stands in its host: its origin and axes in the host's, and whether they are mirrored.
+/// Where an instance stands in its host: its origin and axes in the host's, and how many times as large it is.
 #[derive(Clone, Copy, Debug)]
 struct Placed {
     origin: P3,
     x: P3,
     y: P3,
     z: P3,
+    scale: f64,
 }
 
 impl Placed {
     fn point(&self, p: P3) -> P3 {
+        let p = p.map(|x| x * self.scale);
         std::array::from_fn(|k| self.origin[k] + self.x[k] * p[0] + self.y[k] * p[1] + self.z[k] * p[2])
     }
 
@@ -209,10 +218,15 @@ impl Family {
         Ok(out)
     }
 
-    /// Nested instance `i`, worked out for the host's `values`: its family, that family's values for its type and its
-    /// parameters, and where it stands; none where `visible` says it isn't there, or its family isn't nested.
+    /// Nested instance `i`, worked out for the host's `values`: its family, that family's values for the type the host's type
+    /// places and its parameters, and where it stands; none where it isn't in the host's type, `visible` says it isn't there, or
+    /// its family isn't nested.
     fn placed_instance(&self, i: usize, values: &BTreeMap<String, Val>) -> Result<Option<Instanced<'_>>, String> {
         let inst = &self.nested_instances[i];
+        let host = type_of(values);
+        if !inst.of_type(host) {
+            return Ok(None);
+        }
         let mut read = HashMap::new();
         if let Some(v) = &inst.visible
             && number(v, values, &mut read)? == 0.0
@@ -221,23 +235,28 @@ impl Family {
         }
         let Some(nested) = self.nested_family(&inst.family) else { return Ok(None) };
         let seeds = self.instance_seeds(inst, &nested.family, values)?;
-        let wall = match values.get(WALL) {
-            Some(Val::Number(t)) => *t,
-            _ => DEFAULT_WALL,
-        };
-        let own =
-            nested.family.values_seeded(&inst.type_name, &BTreeMap::new(), wall, &seeds).map_err(|e| format!("`{}`: {e}", inst.family))?;
+        let wall = wall_of(values);
+        let own = nested
+            .family
+            .values_seeded(inst.type_for(host), &BTreeMap::new(), wall, &seeds)
+            .map_err(|e| format!("`{}`: {e}", inst.family))?;
         let frame = self.frame(&inst.host).map_err(|e| format!("its host: {e}"))?;
         let (x, y) = (number(&inst.at[0], values, &mut read)?, number(&inst.at[1], values, &mut read)?);
         let offset = number(&inst.offset, values, &mut read)?;
         let angle = number(&inst.angle, values, &mut read)?;
         let (s, c) = angle.to_radians().sin_cos();
-        let placed = Placed {
-            origin: frame.point(P2(x, y), offset),
-            x: add(mul(frame.x, c), mul(frame.y, s)),
-            y: add(mul(frame.x, -s), mul(frame.y, c)),
-            z: frame.z,
+        let scale = match &inst.scale {
+            None => 1.0,
+            Some(e) => number(e, values, &mut read)?,
         };
+        if !(scale > 0.0 && scale <= MAX_SCALE) {
+            return Err(format!("its scale is {scale}; it needs a number above zero and up to {MAX_SCALE}"));
+        }
+        // Its own axes as given, or its host's turned about the normal and mirrored across its x.
+        let flip = if inst.mirrored { -1.0 } else { 1.0 };
+        let [x_axis, y_axis, z_axis] =
+            inst.axes.unwrap_or([add(mul(frame.x, c), mul(frame.y, s)), add(mul(frame.x, -flip * s), mul(frame.y, flip * c)), frame.z]);
+        let placed = Placed { origin: frame.point(P2(x, y), offset), x: x_axis, y: y_axis, z: z_axis, scale };
         Ok(Some((&nested.family, own, placed)))
     }
 
@@ -267,6 +286,10 @@ impl Family {
     /// Nested instance `i`'s pieces, sized by `values` (the host's), where it stands in the host flexed for them: what a view
     /// picks it by. Empty where it isn't there or doesn't build.
     pub fn instance_pieces(&self, i: usize, values: &BTreeMap<String, Val>) -> Vec<Piece> {
+        // A type drawn as Revit made it has its nested parts in its own forms.
+        if self.draws_snapshot_forms(type_of(values)) {
+            return Vec::new();
+        }
         let Ok(flexed) = self.flexed(values) else { return Vec::new() };
         flexed.instance_built(i, values, &mut Meter::default()).unwrap_or_default()
     }
@@ -294,43 +317,68 @@ impl Family {
                 tris.iter_mut().for_each(|t| t.swap(1, 2));
             }
             let (bottom, top) = heights(&tris);
-            let at = |ring: &[P2]| -> Vec<P2> { ring.iter().map(|p| placed.point([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect() };
+            // A mirrored ring runs the other way round: turned, it runs as it did.
+            let at = |ring: &[P2]| -> Vec<P2> {
+                let mut out: Vec<P2> = ring.iter().map(|p| placed.point([p.0, p.1, 0.0])).map(|q| P2(q[0], q[1])).collect();
+                if mirrored {
+                    out.reverse();
+                }
+                out
+            };
             let (outline, holes) = if placed.level() {
                 (at(&piece.outline), piece.holes.iter().map(|h| at(h)).collect())
             } else {
                 (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new())
             };
             let vis = super::Visibility::both(piece.vis, self.nested_instances[i].visibility);
-            out.push(Piece { tris, caps: piece.caps, outline, holes, bottom, top, material: piece.material, round: piece.round, vis });
+            out.push(Piece { tris, outline, holes, bottom, top, vis, ..piece });
         }
         Ok(out)
     }
 
-    /// Its nested instances' plan marks, sized by `values`, for those that stand upright on a level plane.
+    /// Its nested instances' marks in `view`, sized by `values`: each of a family's own symbols whose view looks the way this one
+    /// does as it stands (its plan symbols in the host's plan where it stands upright, and in the host's front where it is turned
+    /// onto a face), there, and drawn at `detail` if it says.
     pub(super) fn nested_marks(
         &self,
         values: &BTreeMap<String, Val>,
+        view: SymbolView,
         detail: Option<crate::graphics::Detail>,
         meter: &mut Meter,
-    ) -> Result<Vec<Tagged>, String> {
+    ) -> Result<Vec<Marked>, String> {
         let mut out = Vec::new();
-        for i in 0..self.nested_instances.len() {
-            if let (Some(d), Some(v)) = (detail, self.nested_instances[i].visibility)
-                && !v.at(d)
-            {
+        for (i, inst) in self.nested_instances.iter().enumerate() {
+            let seen = |v: super::Visibility| match view {
+                SymbolView::Plan => v.plan,
+                SymbolView::Front => v.front_back,
+                SymbolView::Side => v.left_right,
+            };
+            if inst.visibility.is_some_and(|v| !seen(v) || detail.is_some_and(|d| !v.at(d))) {
                 continue;
             }
             let who = |e: String| format!("nested instance {}: {e}", i + 1);
             let Some((nested, own, placed)) = self.placed_instance(i, values).map_err(who)? else { continue };
-            if !placed.level() {
-                continue;
+            let axes = [placed.x, placed.y, placed.z];
+            let mut spent = false;
+            for inner in [SymbolView::Plan, SymbolView::Front, SymbolView::Side] {
+                if dot(axes[inner.axis()], view.normal()).abs() < 1.0 - 1e-6 {
+                    continue;
+                }
+                if !spent {
+                    meter.spend().map_err(who)?;
+                    spent = true;
+                }
+                for (mark, sub) in nested.marks_metered(&own, inner, detail, meter).map_err(who)? {
+                    let mut mark = mark.map(|p| view.flat(placed.point(inner.lift(p))));
+                    if let Mark::Dot { radius, .. } = &mut mark {
+                        *radius *= placed.scale;
+                    }
+                    out.push((mark, sub));
+                }
             }
-            meter.spend()?;
-            let to = |p: P2| {
-                let q = placed.point([p.0, p.1, 0.0]);
-                P2(q[0], q[1])
-            };
-            out.extend(nested.marks_metered(&own, detail, meter).map_err(who)?.into_iter().map(|(m, sub)| (m.map(to), sub)));
+            if out.len() > MAX_SYMBOLS * 4 {
+                return Err(who(format!("its nested parts draw more than {} marks", MAX_SYMBOLS * 4)));
+            }
         }
         Ok(out)
     }

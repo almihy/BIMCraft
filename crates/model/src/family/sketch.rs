@@ -4,10 +4,11 @@
 //! form's other numbers are: what a sketch is drawn with on screen is numbers, and a profile from before sketches (its
 //! corners) keeps its formulas as lines.
 //!
-//! A form is built from its sketch's lines as the project's sketches are ([`crate::sketch::solve`]): joined end to end into
-//! loops, an outline with its holes, an island in a hole an outline again; every loop is swept (or turned), so several loops
-//! make one form of several solids. An arc is cut into chords as it is built, [`SEGMENTS`] to a whole turn. A revolve's axis is
-//! a line of its sketch too, marked `axis`: one at most.
+//! A form is built from its sketch's lines joined end to end into loops, an outline with its holes, an island in a hole an
+//! outline again; every loop is swept (or turned), so several loops make one form of several solids. Lines listed end to end by
+//! the same numbers and formulas are loops as they stand, however short; any others are joined as the project's sketches are
+//! ([`crate::sketch::solve`]). An arc is cut into chords as it is built, within half a millimetre of it ([`super::sides`]). A
+//! revolve's axis is a line of its sketch too, marked `axis`: one at most.
 //!
 //! In a file and a command a line is one flat object: `{id?, guid?, start: [a, b], end: [a, b], turn?}` (an arc turning
 //! `turn` degrees counter-clockwise from its start to its end), `{id?, guid?, start, end, centre?, through?, clockwise?}` (an arc
@@ -25,8 +26,6 @@ use crate::model::TOL;
 use crate::sketch::{Problem, SketchLine};
 use crate::walls::Axis;
 
-/// Chords a whole turn of an arc is built with: a circle's, as before sketches.
-pub const SEGMENTS: usize = super::SEGMENTS;
 /// Lines one form's sketch may have.
 pub const MAX_SKETCH: usize = 25_000;
 
@@ -239,6 +238,226 @@ impl FormLine {
             }
         };
         Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(curve) })
+    }
+
+    /// The points it is built through, its numbers read by `num`: a straight line's ends, an arc's chords from the one to the
+    /// other; and whether it closes on itself (a circle, an arc back to its own start), its first point then not said again.
+    pub(super) fn points<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<(Vec<P2>, bool), String> {
+        let FormCurve::Arc { start, end, centre, through, clockwise } = &self.curve else {
+            return Ok(match chorded(&self.curve(num)?).curve {
+                crate::curves::Curve::Poly { points, closed, .. } => (points, closed),
+                other => (other.points(), false),
+            });
+        };
+        let mut pt = |p: &'a [Expr; 2]| -> Result<P2, String> { Ok(P2(num(&p[0])?, num(&p[1])?)) };
+        let (a, b) = (pt(start)?, pt(end)?);
+        let centre = centre.as_ref().map(&mut pt).transpose()?;
+        let through = through.as_ref().map(&mut pt).transpose()?;
+        let about = match centre {
+            // From the one end's distance to the other's, whatever they come to: a fillet of no radius is a corner.
+            Some(given) => Some((through.and_then(|m| super::circumcentre(a, m, b)).unwrap_or(given), *clockwise)),
+            None => arc_about(a, b, None, through, *clockwise)?,
+        };
+        let Some((centre, clockwise)) = about else { return Ok((vec![a, b], false)) };
+        let mut points = vec![a];
+        points.extend(super::shapes::arc2(a, b, centre, clockwise));
+        let whole = a.dist(b) < ONE_POINT;
+        if !whole {
+            points.push(b);
+        }
+        Ok((points, whole))
+    }
+}
+
+/// A loop of a profile with the holes in it, and the corners of its outline two of its lines meet at: the rest are an arc's
+/// chords'.
+#[derive(Clone, Debug)]
+pub(super) struct Loop {
+    pub region: Region,
+    pub breaks: Vec<usize>,
+}
+
+/// What lines are where each is listed after the one it goes on from.
+enum Rings {
+    /// They aren't listed so.
+    Loose,
+    /// They are, and can't be built: what their profile does.
+    Unsound(&'static str),
+    Sound(Vec<Loop>),
+}
+
+const NO_AREA: &str = "has no area: it needs three corners or more, or a circle";
+const CROSSES: &str = "crosses itself";
+/// The most pairs of rings and of their edges looked into for one ring crossing another; a profile of more is joined by
+/// [`crate::sketch::solve`], which has limits of its own.
+const MAX_CROSSINGS: usize = 50_000_000;
+
+/// Where `lines` are rings as they are listed, each ring's place among them: each line starts at what the one before it ends at,
+/// the same numbers and formulas, and the last ends where the first starts; a circle is a ring by itself. None where they aren't.
+fn chained(lines: &[&FormLine]) -> Option<Vec<std::ops::Range<usize>>> {
+    fn ends(l: &FormLine) -> Option<(&[Expr; 2], &[Expr; 2])> {
+        match &l.curve {
+            FormCurve::Line { start, end, .. } | FormCurve::Arc { start, end, .. } => Some((start, end)),
+            FormCurve::Circle { .. } => None,
+        }
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(l) = lines.get(i) {
+        let mut next = i + 1;
+        if let Some((start, mut at)) = ends(l) {
+            while let Some((_, end)) = lines.get(next).and_then(|l| ends(l)).filter(|(from, _)| *from == at) {
+                at = end;
+                next += 1;
+            }
+            if at != start {
+                return None;
+            }
+        }
+        out.push(i..next);
+        i = next;
+    }
+    Some(out)
+}
+
+/// The loops `lines` are as they are listed ([`chained`]), `drawn` the points each is built through, sorted by which lies in
+/// which: two side by side are two outlines, one in an outline its hole, one in a hole an outline again.
+fn rings(lines: &[&FormLine], drawn: &[(Vec<P2>, bool)]) -> Rings {
+    fn around<'p>(points: impl Iterator<Item = &'p P2>) -> [f64; 4] {
+        points.fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
+            [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+        })
+    }
+    let Some(chains) = chained(lines) else { return Rings::Loose };
+    let mut work = chains.len().saturating_mul(chains.len());
+    if work > MAX_CROSSINGS {
+        return Rings::Loose;
+    }
+    let rings: Vec<(Vec<P2>, Vec<usize>)> = chains
+        .into_iter()
+        .map(|chain| {
+            let (mut ring, mut breaks) = (Vec::new(), Vec::new());
+            for (points, closed) in &drawn[chain] {
+                breaks.push(ring.len());
+                // An open line's last point is the next one's first.
+                ring.extend_from_slice(&points[..points.len().saturating_sub(usize::from(!closed))]);
+            }
+            super::shapes::ccw_marked(ring, breaks)
+        })
+        .collect();
+    let apart = |a: &[f64; 4], b: &[f64; 4]| a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
+    let boxes: Vec<[f64; 4]> = rings.iter().map(|(ring, _)| around(ring.iter())).collect();
+    // The rings each ring lies in.
+    let mut within: Vec<Vec<usize>> = vec![Vec::new(); rings.len()];
+    for i in 0..rings.len() {
+        for j in 0..i {
+            if apart(&boxes[i], &boxes[j]) {
+                continue;
+            }
+            // Only the edges that reach the other ring's box can cross it.
+            let near = |k: usize, other: usize| -> Vec<(P2, P2)> {
+                crate::geom::ring_edges(&rings[k].0).filter(|(a, b)| !apart(&around([*a, *b].iter()), &boxes[other])).collect()
+            };
+            let (mine, its) = (near(i, j), near(j, i));
+            work = work.saturating_add(mine.len().saturating_mul(its.len()));
+            if work > MAX_CROSSINGS {
+                return Rings::Loose;
+            }
+            if mine.iter().any(|(a, b)| its.iter().any(|(c, d)| super::segments_cross(*a, *b, *c, *d))) {
+                return Rings::Unsound(CROSSES);
+            }
+            for (inner, outer) in [(i, j), (j, i)] {
+                match lies_in(&rings[inner].0, &rings[outer].0) {
+                    Some(true) => within[inner].push(outer),
+                    Some(false) => {}
+                    None => return Rings::Unsound(CROSSES),
+                }
+            }
+        }
+    }
+    let mut out: Vec<Loop> = Vec::new();
+    let mut place = vec![usize::MAX; rings.len()];
+    for (i, (ring, breaks)) in rings.iter().enumerate().filter(|(i, _)| within[*i].len().is_multiple_of(2)) {
+        if ring.len() < 3 || crate::geom::area(ring) < 1.0 {
+            return Rings::Unsound(NO_AREA);
+        }
+        place[i] = out.len();
+        out.push(Loop { region: Region { outer: ring.clone(), holes: Vec::new() }, breaks: breaks.clone() });
+    }
+    for (i, (ring, _)) in rings.iter().enumerate().filter(|(i, _)| !within[*i].len().is_multiple_of(2)) {
+        // Of those it lies in, the innermost.
+        let of = within[i].iter().find(|j| within[**j].len() + 1 == within[i].len());
+        if let Some(l) = of.and_then(|j| out.get_mut(place[*j])) {
+            l.region.holes.push(ring.iter().rev().copied().collect());
+        }
+    }
+    if out.iter().any(|l| l.region.holes.is_empty() && super::cap(&l.region.outer).is_err()) {
+        return Rings::Unsound(CROSSES);
+    }
+    Rings::Sound(out)
+}
+
+/// Whether `ring` lies in `outer`, which it doesn't cross: by a point of it that isn't on `outer`'s edge. None where it has none.
+fn lies_in(ring: &[P2], outer: &[P2]) -> Option<bool> {
+    let middles = crate::geom::ring_edges(ring).map(|(a, b)| (a + b) * 0.5);
+    let on = |p: P2| crate::geom::ring_edges(outer).any(|(a, b)| crate::geom::dist_to_segment(p, a, b) < ONE_POINT);
+    ring.iter().copied().chain(middles).find(|p| !on(*p)).map(|p| crate::geom::contains(outer, p))
+}
+
+/// The loops `lines` make, read by `num`: as they are listed where each goes on from the one before ([`rings`]), else joined by
+/// [`crate::sketch::solve`]. Each outline is counter-clockwise, its holes clockwise. `what` names them in what is said, a
+/// profile beside the form's own sketch; none, that sketch.
+pub(super) fn loops_of<'a>(
+    lines: &[&'a FormLine],
+    what: Option<&str>,
+    num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+) -> Result<Vec<Loop>, String> {
+    let said = |e: String| match what {
+        Some(what) => format!("its {what}: {e}"),
+        None => e,
+    };
+    let name = what.unwrap_or("profile");
+    let mut drawn = Vec::with_capacity(lines.len());
+    let mut count = 0;
+    for l in lines {
+        let points = l.points(num).map_err(said)?;
+        // Each corner makes four triangles at least, two of a side and one of each end.
+        count += points.0.len();
+        if count > super::MAX_BUILT / 4 {
+            return Err(format!("its {name} would make more than {} triangles", super::MAX_BUILT));
+        }
+        drawn.push(points);
+    }
+    let why = match rings(lines, &drawn) {
+        Rings::Sound(loops) => return Ok(loops),
+        Rings::Unsound(why) => Some(why),
+        Rings::Loose => None,
+    };
+    let bits = |p: &P2| [p.0.to_bits(), p.1.to_bits()];
+    let ends: std::collections::HashSet<[u64; 2]> =
+        drawn.iter().flat_map(|(p, _)| p.first().into_iter().chain(p.last())).map(bits).collect();
+    let sketch: Vec<SketchLine> = lines
+        .iter()
+        .zip(drawn)
+        .map(|(l, (points, closed))| {
+            let curve = crate::curves::Curve::Poly { points, arcs: Vec::new(), closed };
+            SketchLine { id: l.id, guid: l.guid, ..SketchLine::from(curve) }
+        })
+        .collect();
+    match (crate::sketch::solve(&sketch), why) {
+        (Ok(solved), None) => Ok(solved
+            .regions
+            .into_iter()
+            .map(|region| {
+                let breaks = (0..region.outer.len()).filter(|i| ends.contains(&bits(&region.outer[*i]))).collect();
+                Loop { region, breaks }
+            })
+            .collect()),
+        // Rings that are listed so and cross are named where, as any lines that cross are.
+        (Err(problems), why) if why.is_none() || problems.iter().any(|p| matches!(p, Problem::Cross { .. })) => {
+            Err(said(crate::sketch::say(&problems, &crate::sketch::namer(&sketch))))
+        }
+        (_, why) => Err(format!("its {name} {}", why.unwrap_or(CROSSES))),
     }
 }
 
@@ -486,8 +705,8 @@ impl Form {
     }
 
     /// The loops its profile makes, read by `num` for a type: each outline counter-clockwise with its holes clockwise, the
-    /// first drawn first; an arc cut into chords. Refused, saying why: a number it can't read, more lines than it may have,
-    /// and the problems [`crate::sketch::solve`] names (lines that don't close, cross or overlap), each line by its id.
+    /// first drawn first; an arc cut into chords. Refused, saying why: a number it can't read, more lines than it may have, a
+    /// profile with no area, and the problems [`crate::sketch::solve`] names (lines that don't close, cross or overlap), each line by its id.
     pub fn loops<'a>(&'a self, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<Region>, String> {
         let lines: Vec<&'a FormLine> = self.boundary().collect();
         if self.sketch.len() > MAX_SKETCH {
@@ -496,59 +715,10 @@ impl Form {
         if self.sketch.iter().filter(|l| l.axis).count() > 1 {
             return Err("its sketch has more than one axis: a revolve turns about one".into());
         }
-        // A profile from before sketches (one loop of straight lines, or a circle) is built as it was then.
-        if let Some((centre, radius)) = self.circle_ref() {
-            let (x, y, r) = (num(&centre[0])?, num(&centre[1])?, num(radius)?);
-            if r <= 0.0 {
-                return Err(format!("its circle's radius is {r}; it needs one above zero"));
-            }
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
-                .map(|(s, c)| P2(x + r * c, y + r * s))
-                .collect();
-            return Ok(vec![Region { outer: ring, holes: Vec::new() }]);
-        }
-        if let Some(corners) = self.corner_refs() {
-            let ring: Vec<P2> = corners.iter().map(|[a, b]| Ok(P2(num(a)?, num(b)?))).collect::<Result<_, String>>()?;
-            let flat = ring.len() < 3 || crate::geom::area(&ring).abs() < 1.0;
-            let ring: Vec<P2> = if crate::geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-            if !flat && super::cap(&ring).is_ok() {
-                return Ok(vec![Region { outer: ring, holes: Vec::new() }]);
-            }
-            // A loop that crosses itself is named where, as any sketch's lines are; one that only folds flat has no area.
-            let crossing = match crate::sketch::solve(&lines.iter().map(|l| l.curve(num)).collect::<Result<Vec<_>, _>>()?) {
-                Ok(_) => false,
-                Err(problems) => problems.iter().any(|p| matches!(p, Problem::Cross { .. })),
-            };
-            if flat && !crossing {
-                return Err("its profile has no area: it needs three corners or more, or a circle".into());
-            }
-            if !crossing {
-                return Err("its profile crosses itself".into());
-            }
-        }
         if lines.is_empty() {
             return Err("its sketch has no lines: draw its profile".into());
         }
-        let mut drawn = Vec::with_capacity(lines.len());
-        for l in &lines {
-            drawn.push(chorded(&l.curve(num)?));
-        }
-        let solved = crate::sketch::solve(&drawn).map_err(|problems| {
-            let named: Vec<SketchLine> =
-                lines.iter().map(|l| SketchLine { id: l.id, ..SketchLine::new(P2(0.0, 0.0), P2(1.0, 0.0)) }).collect();
-            crate::sketch::say(&problems, &crate::sketch::namer(&named))
-        })?;
-        Ok(solved
-            .regions
-            .into_iter()
-            .map(|r| {
-                let ccw = |ring: Vec<P2>, want: bool| {
-                    if (crate::geom::area(&ring) > 0.0) == want { ring } else { ring.into_iter().rev().collect() }
-                };
-                Region { outer: ccw(r.outer, true), holes: r.holes.into_iter().map(|h| ccw(h, false)).collect() }
-            })
-            .collect())
+        Ok(loops_of(&lines, None, num)?.into_iter().map(|l| l.region).collect())
     }
 }
 
@@ -589,15 +759,14 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), a circle's all round: what a
-/// form is built of, and what its loops are found from. It keeps its id and GUID.
-pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
+/// A line or an arc as straight pieces, an arc's as many as keep within half a millimetre of it ([`super::sides`]), a circle's
+/// all round: what a form is built of, and what its loops are found from. It keeps its id and GUID.
+fn chorded(l: &SketchLine) -> SketchLine {
     use crate::curves::Curve;
-    let steps = |turn: f64| ((turn.abs() / 360.0 * SEGMENTS as f64) - 1e-9).ceil().max(1.0) as usize;
     let curve = match &l.curve {
         Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
             let ax = Axis::new(points[0], points[1], arcs[0]);
-            let n = steps(arcs[0]);
+            let n = super::sides(arcs[0].to_radians(), ax.radius().unwrap_or(0.0));
             let len = ax.length();
             let mut pts: Vec<P2> = (0..n).map(|k| ax.at(len * k as f64 / n as f64, 0.0)).collect();
             pts[0] = points[0];
@@ -605,8 +774,9 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
             Curve::Poly { points: pts, arcs: Vec::new(), closed: false }
         }
         Curve::Circle { centre, radius } => {
-            let ring = (0..SEGMENTS)
-                .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
+            let n = super::sides(std::f64::consts::TAU, *radius);
+            let ring = (0..n)
+                .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
                 .collect();
             Curve::Poly { points: ring, arcs: Vec::new(), closed: true }

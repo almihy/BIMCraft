@@ -6,20 +6,19 @@
 //! (Revit's default profile plane location); a Swept Blend's two at the path's start and end.
 //!
 //! Built here into triangles, every one turned out (by the solid's signed volume, whatever way it was drawn), as closed
-//! solids: a Blend's sides join its base's and top's vertices as [`mapped`] pairs them (Revit's default vertex connection,
-//! turned by `twist`, Edit Vertices' Twist); a Sweep's profile is carried along the path, mitred at each bend, capped at
+//! solids: a Blend's sides join its base's and top's vertices as [`joined`] pairs them (curve to curve where they have as many,
+//! else Revit's default vertex connection, turned by `twist`, Edit Vertices' Twist); a Sweep's profile is carried along the path, mitred at each bend, capped at
 //! an open path's ends; a Swept Blend's profile turns from the first into the second along its one line or arc.
 
 use serde::{Deserialize, Serialize};
 
-use super::sketch::{FormLine, MAX_SKETCH, SEGMENTS};
-use super::{Expr, Form, Frame};
+use super::sketch::{FormLine, MAX_SKETCH};
+use super::{Expr, Form, Frame, Pairing, shapes};
+use crate::geom::v3::{P3, add, cross, dot, mul, sub};
 use crate::geom::{P2, Region};
 use crate::model::TOL;
-use crate::sketch::SketchLine;
-use crate::view3d::{P3, add, cross, dot, mul, sub};
 
-/// Points a built ring or path may have: past it, a form is refused rather than built.
+/// Points a built path may have: past it, a form is refused rather than built.
 pub const MAX_RING: usize = 4096;
 
 /// What a form is, by what it holds.
@@ -121,18 +120,13 @@ impl Form {
     }
 }
 
-/// Lines as straight pieces, an arc's [`SEGMENTS`] to a whole turn (`sketch::chorded`).
-fn drawn<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<SketchLine>, String> {
-    lines.iter().map(|l| Ok(super::sketch::chorded(&l.curve(num)?))).collect()
-}
-
-/// The loops a profile's `lines` make, read by `num`, as a sketch's are ([`Form::loops`]): each outline counter-clockwise
-/// with its holes clockwise. `what` names the profile in what is said.
-pub fn profile_loops<'a>(
+/// The loops a profile's `lines` make, read by `num`, as a sketch's are ([`Form::loops`]). `what` names the profile in what is
+/// said.
+fn profile_lines<'a>(
     lines: &'a [FormLine],
     what: &str,
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
-) -> Result<Vec<Region>, String> {
+) -> Result<Vec<super::sketch::Loop>, String> {
     if lines.is_empty() {
         return Err(format!("its {what} has no lines: draw it"));
     }
@@ -142,31 +136,35 @@ pub fn profile_loops<'a>(
     if lines.iter().any(|l| l.axis) {
         return Err(format!("its {what} has an axis line: only a revolve's sketch has one"));
     }
-    let lines_drawn = drawn(lines, num).map_err(|e| format!("its {what}: {e}"))?;
-    let solved = crate::sketch::solve(&lines_drawn).map_err(|problems| {
-        let named: Vec<SketchLine> = lines.iter().map(|l| SketchLine { id: l.id, ..SketchLine::new(P2(0.0, 0.0), P2(1.0, 0.0)) }).collect();
-        format!("its {what}: {}", crate::sketch::say(&problems, &crate::sketch::namer(&named)))
-    })?;
-    let ccw = |ring: Vec<P2>, want: bool| if (crate::geom::area(&ring) > 0.0) == want { ring } else { ring.into_iter().rev().collect() };
-    let regions: Vec<Region> = solved
-        .regions
-        .into_iter()
-        .map(|r| Region { outer: ccw(r.outer, true), holes: r.holes.into_iter().map(|h| ccw(h, false)).collect() })
-        .collect();
-    if regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).map(Vec::len).sum::<usize>() > MAX_RING {
-        return Err(format!("its {what} has more than {MAX_RING} corners"));
-    }
-    Ok(regions)
+    super::sketch::loops_of(&lines.iter().collect::<Vec<_>>(), Some(what), num)
 }
 
-/// The one loop a Blend's end or a Swept Blend's profile makes, counter-clockwise: refused for several or a hole, as Revit's.
-pub fn one_loop<'a>(lines: &'a [FormLine], what: &str, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<P2>, String> {
-    let regions = profile_loops(lines, what, num)?;
-    match regions.as_slice() {
-        [one] if one.holes.is_empty() => Ok(one.outer.clone()),
-        _ => Err(format!(
+/// The loops a profile's `lines` make, read by `num`: each outline counter-clockwise with its holes clockwise. `what` names the
+/// profile in what is said.
+pub fn profile_loops<'a>(
+    lines: &'a [FormLine],
+    what: &str,
+    num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+) -> Result<Vec<Region>, String> {
+    Ok(profile_lines(lines, what, num)?.into_iter().map(|l| l.region).collect())
+}
+
+/// An end of a blend, or a swept blend's profile: its one loop, counter-clockwise, and the corners of it two of its curves meet
+/// at (the rest are an arc's chords').
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ended {
+    pub ring: Vec<P2>,
+    pub breaks: Vec<usize>,
+}
+
+/// The one loop a Blend's end or a Swept Blend's profile makes: refused for several or a hole, as Revit's.
+pub fn one_loop<'a>(lines: &'a [FormLine], what: &str, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Ended, String> {
+    let mut loops = profile_lines(lines, what, num)?;
+    match (loops.pop(), loops.len()) {
+        (Some(one), 0) if one.region.holes.is_empty() => Ok(Ended { ring: one.region.outer, breaks: one.breaks }),
+        (_, more) => Err(format!(
             "its {what} makes {} loops (or a hole): a blend's ends and a swept blend's profiles are one loop each",
-            regions.len().max(2)
+            (more + 1).max(2)
         )),
     }
 }
@@ -195,24 +193,20 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     if lines.iter().any(|l| l.axis) {
         return Err("its path has an axis line: only a revolve's sketch has one".into());
     }
-    let curves: Vec<SketchLine> = lines.iter().map(|l| l.curve(num)).collect::<Result<_, _>>().map_err(|e| format!("its path: {e}"))?;
+    // Each line's chords, start to end, and whether it closes on itself.
+    let mut pieces: Vec<(Vec<P2>, bool)> =
+        lines.iter().map(|l| l.points(num)).collect::<Result<_, _>>().map_err(|e| format!("its path: {e}"))?;
     // A lone circle: a closed path round it.
-    if let [one] = curves.as_slice()
-        && let crate::curves::Curve::Circle { centre, radius } = &one.curve
-    {
-        let points: Vec<P2> = (0..SEGMENTS)
-            .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
-            .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
-            .collect();
+    if let [(points, true)] = pieces.as_mut_slice() {
+        let points = std::mem::take(points);
         let way = (points[1] - points[0]).unit();
         let path = Path { at: (points[0] + points[1]) * 0.5, way, end_way: way, points, closed: true };
         return checked(path);
     }
-    if curves.iter().any(|c| matches!(c.curve, crate::curves::Curve::Circle { .. })) {
+    if pieces.iter().any(|(_, closed)| *closed) {
         return Err("its path has a circle among other lines: a path is one chain of lines and arcs, or one circle".into());
     }
-    // Each line's chords, start to end.
-    let pieces: Vec<Vec<P2>> = curves.iter().map(|c| super::sketch::chorded(c).curve.points()).collect();
+    let pieces: Vec<Vec<P2>> = pieces.into_iter().map(|(points, _)| points).collect();
     for (k, p) in pieces.iter().enumerate() {
         let len: f64 = p.windows(2).map(|w| w[0].dist(w[1])).sum();
         if p.len() < 2 || len <= TOL {
@@ -439,6 +433,17 @@ pub fn mapped(a: &[P2], b: &[P2], twist: i32) -> (Vec<P2>, Vec<P2>) {
     (oa, ob)
 }
 
+/// The ends of a blend, `a` and `b`, corner to corner as its sides join them: curve to curve where they have as many, as Revit
+/// rules them, or by their lengths where `pairing` says so ([`shapes::paired`]); else each corner of one to the nearest of the
+/// other ([`mapped`]). `b` starts `twist` further on.
+fn joined(a: &Ended, b: &Ended, twist: i32, pairing: Option<Pairing>) -> (Vec<P2>, Vec<P2>) {
+    match pairing {
+        Some(Pairing::ByLength) => shapes::paired((&a.ring, &[]), (&b.ring, &[]), twist),
+        None if a.breaks.len() == b.breaks.len() => shapes::paired((&a.ring, &a.breaks), (&b.ring, &b.breaks), twist),
+        None => mapped(&a.ring, &b.ring, twist),
+    }
+}
+
 /// A ring's middle: its corners' mean.
 fn middle(ring: &[P2]) -> P2 {
     let n = ring.len().max(1) as f64;
@@ -457,11 +462,27 @@ fn cap(ring: &[P2]) -> Result<Vec<[usize; 3]>, String> {
     let index: Vec<usize> = t.points.iter().map(|p| nearest(*p)).collect();
     let tris: Vec<[usize; 3]> =
         t.triangles.iter().map(|[a, b, c]| [index[*a], index[*b], index[*c]]).filter(|[a, b, c]| a != b && b != c && a != c).collect();
-    if tris.is_empty() {
+    // Corners nearer than a triangulation tells apart leave a part of it uncovered.
+    let covered: f64 = tris.iter().map(|[a, b, c]| (ring[*b] - ring[*a]).cross(ring[*c] - ring[*a]) / 2.0).sum();
+    let area = crate::geom::area(ring);
+    if tris.is_empty() || (covered - area).abs() > 1e-6 * area + 1e-3 {
         return Err("its profile crosses itself".into());
     }
     Ok(tris)
 }
+
+/// The triangles that cap an end of a blend: `ring`, its corners as the sides join them, so no side ends part way along a cap;
+/// or, where that can't be cut into triangles, the ring as it was drawn, `own`.
+fn lid(ring: &[P2], own: &Ended) -> Result<Vec<[P2; 3]>, String> {
+    let of = |ring: &[P2], tris: Vec<[usize; 3]>| tris.into_iter().map(|t| t.map(|i| ring[i])).collect();
+    match cap(ring) {
+        Ok(tris) => Ok(of(ring, tris)),
+        Err(e) => super::cap(&own.ring).map(|tris| of(&own.ring, tris)).map_err(|_| e),
+    }
+}
+
+/// The least volume a solid has, mm³: less is a form folded flat, not a thin one.
+const LEAST: f64 = 1e-6;
 
 /// Triangles of a closed solid turned out by its signed volume; refused where it has none, or is too big.
 fn closed(mut tris: Vec<[P3; 3]>) -> Result<Vec<[P3; 3]>, String> {
@@ -472,7 +493,7 @@ fn closed(mut tris: Vec<[P3; 3]>) -> Result<Vec<[P3; 3]>, String> {
         return Err("it reaches past where the model may go".into());
     }
     let volume: f64 = tris.iter().map(|[a, b, c]| dot(*a, cross(*b, *c))).sum::<f64>() / 6.0;
-    if !volume.is_finite() || volume.abs() < 1.0 {
+    if !volume.is_finite() || volume.abs() < LEAST {
         return Err("it has no volume".into());
     }
     if volume < 0.0 {
@@ -481,28 +502,36 @@ fn closed(mut tris: Vec<[P3; 3]>) -> Result<Vec<[P3; 3]>, String> {
     Ok(tris)
 }
 
-/// Rings `a` (at `from`) and `b` (at `to`) of a Blend on `frame`, mapped ([`mapped`]): its triangles, turned out.
-pub fn blend(a: &[P2], b: &[P2], (from, to): (f64, f64), twist: i32, frame: &Frame) -> Result<Vec<[P3; 3]>, String> {
-    let (ra, rb) = mapped(a, b, twist);
-    if ra.len() > MAX_RING {
-        return Err(format!("its ends together have more than {MAX_RING} corners"));
-    }
+/// Ends `a` (at `from`) and `b` (at `to`) of a Blend on `frame`, joined by `pairing` ([`joined`]), `b` turned on by `twist`: its
+/// triangles, turned out.
+pub fn blend(
+    a: &Ended,
+    b: &Ended,
+    (from, to): (f64, f64),
+    twist: i32,
+    pairing: Option<Pairing>,
+    frame: &Frame,
+) -> Result<Vec<[P3; 3]>, String> {
+    super::too_fine((a.ring.len() + b.ring.len()).saturating_mul(4), "blend")?;
+    let (ra, rb) = joined(a, b, twist, pairing);
     let base: Vec<P3> = ra.iter().map(|p| frame.point(*p, from)).collect();
     let top: Vec<P3> = rb.iter().map(|p| frame.point(*p, to)).collect();
     let mut tris = Vec::new();
-    for [x, y, z] in cap(&ra)? {
-        tris.push([base[x], base[z], base[y]]);
+    for t in lid(&ra, a)? {
+        let [x, y, z] = t.map(|p| frame.point(p, from));
+        tris.push([x, z, y]);
     }
-    for [x, y, z] in cap(&rb)? {
-        tris.push([top[x], top[y], top[z]]);
+    for t in lid(&rb, b)? {
+        tris.push(t.map(|p| frame.point(p, to)));
     }
-    bands(&mut tris, &[base, top], false);
+    bands(&mut tris, &[base, top], false, false);
     closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())
 }
 
 /// Each quad between ring `k` and ring `k + 1` of `rings` (all of one count) as two triangles; `wrap`, the last back to the
-/// first.
-fn bands(tris: &mut Vec<[P3; 3]>, rings: &[Vec<P3>], wrap: bool) {
+/// first. It is cut from a corner of ring `k` to the next one of ring `k + 1`, or with `back` to the one before: where a side
+/// isn't flat, that is part of its shape.
+fn bands(tris: &mut Vec<[P3; 3]>, rings: &[Vec<P3>], wrap: bool, back: bool) {
     let n = rings.len();
     let steps = if wrap { n } else { n.saturating_sub(1) };
     for k in 0..steps {
@@ -510,8 +539,13 @@ fn bands(tris: &mut Vec<[P3; 3]>, rings: &[Vec<P3>], wrap: bool) {
         let m = r0.len().min(r1.len());
         for i in 0..m {
             let j = (i + 1) % m;
-            tris.push([r0[i], r0[j], r1[j]]);
-            tris.push([r0[i], r1[j], r1[i]]);
+            if back {
+                tris.push([r0[i], r0[j], r1[i]]);
+                tris.push([r0[j], r1[j], r1[i]]);
+            } else {
+                tris.push([r0[i], r0[j], r1[j]]);
+                tris.push([r0[i], r1[j], r1[i]]);
+            }
         }
     }
 }
@@ -624,7 +658,7 @@ pub fn sweep(regions: &[Region], path: &Path, host: &Frame) -> Result<(Vec<[P3; 
     let mut tris = Vec::new();
     for ring in &rings {
         let along: Vec<Vec<P3>> = st.iter().map(|s| ring.iter().map(|q| placed(s, *q)).collect()).collect();
-        bands(&mut tris, &along, path.closed);
+        bands(&mut tris, &along, path.closed, false);
     }
     if !path.closed {
         let (first, last) = (&st[0], &st[st.len() - 1]);
@@ -642,9 +676,17 @@ pub fn sweep(regions: &[Region], path: &Path, host: &Frame) -> Result<(Vec<[P3; 
 }
 
 /// A Swept Blend: profile `a` at `path`'s start turning into `b` at its end (each one loop, in its profile plane's axes,
-/// mapped as a Blend's), its triangles turned out.
-pub fn swept_blend(a: &[P2], b: &[P2], twist: i32, path: &Path, host: &Frame) -> Result<(Vec<[P3; 3]>, Option<Plan>), String> {
-    let (ra, rb) = mapped(a, b, twist);
+/// joined as a Blend's), its triangles turned out. Its sides are cut the way a sweep in space cuts them
+/// ([`shapes::along_holed`]), which goes round its profile looking along the path.
+pub fn swept_blend(
+    a: &Ended,
+    b: &Ended,
+    twist: i32,
+    pairing: Option<Pairing>,
+    path: &Path,
+    host: &Frame,
+) -> Result<(Vec<[P3; 3]>, Option<Plan>), String> {
+    let (ra, rb) = joined(a, b, twist, pairing);
     if path.closed {
         return Err("its path closes: a swept blend's path is one line or one arc".into());
     }
@@ -673,16 +715,26 @@ pub fn swept_blend(a: &[P2], b: &[P2], twist: i32, path: &Path, host: &Frame) ->
         rings.push(local.iter().map(|q| placed(s, *q)).collect::<Vec<P3>>());
     }
     let mut tris = Vec::new();
-    bands(&mut tris, &rings, false);
+    bands(&mut tris, &rings, false, true);
     let (first, last) = (&st[0], &st[st.len() - 1]);
-    for [x, y, z] in cap(&ra)? {
-        tris.push([placed(first, ra[x]), placed(first, ra[z]), placed(first, ra[y])]);
+    for t in lid(&ra, a)? {
+        let [x, y, z] = t.map(|p| placed(first, p));
+        tris.push([x, z, y]);
     }
-    for [x, y, z] in cap(&rb)? {
-        tris.push([placed(last, rb[x]), placed(last, rb[y]), placed(last, rb[z])]);
+    for t in lid(&rb, b)? {
+        tris.push(t.map(|p| placed(last, p)));
     }
     let plan = band(&st, &spans, false, host);
     Ok((closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())?, plan))
+}
+
+/// The plane `form` is sketched on: its `host`, or, for a revolve or a sweep that says how far along its normal (`at`), that far
+/// off it.
+pub(crate) fn drawn_at<'a>(form: &'a Form, host: &Frame, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Frame, String> {
+    match &form.at {
+        Some(at) if form.revolves() || form.kind().swept() => Ok(Frame { origin: host.point(P2(0.0, 0.0), num(at)?), ..*host }),
+        _ => Ok(*host),
+    }
 }
 
 /// Form `form`'s triangles when it is a Blend, a Sweep or a Swept Blend (none for another kind), on `host`, its numbers
@@ -692,16 +744,18 @@ pub(crate) fn build<'a>(
     host: &Frame,
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
 ) -> Result<Option<Built>, String> {
+    let host = &drawn_at(form, host, num)?;
     let tris = match form.kind() {
         FormKind::Extrusion | FormKind::Revolve | FormKind::Sweep3d => return Ok(None),
         FormKind::Blend => {
             let base = one_loop(&form.sketch, "base", num)?;
             let top = one_loop(&form.top, "top", num)?;
             let (from, to) = (num(&form.from)?, num(&form.to)?);
-            if (to - from).abs() <= TOL {
+            // Either may be the higher: a blend may run down.
+            if to == from {
                 return Err(format!("its ends are at one place: first end {from}, second end {to}"));
             }
-            (blend(&base, &top, (from, to), form.twist, host)?, None)
+            (blend(&base, &top, (from, to), form.twist, form.pairing, host)?, None)
         }
         FormKind::Sweep => {
             let p = path(&form.sketch, num)?;
@@ -717,7 +771,7 @@ pub(crate) fn build<'a>(
             let (profile, end) = form.sweep.as_ref().map(|s| (s.profile.as_slice(), s.end.as_slice())).unwrap_or_default();
             let a = one_loop(profile, "first profile", num)?;
             let b = one_loop(end, "second profile", num)?;
-            swept_blend(&a, &b, form.twist, &p, host)?
+            swept_blend(&a, &b, form.twist, form.pairing, &p, host)?
         }
     };
     Ok(Some(tris))
@@ -727,11 +781,12 @@ pub(crate) fn build<'a>(
 /// none for another kind or a path that doesn't chain.
 pub fn profile_frames<'a>(form: &'a Form, host: &Frame, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Vec<Frame> {
     let Ok(p) = path(&form.sketch, num) else { return Vec::new() };
+    let Ok(host) = drawn_at(form, host, num) else { return Vec::new() };
     match form.kind() {
-        FormKind::Sweep => vec![profile_frame(host, p.at, p.way)],
+        FormKind::Sweep => vec![profile_frame(&host, p.at, p.way)],
         FormKind::SweptBlend => {
             let n = p.points.len();
-            vec![profile_frame(host, p.points[0], (p.points[1] - p.points[0]).unit()), profile_frame(host, p.points[n - 1], p.end_way)]
+            vec![profile_frame(&host, p.points[0], (p.points[1] - p.points[0]).unit()), profile_frame(&host, p.points[n - 1], p.end_way)]
         }
         _ => Vec::new(),
     }

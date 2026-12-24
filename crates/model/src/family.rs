@@ -128,21 +128,11 @@ impl Category {
         Category::Rack,
     ];
 
-    /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
-    /// building (a door, a window, casework, equipment, a generic model) is; what stands in a room or on a wall (furniture,
-    /// fixtures, devices, light fittings) is shown beyond the line and never cut.
+    /// Whether a section cuts a family of it, poché where its plane passes through a form, as Revit's cuttable categories are: a
+    /// door, a window, casework and a generic model are; what stands in a room or on a wall (furniture, fixtures, equipment,
+    /// devices, light fittings) and what joins pipes is shown beyond the line and never cut, unless its family says so.
     pub fn cut(self) -> bool {
-        matches!(
-            self,
-            Category::Door
-                | Category::Window
-                | Category::Casework
-                | Category::Generic
-                | Category::Equipment
-                | Category::Rack
-                | Category::PipeFitting
-                | Category::PipeAccessory
-        )
+        matches!(self, Category::Door | Category::Window | Category::Casework | Category::Generic)
     }
 
     /// How IFC writes a component of it: the product's class, its predefined type, and the object type a proxy carries where
@@ -1911,7 +1901,8 @@ fn unit_word(chars: &[char]) -> Option<usize> {
 }
 
 /// A formula, read.
-pub(crate) enum Node {
+#[doc(hidden)]
+pub enum Node {
     Number(f64),
     Name(String),
     Minus(Box<Node>),
@@ -3272,7 +3263,8 @@ impl Family {
                 Cow::Owned(f) => f.build(&v, &mut HashMap::new(), &mut cuts),
             };
             built += pieces.map_err(who)?.iter().map(|p| p.tris.len()).sum::<usize>();
-            if !self.nested_instances.is_empty() && !self.places_a_missing_type(t) {
+            // A type drawn as Revit made it has its nested parts in its own forms.
+            if !self.nested_instances.is_empty() && !self.draws_snapshot_forms(t) && !self.places_a_missing_type(t) {
                 // Counted for each type on its own, as each is drawn.
                 let mut meter = nested::Meter::default();
                 // A shared family's copy is the project's own, counted there: it is built here only for its faults, as the
@@ -3561,17 +3553,8 @@ impl Family {
         Ok(out)
     }
 
-<<<<<<< HEAD
-    /// Its visible forms' solids in type `type_name` (those of no type, and those of it), sized by `values`, less what its
-    /// voids cut.
-    pub fn pieces(&self, type_name: &str, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>, String> {
-        self.pieces_with(type_name, values, &|_| None)
-||||||| 445c3dcfb
-    /// Its visible forms' solids, sized by `values`, less what its voids cut.
-    pub fn pieces(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>, String> {
-        self.build(values, &mut HashMap::new(), &mut csg::Meter::default())
-=======
-    /// Its visible forms' solids, sized by `values`, less what its voids cut.
+    /// Its visible forms' solids, sized by `values`, less what its voids cut: those of the type `values` are of ([`TYPE_KEY`]),
+    /// as Revit made them where that type draws Revit's result ([`Family::draws_snapshot_forms`]).
     pub fn pieces(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>, String> {
         self.pieces_at(values, None)
     }
@@ -3587,214 +3570,36 @@ impl Family {
         placement: Option<&crate::adaptive::Placement>,
         meter: &mut nested::Meter,
     ) -> Result<Vec<Piece>, String> {
+        let snapshot = if meter.nested() {
+            self.draws_revit_forms(type_of(values), values, wall_of(values))
+        } else {
+            self.draws_snapshot_forms(type_of(values))
+        };
+        self.pieces_drawn(snapshot, values, placement, meter)
+    }
+
+    /// [`Family::pieces_metered`] of Revit's own result (`snapshot`), which has its nested instances' solids among its own, or of
+    /// what its definition builds.
+    fn pieces_drawn(
+        &self,
+        snapshot: bool,
+        values: &BTreeMap<String, Val>,
+        placement: Option<&crate::adaptive::Placement>,
+        meter: &mut nested::Meter,
+    ) -> Result<Vec<Piece>, String> {
         let flexed = self.flexed(values).map_err(|e| e.to_string())?;
-        let mut pieces = flexed.build(values, &mut HashMap::new(), &mut csg::Meter::default())?;
-        pieces.extend(flexed.nested_pieces(values, meter)?);
+        let mut pieces = flexed.build_drawn(snapshot, values, &mut HashMap::new(), &mut csg::Meter::default())?;
+        if !snapshot {
+            pieces.extend(flexed.nested_pieces(values, meter)?);
+        }
         if let Some(definition) = &self.adaptive {
             pieces.extend(definition.evaluate(values, placement.unwrap_or(&definition.preview)).pieces());
         }
         Ok(pieces)
->>>>>>> bim-par-upstream-moved-s1b
     }
 
-<<<<<<< HEAD
-    /// [`Family::pieces`] with its nested parts, the families they are of found by `others` (the project's).
-    pub fn pieces_with(&self, type_name: &str, values: &BTreeMap<String, Val>, others: Others) -> Result<Vec<Piece>, String> {
-        let snapshot = self.draws_snapshot_forms(type_name);
-        self.build(
-            type_name,
-            values,
-            &mut HashMap::new(),
-            &mut csg::Meter::default(),
-            Build { snapshot, others, depth: 0, spent: &std::cell::Cell::new(0) },
-        )
-    }
-
-    /// The marks of its visible symbols in `view` and type `type_name`, sized by `values`, in its own axes, drawn at detail
-    /// level `detail` ([`Symbol::drawn_at`]; none, at any): an arc as a polyline of short chords, a label as its anchor
-    /// (lettered by [`lettering`] where it is placed), a dot as it is. A `plan` mark's points are (x, y), a `front` one's
-    /// (x, z) and a `side` one's (y, z).
-    pub fn marks(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        view: SymbolView,
-        detail: Option<crate::graphics::Detail>,
-    ) -> Result<Vec<Mark>, String> {
-        self.marks_as(type_name, values, view, detail, self.draws_snapshot(type_name))
-    }
-
-    /// [`Family::marks`] of its `snapshot` symbols (Revit's result) or of its others (its definition's), as `snapshot` says.
-    fn marks_as(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        view: SymbolView,
-        detail: Option<crate::graphics::Detail>,
-        snapshot: bool,
-    ) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_as_styled(type_name, values, view, detail, snapshot)?.into_iter().map(|(m, _)| m).collect())
-    }
-
-    /// [`Family::marks_as`], each mark with the subcategory of the symbol it came from.
-    fn marks_as_styled(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        view: SymbolView,
-        detail: Option<crate::graphics::Detail>,
-        snapshot: bool,
-    ) -> Result<Vec<Marked>, String> {
-        self.marks_where_styled(values, &|y: &Symbol| {
-            y.view == view && y.of_type(type_name) && y.snapshot == snapshot && detail.is_none_or(|d| y.drawn_at(d))
-        })
-    }
-
-    /// The marks of all its symbols type `type_name` draws, whatever view and detail level draws them: what checks them.
-    pub fn all_marks(&self, type_name: &str, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
-        let which = self.draws_snapshot(type_name);
-        self.marks_where(values, &|y: &Symbol| y.of_type(type_name) && y.snapshot == which)
-    }
-
-    /// [`Family::marks`] with its nested parts' own symbols that lie in `view` placed where they stand (in a type drawn from
-    /// its definition: Revit's result has them already), the families they are of its own ([`Family::embedded`]) or `others`.
-    pub fn marks_with(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        view: SymbolView,
-        detail: Option<crate::graphics::Detail>,
-        others: Others,
-    ) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_styled(type_name, values, view, detail, others)?.into_iter().map(|(m, _)| m).collect())
-    }
-
-    /// [`Family::marks_with`], each mark with the subcategory of the symbol it came from (a nested part's, its own family's): what
-    /// the pens, colour and pattern it is drawn in come from.
-    pub fn marks_styled(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        view: SymbolView,
-        detail: Option<crate::graphics::Detail>,
-        others: Others,
-    ) -> Result<Vec<Marked>, String> {
-        let mut out = self.marks_as_styled(type_name, values, view, detail, self.draws_snapshot(type_name))?;
-        if !self.draws_snapshot(type_name) {
-            self.nested_marks_styled(type_name, values, (view, detail), others, (0, &std::cell::Cell::new(0)), &mut out)?;
-        }
-        Ok(out)
-    }
-
-    /// Its nested parts' marks in `view` in type `type_name`, in its axes, onto `out`: each of the part's own symbols whose
-    /// view faces the way this one does (a part's plan symbols in a parent's plan where it stands upright, and in the
-    /// parent's front where it is turned onto a face), there, and drawn at `detail`.
-    pub(crate) fn nested_marks(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        at: (SymbolView, Option<crate::graphics::Detail>),
-        others: Others,
-        depth: (usize, &std::cell::Cell<usize>),
-        out: &mut Vec<Mark>,
-    ) -> Result<(), String> {
-        let mut styled = Vec::new();
-        self.nested_marks_styled(type_name, values, at, others, depth, &mut styled)?;
-        out.extend(styled.into_iter().map(|(m, _)| m));
-        Ok(())
-    }
-
-    /// [`Family::nested_marks`], each mark with the subcategory of the symbol it came from.
-    fn nested_marks_styled(
-        &self,
-        type_name: &str,
-        values: &BTreeMap<String, Val>,
-        (view, detail): (SymbolView, Option<crate::graphics::Detail>),
-        others: Others,
-        (depth, spent): (usize, &std::cell::Cell<usize>),
-        out: &mut Vec<Marked>,
-    ) -> Result<(), String> {
-        if self.nested.is_empty() {
-            return Ok(());
-        }
-        if depth >= MAX_NESTING {
-            return Err(format!("nested more than {MAX_NESTING} deep"));
-        }
-        let mut read = HashMap::new();
-        for (i, n) in self.nested.iter().enumerate().filter(|(_, n)| n.of_type(type_name)) {
-            let said = |e: String| format!("nested part {} ({}): {e}", i + 1, n.family);
-            let seen = |s: Show| match view {
-                SymbolView::Plan => s.plan,
-                SymbolView::Front => s.front,
-                SymbolView::Side => s.side,
-            };
-            if n.show.is_some_and(|s| !seen(s) || detail.is_some_and(|d| !s.at(d))) {
-                continue;
-            }
-            if let Some(v) = &n.visible
-                && number(v, values, &mut read).map_err(said)? == 0.0
-            {
-                continue;
-            }
-            let Some(inner) = self.nested_family(&n.family, others) else { continue };
-            spent.set(spent.get() + 1);
-            if spent.get() > MAX_NESTED {
-                return Err(format!("it draws more than {MAX_NESTED} nested parts in all"));
-            }
-            let (at, axes) = nested_frame(n, values, &mut read).map_err(said)?;
-            let mut given = BTreeMap::new();
-            for (k, e) in &n.params {
-                given.insert(k.clone(), number(e, values, &mut read).map_err(said)?);
-            }
-            let wall = match values.get(WALL) {
-                Some(Val::Number(x)) => *x,
-                _ => DEFAULT_WALL,
-            };
-            let inner_type = n.type_for(type_name);
-            let inner_values = inner.values_given(inner_type, &given, wall).map_err(said)?;
-            let revit = inner.draws_revit_result(inner_type, &inner_values, wall);
-            let scale = nested_scale(n, values, &mut read).map_err(said)?;
-            // The way each of its views faces in this family's axes, and which of this one's: a view of the part is drawn
-            // where it is square to the view being drawn, however it is turned.
-            let faces = view.normal();
-            for inner_view in [SymbolView::Plan, SymbolView::Front, SymbolView::Side] {
-                if crate::geom::v3::dot(axes[inner_view.axis()], faces).abs() < 1.0 - 1e-6 {
-                    continue;
-                }
-                let mut marks = inner.marks_as_styled(inner_type, &inner_values, inner_view, detail, revit).map_err(said)?;
-                if !revit {
-                    inner
-                        .nested_marks_styled(inner_type, &inner_values, (inner_view, detail), others, (depth + 1, spent), &mut marks)
-                        .map_err(said)?;
-                }
-                let place = |q: P2| {
-                    let p = inner_view.lift(q);
-                    let p = add(at, add(add(mul(axes[0], p[0]), mul(axes[1], p[1])), mul(axes[2], p[2])));
-                    view.flat(p)
-                };
-                out.extend(marks.iter().map(|(m, sub)| (m.scaled(scale).map(place), sub.clone())));
-            }
-            if out.len() > MAX_SYMBOLS * 4 {
-                return Err(said(format!("its nested parts draw more than {} marks", MAX_SYMBOLS * 4)));
-            }
-        }
-        Ok(())
-    }
-
-    /// The marks of its visible symbols `pick` keeps, sized by `values`, each worked out and checked.
-    fn marks_where<'a>(&'a self, values: &BTreeMap<String, Val>, pick: &dyn Fn(&Symbol) -> bool) -> Result<Vec<Mark>, String> {
-        Ok(self.marks_where_styled(values, pick)?.into_iter().map(|(m, _)| m).collect())
-    }
-
-    /// [`Family::marks_where`], each mark with the subcategory of the symbol it came from.
-    fn marks_where_styled<'a>(&'a self, values: &BTreeMap<String, Val>, pick: &dyn Fn(&Symbol) -> bool) -> Result<Vec<Marked>, String> {
-||||||| 445c3dcfb
-    /// The marks of its visible symbols, sized by `values`, in its own axes: an arc as a polyline of short chords, a label
-    /// a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
-    pub fn marks<'a>(&'a self, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
-=======
-    /// The marks of its visible symbols, sized by `values`, in its own axes: an arc as a polyline of short chords, a label
-    /// a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
+    /// The marks its plan draws, sized by `values`, in its own axes, whatever detail level draws them: an arc as a polyline of
+    /// short chords, a label as its anchor (lettered by [`lettering`] where it is placed), a dot as it is.
     pub fn marks(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Mark>, String> {
         Ok(self.marks_tagged(values)?.into_iter().map(|(m, _)| m).collect())
     }
@@ -3806,25 +3611,78 @@ impl Family {
         crate::graphics::subcategories(parent).find(|s| s.name.eq_ignore_ascii_case(name.trim())).map(|s| s.key)
     }
 
-    /// [`Family::marks`], each with the subcategory key it is drawn in (none, its category).
-    pub fn marks_tagged(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Tagged>, String> {
-        self.marks_metered(values, None, &mut nested::Meter::default())
+    /// [`Family::marks`], each mark with the subcategory of the symbol it came from (a nested part's, its own family's): what the
+    /// pens, colour and pattern it is drawn in come from.
+    pub fn marks_tagged(&self, values: &BTreeMap<String, Val>) -> Result<Vec<Marked>, String> {
+        self.marks_view(values, SymbolView::Plan, None)
     }
 
     /// [`Family::marks_tagged`] that a view at detail level `detail` draws: each symbol's Visibility Settings, a nested
     /// instance's over its family's symbols, and with none Medium and Fine ([`visibility::SYMBOL_DEFAULT`]).
-    pub fn marks_in(&self, values: &BTreeMap<String, Val>, detail: crate::graphics::Detail) -> Result<Vec<Tagged>, String> {
-        self.marks_metered(values, Some(detail), &mut nested::Meter::default())
+    pub fn marks_in(&self, values: &BTreeMap<String, Val>, detail: crate::graphics::Detail) -> Result<Vec<Marked>, String> {
+        self.marks_view(values, SymbolView::Plan, Some(detail))
     }
 
-    /// [`Family::marks_tagged`], at `detail` if it says (else every symbol), its nested instances' counted by `meter`.
-    pub(crate) fn marks_metered<'a>(
-        &'a self,
+    /// The marks `view` draws at detail level `detail` (none, whatever level draws them), its nested instances' that face the way
+    /// it does among them. A `plan` mark's points are (x, y), a `front` one's (x, z) and a `side` one's (y, z).
+    pub fn marks_view(
+        &self,
         values: &BTreeMap<String, Val>,
+        view: SymbolView,
+        detail: Option<crate::graphics::Detail>,
+    ) -> Result<Vec<Marked>, String> {
+        self.marks_metered(values, view, detail, &mut nested::Meter::default())
+    }
+
+    /// [`Family::marks_view`], its nested instances' counted by `meter`.
+    pub(crate) fn marks_metered(
+        &self,
+        values: &BTreeMap<String, Val>,
+        view: SymbolView,
         detail: Option<crate::graphics::Detail>,
         meter: &mut nested::Meter,
-    ) -> Result<Vec<Tagged>, String> {
->>>>>>> bim-par-upstream-moved-s1b
+    ) -> Result<Vec<Marked>, String> {
+        let snapshot = if meter.nested() {
+            self.draws_revit_result(type_of(values), values, wall_of(values))
+        } else {
+            self.draws_snapshot(type_of(values))
+        };
+        self.marks_drawn(snapshot, values, view, detail, meter)
+    }
+
+    /// [`Family::marks_metered`] of Revit's own result (`snapshot`), which has its nested instances' symbols among its own, or of
+    /// what its definition draws.
+    fn marks_drawn(
+        &self,
+        snapshot: bool,
+        values: &BTreeMap<String, Val>,
+        view: SymbolView,
+        detail: Option<crate::graphics::Detail>,
+        meter: &mut nested::Meter,
+    ) -> Result<Vec<Marked>, String> {
+        let of = type_of(values);
+        let mut out = self.marks_where(values, &|y: &Symbol| {
+            y.view == view && y.of_type(of) && y.snapshot == snapshot && detail.is_none_or(|d| y.drawn_at(d))
+        })?;
+        if !snapshot {
+            out.extend(self.nested_marks(values, view, detail, meter)?);
+        }
+        Ok(out)
+    }
+
+    /// Whether what is its own can be built and drawn, in every view, for a component's or an opening's `values`: its forms, less
+    /// what cuts them, and its symbols. Its nested instances are left out: one that can't be built is its family's fault
+    /// ([`Family::faults`]), which a saved project may hold.
+    pub fn builds(&self, values: &BTreeMap<String, Val>) -> Result<(), String> {
+        let flexed = self.flexed(values).map_err(|e| e.to_string())?;
+        flexed.build(values, &mut HashMap::new(), &mut csg::Meter::default())?;
+        let of = type_of(values);
+        let which = self.draws_snapshot(of);
+        self.marks_where(values, &|y: &Symbol| y.of_type(of) && y.snapshot == which).map(|_| ())
+    }
+
+    /// The marks of its own visible symbols `pick` keeps, sized by `values`, each worked out and checked.
+    fn marks_where<'a>(&'a self, values: &BTreeMap<String, Val>, pick: &dyn Fn(&Symbol) -> bool) -> Result<Vec<Marked>, String> {
         let mut read = HashMap::new();
         let mut out = Vec::new();
         for (i, sym) in self.symbols.iter().enumerate() {
@@ -3846,25 +3704,13 @@ impl Family {
             {
                 continue;
             }
-            if let Some(d) = detail
-                && !sym.visibility.unwrap_or(visibility::SYMBOL_DEFAULT).at(d)
-            {
-                continue;
-            }
-            let sub = sym.subcategory.as_deref().and_then(|n| self.subcategory_key(n));
             let mut n = |e: &'a Expr| number(e, values, &mut read).map_err(said);
             if let Some(c) = &sym.dot {
                 let (centre, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
                 if r <= 0.0 {
                     return Err(said(format!("its dot has radius {r}; it needs a radius above zero")));
                 }
-<<<<<<< HEAD
                 out.push((Mark::Dot { centre, radius: r }, sym.subcategory.clone()));
-||||||| 445c3dcfb
-                out.push(Mark::Dot { centre, radius: r });
-=======
-                out.push((Mark::Dot { centre, radius: r }, sub));
->>>>>>> bim-par-upstream-moved-s1b
                 continue;
             }
             if let Some(l) = &sym.text {
@@ -3872,16 +3718,8 @@ impl Family {
                 if height <= 0.0 {
                     return Err(said(format!("its text has height {height}; it needs a height above zero")));
                 }
-<<<<<<< HEAD
-                let text = said_text(&l.value, values).map_err(said)?;
-                out.push((Mark::Label { at, height, text, align: l.align }, sym.subcategory.clone()));
-||||||| 445c3dcfb
-                let text = said_text(&l.value, values).map_err(said)?;
-                out.push(Mark::Label { at, height, text, align: l.align });
-=======
                 let text = said_text(&l.value, values, &self.parameters).map_err(said)?;
-                out.push((Mark::Label { at, height, text, align: l.align }, sub));
->>>>>>> bim-par-upstream-moved-s1b
+                out.push((Mark::Label { at, height, text, align: l.align }, sym.subcategory.clone()));
                 continue;
             }
             let mut pts = Vec::new();
@@ -3901,67 +3739,58 @@ impl Family {
                     P2(centre.0 + r * c, centre.1 + r * s)
                 }));
             }
-<<<<<<< HEAD
             out.push((Mark::Line(pts), sym.subcategory.clone()));
-||||||| 445c3dcfb
-            out.push(Mark::Line(pts));
-=======
-            out.push((Mark::Line(pts), sub));
->>>>>>> bim-par-upstream-moved-s1b
         }
-        out.extend(self.nested_marks(values, detail, meter)?);
         Ok(out)
     }
 
-    /// Its visible forms' solids, sized by `values`, less what its voids cut; `read`, its formulas as
-    /// read already, and `cuts`, what the cutting may still cost.
+    /// Its own visible forms' solids in the type `values` are of, sized by them, less what cuts them, its nested instances' apart;
+    /// `read`, its formulas as read already, and `cuts`, what the cutting may still cost.
     fn build<'a>(
         &'a self,
-        type_name: &str,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
         cuts: &mut csg::Meter,
-        how: Build,
     ) -> Result<Vec<Piece>, String> {
-        let (mut out, mut voids) = (Vec::new(), Vec::new());
-        // The form each solid of `out` is of: what a measured void's `cuts` names.
-        let mut of: Vec<usize> = Vec::new();
-        for i in 0..self.forms.len() {
-            if !self.forms[i].of_type(type_name) || self.forms[i].snapshot != how.snapshot {
-                continue;
-            }
-            let what = format!("form {}", i + 1);
-            let Some(piece) = self.solid(i, values, read).map_err(|e| format!("{what}: {e}"))? else {
+        self.build_drawn(self.draws_snapshot_forms(type_of(values)), values, read, cuts)
+    }
+
+    /// [`Family::build`] of Revit's own forms (`snapshot`) or of its definition's.
+    fn build_drawn<'a>(
+        &'a self,
+        snapshot: bool,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+    ) -> Result<Vec<Piece>, String> {
+        let of = type_of(values);
+        // The solids named to cut others: each cuts with all of itself, whatever cuts it.
+        let named: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
+        let (mut solids, mut cutters) = (Vec::new(), Vec::new());
+        for (i, form) in self.forms.iter().enumerate().filter(|(_, f)| f.of_type(of) && f.snapshot == snapshot) {
+            let Some(piece) = self.solid(i, values, read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
-            if self.forms[i].void {
+            if form.void {
                 // A void that cuts its host alone (F10d) cuts none of its forms.
-                if self.forms[i].cuts().forms() {
-                    voids.push((i, out.len(), piece.tris));
+                if form.cuts().forms() {
+                    cutters.push((i, piece.tris));
                 }
             } else {
-                of.push(i);
-                out.push(piece);
+                if named.contains(&form.guid) {
+                    cutters.push((i, piece.tris.clone()));
+                }
+                solids.push((i, piece));
             }
         }
-<<<<<<< HEAD
-        // Each void cut from every solid listed before it that it reaches (Revit's `cuts` lists of before the add-in measured them
-        // don't limit it: they leave out forms its void cuts and name some it doesn't). Where they were measured
-        // (`cuts_measured`), a void that names the forms it cuts cuts those and only those, whatever their order. A cut solid is
-        // no longer one round surface, and its outline seen from above is as it was. ponytail: a notch or a hole doesn't show in
-        // plan; trace it if it must.
-        // A closed form cut by closed voids is cut on the solid kernel, a form or void that isn't closed by `csg` ([`cutting`]).
-        let voids: Vec<(usize, usize, solid_cut::Void)> =
-            voids.iter().map(|(i, before, tris)| (*i, *before, solid_cut::Void::new(*i, tris))).collect();
-        for (k, piece) in out.iter_mut().enumerate() {
-            let mine: Vec<&solid_cut::Void> = voids
-                .iter()
-                .filter(|(i, before, _)| match self.cuts_measured.then(|| self.forms[*i].cuts.as_ref()).flatten() {
-                    Some(list) => self.forms[of[k]].source.as_ref().is_some_and(|src| list.contains(src)),
-                    None => k < *before,
-                })
-                .map(|(_, _, v)| v)
-                .collect();
+        // Each solid less what cuts it ([`Family::cutters`]): the voids listed after it that it doesn't name in `uncut_by`, and
+        // what it names in `cut_by` or `joined_by`. A cut solid is no longer one round surface, and its outline seen from above is
+        // as it was. ponytail: a notch or a hole doesn't show in plan; trace it if it must.
+        // A closed form cut by closed ones is cut on the solid kernel, a form or a cutter that isn't closed by `csg` ([`solid_cut`]).
+        let cutters: Vec<solid_cut::Cutter> = cutters.iter().map(|(i, tris)| solid_cut::Cutter::new(*i, tris)).collect();
+        for (i, piece) in &mut solids {
+            let reach = solid_cut::bounds(&piece.tris);
+            let mine: Vec<&solid_cut::Cutter> = cutters.iter().filter(|c| c.meets(reach) && self.cutter_applies(*i, c.form)).collect();
             if mine.is_empty() {
                 continue;
             }
@@ -3975,143 +3804,20 @@ impl Family {
                     top,
                     round: false,
                     outline: std::mem::take(&mut piece.outline),
+                    holes: std::mem::take(&mut piece.holes),
                     material: std::mem::take(&mut piece.material),
-                    show: piece.show,
+                    vis: piece.vis,
                     subcategory: piece.subcategory.take(),
                 };
             }
         }
-        // Its nested parts: Revit's result for a type has them in its own forms already.
-        if !how.snapshot {
-            for (i, n) in self.nested.iter().enumerate().filter(|(_, n)| n.of_type(type_name)) {
-                let said = |e: String| format!("nested part {} ({}): {e}", i + 1, n.family);
-                out.extend(self.nested_pieces(n, n.type_for(type_name), values, read, cuts, how).map_err(said)?);
-||||||| 445c3dcfb
-        // Each void cut from the solids listed before it that it reaches. A cut solid is no longer one round surface,
-        // and its outline seen from above is as it was. ponytail: a notch or a hole doesn't show in plan; trace it if it must.
-        for (i, before, void) in &voids {
-            for piece in out.iter_mut().take(*before) {
-                let tris = csg::subtract(&piece.tris, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                if tris != piece.tris {
-                    let (bottom, top) = heights(&tris);
-                    *piece = Piece {
-                        caps: tris.len(),
-                        tris,
-                        bottom,
-                        top,
-                        round: false,
-                        outline: std::mem::take(&mut piece.outline),
-                        material: std::mem::take(&mut piece.material),
-                    };
-                }
-=======
-        // Each void cut from the solids listed before it that it reaches. A cut solid is no longer one round surface,
-        // and its outline seen from above is as it was. ponytail: a notch or a hole doesn't show in plan; trace it if it must.
-        for (i, before, void) in &voids {
-            for piece in out.iter_mut().take(*before) {
-                let tris = csg::subtract(&piece.tris, void, cuts).map_err(|e| format!("form {}: {e}", i + 1))?;
-                if tris != piece.tris {
-                    let (bottom, top) = heights(&tris);
-                    *piece = Piece {
-                        caps: tris.len(),
-                        tris,
-                        bottom,
-                        top,
-                        round: false,
-                        outline: std::mem::take(&mut piece.outline),
-                        holes: std::mem::take(&mut piece.holes),
-                        material: std::mem::take(&mut piece.material),
-                        vis: piece.vis,
-                    };
-                }
->>>>>>> bim-par-upstream-moved-s1b
-            }
-        }
-        out.retain(|p| !p.tris.is_empty());
-        Ok(out)
-    }
-
-    /// Nested part `n`'s solids in this family's axes, sized by this family's `values`: none where it isn't there or the
-    /// project has no family of its name.
-    fn nested_pieces<'a>(
-        &'a self,
-        n: &'a Nested,
-        inner_type: &str,
-        values: &BTreeMap<String, Val>,
-        read: &mut HashMap<&'a str, Result<Node, String>>,
-        cuts: &mut csg::Meter,
-        how: Build,
-    ) -> Result<Vec<Piece>, String> {
-        if let Some(v) = &n.visible
-            && number(v, values, read)? == 0.0
-        {
-            return Ok(Vec::new());
-        }
-        let Some(inner) = self.nested_family(&n.family, how.others) else { return Ok(Vec::new()) };
-        if how.depth >= MAX_NESTING {
-            return Err(format!("nested more than {MAX_NESTING} deep"));
-        }
-        let mut given = BTreeMap::new();
-        for (k, e) in &n.params {
-            given.insert(k.clone(), number(e, values, read)?);
-        }
-        let wall = match values.get(WALL) {
-            Some(Val::Number(x)) => *x,
-            _ => DEFAULT_WALL,
-        };
-        let inner_values = inner.values_given(inner_type, &given, wall)?;
-        how.spent.set(how.spent.get() + 1);
-        if how.spent.get() > MAX_NESTED {
-            return Err(format!("it builds more than {MAX_NESTED} nested parts in all"));
-        }
-        let deeper = Build {
-            snapshot: inner.draws_revit_forms(inner_type, &inner_values, wall),
-            others: how.others,
-            depth: how.depth + 1,
-            spent: how.spent,
-        };
-        let pieces = inner.build(inner_type, &inner_values, &mut HashMap::new(), cuts, deeper)?;
-        let (at, axes) = nested_frame(n, values, read)?;
-        let det = crate::geom::v3::dot(axes[0], cross(axes[1], axes[2]));
-        let mirrored = det < 0.0;
-        let scale = nested_scale(n, values, read)?;
-        let place = |p: P3| add(at, add(add(mul(axes[0], p[0] * scale), mul(axes[1], p[1] * scale)), mul(axes[2], p[2] * scale)));
-        let plan = |q: &P2| {
-            let p = place([q.0, q.1, 0.0]);
-            P2(p[0], p[1])
-        };
-        Ok(pieces
-            .into_iter()
-            .map(|pc| {
-                let tris = pc
-                    .tris
-                    .iter()
-                    .map(|[a, b, c]| if mirrored { [place(*a), place(*c), place(*b)] } else { [place(*a), place(*b), place(*c)] })
-                    .collect::<Vec<_>>();
-                // Upright, its outline from above is its own placed; turned onto a face, the hull of what it comes to.
-                let upright = axes[2] == [0.0, 0.0, 1.0];
-                let mut outline: Vec<P2> = if upright {
-                    pc.outline.iter().map(plan).collect()
-                } else {
-                    crate::geom::hull(tris.iter().flatten().map(|p: &P3| P2(p[0], p[1])).collect())
-                };
-                if mirrored && upright {
-                    outline.reverse();
-                }
-                let (bottom, top) = heights(&tris);
-                // Drawn where both its nested part's settings and its own form's say.
-                let show = match (n.show, pc.show) {
-                    (Some(a), Some(b)) => Some(a.and(b)),
-                    (a, b) => a.or(b),
-                };
-                Piece { tris, outline, bottom, top, show, ..pc }
-            })
-            .collect())
+        Ok(solids.into_iter().map(|(_, piece)| piece).filter(|p| !p.tris.is_empty()).collect())
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`
     /// says it isn't there. `read`, its formulas as read already.
-    pub(crate) fn solid<'a>(
+    #[doc(hidden)]
+    pub fn solid<'a>(
         &'a self,
         i: usize,
         values: &BTreeMap<String, Val>,
@@ -4129,247 +3835,36 @@ impl Family {
             _ => form.material.clone(),
         };
         let piece = if !form.mesh.is_empty() {
-<<<<<<< HEAD
             mesh(&form.mesh, &form.outline, material)?
-        } else if !form.path.is_empty() {
-            let holes = form.section_holes.iter().chain(&form.section_end_holes);
-            if form.path.len() > MAX_RING
-                || form.section.len() > MAX_RING
-                || form.section_end.len() > MAX_RING
-                || form.section_holes.len() + form.section_end_holes.len() > MAX_RING
-                || holes.clone().any(|h| h.len() > MAX_RING)
-            {
-                return Err(format!("its path or its profile has more than {MAX_RING} points"));
-            }
-            if !form.section_end_holes.is_empty() && form.section_end_holes.len() != form.section_holes.len() {
-                return Err("a swept blend has as many loops inside its profile at its end as at its start".into());
-            }
-            let mut pts =
-                |v: &'a [[Expr; 3]]| -> Result<Vec<P3>, String> { v.iter().map(|[a, b, c]| Ok([num(a)?, num(b)?, num(c)?])).collect() };
-            let (path, section, end) = (pts(&form.path)?, pts(&form.section)?, pts(&form.section_end)?);
-            let mut inner = Vec::new();
-            for (k, h) in form.section_holes.iter().enumerate() {
-                inner.push((k, pts(h)?, form.section_end_holes.get(k).map(|e| pts(e)).transpose()?.unwrap_or_default()));
-            }
-            let mut bends = |ring: Ring, hole: usize| -> Result<Vec<(usize, P3, P3, bool)>, String> {
-                let mut out = Vec::new();
-                for b in form.arcs.iter().filter(|b| b.ring == ring && b.hole == hole) {
-                    let [x, y, z] = b.centre.as_slice() else { return Err("an arc of a sweep has a centre of three numbers".into()) };
-                    out.push((b.edge, [num(x)?, num(y)?, num(z)?], b.normal.unwrap_or([0.0, 0.0, 1.0]), b.clockwise));
-                }
-                Ok(out)
-            };
-            let closed = path.len() > 2 && path.first() == path.last();
-            let path = shapes::bent3(path, &bends(Ring::Path, 0)?, closed);
-            let section = shapes::bent3(section, &bends(Ring::Section, 0)?, true);
-            let end = shapes::bent3(end, &bends(Ring::SectionEnd, 0)?, true);
-            let mut holes = Vec::new();
-            for (k, s, e) in inner {
-                let s = shapes::bent3(s, &bends(Ring::Section, k + 1)?, true);
-                let e = shapes::bent3(e, &bends(Ring::SectionEnd, k + 1)?, true);
-                if s.len() > MAX_RING * 4 || e.len() > MAX_RING * 4 {
-                    return Err(format!("its arcs come to more than {} points", MAX_RING * 4));
-                }
-                holes.push((s, e));
-            }
-            if section.len() > MAX_RING * 4 || path.len() > MAX_RING * 4 {
-                return Err(format!("its arcs come to more than {} points", MAX_RING * 4));
-            }
-            // Counted before it is built: a path and a profile each of thousands of points would make tens of millions.
-            let around = section.len().max(end.len()) + holes.iter().map(|(s, e)| s.len().max(e.len())).sum::<usize>();
-            too_fine(path.len().saturating_mul(around).saturating_mul(2).saturating_add(4 * section.len()), "sweep")?;
-            hulled(shapes::along_holed(&path, &section, &end, &holes)?, material)
-||||||| 445c3dcfb
-            mesh(&form.mesh, material)?
-=======
-            mesh(&form.mesh, material)?
+        } else if let Some(sweep) = &form.path3d {
+            hulled(swept_in_space(sweep, &mut num)?, material)
+        } else if !form.outline.is_empty() && !form.kind().swept() {
+            return Err("an `outline` is a `mesh`'s: a `profile` or a `circle` has its own".into());
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
             let (tris, plan) = forms::build(form, &frame, &mut num)?.unwrap_or_default();
-            let (bottom, top) = heights(&tris);
             // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.
-            let (outline, holes) =
-                plan.unwrap_or_else(|| (crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()), Vec::new()));
-            Piece { caps: tris.len(), tris, outline, holes, bottom, top, material, round: false, vis: None }
->>>>>>> bim-par-upstream-moved-s1b
+            match plan {
+                Some((outline, holes)) => outlined(tris, outline, holes, material),
+                None => hulled(tris, material),
+            }
         } else {
-<<<<<<< HEAD
-            if !form.outline.is_empty() {
-                return Err("an `outline` is a `mesh`'s: a `profile` or a `circle` has its own".into());
-            }
-            let ring: Vec<P2> = match &form.circle {
-                Some(c) => {
-                    let (x, y, r) = (num(&c.centre[0])?, num(&c.centre[1])?, num(&c.radius)?);
-                    if r <= 0.0 {
-                        return Err(format!("its circle's radius is {r}; it needs one above zero"));
-                    }
-                    let n = sides(std::f64::consts::TAU, r);
-                    (0..n).map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos()).map(|(s, c)| P2(x + r * c, y + r * s)).collect()
-                }
-                None if form.profile.len() > MAX_RING => return Err(format!("its profile has more than {MAX_RING} corners")),
-                None => form.profile.iter().map(|[a, b]| Ok(P2(num(a)?, num(b)?))).collect::<Result<_, String>>()?,
-            };
-            // Its true arcs, drawn as a circle is.
-            let mut bends = |ring: Ring, hole: usize| -> Result<Vec<(usize, P2, bool)>, String> {
-                let corners: &[[Expr; 2]] = match ring {
-                    Ring::Top => &form.top,
-                    Ring::Hole => form.holes.get(hole).map_or(&[], Vec::as_slice),
-                    _ => &form.profile,
-                };
-                let mut out = Vec::new();
-                for b in form.arcs.iter().filter(|b| b.ring == ring && b.hole == hole) {
-                    let [x, y] = b.centre.as_slice() else { return Err("an arc of a profile has a centre of two numbers".into()) };
-                    let mut centre = P2(num(x)?, num(y)?);
-                    // Through a point between its corners: the circle through the three.
-                    if let ([tx, ty], Some(a), Some(c)) =
-                        (b.through.as_slice(), corners.get(b.edge), corners.get((b.edge + 1) % corners.len().max(1)))
-                    {
-                        let (a, m, c) = (P2(num(&a[0])?, num(&a[1])?), P2(num(tx)?, num(ty)?), P2(num(&c[0])?, num(&c[1])?));
-                        if let Some(o) = circumcentre(a, m, c) {
-                            centre = o;
-                        }
-                    }
-                    out.push((b.edge, centre, b.clockwise));
-                }
-                Ok(out)
-            };
-            let (profile_bends, top_bends) = (bends(Ring::Profile, 0)?, bends(Ring::Top, 0)?);
-            let hole_bends = (0..form.holes.len()).map(|k| bends(Ring::Hole, k)).collect::<Result<Vec<_>, _>>()?;
-            let (ring, ring_breaks) = if form.circle.is_none() {
-                shapes::bent2_marked(ring, &profile_bends)
-            } else {
-                let at = (0..ring.len()).collect();
-                (ring, at)
-            };
-||||||| 445c3dcfb
-            let ring: Vec<P2> = match &form.circle {
-                Some(c) => {
-                    let (x, y, r) = (num(&c.centre[0])?, num(&c.centre[1])?, num(&c.radius)?);
-                    if r <= 0.0 {
-                        return Err(format!("its circle's radius is {r}; it needs one above zero"));
-                    }
-                    (0..SEGMENTS)
-                        .map(|k| (k as f64 * std::f64::consts::TAU / SEGMENTS as f64).sin_cos())
-                        .map(|(s, c)| P2(x + r * c, y + r * s))
-                        .collect()
-                }
-                None if form.profile.len() > MAX_PROFILE => return Err(format!("its profile has more than {MAX_PROFILE} corners")),
-                None => form.profile.iter().map(|[a, b]| Ok(P2(num(a)?, num(b)?))).collect::<Result<_, String>>()?,
-            };
-=======
             let regions = form.loops(&mut num)?;
->>>>>>> bim-par-upstream-moved-s1b
             let (from, to) = (num(&form.from)?, num(&form.to)?);
-<<<<<<< HEAD
-            if ring.len() < 3 || crate::geom::area(&ring).abs() < 1.0 {
-                return Err("its profile has no area: it needs three corners or more, or a circle".into());
-            }
-            // A blend may run down: its profile at `from` above its top at `to`.
-            let down = !form.top.is_empty() && to < from;
-            if to <= from && !down {
-                let unit = if form.axis.is_some() { " degrees" } else { "" };
-||||||| 445c3dcfb
-            if ring.len() < 3 || crate::geom::area(&ring).abs() < 1.0 {
-                return Err("its profile has no area: it needs three corners or more, or a circle".into());
-            }
-            if to <= from {
-                let unit = if form.axis.is_some() { " degrees" } else { "" };
-=======
             if to <= from {
                 let unit = if form.revolves() { " degrees" } else { "" };
->>>>>>> bim-par-upstream-moved-s1b
                 return Err(format!("sweeps nothing: from {from} to {to}{unit}"));
             }
-<<<<<<< HEAD
-            let (ring, ring_breaks) = if crate::geom::area(&ring) < 0.0 {
-                let n = ring.len();
-                (ring.into_iter().rev().collect(), ring_breaks.into_iter().map(|b| n - 1 - b).collect())
-            } else {
-                (ring, ring_breaks)
-            };
-            // A revolve's sketch plane where it is along the axis it is square to: its triangles moved there.
-            let lift = match &form.at {
-                Some(e) => embed(form.plane, P2(0.0, 0.0), num(e)?),
-                None => [0.0; 3],
-            };
-            let lifted = |tris: Vec<[P3; 3]>| -> Vec<[P3; 3]> { tris.into_iter().map(|t| t.map(|q| add(q, lift))).collect() };
-            // A revolve of a profile with holes (a ring's section): the profile turned, less each hole turned.
-            if let (Some([p, q]), false, true) = (&form.axis, form.holes.is_empty(), form.top.is_empty()) {
-                if to - from > 360.0 || form.holes.len() > MAX_RING || form.holes.iter().any(|h| h.len() > MAX_RING) {
-                    return Err(format!("it turns more than all the way round, or its holes have more than {MAX_RING} corners"));
-                }
-                let mut corner = |c: &'a [Expr; 2]| -> Result<P2, String> { Ok(P2(num(&c[0])?, num(&c[1])?)) };
-                let axis = [corner(p)?, corner(q)?];
-                let (tris, _) = revolve(&ring, axis, (from, to), form.plane)?;
-                let mut tris = lifted(tris);
-                for (h, b) in form.holes.iter().zip(&hole_bends) {
-                    let hole: Vec<P2> = h.iter().map(|[a, c]| Ok(P2(num(a)?, num(c)?))).collect::<Result<_, String>>()?;
-                    let hole = shapes::bent2(hole, b);
-                    let hole = if crate::geom::area(&hole) < 0.0 { hole.into_iter().rev().collect() } else { hole };
-                    let (inner, _) = revolve(&hole, axis, (from, to), form.plane)?;
-                    let inner = lifted(inner);
-                    tris.extend(inner.into_iter().map(|[a, b, c]| [a, c, b]));
-                }
-                return Ok(Some(Piece { show: form.show, subcategory: form.subcategory.clone(), ..hulled(tris, material) }));
-            }
-            if !form.top.is_empty() || !form.holes.is_empty() {
-                if form.top.len() > MAX_RING || form.holes.len() > MAX_RING || form.holes.iter().any(|h| h.len() > MAX_RING) {
-                    return Err(format!("its top or its holes have more than {MAX_RING} corners"));
-                }
-                if form.axis.is_some() || form.circle.is_some() {
-                    return Err("a `top` or `holes` go with a `profile` swept across its plane, not turned or round".into());
-                }
-                let mut ring_of =
-                    |v: &'a [[Expr; 2]]| -> Result<Vec<P2>, String> { v.iter().map(|[a, b]| Ok(P2(num(a)?, num(b)?))).collect() };
-                let tris = if form.top.is_empty() {
-                    let holes = form.holes.iter().map(|h| ring_of(h)).collect::<Result<Vec<_>, _>>()?;
-                    let holes: Vec<Vec<P2>> = holes.into_iter().zip(&hole_bends).map(|(h, b)| shapes::bent2(h, b)).collect();
-                    too_fine((ring.len() + holes.iter().map(Vec::len).sum::<usize>()).saturating_mul(4), "profile")?;
-                    shapes::holed(&ring, &holes, from, to, form.plane)?
-                } else {
-                    let (top, top_breaks) = shapes::bent2_marked(ring_of(&form.top)?, &top_bends);
-                    if top.len() < 3 || crate::geom::area(&top).abs() < 1.0 {
-                        return Err("its top has no area: it needs three corners or more".into());
-                    }
-                    too_fine((ring.len() + top.len()).saturating_mul(4), "blend")?;
-                    shapes::blend((&ring, &ring_breaks), (&top, &top_breaks), from, to, form.plane)?
-                };
-                return Ok(Some(Piece { show: form.show, subcategory: form.subcategory.clone(), ..hulled(tris, material) }));
-            }
-            match &form.axis {
-||||||| 445c3dcfb
-            let ring = if crate::geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring };
-            match &form.axis {
-=======
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
             match form.axis_ends() {
->>>>>>> bim-par-upstream-moved-s1b
                 Some([p, q]) => {
                     if to - from > 360.0 {
                         return Err(format!("turns more than all the way round: from {from} to {to} degrees, 360 at most"));
                     }
-<<<<<<< HEAD
-                    let mut corner = |c: &'a [Expr; 2]| -> Result<P2, String> { Ok(P2(num(&c[0])?, num(&c[1])?)) };
-                    let axis = [corner(p)?, corner(q)?];
-                    let (tris, outline) = revolve(&ring, axis, (from, to), form.plane)?;
-                    let tris = lifted(tris);
-                    let outline = outline.into_iter().map(|q| P2(q.0 + lift[0], q.1 + lift[1])).collect();
-||||||| 445c3dcfb
-                    let mut corner = |c: &'a [Expr; 2]| -> Result<P2, String> { Ok(P2(num(&c[0])?, num(&c[1])?)) };
-                    let axis = [corner(p)?, corner(q)?];
-                    let (tris, outline) = revolve(&ring, axis, (from, to), form.plane)?;
-=======
                     let axis = [P2(num(&p[0])?, num(&p[1])?), P2(num(&q[0])?, num(&q[1])?)];
+                    let frame = forms::drawn_at(form, &frame, &mut num)?;
                     let (tris, outline) = revolve(&regions, axis, (from, to), &frame)?;
->>>>>>> bim-par-upstream-moved-s1b
-                    let (bottom, top) = heights(&tris);
-<<<<<<< HEAD
-                    Piece { caps: tris.len(), tris, outline, bottom, top, material, round: false, show: None, subcategory: None }
-||||||| 445c3dcfb
-                    Piece { caps: tris.len(), tris, outline, bottom, top, material, round: false }
-=======
-                    Piece { caps: tris.len(), tris, outline, holes: Vec::new(), bottom, top, material, round: false, vis: None }
->>>>>>> bim-par-upstream-moved-s1b
+                    outlined(tris, outline, Vec::new(), material)
                 }
                 None => {
                     let (tris, caps) = sweep(&regions, from, to, &frame)?;
@@ -4385,67 +3880,37 @@ impl Family {
                         }
                         _ => crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect()),
                     };
-<<<<<<< HEAD
-                    let ((a0, a1), (b0, b1)) = (span(0), span(1));
-                    let (outline, bottom, top) = match form.plane {
-                        Plane::Xy => (ring.clone(), from, to),
-                        Plane::Xz => (vec![P2(a0, from), P2(a1, from), P2(a1, to), P2(a0, to)], b0, b1),
-                        Plane::Yz => (vec![P2(from, a0), P2(to, a0), P2(to, a1), P2(from, a1)], b0, b1),
-                    };
-                    Piece { tris, caps, outline, bottom, top, material, round: form.circle.is_some(), show: None, subcategory: None }
-||||||| 445c3dcfb
-                    let ((a0, a1), (b0, b1)) = (span(0), span(1));
-                    let (outline, bottom, top) = match form.plane {
-                        Plane::Xy => (ring.clone(), from, to),
-                        Plane::Xz => (vec![P2(a0, from), P2(a1, from), P2(a1, to), P2(a0, to)], b0, b1),
-                        Plane::Yz => (vec![P2(from, a0), P2(to, a0), P2(to, a1), P2(from, a1)], b0, b1),
-                    };
-                    Piece { tris, caps, outline, bottom, top, material, round: form.circle.is_some() }
-=======
-                    Piece { tris, caps, outline, holes: Vec::new(), bottom, top, material, round: form.circle().is_some(), vis: None }
->>>>>>> bim-par-upstream-moved-s1b
+                    let round = form.circle_ref().is_some();
+                    Piece { tris, caps, outline, holes: Vec::new(), bottom, top, material, round, vis: None, subcategory: None }
                 }
             }
         };
-<<<<<<< HEAD
-        Ok(Some(Piece { show: form.show, subcategory: form.subcategory.clone(), ..piece }))
-||||||| 445c3dcfb
-        Ok(Some(piece))
-=======
-        Ok(Some(Piece { vis: form.visibility, ..piece }))
->>>>>>> bim-par-upstream-moved-s1b
+        Ok(Some(Piece { vis: form.visibility, subcategory: form.subcategory.clone(), ..piece }))
     }
 
     /// Where each of its forms lies, sized by `values`, before any void cuts it: its place in
     /// `forms`, whether it is a void, and the box its solid fills in the family's own axes. A form
     /// that builds to nothing on its own — a formula it can't read, a profile with no area — is left
     /// out: what a warning tells is best worked out around it, not stopped by it.
-<<<<<<< HEAD
-    pub fn shapes(&self, type_name: &str, values: &BTreeMap<String, Val>) -> Vec<Shape> {
-||||||| 445c3dcfb
-    pub fn shapes(&self, values: &BTreeMap<String, Val>) -> Vec<Shape> {
-=======
     pub fn shapes(&self, values: &BTreeMap<String, Val>) -> Vec<Shape> {
         let Ok(f) = self.flexed(values) else { return Vec::new() };
->>>>>>> bim-par-upstream-moved-s1b
         let mut read = HashMap::new();
         let mut out = Vec::new();
-<<<<<<< HEAD
-        let which = self.draws_snapshot_forms(type_name);
-        for i in (0..self.forms.len()).filter(|i| self.forms[*i].of_type(type_name) && self.forms[*i].snapshot == which) {
-            let Some(piece) = self.solid(i, values, &mut read).ok().flatten() else {
-||||||| 445c3dcfb
-        for i in 0..self.forms.len() {
-            let Some(piece) = self.solid(i, values, &mut read).ok().flatten() else {
-=======
-        for i in 0..f.forms.len() {
+        let of = type_of(values);
+        let which = self.draws_snapshot_forms(of);
+        for i in (0..f.forms.len()).filter(|i| f.forms[*i].of_type(of) && f.forms[*i].snapshot == which) {
             let Some(piece) = f.solid(i, values, &mut read).ok().flatten() else {
->>>>>>> bim-par-upstream-moved-s1b
                 continue;
             };
             out.extend(Shape::of(i, f.forms[i].void, &piece.tris));
         }
         out
+    }
+
+    /// Whether form `i` is a void that cuts what its family stands in, in the type `values` are of: one of what that type draws.
+    fn cuts_host(&self, i: usize, values: &BTreeMap<String, Val>) -> bool {
+        let (form, of) = (&self.forms[i], type_of(values));
+        form.void && form.cuts().host() && form.of_type(of) && form.snapshot == self.draws_snapshot_forms(of)
     }
 
     /// The voids a door's or a window's family cuts its wall with, sized by `values`, in its own axes: each void that reaches
@@ -4463,7 +3928,7 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
-        for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
+        for i in (0..f.forms.len()).filter(|i| f.cuts_host(*i, values)) {
             let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else {
                 continue;
             };
@@ -4553,7 +4018,7 @@ impl Family {
         let f = self.flexed(values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
-        for i in (0..f.forms.len()).filter(|i| f.forms[*i].void && f.forms[*i].cuts().host()) {
+        for i in (0..f.forms.len()).filter(|i| f.cuts_host(*i, values)) {
             if let Some(piece) = f.solid(i, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?
                 && Shape::of(i, true, &piece.tris).is_some()
             {
@@ -4645,8 +4110,17 @@ pub fn lettering(text: &str, at: P2, height: f64, align: Align) -> Vec<Vec<P2>> 
         .collect()
 }
 
+/// The type `values` are of ([`TYPE_KEY`]): a name no type has where they don't say, and then only what is in every type is built.
+fn type_of(values: &BTreeMap<String, Val>) -> &str {
+    match values.get(TYPE_KEY) {
+        Some(Val::Text(t)) => t,
+        _ => "",
+    }
+}
+
 /// What `e` is worth for `values`: a number, or a formula worked out.
-pub(crate) fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
+#[doc(hidden)]
+pub fn worth(e: &Expr, values: &BTreeMap<String, Val>) -> Result<f64, String> {
     number(e, values, &mut HashMap::new())
 }
 
@@ -4656,13 +4130,7 @@ fn number<'a>(e: &'a Expr, values: &BTreeMap<String, Val>, read: &mut HashMap<&'
         Expr::Formula(f) => match read.entry(f.as_str()).or_insert_with(|| parse(f)) {
             Ok(node) => worked(f, node, &mut |n: &str| match values.get(n) {
                 Some(Val::Number(x)) => Ok(*x),
-<<<<<<< HEAD
-                Some(Val::Text(_)) => Err(format!("`{n}` is a material or text, not a number")),
-||||||| 445c3dcfb
-                Some(Val::Text(_)) => Err(format!("`{n}` is a material, not a number")),
-=======
-                Some(Val::Text(_)) => Err(format!("`{n}` is words (a material, text, a URL), not a number")),
->>>>>>> bim-par-upstream-moved-s1b
+                Some(Val::Text(_)) => Err(format!("`{n}` is words (a material, a text, a URL), not a number")),
                 None => Err(format!("`{n}` isn't one of its parameters")),
             })?,
             Err(e) => return Err(e.clone()),
@@ -4680,33 +4148,6 @@ fn point<'a>(
     Ok([number(&v[0], values, read)?, number(&v[1], values, read)?, number(&v[2], values, read)?])
 }
 
-/// Where nested part `n` stands in its parent sized by `values`, and its own x, y and z axes in the parent's: given, or turned
-/// about z and mirrored across its x.
-fn nested_frame<'a>(
-    n: &'a Nested,
-    values: &BTreeMap<String, Val>,
-    read: &mut HashMap<&'a str, Result<Node, String>>,
-) -> Result<(P3, [P3; 3]), String> {
-    let at = point(&n.at, values, read)?;
-    let (sin, cos) = number(&n.rotation, values, read)?.to_radians().sin_cos();
-    let flip = if n.mirrored { -1.0 } else { 1.0 };
-    Ok((at, n.axes.unwrap_or([[cos, sin, 0.0], [-flip * sin, flip * cos, 0.0], [0.0, 0.0, 1.0]])))
-}
-
-/// How many times as large nested part `n` is drawn, sized by `values`: one where it says nothing; else a number above zero.
-fn nested_scale<'a>(
-    n: &'a Nested,
-    values: &BTreeMap<String, Val>,
-    read: &mut HashMap<&'a str, Result<Node, String>>,
-) -> Result<f64, String> {
-    let Some(e) = &n.scale else { return Ok(1.0) };
-    let k = number(e, values, read)?;
-    if !(k.is_finite() && k > 0.0 && k <= MAX_SCALE) {
-        return Err(format!("its scale is {k}; it needs a number above zero and up to {MAX_SCALE}"));
-    }
-    Ok(k)
-}
-
 /// The centre of the circle through `a`, `m` and `c`; none where they lie on a line.
 fn circumcentre(a: P2, m: P2, c: P2) -> Option<P2> {
     let d = 2.0 * (a.0 * (m.1 - c.1) + m.0 * (c.1 - a.1) + c.0 * (a.1 - m.1));
@@ -4718,27 +4159,66 @@ fn circumcentre(a: P2, m: P2, c: P2) -> Option<P2> {
     (o.0.is_finite() && o.1.is_finite()).then_some(o)
 }
 
-/// A piece of `tris`, its outline the hull round them from above.
-fn hulled(tris: Vec<[P3; 3]>, material: String) -> Piece {
-    let (bottom, top) = heights(&tris);
-    let outline = crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect());
-    Piece { caps: tris.len(), tris, outline, bottom, top, material, round: false, show: None, subcategory: None }
+/// A form swept along a path in space, `sweep`, its numbers read by `num`: its triangles, turned out.
+fn swept_in_space<'a>(sweep: &'a Path3d, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Vec<[P3; 3]>, String> {
+    let holes = sweep.section_holes.iter().chain(&sweep.section_end_holes);
+    if sweep.path.len() > MAX_RING
+        || sweep.section.len() > MAX_RING
+        || sweep.section_end.len() > MAX_RING
+        || sweep.section_holes.len() + sweep.section_end_holes.len() > MAX_RING
+        || holes.clone().any(|h| h.len() > MAX_RING)
+    {
+        return Err(format!("its path or its profile has more than {MAX_RING} points"));
+    }
+    if !sweep.section_end_holes.is_empty() && sweep.section_end_holes.len() != sweep.section_holes.len() {
+        return Err("a swept blend has as many loops inside its profile at its end as at its start".into());
+    }
+    let mut pts = |v: &'a [[Expr; 3]]| -> Result<Vec<P3>, String> { v.iter().map(|[a, b, c]| Ok([num(a)?, num(b)?, num(c)?])).collect() };
+    let (path, section, end) = (pts(&sweep.path)?, pts(&sweep.section)?, pts(&sweep.section_end)?);
+    let mut inner = Vec::new();
+    for (k, h) in sweep.section_holes.iter().enumerate() {
+        inner.push((k, pts(h)?, sweep.section_end_holes.get(k).map(|e| pts(e)).transpose()?.unwrap_or_default()));
+    }
+    let mut bends = |ring: Ring, hole: usize| -> Result<Vec<(usize, P3, P3, bool)>, String> {
+        let mut out = Vec::new();
+        for b in sweep.arcs.iter().filter(|b| b.ring == ring && b.hole == hole) {
+            let [x, y, z] = b.centre.as_slice() else { return Err("an arc of a sweep has a centre of three numbers".into()) };
+            out.push((b.edge, [num(x)?, num(y)?, num(z)?], b.normal.unwrap_or([0.0, 0.0, 1.0]), b.clockwise));
+        }
+        Ok(out)
+    };
+    let closed = path.len() > 2 && path.first() == path.last();
+    let path = shapes::bent3(path, &bends(Ring::Path, 0)?, closed);
+    let section = shapes::bent3(section, &bends(Ring::Section, 0)?, true);
+    let end = shapes::bent3(end, &bends(Ring::SectionEnd, 0)?, true);
+    let mut holes = Vec::new();
+    for (k, s, e) in inner {
+        let s = shapes::bent3(s, &bends(Ring::Section, k + 1)?, true);
+        let e = shapes::bent3(e, &bends(Ring::SectionEnd, k + 1)?, true);
+        if s.len() > MAX_RING * 4 || e.len() > MAX_RING * 4 {
+            return Err(format!("its arcs come to more than {} points", MAX_RING * 4));
+        }
+        holes.push((s, e));
+    }
+    if section.len() > MAX_RING * 4 || path.len() > MAX_RING * 4 {
+        return Err(format!("its arcs come to more than {} points", MAX_RING * 4));
+    }
+    // Counted before it is built: a path and a profile each of thousands of points would make tens of millions.
+    let around = section.len().max(end.len()) + holes.iter().map(|(s, e)| s.len().max(e.len())).sum::<usize>();
+    too_fine(path.len().saturating_mul(around).saturating_mul(2).saturating_add(4 * section.len()), "sweep")?;
+    shapes::along_holed(&path, &section, &end, &holes)
 }
 
-/// The most a nested part may be scaled by.
-const MAX_SCALE: f64 = 1000.0;
+/// A piece of `tris`, its outline the hull round them from above.
+fn hulled(tris: Vec<[P3; 3]>, material: String) -> Piece {
+    let outline = crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect());
+    outlined(tris, outline, Vec::new(), material)
+}
 
-/// The families a nested part may be of, by name: the project's.
-pub type Others<'o> = &'o dyn Fn(&str) -> Option<&'o Family>;
-
-/// How [`Family::build`] builds: Revit's own forms or the parametric ones, the families nested parts are of, how deep.
-#[derive(Clone, Copy)]
-struct Build<'o, 's> {
-    snapshot: bool,
-    others: Others<'o>,
-    depth: usize,
-    /// Nested parts built so far, of every depth: at most [`MAX_NESTED`].
-    spent: &'s std::cell::Cell<usize>,
+/// A piece of `tris`, its `outline` and the `holes` in it seen from above.
+fn outlined(tris: Vec<[P3; 3]>, outline: Vec<P2>, holes: Vec<Vec<P2>>, material: String) -> Piece {
+    let (bottom, top) = heights(&tris);
+    Piece { caps: tris.len(), tris, outline, holes, bottom, top, material, round: false, vis: None, subcategory: None }
 }
 
 /// How low and how high `tris` reach.
@@ -4776,6 +4256,25 @@ fn caps(regions: &[crate::geom::Region]) -> Result<Vec<Capped>, String> {
             }
         })
         .collect()
+}
+
+/// [`caps`], but where a loop's holes can't be capped round (nearer its edge than a triangulation tells apart), its outline's cap
+/// and each hole's turned over, which take each other away.
+fn caps_of_rings(regions: &[crate::geom::Region]) -> Result<Vec<Capped>, String> {
+    let mut out = Vec::new();
+    for r in regions {
+        if let Ok(capped) = caps(std::slice::from_ref(r)) {
+            out.extend(capped);
+            continue;
+        }
+        out.push((r.outer.clone(), cap(&r.outer)?));
+        for h in &r.holes {
+            let ring: Vec<P2> = h.iter().rev().copied().collect();
+            let tris = cap(&ring)?.into_iter().map(|[a, b, c]| [a, c, b]).collect();
+            out.push((ring, tris));
+        }
+    }
+    Ok(out)
 }
 
 /// Every ring of `regions`: each outline (counter-clockwise), then its holes (clockwise).
@@ -4818,7 +4317,7 @@ pub(crate) fn sweep(regions: &[crate::geom::Region], from: f64, to: f64, frame: 
 /// `regions`, each outline counter-clockwise and its holes clockwise in `frame`'s plane, turned about the line through
 /// `axis` (in that plane) from `from` to `to` degrees, right-handed from the axis' first point toward its second: its
 /// triangles, every one turned out, a full turn's sides only and a part-turn's with its two ends capped; and its outline
-/// seen from above.
+/// seen from above. Each ring turns in as many steps as its own largest radius needs ([`sides`]).
 fn revolve(
     regions: &[crate::geom::Region],
     [p0, p1]: [P2; 2],
@@ -4828,7 +4327,7 @@ fn revolve(
     if p0.dist(p1) < 1e-6 {
         return Err("its axis starts and ends at one point: it needs a direction".into());
     }
-    let capped = caps(regions)?;
+    let capped = caps_of_rings(regions)?;
     // Each corner's distance along the axis, and out from it to its left (none, on it).
     let (along, left) = ((p1 - p0).unit(), (p1 - p0).unit().perp());
     let reach_of = |c: P2| {
@@ -4849,11 +4348,19 @@ fn revolve(
     let w = cross(u, n);
     let turn = to - from;
     let full = turn > 360.0 - 1e-9;
-    let steps = sides(turn.to_radians(), most.max(-least));
-    let angle = |k: usize| (from + turn * (if full { k % steps } else { k }) as f64 / steps as f64).to_radians().sin_cos();
-    let at = |c: P2, k: usize| -> P3 {
+    let steps_of = |ring: &[P2]| sides(turn.to_radians(), ring.iter().map(|c| reach_of(*c).1.abs()).fold(0.0, f64::max));
+    let count: usize = rings(regions).map(|r| r.len().saturating_mul(2 * steps_of(r))).sum();
+    if count > MAX_BUILT {
+        return Err(format!("it would make more than {MAX_BUILT} triangles"));
+    }
+    // Step `k` of `steps`.
+    let angle = |k: usize, steps: usize| {
+        let part = if k < steps { k as f64 / steps as f64 } else { f64::from(u8::from(!full)) };
+        (from + turn * part).to_radians().sin_cos()
+    };
+    let at = |c: P2, k: usize, steps: usize| -> P3 {
         let (t, r) = reach_of(c);
-        let (s, c) = angle(k);
+        let (s, c) = angle(k, steps);
         add(add(o, mul(u, t)), mul(add(mul(n, c), mul(w, s)), r)).map(|x| (x * 1e9).round() / 1e9 + 0.0)
     };
     let mut tris = Vec::new();
@@ -4867,16 +4374,17 @@ fn revolve(
         for (points, caps) in &capped {
             let pt = |i: usize| points.get(i).copied().unwrap_or_default();
             for &[a, b, c] in caps {
-                push([at(pt(a), steps), at(pt(b), steps), at(pt(c), steps)]);
-                push([at(pt(a), 0), at(pt(c), 0), at(pt(b), 0)]);
+                push([at(pt(a), 1, 1), at(pt(b), 1, 1), at(pt(c), 1, 1)]);
+                push([at(pt(a), 0, 1), at(pt(c), 0, 1), at(pt(b), 0, 1)]);
             }
         }
     }
     for ring in rings(regions) {
+        let steps = steps_of(ring);
         for i in 0..ring.len() {
             let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
             for k in 0..steps {
-                let (a0, b0, a1, b1) = (at(a, k), at(b, k), at(a, k + 1), at(b, k + 1));
+                let (a0, b0, a1, b1) = (at(a, k, steps), at(b, k, steps), at(a, k + 1, steps), at(b, k + 1, steps));
                 push([a0, b0, b1]);
                 push([a0, b1, a1]);
             }
@@ -4888,8 +4396,9 @@ fn revolve(
         let inner = reach.iter().map(|(_, r)| r.abs()).fold(f64::INFINITY, f64::min);
         // A profile to the axis' right is out along minus `n`.
         let side = if least < 0.0 { -1.0 } else { 1.0 };
+        let steps = sides(turn.to_radians(), most.max(-least));
         let arc = |r: f64, k: usize| {
-            let (s, c) = angle(k);
+            let (s, c) = angle(k, steps);
             P2(o[0] + side * r * (n[0] * c + w[0] * s), o[1] + side * r * (n[1] * c + w[1] * s))
         };
         let mut pts: Vec<P2> = (0..=steps).map(|k| arc(most.max(-least), k)).collect();
@@ -4936,6 +4445,13 @@ fn crosses_itself(ring: &[P2]) -> bool {
     })
 }
 
+/// Whether the segments `a`-`b` and `c`-`d` cross, each running from one side of the other to its other side.
+fn segments_cross(a: P2, b: P2, c: P2, d: P2) -> bool {
+    let turn = |p: P2, q: P2, r: P2| (q - p).cross(r - p);
+    let (d1, d2, d3, d4) = (turn(c, d, a), turn(c, d, b), turn(a, b, c), turn(a, b, d));
+    ((d1 > MEET && d2 < -MEET) || (d1 < -MEET && d2 > MEET)) && ((d3 > MEET && d4 < -MEET) || (d3 < -MEET && d4 > MEET))
+}
+
 /// Whether the segments `a`-`b` and `c`-`d` meet: cross, touch or overlap.
 fn segments_meet(a: P2, b: P2, c: P2, d: P2) -> bool {
     let turn = |p: P2, q: P2, r: P2| (q - p).cross(r - p);
@@ -4943,7 +4459,7 @@ fn segments_meet(a: P2, b: P2, c: P2, d: P2) -> bool {
         r.0 >= p.0.min(q.0) - MEET && r.0 <= p.0.max(q.0) + MEET && r.1 >= p.1.min(q.1) - MEET && r.1 <= p.1.max(q.1) + MEET
     };
     let (d1, d2, d3, d4) = (turn(c, d, a), turn(c, d, b), turn(a, b, c), turn(a, b, d));
-    if ((d1 > MEET && d2 < -MEET) || (d1 < -MEET && d2 > MEET)) && ((d3 > MEET && d4 < -MEET) || (d3 < -MEET && d4 > MEET)) {
+    if segments_cross(a, b, c, d) {
         return true;
     }
     (d1.abs() <= MEET && within(c, d, a))
@@ -4962,7 +4478,6 @@ fn mesh(tris: &[[P3; 3]], traced: &[[f64; 2]], material: String) -> Result<Piece
         return Err("a corner of it isn't a usable number".into());
     }
     let (bottom, top) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
-<<<<<<< HEAD
     let outline = if traced.is_empty() {
         // ponytail: the convex hull stands for its outline where none was traced.
         crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect())
@@ -4985,16 +4500,18 @@ fn mesh(tris: &[[P3; 3]], traced: &[[f64; 2]], material: String) -> Result<Piece
             ring
         }
     };
-    Ok(Piece { tris: tris.to_vec(), caps: tris.len(), outline, bottom, top, material, round: false, show: None, subcategory: None })
-||||||| 445c3dcfb
-    // ponytail: the convex hull stands for its outline; trace its silhouette if hulls mislead.
-    let outline = crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect());
-    Ok(Piece { tris: tris.to_vec(), caps: tris.len(), outline, bottom, top, material, round: false })
-=======
-    // ponytail: the convex hull stands for its outline; trace its silhouette if hulls mislead.
-    let outline = crate::geom::hull(tris.iter().flatten().map(|p| P2(p[0], p[1])).collect());
-    Ok(Piece { tris: tris.to_vec(), caps: tris.len(), outline, holes: Vec::new(), bottom, top, material, round: false, vis: None })
->>>>>>> bim-par-upstream-moved-s1b
+    Ok(Piece {
+        tris: tris.to_vec(),
+        caps: tris.len(),
+        outline,
+        holes: Vec::new(),
+        bottom,
+        top,
+        material,
+        round: false,
+        vis: None,
+        subcategory: None,
+    })
 }
 
 /// The families a new project starts with, BIMCraft's own: tables, chairs, beds, sofas, desks,
@@ -5261,7 +4778,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         let mut both =
             vec![bx(x, [&leaf_y[1], &face_out], ["1000", "1030"], &metal), bx(x, [&face_in, &leaf_y[0]], ["1000", "1030"], &metal)];
         for form in &mut both {
-            form["show"] = json!({"coarse": false, "plan_top": false});
+            form["visibility"] = json!({"coarse": false, "plan_top": false});
         }
         both
     };
@@ -5274,7 +4791,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
     // panel, its Visibility Settings' Plan/RCP off).
     let leaf_form = |x: [&str; 2], y: [&str; 2]| {
         let mut v = block(x, y, ["0", &under_head], &leaf_mat);
-        v["show"] = json!({"plan": false});
+        v["visibility"] = json!({"plan": false});
         v
     };
     // A leaf drawn open in plan, at every detail level as Revit's Panel and Plan Swing are: hinged at `at` on the exterior
@@ -5285,8 +4802,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         let side = format!("{at} {toward} {leaf}");
         let tip = format!("{wall} / 2 + {run}");
         vec![
-            json!({"line": [[at, &half_t], [at, &tip], [&side, &tip], [&side, &half_t], [at, &half_t]], "show": every}),
-            json!({"arc": {"centre": [at, &half_t], "radius": run, "from": from, "to": to}, "show": every}),
+            json!({"line": [[at, &half_t], [at, &tip], [&side, &tip], [&side, &half_t], [at, &half_t]], "subcategory": OPENING, "visibility": every}),
+            json!({"arc": {"centre": [at, &half_t], "radius": run, "from": from, "to": to}, "subcategory": OPENING, "visibility": every}),
         ]
     };
 
@@ -5303,19 +4820,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "parameters": [size(width, 900.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("900 x 2100", 900.0, 2100.0), ("800 x 2100", 800.0, 2100.0), ("1000 x 2100", 1000.0, 2100.0)]),
             "forms": forms,
-<<<<<<< HEAD
             "symbols": open_leaf(&left, &run, "+", 0, 90)
-||||||| 445c3dcfb
-            "symbols": [
-                {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {run}")]]},
-                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}}
-            ]
-=======
-            "symbols": [
-                {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {run}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&left, &half_t], "radius": &run, "from": 0, "to": 90}, "subcategory": OPENING}
-            ]
->>>>>>> bim-par-upstream-moved-s1b
         }),
     ));
 
@@ -5335,23 +4840,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "parameters": [size(width, 1500.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("1500 x 2100", 1500.0, 2100.0), ("1200 x 2100", 1200.0, 2100.0), ("1800 x 2100", 1800.0, 2100.0)]),
             "forms": forms,
-<<<<<<< HEAD
             "symbols": both
-||||||| 445c3dcfb
-            "symbols": [
-                {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {each}")]]},
-                {"arc": {"centre": [&left, &half_t], "radius": &each, "from": 0, "to": 90}},
-                {"line": [[&right, &half_t], [&right, &format!("{wall} / 2 + {each}")]]},
-                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}}
-            ]
-=======
-            "symbols": [
-                {"line": [[&left, &half_t], [&left, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&left, &half_t], "radius": &each, "from": 0, "to": 90}, "subcategory": OPENING},
-                {"line": [[&right, &half_t], [&right, &format!("{wall} / 2 + {each}")]], "subcategory": OPENING},
-                {"arc": {"centre": [&right, &half_t], "radius": &each, "from": 90, "to": 180}, "subcategory": OPENING}
-            ]
->>>>>>> bim-par-upstream-moved-s1b
         }),
     ));
 
@@ -5374,16 +4863,8 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
             "forms": forms,
             // Each leaf a panel on its track, at every detail level, as Revit's sliding doors draw theirs.
             "symbols": [
-<<<<<<< HEAD
-                {"line": [[&left, &inner_track[0]], [past_l, &inner_track[0]], [past_l, &inner_track[1]], [&left, &inner_track[1]], [&left, &inner_track[0]]], "show": every},
-                {"line": [[past_r, &outer_track[0]], [&right, &outer_track[0]], [&right, &outer_track[1]], [past_r, &outer_track[1]], [past_r, &outer_track[0]]], "show": every}
-||||||| 445c3dcfb
-                {"line": [[&left, &inner_y], [past_l, &inner_y]]},
-                {"line": [[past_r, &outer_y], [&right, &outer_y]]}
-=======
-                {"line": [[&left, &inner_y], [past_l, &inner_y]], "subcategory": OPENING},
-                {"line": [[past_r, &outer_y], [&right, &outer_y]], "subcategory": OPENING}
->>>>>>> bim-par-upstream-moved-s1b
+                {"line": [[&left, &inner_track[0]], [past_l, &inner_track[0]], [past_l, &inner_track[1]], [&left, &inner_track[1]], [&left, &inner_track[0]]], "subcategory": OPENING, "visibility": every},
+                {"line": [[past_r, &outer_track[0]], [&right, &outer_track[0]], [&right, &outer_track[1]], [past_r, &outer_track[1]], [past_r, &outer_track[0]]], "subcategory": OPENING, "visibility": every}
             ]
         }),
     ));
@@ -5539,6 +5020,12 @@ mod tests {
         assert!(eval(&deep, &mut with(&values)).unwrap_err().contains("deep"));
     }
 
+    /// The family `v` says, a file of before's shape among them, read as an open does.
+    fn opened(mut v: Value) -> Family {
+        crate::convert::family::from_ours(&mut v, 1);
+        serde_json::from_value(v).unwrap()
+    }
+
     fn table() -> Family {
         serde_json::from_value(json!({
             "parameters": [
@@ -5612,12 +5099,14 @@ mod tests {
             (0..n).map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos()).map(|(s, c)| json!([r * c, r * s, 0.0])).collect()
         };
         let path: Vec<Value> = (0..800).map(|k| json!([0.0, 0.0, k as f64 * 5.0])).collect();
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"path": path, "section": ring(800, 50.0)}]})).unwrap();
+        let f: Family =
+            serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"path3d": {"path": path, "section": ring(800, 50.0)}}]})).unwrap();
         let e = f.check(&|_| true).unwrap_err();
         assert!(e.contains("would make more than"), "{e}");
         // The same sweep a sixth as fine is built.
         let path: Vec<Value> = (0..20).map(|k| json!([0.0, 0.0, k as f64 * 5.0])).collect();
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"path": path, "section": ring(40, 50.0)}]})).unwrap();
+        let f: Family =
+            serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"path3d": {"path": path, "section": ring(40, 50.0)}}]})).unwrap();
         assert!(f.check(&|_| true).is_ok());
     }
 
@@ -5625,7 +5114,7 @@ mod tests {
     fn a_type_renamed_deleted_or_duplicated_keeps_the_nested_types_it_chose() {
         let family = || -> Family {
             serde_json::from_value(json!({"types": {"A": {}, "B": {}},
-                "nested": [{"family": "Handle", "type": "Standard", "type_in": {"B": "Other"}}]}))
+                "nested_instances": [{"family": "Handle", "type": "Standard", "type_in": {"B": "Other"}}]}))
             .unwrap()
         };
         // Deleted: the type's choice goes with it, so the family stays sound.
@@ -5633,7 +5122,7 @@ mod tests {
         f.forget_type("B");
         f.types.remove("B");
         assert!(f.check_parametric().is_ok());
-        assert!(f.nested[0].type_in.is_empty());
+        assert!(f.nested_instances[0].type_in.is_empty());
         // Renamed: the choice follows the type.
         let mut f = family();
         f.rename_type("A", "C");
@@ -5655,13 +5144,13 @@ mod tests {
             })
             .collect();
         assert!(f.check_parametric().is_ok());
-        assert_eq!(f.nested[0].type_in.get("D").map(String::as_str), Some("Other"));
-        assert!(!f.nested[0].type_in.contains_key("B"));
+        assert_eq!(f.nested_instances[0].type_in.get("D").map(String::as_str), Some("Other"));
+        assert!(!f.nested_instances[0].type_in.contains_key("B"));
         // Duplicated: the copy chooses what its original chose.
         let mut f = family();
         f.types.insert("E".into(), BTreeMap::new());
         f.type_like("E", "B");
-        assert_eq!(f.nested[0].type_in.get("E").map(String::as_str), Some("Other"));
+        assert_eq!(f.nested_instances[0].type_in.get("E").map(String::as_str), Some("Other"));
         assert!(f.check_parametric().is_ok());
     }
 
@@ -5689,7 +5178,7 @@ mod tests {
         revit::translate(&mut f, &json!({}), &|_| true);
         assert_eq!(f.forms[0].outline.len(), 5000);
         // A large outline is trusted at a draw (it was looked at when loaded): no test of its pairs of edges.
-        let pieces = f.pieces("A", &f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        let pieces = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
         assert_eq!(pieces[0].outline.len(), 5000);
     }
 
@@ -5724,13 +5213,13 @@ mod tests {
         let eq = |n: usize| -> Vec<Value> {
             (0..n).map(|k| json!({"refs": (0..256).map(|j| format!("R{j}")).collect::<Vec<_>>(), "eq": true, "id": k})).collect()
         };
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "references": refs(256), "dimensions": eq(512)})).unwrap();
+        let f = opened(json!({"types": {"A": {}}, "references": refs(256), "dimensions": eq(512)}));
         let started = std::time::Instant::now();
         let e = f.check(&|_| true).unwrap_err();
         assert!(e.contains("references in all"), "{e}");
         assert!(started.elapsed().as_secs() < 5);
         // Four of them are as many as are allowed.
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "references": refs(256), "dimensions": eq(4)})).unwrap();
+        let f = opened(json!({"types": {"A": {}}, "references": refs(256), "dimensions": eq(4)}));
         assert!(f.check_parametric().is_ok());
     }
 
@@ -5744,7 +5233,7 @@ mod tests {
         let mut f: Family = serde_json::from_value(json!({"types": {"A": {}}})).unwrap();
         let made = revit::translate(&mut f, &def, &|_| true);
         let spent: usize = f.dimensions.iter().map(|d| d.refs.len()).sum();
-        assert!(spent <= 4 * MAX_REFERENCES && !f.dimensions.is_empty(), "{spent} references in all");
+        assert!(spent <= parametric::MAX_DIMENSION_REFERENCES && !f.dimensions.is_empty(), "{spent} references in all");
         assert!(f.check_parametric().is_ok(), "the family it makes is one its own check takes: {:?}", f.check_parametric());
         let said = f.editable.as_ref().map(|e| e.untranslated.join("; ")).unwrap_or_default();
         assert!(said.contains("dimensions") && said.contains("more than"), "{said}");
@@ -5776,7 +5265,7 @@ mod tests {
     #[test]
     fn a_family_that_nests_itself_is_refused_with_the_way_it_does() {
         let nesting = |inside: &str| -> Family {
-            serde_json::from_value(json!({"types": {"A": {}}, "nested": [{"family": inside, "type": "A"}]})).unwrap()
+            serde_json::from_value(json!({"types": {"A": {}}, "nested_instances": [{"family": inside, "type": "A"}]})).unwrap()
         };
         let mut m = crate::model::Model::new("Test");
         m.families.insert("Self".into(), nesting("Self"));
@@ -5808,7 +5297,8 @@ mod tests {
         // A family that holds the one it nests itself doesn't reach the project's.
         let mut m = crate::model::Model::new("Test");
         let mut a = nesting("A");
-        a.embedded.insert("A".into(), serde_json::from_value(json!({"types": {"A": {}}})).unwrap());
+        let held = serde_json::from_value(json!({"types": {"A": {}}})).unwrap();
+        a.nested.push(NestedFamily { name: "A".into(), family: held, ..NestedFamily::default() });
         m.families.insert("A".into(), a);
         {
             m.sync_library();
@@ -5836,16 +5326,16 @@ mod tests {
         // A nested part that sets more parameters than a family has.
         let params: serde_json::Map<String, Value> = (0..300).map(|k| (format!("P{k}"), json!({"formula": "1"}))).collect();
         let (f, said) = translated(json!({"nested": [{"family": "Knob", "type": "Standard", "at": [0, 0, 0], "params": params}]}));
-        assert!(f.nested.iter().all(|n| n.params.len() <= MAX_PARAMETERS), "{said}");
+        assert!(f.nested_instances.iter().all(|n| n.params.len() <= MAX_PARAMETERS), "{said}");
         assert!(said.contains("parameters"), "{said}");
         // A nested part whose axes are flat, or huge.
         for (x, y) in [([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]), ([1e9, 0.0, 0.0], [0.0, 1e9, 0.0])] {
             let (f, said) =
                 translated(json!({"nested": [{"family": "Knob", "type": "Standard", "at": [0, 0, 0], "x_axis": x, "y_axis": y}]}));
-            if f.nested.iter().all(|n| n.axes.is_none()) {
-                assert!(f.nested.is_empty() && said.contains("Knob"), "{x:?}: {said}");
+            if f.nested_instances.iter().all(|n| n.axes.is_none()) {
+                assert!(f.nested_instances.is_empty() && said.contains("Knob"), "{x:?}: {said}");
             }
-            if let Some(a) = f.nested.first().and_then(|n| n.axes) {
+            if let Some(a) = f.nested_instances.first().and_then(|n| n.axes) {
                 assert!(a.iter().flatten().all(|c| c.abs() <= 1.0 + 1e-9), "an axis kept as it came: {a:?}");
             }
         }
@@ -5856,18 +5346,9 @@ mod tests {
         let ring = |n: usize| -> Vec<Value> {
             (0..n).map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos()).map(|(s, c)| json!([100.0 * c, 100.0 * s])).collect()
         };
-<<<<<<< HEAD
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"profile": ring(MAX_RING + 1), "to": 10}]})).unwrap();
-        assert!(f.check(&|_| true).unwrap_err().contains("corners"));
-||||||| 445c3dcfb
-        let f: Family =
-            serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"profile": ring(MAX_PROFILE + 1), "to": 10}]})).unwrap();
-        assert!(f.check(&|_| true).unwrap_err().contains("corners"));
-=======
         let f: Family =
             serde_json::from_value(json!({"types": {"A": {}}, "forms": [{"profile": ring(sketch::MAX_SKETCH + 1), "to": 10}]})).unwrap();
         assert!(f.check(&|_| true).unwrap_err().contains("more than"));
->>>>>>> bim-par-upstream-moved-s1b
         // Many types, each building a little: past what one family may build, refused.
         let types: serde_json::Map<String, Value> = (0..MAX_TYPES).map(|k| (format!("T{k}"), json!({}))).collect();
         let form = json!({"profile": ring(MAX_PROFILE), "to": 10});
@@ -5885,7 +5366,7 @@ mod tests {
     fn forms_sweep_their_profiles_across_their_planes() {
         let f = table();
         let v = f.values("1000 x 600", &BTreeMap::new()).unwrap();
-        let pieces = f.pieces("", &v).unwrap();
+        let pieces = f.pieces(&v).unwrap();
         assert_eq!(pieces.len(), 2);
         let top = &pieces[0];
         assert_eq!((top.bottom, top.top, top.material.as_str(), top.round), (720.0, 750.0, "Timber", false));
@@ -5894,7 +5375,7 @@ mod tests {
         // Hidden: no leg.
         let mut no_legs = v.clone();
         no_legs.insert("Legs".into(), Val::Number(0.0));
-        assert_eq!(f.pieces("", &no_legs).unwrap().len(), 1);
+        assert_eq!(f.pieces(&no_legs).unwrap().len(), 1);
         // Upright profiles: a back across x and z, swept along y; a rail across y and z, along x;
         // a round post, its sides one surface.
         let f: Family = serde_json::from_value(json!({
@@ -5906,7 +5387,7 @@ mod tests {
             ]
         }))
         .unwrap();
-        let pieces = f.pieces("A", &f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        let pieces = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
         let back = &pieces[0];
         assert!((volume(&back.tris) - 500.0 * 500.0 * 40.0).abs() < 1e-3);
         assert_eq!((back.bottom, back.top), (400.0, 900.0));
@@ -5922,7 +5403,7 @@ mod tests {
         // Nothing to sweep, or a profile with no area: said.
         let mut flat = table();
         flat.forms[0].to = Expr::Formula("Top".into());
-        assert!(flat.pieces("Small", &flat.values("Small", &BTreeMap::new()).unwrap()).unwrap_err().contains("form 1"));
+        assert!(flat.pieces(&flat.values("Small", &BTreeMap::new()).unwrap()).unwrap_err().contains("form 1"));
     }
 
     /// The pieces of a family of `forms`, its one type built.
@@ -5930,7 +5411,96 @@ mod tests {
         let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "parameters": [{"name": "R", "value": 300}], "forms": forms}))
             .map_err(|e| e.to_string())?;
         f.check(&|_| true)?;
-        f.pieces("A", &f.values("A", &BTreeMap::new())?)
+        f.pieces(&f.values("A", &BTreeMap::new())?)
+    }
+
+    /// A rectangle's four lines, as a sketch says them.
+    fn rectangle([x0, y0]: [f64; 2], [x1, y1]: [f64; 2]) -> Vec<Value> {
+        let c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        (0..4).map(|k| json!({"start": c[k], "end": c[(k + 1) % 4]})).collect()
+    }
+
+    /// How many solids `tris` are: those that share no corner with one another.
+    fn apart(tris: &[[P3; 3]]) -> usize {
+        let key = |p: &P3| p.map(|x| (x * 1e3).round() as i64);
+        let mut groups: Vec<BTreeSet<[i64; 3]>> = Vec::new();
+        for t in tris {
+            let mut own: BTreeSet<[i64; 3]> = t.iter().map(key).collect();
+            let (touching, clear) = groups.into_iter().partition::<Vec<_>, _>(|g| !g.is_disjoint(&own));
+            touching.into_iter().for_each(|g| own.extend(g));
+            groups = clear;
+            groups.push(own);
+        }
+        groups.len()
+    }
+
+    #[test]
+    fn two_islands_in_one_sketch_are_two_solids() {
+        let two = [rectangle([0.0, 0.0], [100.0, 100.0]), rectangle([300.0, 0.0], [350.0, 50.0])].concat();
+        let pieces = built(json!([{"sketch": two, "from": 0, "to": 10}])).unwrap();
+        let tris: Vec<[P3; 3]> = pieces.iter().flat_map(|p| p.tris.iter().copied()).collect();
+        assert_eq!(apart(&tris), 2);
+        assert!((volume(&tris) - (100.0 * 100.0 + 50.0 * 50.0) * 10.0).abs() < 1e-3, "{}", volume(&tris));
+        // An island in a hole, its rings drawn in any order: the frame and what stands in it.
+        let nest =
+            [rectangle([400.0, 400.0], [600.0, 600.0]), rectangle([0.0, 0.0], [1000.0, 1000.0]), rectangle([200.0, 200.0], [800.0, 800.0])]
+                .concat();
+        let pieces = built(json!([{"sketch": nest, "from": 0, "to": 10}])).unwrap();
+        let tris: Vec<[P3; 3]> = pieces.iter().flat_map(|p| p.tris.iter().copied()).collect();
+        assert_eq!(apart(&tris), 2);
+        let want = (1000.0 * 1000.0 - 600.0 * 600.0 + 200.0 * 200.0) * 10.0;
+        assert!((volume(&tris) - want).abs() < 1e-3, "{} not {want}", volume(&tris));
+        assert!(solid_cut::as_solid(&tris, crate::solid::Origin::new(0, 0)).is_ok(), "closed");
+    }
+
+    #[test]
+    fn a_hollow_revolve_keeps_its_volume() {
+        // A tube 100 to 300 out and 500 along, its wall hollow from 150 to 250 out and 100 to 400 along. Out past 104 mm a turn
+        // is drawn in more than 32 chords, and each ring in as many as its own largest radius needs.
+        let mut lines = [rectangle([100.0, 0.0], [300.0, 500.0]), rectangle([150.0, 100.0], [250.0, 400.0])].concat();
+        lines.push(json!({"start": [0, 0], "end": [0, 1], "axis": true}));
+        let full = std::f64::consts::TAU;
+        assert!(sides(full, 300.0) > sides(full, 250.0) && sides(full, 250.0) > SEGMENTS);
+        for turn in [360.0_f64, 90.0] {
+            let pieces = built(json!([{"sketch": lines, "from": 0, "to": turn}])).unwrap();
+            let v = volume(&pieces[0].tris);
+            let of = |r0: f64, r1: f64, h: f64| sector(turn.to_radians(), r1) * (r1 * r1 - r0 * r0) * h;
+            let want = of(100.0, 300.0, 500.0) - of(150.0, 250.0, 300.0);
+            assert!((v / want - 1.0).abs() < 1e-6, "{turn}: {v} not {want}");
+            assert!(solid_cut::as_solid(&pieces[0].tris, crate::solid::Origin::new(0, 0)).is_ok(), "{turn}: closed");
+        }
+    }
+
+    #[test]
+    fn an_edge_shorter_than_a_millimetre_still_builds() {
+        // A corner cut off by 0.4 mm, and the whole swept over 0.5 mm: a laminate's edge, a gasket.
+        let ring = json!([[0, 0], [100, 0], [100, 99.6], [99.6, 100], [0, 100]]);
+        let pieces = built(json!([{"profile": ring, "from": 0, "to": 0.5}])).unwrap();
+        let want = (100.0 * 100.0 - 0.4 * 0.4 / 2.0) * 0.5;
+        assert!((volume(&pieces[0].tris) - want).abs() < 1e-6, "{} not {want}", volume(&pieces[0].tris));
+        assert_eq!(pieces[0].outline.len(), 5, "its short edge is kept");
+        // A blend half a millimetre high.
+        let top = rectangle([0.0, 0.0], [100.0, 100.0]);
+        let blend = built(json!([{"sketch": rectangle([0.0, 0.0], [100.0, 100.0]), "top": top, "from": 0, "to": 0.5}])).unwrap();
+        assert!((volume(&blend[0].tris) - 5000.0).abs() < 1e-6, "{}", volume(&blend[0].tris));
+    }
+
+    #[test]
+    fn a_type_draws_its_own_forms_and_revits_where_it_draws_revits() {
+        let block = |size: f64, types: Value, snapshot: bool| json!({"sketch": rectangle([0.0, 0.0], [size, 10.0]), "to": 10, "types": types, "snapshot": snapshot});
+        let f: Family = serde_json::from_value(json!({
+            "types": {"A": {}, "B": {}},
+            "forms": [block(10.0, json!([]), false), block(20.0, json!(["A"]), false), block(30.0, json!(["B"]), true)],
+            "check": {"B": {"matched": false}}
+        }))
+        .unwrap();
+        let sizes = |t: &str| -> Vec<f64> {
+            let pieces = f.pieces(&f.values(t, &BTreeMap::new()).unwrap()).unwrap();
+            pieces.iter().map(|p| (volume(&p.tris) / 100.0).round()).collect()
+        };
+        assert_eq!(sizes("A"), [10.0, 20.0]);
+        assert!(f.draws_snapshot("B"));
+        assert_eq!(sizes("B"), [30.0]);
     }
 
     /// The area of a polygon sector of `turn` radians about a unit radius, as a revolve out to `r` draws it (`sides` of them).
@@ -6104,9 +5674,9 @@ mod tests {
 
     /// The pieces of a family of `forms` whose voids' cuts were measured, or not (`measured`).
     fn built_cuts(measured: bool, forms: Value) -> Vec<Piece> {
-        let f: Family = serde_json::from_value(json!({"types": {"A": {}}, "cuts_measured": measured, "forms": forms})).unwrap();
+        let f = opened(json!({"types": {"A": {}}, "cuts_measured": measured, "forms": forms}));
         f.check(&|_| true).unwrap();
-        f.pieces("A", &f.values("A", &BTreeMap::new()).unwrap()).unwrap()
+        f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap()
     }
 
     /// Two 100 cubes side by side (A at x 0..100, B at x 200..300) and a void through both, listed between them.
