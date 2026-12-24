@@ -7397,13 +7397,11 @@ impl Model {
         // The family's axes in the model, and where its (x, y, z) stands.
         let place: Box<dyn Fn([f64; 3]) -> [f64; 3]> = match e {
             Element::Component(c) => {
-                // Tilted with its plane, it faces no section or elevation squarely, as it has no plan of its own.
-                let placed = self.component_placement(c);
-                if !placed.upright {
-                    return Vec::new();
-                }
+                let base = self.elevation(c.level) + c.offset;
+                let (sin, cos) = c.angle.to_radians().sin_cos();
                 let flip = if c.mirrored { -1.0 } else { 1.0 };
-                Box::new(move |p| placed.place([p[0], flip * p[1], p[2]]))
+                let at = c.at;
+                Box::new(move |p| [at.0 + p[0] * cos - flip * p[1] * sin, at.1 + p[0] * sin + flip * p[1] * cos, base + p[2]])
             }
             Element::Door(o) | Element::Window(o) => {
                 let Some((at, u, z)) = self.opening_frame(o) else { return Vec::new() };
