@@ -7,7 +7,7 @@ use crate::geom::P2;
 use crate::ids::{Changed, Id};
 use crate::model::{Element, Face, Line, Model, Reference, Section, TOL};
 
-pub use bimcraft_model::elevation_mark::{mark, settle};
+pub use bimcraft_model::elevation_mark::mark;
 
 /// How far from its reference a mark stands when it is placed by a point on the reference itself, as a click on a wall is.
 pub const OUT: f64 = 1500.0;
@@ -62,6 +62,32 @@ pub fn new_line(reference: Line, mid: P2) -> Option<Line> {
     let u = (reference.1 - reference.0).unit();
     let reach = (reference.0 - mid).dot(u).abs().max((reference.1 - mid).dot(u).abs());
     line(reference, mid, reach + PAST)
+}
+
+/// `v` brought round to look at its reference from the side its mark stands on, when it has one and doesn't already:
+/// whether it changed. Its line keeps its length and stays square to the way it looks; when the mark alone went to the
+/// other side, the line follows it there, as far from the reference as it was.
+pub fn settle(v: &mut Section) -> bool {
+    let Some([a, b]) = v.reference else { return false };
+    let n = (b - a).unit().perp();
+    let side = |q: P2| (q - a).dot(n);
+    let d = side(mark(v));
+    if d.abs() <= TOL || n == P2(0.0, 0.0) {
+        return false;
+    }
+    // It looks to its left: along the reference when that is to the left, against it otherwise.
+    let look = if d > 0.0 { n * -1.0 } else { n };
+    let along = P2(look.1, -look.0);
+    let (mut mid, half) = ((v.start + v.end) * 0.5, v.start.dist(v.end) / 2.0);
+    if v.mark.is_some() && v.looking().dot(look) < 0.0 && side(mid) * d < 0.0 {
+        mid = mid - n * (2.0 * side(mid));
+    }
+    let (start, end) = (mid - along * half, mid + along * half);
+    if start.dist(v.start) <= TOL && end.dist(v.end) <= TOL {
+        return false;
+    }
+    (v.start, v.end) = (crate::geom::micron(start), crate::geom::micron(end));
+    true
 }
 
 /// The shortest a view's line gets by its grips, mm.
