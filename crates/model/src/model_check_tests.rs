@@ -6,7 +6,8 @@ use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 
 use crate::geom;
-use crate::model::{Id, Model, Wall};
+use crate::ids::Changed;
+use crate::model::{Element, Id, Model, Wall};
 use crate::phasing::{self, CREATED, DEMOLISHED, OPTION, OptionSet};
 use crate::walls;
 
@@ -109,6 +110,29 @@ fn what_ours_saved_is_never_refused_on_opening() {
             let before = opens(kind, whole, rule);
             assert!(said > before, "{what}: no warning of `{rule}` ({said}, {before} before)");
         }
+    }
+}
+
+/// A stair changed alone, no level with it: the review brought up to date says what a whole one does.
+#[test]
+fn a_stairs_warning_comes_and_goes_with_its_own_change() {
+    const BY_ITS_RUNS: Id = 100_051;
+    let (mut m, _) = Model::read(&saved("building").to_string()).unwrap();
+    let Some(Element::Stair(st)) = m.elements.get(BY_ITS_RUNS) else { panic!("no stair {BY_ITS_RUNS}") };
+    let (bottom, top) = m.stair_span(st);
+    let was = st.top_offset;
+    let mut warnings = m.review();
+    // Its top comes down to its foot, then goes back.
+    for (top_offset, warned) in [(was + top - bottom, true), (was, false)] {
+        let mut next = m.clone();
+        let Some(Element::Stair(st)) = next.elements.get_mut(BY_ITS_RUNS) else { panic!("no stair {BY_ITS_RUNS}") };
+        st.top_offset = top_offset;
+        assert!(matches!(next.changed_since(&m), Changed::Ids(ids) if ids.contains(&BY_ITS_RUNS)));
+        warnings = next.review_since(&m, &warnings);
+        assert_eq!(warnings, next.review());
+        let of_it = |w: &crate::warnings::Warning| w.rule == STAIR && w.elements.contains(&next.guid(BY_ITS_RUNS));
+        assert_eq!(warnings.iter().any(of_it), warned, "top offset {top_offset}");
+        m = next;
     }
 }
 
