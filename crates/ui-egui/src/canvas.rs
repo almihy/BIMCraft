@@ -1997,21 +1997,30 @@ impl BimApp {
             }
             None => snap::snap_skipping(m, view, v.mm(at), reach, from, square, &snaps, skip),
         };
-        // The grid's crossings: while Grid snapping is on, or for the one point Snap to Work Plane Grid (SW) is for.
-        let gridded = if self.snap_once.is_none() { self.grid_snapping } else { self.snap_once == Some(crate::Once::Grid) };
-        let found =
-            match self.background_grid().nearest(v.mm(at)).filter(|_| matches!(found.kind, Kind::Free | Kind::Angle) && !square && gridded)
-            {
-                // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
-                Some(at) => Found { at, kind: Kind::Free, guide: None, source: None, face: None },
-                None => found,
-            };
+        let found = match self.lattice_at(v, at, square).filter(|_| matches!(found.kind, Kind::Free | Kind::Angle)) {
+            // The lattice is a place for a free point, not a crossing of two model lines: a guide may still take it.
+            Some(at) => Found { at, kind: Kind::Free, guide: None, source: None, face: None },
+            None => found,
+        };
         // Mid Between 2 Points (S2), its first point picked: midway from it to where the cursor snaps.
         if let Some(crate::Once::Between(Some(a))) = self.snap_once {
             let at = P2((a.0 + found.at.0) / 2.0, (a.1 + found.at.1) / 2.0);
             return Found { at, kind: Kind::Midpoint, guide: None, source: None, face: None };
         }
         found
+    }
+
+    /// The background grid's crossing that a free point at pixel `at` lands on: while Grid snapping is on, or for the one point
+    /// Snap to Work Plane Grid (SW) is for. None with `square`, which keeps the point in line with the last.
+    fn lattice_at(&self, v: &View, at: (f32, f32), square: bool) -> Option<P2> {
+        let gridded = if self.snap_once.is_none() { self.grid_snapping } else { self.snap_once == Some(crate::Once::Grid) };
+        if square || !gridded { None } else { self.background_grid().nearest(v.mm(at)) }
+    }
+
+    /// Whether `f`, snapped at pixel `at` with `square`, is held by nothing, so a drag goes by the pointer: a crossing of the
+    /// background grid is a free point too, but one to land on.
+    fn unheld(&self, v: &View, at: (f32, f32), square: bool, f: &Found) -> bool {
+        matches!(f.kind, Kind::Free | Kind::Angle) && self.lattice_at(v, at, square) != Some(f.at)
     }
 
     /// Finds alignment guides (smart snapping) for the point at `cursor`: in the drawing's own context (the chain, the
@@ -2358,15 +2367,15 @@ impl BimApp {
         // tests, egui moved the keyboard to a widget on that Tab: give it back.)
         let sketching = self.sketch.is_some();
         let under = if matches!(self.tool, Tool::Modify) && !sketching { picked } else { Vec::new() };
-        // A dimension under the cursor: Tab steps through its segments before its element.
-        let dim_under = under.iter().copied().find(|id| {
-            matches!(model.elements.get(*id), Some(Element::Dimension(d))
-                if matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !d.alignment)
-        });
         if under != c.under {
             (c.under, c.cycle) = (under, 0);
             self.tab_forget();
         }
+        // The dimension Tab is at: it steps through its segments before the next element.
+        let dim_under = self.canvas.under.get(self.canvas.cycle).copied().filter(|id| {
+            matches!(model.elements.get(*id), Some(Element::Dimension(d))
+                if matches!(d.kind, DimKind::Aligned | DimKind::Linear) && !d.alignment)
+        });
         let tab = ui.input(|i| i.key_pressed(Key::Tab)) && local.is_some();
         if tab {
             ui.ctx().memory_mut(|m| {
@@ -2435,7 +2444,7 @@ impl BimApp {
             let next = match &self.dimension_reference_hover {
                 Some((held, r)) if held == id => {
                     let i = candidates.iter().position(|x| x == r).unwrap_or(0);
-                    candidates[(i + 1) % candidates.len()]
+                    candidates[(i + if back { candidates.len() - 1 } else { 1 }) % candidates.len()]
                 }
                 _ => candidates[0],
             };
@@ -2445,26 +2454,30 @@ impl BimApp {
         if self.dimension_segment_hover.is_some_and(|(id, _)| Some(id) != dim_under) {
             self.dimension_segment_hover = None;
         }
+        // From the segment under the cursor round to the one before it, then on; one segment is the dimension itself, and
+        // Shift and Tab leave the dimension at once.
         let mut segment_tabbed = false;
         if !reference_tabbed
             && tabbed
             && !snap_tabbed
+            && !back
             && let Some(id) = dim_under
             && let Some(Element::Dimension(d)) = model.elements.get(id)
         {
             let (_, st) = model.stations(d);
             let count = st.len().saturating_sub(1);
-            if count > 0 {
+            if count > 1 {
                 let at = local.map(|q| model.dimension_segment_at(d, view.mm(q))).unwrap_or(0).min(count - 1);
                 let next = match self.dimension_segment_hover {
-                    Some((held, i)) if held == id => (i + 1) % count,
-                    _ => at,
+                    Some((held, i)) if held == id => Some((i + 1) % count).filter(|next| *next != at),
+                    _ => Some(at),
                 };
-                self.dimension_segment_hover = Some((id, next));
-                segment_tabbed = true;
+                self.dimension_segment_hover = next.map(|i| (id, i));
+                segment_tabbed = next.is_some();
             }
         }
         if tabbed && !snap_tabbed && !reference_tabbed && !segment_tabbed {
+            self.dimension_segment_hover = None;
             self.tab_step(&model, back);
         }
         // Tab over a wall, while a line or a wall is being drawn from a point, steps through the wall's three references —
@@ -3195,7 +3208,7 @@ impl BimApp {
     /// what leaves them out (`dragged`).
     fn drag_base(&self, m: &Model, level: Id, v: &View, at: (f32, f32)) -> P2 {
         let f = self.snap_skipping(m, level, v, at, &[], false, &[]);
-        if matches!(f.kind, Kind::Free | Kind::Angle) { v.mm(at) } else { f.at }
+        if self.unheld(v, at, false, &f) { v.mm(at) } else { f.at }
     }
 
     /// How far dragging the selection from `base` to pixel `q` moves it, and what the cursor snapped to: as the Move tool,
@@ -3210,20 +3223,20 @@ impl BimApp {
         let across = if mods.command { None } else { walls_normal(m, &self.selection) };
         if let Some((normal, joined)) = across {
             let f = self.snap_skipping(m, level, v, q, &[base], false, skip);
-            let free = matches!(f.kind, Kind::Free | Kind::Angle);
+            let free = self.unheld(v, q, false, &f);
             let to = if free { v.mm(q) } else { f.at };
             let by = if joined != mods.shift { normal * (to - base).dot(normal) } else { to - base };
             return (if free { round(by) } else { micron(by) }, Some(f));
         }
         let f = self.snap_skipping(m, level, v, q, &[base], mods.shift, skip);
-        let free = matches!(f.kind, Kind::Free | Kind::Angle);
+        let free = self.unheld(v, q, mods.shift, &f);
         let to = if free && !mods.shift { v.mm(q) } else { f.at };
         let by = if free { round(to - base) } else { micron(to - base) };
         let &[id] = self.selection.as_slice() else { return (by, Some(f)) };
         let Some(Element::Door(o) | Element::Window(o)) = m.elements.get(id) else { return (by, Some(f)) };
         let Some(w) = m.wall(o.host).filter(|w| w.arc == 0.0) else { return (by, Some(f)) };
         // Only a snap to some point of the plan's own keeps the door off the middle: along its wall's line it goes there.
-        if !matches!(f.kind, Kind::Free | Kind::Angle | Kind::Nearest) {
+        if !free && f.kind != Kind::Nearest {
             return (by, Some(f));
         }
 ||||||| 445c3dcfb
@@ -4888,8 +4901,10 @@ impl BimApp {
         if matches!(self.gripped().and_then(|id| m.elements.get(id)), Some(Element::Grid(_))) && fixed.dist(mine) > TOL {
             let u = (mine - fixed).unit();
             // With nothing there to snap to, its length along the line is what steps, in the increment in force.
-            let long = match (found.kind, self.snap_steps.length(v.scale)) {
-                (Kind::Free | Kind::Angle, Some(step)) if self.snap_once.is_none() => ((v.mm(q) - fixed).dot(u) / step).round() * step,
+            let long = match self.snap_steps.length(v.scale) {
+                Some(step) if self.snap_once.is_none() && self.unheld(v, q, mods.shift, &found) => {
+                    ((v.mm(q) - fixed).dot(u) / step).round() * step
+                }
                 _ => (found.at - fixed).dot(u),
             };
             return (found, micron(fixed + u * long));
@@ -7170,9 +7185,78 @@ pub(crate) fn snap_mark(p: &Painter, at: Pos2, from: Option<Pos2>, kind: Kind, l
 >>>>>>> bim-par-upstream-moved-s1b
 
 #[cfg(test)]
-mod alignment_line_tests {
+mod tests {
     use super::*;
     use bimcraft_core::engine::Session;
+    use egui_kittest::Harness;
+
+    /// The app on `script`, its first plan drawn.
+    fn app(script: &str) -> Harness<'static, BimApp> {
+        let mut session = Session::new();
+        session.script(script).expect("the script runs");
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .with_max_steps(32)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(session));
+        h.run();
+        h
+    }
+
+    #[test]
+    fn with_grid_snapping_on_a_drag_starts_and_ends_on_the_background_grid() {
+        let mut h = app("wall {\"points\": [[1230, 670], [5230, 670]]}\ngrid {\"start\": [20000, 0], \"end\": [20000, 5000]}");
+        let app = h.state_mut();
+        app.run("graphics", json!({"view": "Level 1", "background_grid": {"main": {"enabled": true}}}));
+        let m = Arc::clone(&app.session.model);
+        let level = app.plan_key().expect("a plan");
+        let of = |f: fn(&Element) -> bool| m.elements.iter().find(|(_, e)| f(e)).map(|(id, _)| *id).expect("the element");
+        let (wall, grid) = (of(|e| matches!(e, Element::Wall(_))), of(|e| matches!(e, Element::Grid(_))));
+        let v = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 800, height: 600 };
+        let ends = |app: &mut BimApp| {
+            app.selection = vec![wall];
+            let base = app.drag_base(&m, level, &v, v.px(P2(-1340.0, -710.0)));
+            let (by, _) = app.dragged(&m, level, &v, P2(2040.0, 670.0), v.px(P2(2960.0, 3030.0)), Modifiers::NONE);
+            // The end of a structural grid, which slides along its own line.
+            app.selection = vec![grid];
+            let line = ((P2(20000.0, 0.0), P2(20000.0, 5000.0)), false);
+            let (_, end) = app.grip_target(&m, level, &v, line, v.px(P2(20400.0, 7320.0)), Modifiers::NONE);
+            [base, by, end]
+        };
+        let near = |got: [P2; 3], want: [P2; 3]| got.iter().zip(want).all(|(a, b)| a.dist(b) < 0.01);
+        app.grid_snapping = true;
+        let on = ends(app);
+        assert!(near(on, [P2(-1000.0, -1000.0), P2(960.0, 2330.0), P2(20000.0, 7000.0)]), "on the crossings: {on:?}");
+        app.grid_snapping = false;
+        let off = ends(app);
+        assert!(off[0].dist(P2(-1340.0, -710.0)) < 1.0, "off, the pointer's own place: {off:?}");
+        assert!(off[1].dist(P2(920.0, 2360.0)) < 0.01, "off, the nearest 10 mm: {off:?}");
+    }
+
+    /// Tab goes through a dimension's segments, where it has more than one, and on to the chain of the wall under it.
+    #[test]
+    fn tab_goes_past_a_dimension_to_what_is_under_it() {
+        let walls = "wall {\"points\": [[0, 3000], [0, 0], [4000, 0], [4000, 3000]]}\nwall {\"points\": [[2000, 1000], [2000, 2000]]}";
+        for (refs, segments) in [("[[0, 1500], [4000, 1500]]", 0), ("[[0, 1500], [2000, 1500], [4000, 1500]]", 2)] {
+            let mut h = app(&format!("{walls}\ndimension {{\"refs\": {refs}, \"at\": [1000, 1500]}}"));
+            // In the east wall, where the dimension's line ends.
+            let at = h.state().screen(P2(3920.0, 1500.0));
+            h.hover_at(at);
+            h.run();
+            let m = Arc::clone(&h.state().session.model);
+            let under = h.state().canvas.under.clone();
+            assert!(under.iter().any(|id| m.wall(*id).is_some()), "the wall is under the cursor: {under:?}");
+            assert!(under.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Dimension(_)))), "and the dimension: {under:?}");
+            let (mut chain, mut seen) = (false, HashSet::new());
+            for _ in 0..6 {
+                h.key_press(Key::Tab);
+                h.run();
+                chain |= h.state().flow.preview.len() > 1;
+                seen.extend(h.state().dimension_segment_hover.map(|(_, i)| i));
+            }
+            assert!(chain, "Tab came to the walls' chain, past {segments} segments");
+            assert_eq!(seen.len(), segments, "the segments Tab lit: {seen:?}");
+        }
+    }
 
     #[test]
     fn an_alignment_line_shows_only_when_its_setting_is_on() {
