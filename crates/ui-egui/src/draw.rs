@@ -772,17 +772,11 @@ impl BimApp {
             [one] => return self.run(command, one.clone()).into_iter().collect(),
             _ => {}
         }
-<<<<<<< HEAD
+        self.made_in();
         let done = self
             .session
             .transaction_reporting(label, |s| params.iter().map(|p| s.execute(command, p)).collect::<Result<Vec<Value>, String>>());
-||||||| 445c3dcfb
-        let done =
-            self.session.transaction(label, |s| params.iter().map(|p| s.execute(command, p)).collect::<Result<Vec<Value>, String>>());
-=======
-        let commands: Vec<(&str, Value)> = params.into_iter().map(|p| (command, p)).collect();
-        let done = self.exec_batch(label, &commands);
->>>>>>> bim-par-upstream-moved-s1b
+        self.active_option = self.session.option.clone();
         match done {
             Ok((mut v, fresh)) => {
                 self.status = Status::default();

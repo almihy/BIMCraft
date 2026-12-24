@@ -60,7 +60,6 @@ pub(crate) struct Fit {
     pub shown: usize,
 }
 
-<<<<<<< HEAD
 impl Fit {
     /// Every tool, as large buttons.
     pub(crate) const WHOLE: Fit = Fit { compact: false, shown: usize::MAX };
@@ -71,15 +70,8 @@ impl Fit {
 }
 
 /// A panel as the last frame drew it: its name, how wide it is with every tool shown as large buttons and as it was drawn (and
-/// as small icons, once it has been), how many tools it has and, a panel of rows, how many columns, and how wide its name is.
-||||||| 445c3dcfb
-/// A panel as the last frame drew it: its name, how wide it is with every tool shown and as it was drawn, how many tools it
-/// has.
-=======
-/// A panel as the last frame drew it: its name, how wide it is with every tool shown and as it was drawn, how many tools it
-/// has, whether it is kept whole ([`kept`]), the others making room before it, and whether it makes room first
-/// ([`yielding`]).
->>>>>>> bim-par-upstream-moved-s1b
+/// as small icons, once it has been), how many tools it has and, a panel of rows, how many columns, how wide its name is,
+/// whether it is kept whole ([`kept`]), the others making room before it, and whether it makes room first ([`yielding`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Seen {
     name: String,
@@ -88,7 +80,6 @@ pub(crate) struct Seen {
     /// How wide it is as small icons with every tool shown; none until it has been drawn so.
     small: f32,
     tools: usize,
-<<<<<<< HEAD
     /// The columns of a panel whose tools are drawn in rows (`row`); none for the others.
     cols: usize,
     /// The least a panel is: its name.
@@ -96,6 +87,8 @@ pub(crate) struct Seen {
     /// Whether every tool of it can be drawn as a small icon in a slot: a panel with a tool that can't (a plugin's button has no
     /// icon) or a widget that isn't a tool is never made small, or its tools would stand stacked out of the ribbon.
     smallable: bool,
+    kept: bool,
+    yields: bool,
 }
 
 impl Seen {
@@ -135,11 +128,6 @@ impl Seen {
         let each = if compact || self.cols > 0 { COLUMN } else { self.natural / units.max(1) as f32 };
         (full - units.saturating_sub(shown) as f32 * each).max(self.label)
     }
-||||||| 445c3dcfb
-=======
-    kept: bool,
-    yields: bool,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 thread_local! {
@@ -186,16 +174,12 @@ thread_local! {
     static LAID: Cell<(f32, f32, f32)> = const { Cell::new((0.0, 0.0, 0.0)) };
     /// A tool's choices were asked for (a shortcut's) while it has no button, being handed over: its panel opens its list.
     static OPEN_LIST: Cell<bool> = const { Cell::new(false) };
-<<<<<<< HEAD
     /// The popups the tools drawn since `forget_popups` can open: their own, to tell them from a canvas's menu.
     static POPUPS: RefCell<Vec<Id>> = const { RefCell::new(Vec::new()) };
-||||||| 445c3dcfb
-=======
     /// Whether the panel drawn next is kept whole while others make room ([`kept`]).
     static KEEP: Cell<bool> = const { Cell::new(false) };
     /// Whether the panel drawn next makes room before the others ([`yielding`]).
     static YIELD: Cell<bool> = const { Cell::new(false) };
->>>>>>> bim-par-upstream-moved-s1b
     /// Whether the tab being drawn has been drawn before, so its panels' fit (which tools show) is known: its first frame lays out
     /// every tool, whatever the room.
     static FITTED: Cell<bool> = const { Cell::new(true) };
@@ -408,7 +392,6 @@ pub(crate) fn tab(ui: &mut Ui, key: Id, room: f32, add: impl FnOnce(&mut Ui)) {
     // Still over though fitted (a first frame lays out every tool): another frame, asking more of the panels, until it fits or all
     // there is to ask is asked.
     let over = if fitted { (drawn - (room - SLACK)).max(0.0) } else { 0.0 };
-<<<<<<< HEAD
     // Asking more of the panels than they have to give is for nothing: a tab that cannot fit scrolls.
     let give: f32 = seen.iter().map(|p| (p.natural - p.least()).max(0.0)).sum();
     let (missed, again) = if over > 0.0 {
@@ -431,17 +414,6 @@ pub(crate) fn tab(ui: &mut Ui, key: Id, room: f32, add: impl FnOnce(&mut Ui)) {
     // drawn now, not on the next event, which would show the tab laid out twice.
     let again = again || fits(&seen, whole + missed, room - SLACK) != FITS.with(|f| f.borrow().clone());
     if again {
-||||||| 445c3dcfb
-    let missed = (missed + over).min(whole);
-    if over > 0.0 && missed < whole {
-=======
-    // Nothing more to ask once the panels make all the room they can (a kept panel folded last, a yielding one keeping its
-    // first tool): what is still over then scrolls, and no frame more changes it.
-    let asked = FITS.with(|f| f.borrow().clone());
-    let exhausted = asked == fits(&seen, whole.max(1.0) * 4.0 + room, room - SLACK);
-    let missed = (missed + over).min(whole);
-    if over > 0.0 && missed < whole && !exhausted {
->>>>>>> bim-par-upstream-moved-s1b
         ui.ctx().request_repaint();
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, (seen, whole, missed, room)));
@@ -465,96 +437,53 @@ pub(crate) fn push_right(ui: &mut Ui, width: f32) {
 
 /// How the panels `seen` fit, for a tab `whole` wide with every tool shown, in `room`: from the last panel back, each draws its
 /// tools as small icons two high, as few as make it fit; if that is not room enough for the whole tab, from the last back again each
-/// hands its last columns over to its list, as few as make it fit, and never its first. Yielding panels are asked
-/// first, and hand over all but their first tool at most; kept panels last, once every other has folded.
+/// hands its last columns over to its list, as few as make it fit, and never its first. Yielding panels are asked to do both
+/// first, then the others, and kept panels last.
 pub(crate) fn fits(seen: &[Seen], whole: f32, room: f32) -> Vec<(String, Fit)> {
     let mut over = whole - room;
-<<<<<<< HEAD
     let mut fit = vec![Fit::WHOLE; seen.len()];
-    for (i, p) in seen.iter().enumerate().rev() {
-||||||| 445c3dcfb
-    let mut fits = Vec::new();
-    for p in seen.iter().rev() {
-=======
-    let mut fits = Vec::new();
-    let rank = |p: &Seen| {
-        if p.yields {
-            0
-        } else if p.kept {
-            2
-        } else {
-            1
-        }
-    };
-    let order = (0..3).flat_map(|k| seen.iter().rev().filter(move |p| rank(p) == k));
-    for p in order {
->>>>>>> bim-par-upstream-moved-s1b
-        if over <= 0.0 {
-            break;
-        }
-<<<<<<< HEAD
-        // A panel of one tool is not made small: a lone icon beside a name saves next to nothing.
-        let small = p.compact_width();
-        if p.tools > 1 && p.smallable && small + 1.0 < p.natural {
-            over -= p.natural - small;
-            fit[i].compact = true;
-||||||| 445c3dcfb
-        let each = if p.tools > 0 { p.natural / p.tools as f32 } else { 0.0 };
-        if let Some(k) = (1..p.tools).rev().find(|k| (p.tools - k) as f32 * each >= over) {
-            fits.push((p.name.clone(), Fit::Show(k)));
-            break;
-        }
-        if p.natural > FOLDED {
-            over -= p.natural - FOLDED;
-            fits.push((p.name.clone(), Fit::Fold));
-=======
-        let each = if p.tools > 0 { p.natural / p.tools as f32 } else { 0.0 };
-        // A yielding panel hands over what it can and keeps its first tool: it never folds, and the rest is the others'.
-        if p.yields {
-            let k = (1..p.tools).rev().find(|k| (p.tools - k) as f32 * each >= over).unwrap_or(1);
-            if k < p.tools {
-                over -= (p.tools - k) as f32 * each;
-                fits.push((p.name.clone(), Fit::Show(k)));
-            }
-            continue;
-        }
-        if let Some(k) = (1..p.tools).rev().find(|k| (p.tools - k) as f32 * each >= over) {
-            fits.push((p.name.clone(), Fit::Show(k)));
-            break;
-        }
-        if p.natural > FOLDED {
-            over -= p.natural - FOLDED;
-            fits.push((p.name.clone(), Fit::Fold));
->>>>>>> bim-par-upstream-moved-s1b
+    // The yielding panels make all the room they can first, then the others, then the kept ones: each of the three in both ways.
+    fn rank(p: &Seen) -> u8 {
+        match (p.yields, p.kept) {
+            (true, _) => 0,
+            (false, false) => 1,
+            (false, true) => 2,
         }
     }
-    for (i, p) in seen.iter().enumerate().rev() {
-        if over <= 0.0 {
-            break;
+    for turn in 0..3 {
+        for (i, p) in seen.iter().enumerate().rev().filter(|(_, p)| rank(p) == turn) {
+            if over <= 0.0 {
+                break;
+            }
+            // A panel of one tool is not made small: a lone icon beside a name saves next to nothing.
+            let small = p.compact_width();
+            if p.tools > 1 && p.smallable && small + 1.0 < p.natural {
+                over -= p.natural - small;
+                fit[i].compact = true;
+            }
         }
-        let compact = fit[i].compact;
-        let units = p.units(compact);
-        if units < 2 {
-            continue;
+        for (i, p) in seen.iter().enumerate().rev().filter(|(_, p)| rank(p) == turn) {
+            if over <= 0.0 {
+                break;
+            }
+            let compact = fit[i].compact;
+            let units = p.units(compact);
+            if units < 2 {
+                continue;
+            }
+            let now = p.width(units, compact);
+            let saves = |k: usize| now - p.width(k, compact);
+            let shown = (1..units).rev().find(|&k| saves(k) >= over).unwrap_or(1);
+            over -= saves(shown);
+            fit[i].shown = shown;
         }
-        let now = p.width(units, compact);
-        let saves = |k: usize| now - p.width(k, compact);
-        let shown = (1..units).rev().find(|&k| saves(k) >= over).unwrap_or(1);
-        over -= saves(shown);
-        fit[i].shown = shown;
     }
     seen.iter().zip(fit).filter(|(_, f)| *f != Fit::WHOLE).map(|(p, f)| (p.name.clone(), f)).collect()
 }
 
-<<<<<<< HEAD
-/// A ribbon panel: its tools over its name, which lists them. Its tools are large buttons, or small icons two high, as `fits` says,
-/// its last columns in its list rather than on the ribbon when they didn't fit.
-||||||| 445c3dcfb
-/// A ribbon panel: its tools over its name, which lists them; or, folded, one button that does.
-=======
-/// A ribbon panel kept whole while the tab makes room: every other panel hands its tools over or folds first, whatever its
-/// place, as the Family Editor panel (Load into Project) stays in sight in a family's narrow window. It gives way only when
-/// the others, all folded, still leave it no room.
+/// A ribbon panel kept whole while the tab makes room: every other panel makes its tools small and hands them over first,
+/// whatever its place, as the Family Editor panel (Load into Project) stays in sight in a family's narrow window. It gives
+/// way only when the others, with no more to give, still leave it no room.
 pub(crate) fn kept(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     KEEP.with(|k| k.set(true));
     panel(ui, title, add);
@@ -569,8 +498,8 @@ pub(crate) fn yielding(ui: &mut Ui, title: &str, add: impl FnMut(&mut Ui)) {
     YIELD.with(|k| k.set(false));
 }
 
-/// A ribbon panel: its tools over its name, which lists them; or, folded, one button that does.
->>>>>>> bim-par-upstream-moved-s1b
+/// A ribbon panel: its tools over its name, which lists them. Its tools are large buttons, or small icons two high, as `fits` says,
+/// its last columns in its list rather than on the ribbon when they didn't fit.
 pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
     let (kept, yields) = (KEEP.with(Cell::take), YIELD.with(Cell::take));
     // A panel the project's scale leaves out: not drawn.
@@ -642,7 +571,6 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         }
         _ => ui.ctx().data(|d| d.get_temp::<f32>(natural_id)).unwrap_or(drawn),
     };
-<<<<<<< HEAD
     let small = match (fit.compact, fit.all()) {
         (true, true) => {
             ui.ctx().data_mut(|d| d.insert_temp(small_id, drawn));
@@ -650,12 +578,20 @@ pub(crate) fn panel(ui: &mut Ui, title: &str, mut add: impl FnMut(&mut Ui)) {
         }
         _ => ui.ctx().data(|d| d.get_temp::<f32>(small_id)).unwrap_or(0.0),
     };
-    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, small, tools, cols, label: text + 24.0, smallable }));
-||||||| 445c3dcfb
-    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools }));
-=======
-    SEEN.with(|s| s.borrow_mut().push(Seen { name: title.to_string(), natural, drawn, tools, kept, yields }));
->>>>>>> bim-par-upstream-moved-s1b
+    SEEN.with(|s| {
+        s.borrow_mut().push(Seen {
+            name: title.to_string(),
+            natural,
+            drawn,
+            small,
+            tools,
+            cols,
+            label: text + 24.0,
+            smallable,
+            kept,
+            yields,
+        })
+    });
     // A hairline between panels, short of the card's edges.
     let (rule, _) = ui.allocate_exact_size(vec2(RULE, ui.available_height().max(70.0)), Sense::hover());
     ui.painter().vline(rule.center().x, rule.y_range().shrink(4.0), Stroke::new(1.0, pal().border));
@@ -785,7 +721,6 @@ mod tests {
 
     /// Panels of large buttons: how wide each is and how many tools.
     fn panels(list: &[(f32, usize)]) -> Vec<Seen> {
-<<<<<<< HEAD
         list.iter()
             .enumerate()
             .map(|(i, &(w, n))| Seen {
@@ -798,14 +733,6 @@ mod tests {
                 ..Default::default()
             })
             .collect()
-||||||| 445c3dcfb
-        list.iter().enumerate().map(|(i, &(w, n))| Seen { name: format!("p{i}"), natural: w, drawn: w, tools: n }).collect()
-=======
-        list.iter()
-            .enumerate()
-            .map(|(i, &(w, n))| Seen { name: format!("p{i}"), natural: w, drawn: w, tools: n, kept: false, yields: false })
-            .collect()
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     fn fit(list: &[(f32, usize)], room: f32) -> Vec<(String, Fit)> {
@@ -1073,10 +1000,10 @@ mod tests {
         let whole = list.iter().map(|(w, _)| w + RULE).sum();
         let mut seen = panels(&list);
         seen[2].kept = true;
-        // 537 wide in 480: the middle one hands two tools over (50 each), the kept last one is whole.
-        assert_eq!(fits(&seen, whole, 480.0), [("p1".into(), Fit::Show(1))]);
-        // In 330: the middle one folds and the first hands over the rest it must; the kept one still whole.
-        assert_eq!(fits(&seen, whole, 330.0), [("p1".into(), Fit::Fold), ("p0".into(), Fit::Show(1))]);
+        // 537 wide in 480: the middle one made small is room enough, and the kept last one is whole.
+        assert_eq!(fits(&seen, whole, 480.0), [("p1".into(), SMALL)]);
+        // In 320: the other two go small and the middle one hands a column over, all before the kept one gives anything.
+        assert_eq!(fits(&seen, whole, 320.0), [("p0".into(), SMALL), ("p1".into(), Fit { compact: true, shown: 1 })]);
         // With no room even then, it gives way last.
         assert!(fits(&seen, whole, 150.0).iter().any(|(n, _)| n == "p2"));
     }
@@ -1087,9 +1014,82 @@ mod tests {
         let whole = list.iter().map(|(w, _)| w + RULE).sum();
         let mut seen = panels(&list);
         seen[0].yields = true;
-        // 537 wide in 480: the first one, yielding, hands one tool over (50 each); the others are left alone.
-        assert_eq!(fits(&seen, whole, 480.0), [("p0".into(), Fit::Show(2))]);
-        // In 330 (207 over): it keeps its first tool (150 made), and the last panel makes the rest.
-        assert_eq!(fits(&seen, whole, 330.0), [("p0".into(), Fit::Show(1)), ("p2".into(), Fit::Show(1))]);
+        // 537 wide in 480: the first one, yielding, goes small, and the ones after it are left alone.
+        assert_eq!(fits(&seen, whole, 480.0), [("p0".into(), SMALL)]);
+        // In 330 (207 over): it hands a column over too, keeping its first, and the last panel makes the rest.
+        assert_eq!(fits(&seen, whole, 330.0), [("p0".into(), Fit { compact: true, shown: 1 }), ("p2".into(), SMALL)]);
+    }
+
+    #[test]
+    fn each_new_window_opens_from_its_button() {
+        use crate::BimApp;
+        use bimcraft_core::engine::Session;
+        use bimcraft_core::family::Category;
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        use serde_json::json;
+
+        fn app(script: &str) -> Harness<'static, BimApp> {
+            let mut s = Session::new();
+            s.script(script).unwrap();
+            let app = BimApp::new(s);
+            let mut h =
+                Harness::builder().with_size([1800.0, 1000.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+            h.run();
+            h
+        }
+        fn press(h: &mut Harness<BimApp>, label: &str) {
+            h.get_by_label(label).click();
+            h.run();
+        }
+        // How often the words are on the screen: a window's title may be its button's words too.
+        fn said(h: &Harness<BimApp>, words: &str) -> usize {
+            h.query_all_by_label(words).count()
+        }
+        fn opens(h: &mut Harness<BimApp>, button: &str, title: &str) {
+            let before = said(h, title);
+            press(h, button);
+            assert!(said(h, title) > before, "{button} opens {title}: {}", h.state().status.text);
+        }
+
+        // Building Codes and Coordinates (Location), on Manage.
+        for button in ["Building Codes", "Location"] {
+            let mut h = app("");
+            press(&mut h, "Manage");
+            opens(&mut h, button, button);
+        }
+
+        // Finishes: a room with a floor of its own is asked about when it is deleted.
+        let mut h = app(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+room {"point": [4000, 3000]}
+type {"category": "room", "name": "Standard", "floor": "Generic - 200mm"}"#);
+        let room = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "room").map(|(id, _)| *id).unwrap();
+        h.state_mut().selection = vec![room];
+        h.run();
+        press(&mut h, "Modify | Rooms");
+        opens(&mut h, "Delete", "Delete Rooms");
+
+        // Panel Schedules, on Electrical, of the board selected: a view under its own name.
+        let mut h = app("");
+        let board = h
+            .state_mut()
+            .run("component", json!({"family": "Distribution Board", "type": "12 circuits", "at": [4000, 3000]}))
+            .and_then(|r| r["id"].as_u64())
+            .unwrap();
+        h.state_mut().run("panel", json!({"id": board, "distribution": "127/220 V", "mains": 63, "slots": 24}));
+        h.state_mut().selection = vec![board];
+        h.run();
+        press(&mut h, "Electrical");
+        press(&mut h, "Panel Schedule");
+        let id = h.state().showing_panel_schedule().unwrap_or_else(|| panic!("{}", h.state().status.text));
+        let name = h.state().session.model.view_name(id).unwrap().to_string();
+        assert!(said(&h, &name) > 0, "{name}");
+
+        // Adaptive: the family made adaptive, whose Properties are the adaptive family's.
+        let mut h = app("");
+        h.state_mut().new_family(Category::Generic);
+        h.run();
+        press(&mut h, "Manage");
+        opens(&mut h, "Make Family Adaptive", "All elements and the test placement");
     }
 }

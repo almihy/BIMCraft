@@ -4,7 +4,7 @@
 use bimcraft_core::model::{Element, Finish, Id, Model, Part};
 use bimcraft_i18n::msg;
 use egui::{Context, Id as UiId, RichText, Ui};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::BimApp;
 use crate::lang::t;
@@ -121,16 +121,25 @@ impl BimApp {
     }
 
     /// Delete `ids`. Rooms among them whose floor or ceiling isn't going with them anyway are asked about first: the
-    /// floors and ceilings go too, or stay as ordinary ones.
-    pub(crate) fn delete_elements(&mut self, ids: Vec<Id>) {
+    /// floors and ceilings go too, or stay as ordinary ones. False when the delete was refused.
+    pub(crate) fn delete_elements(&mut self, ids: Vec<Id>) -> bool {
         let m = &self.session.model;
         let left = |f: Finish| f.connected().and_then(|g| m.elements.id(g)).is_some_and(|other| !ids.contains(&other));
         let asks = ids.iter().any(|id| matches!(m.elements.get(id), Some(Element::Room(r)) if left(r.floor) || left(r.ceiling)));
         if asks {
             self.deleting_rooms = Some(ids);
-        } else if !ids.is_empty() {
-            self.run("delete", json!({"ids": ids}));
+            return true;
         }
+        ids.is_empty() || self.delete_now(json!({"ids": ids}))
+    }
+
+    /// Runs `delete`, and warns, as Revit does, of a pinned door or window that went with its wall. False when refused.
+    fn delete_now(&mut self, params: Value) -> bool {
+        let Some(reply) = self.run("delete", params) else { return false };
+        if let Some(note) = reply["note"].as_str() {
+            self.warn(vec![note.to_string()]);
+        }
+        true
     }
 
     /// What Delete asks of rooms with a floor or a ceiling of their own.
@@ -160,7 +169,7 @@ impl BimApp {
             self.deleting_rooms = None;
         }
         if let Some(keep) = keep {
-            self.run("delete", json!({"ids": ids, "keep_finishes": keep}));
+            self.delete_now(json!({"ids": ids, "keep_finishes": keep}));
         }
     }
 }

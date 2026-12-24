@@ -8,7 +8,7 @@ use bimcraft_core::codes::{self, GENERIC, ORDER};
 use bimcraft_core::model::Model;
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{Align, Color32, ComboBox, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, Color32, Context, DragValue, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use serde_json::{Map, Value, json};
 
 use crate::BimApp;
@@ -264,7 +264,7 @@ fn rule_field(ui: &mut Ui, units: Units, key: &str, label: &str, v: &mut Value) 
         }
         Value::String(s) => {
             let now = choices(key).iter().find(|(k, _)| k == s).map_or(s.as_str(), |(_, l)| l);
-            let c = ComboBox::from_id_salt(("building-code-rule", key)).selected_text(t(now)).width(170.0).show_ui(ui, |ui| {
+            let c = crate::icons::combo(("building-code-rule", key)).selected_text(t(now)).width(170.0).show_ui(ui, |ui| {
                 for (k, l) in choices(key) {
                     ui.selectable_value(s, (*k).to_string(), t(l));
                 }
@@ -379,7 +379,7 @@ fn stairs_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog) {
 fn method_field(ui: &mut Ui, salt: &str, label: &str, now: &mut Option<String>, names: &[&str]) {
     let none = t("Left to the project");
     let shown = now.clone().unwrap_or_else(|| none.to_string());
-    let c = ComboBox::from_id_salt(("building-code-method", salt)).selected_text(shown).width(280.0).show_ui(ui, |ui| {
+    let c = crate::icons::combo(("building-code-method", salt)).selected_text(shown).width(280.0).show_ui(ui, |ui| {
         ui.selectable_value(now, None, none);
         for n in names {
             ui.selectable_value(now, Some((*n).to_string()), *n);
@@ -610,7 +610,7 @@ impl BimApp {
                     let base = m.code(&d.selected).map_or_else(String::new, |c| t(&c.name).to_string());
                     // Rules changed are no longer the code's: Custom, until saved under a name.
                     let now = if changed { tf("Custom (based on {})", &[&base]) } else { m.code(&d.selected).map_or_else(String::new, name) };
-                    let c = ComboBox::from_id_salt("building-code-selector").selected_text(now).width(320.0).show_ui(ui, |ui| {
+                    let c = crate::icons::combo("building-code-selector").selected_text(now).width(320.0).show_ui(ui, |ui| {
                         for c in codes::codes().iter().chain(&m.building_codes) {
                             if ui.selectable_label(!changed && d.selected == c.code, name(c)).clicked() {
                                 d.selected = c.code.clone();
@@ -703,14 +703,14 @@ impl BimApp {
             done = tried(self, &mut d, "building_code", p).is_some();
         }
         if import {
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Building codes"), &["xml", "XML"]);
+            let dialog = crate::dialog::Ask::new().add_filter(t("Building codes"), &["xml", "XML"]);
             self.ask_file(ctx, dialog, false, |app, path| app.import_code(&path));
         }
         if export {
             // What the dialog shows, under the name typed, else its code's: from a copy of the project, which stays as it is.
             let (code, rules, electrical, name) = (d.selected.clone(), d.rules.clone(), d.electrical_json(), d.name.trim().to_string());
             let file = format!("{}.xml", if name.is_empty() { code.as_str() } else { name.as_str() }.replace(['/', '\\'], "-"));
-            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Building codes"), &["xml"]).set_file_name(file);
+            let dialog = crate::dialog::Ask::new().add_filter(t("Building codes"), &["xml"]).set_file_name(file);
             self.ask_file(ctx, dialog, true, move |app, path| app.export_code(&path, &code, &rules, &electrical, &name));
         }
         if !((ok && done) || cancel || r.should_close()) {

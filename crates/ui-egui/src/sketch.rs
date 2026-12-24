@@ -37,17 +37,13 @@ pub enum Of {
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
     Edit(Id),
-<<<<<<< HEAD
     /// A site tool's outline or path, on the level (`site.rs`): what Finish makes is the tool's, as its Options Bar says.
     Site { level: Id, tool: crate::site::SiteTool },
     /// A site element's, a building pad's or a property line's line redrawn: its path, else its outline.
     EditSite { id: Id, path: bool },
-||||||| 445c3dcfb
-=======
     /// A family's form (F5, the family document's own sketch: `editor/sketch.rs`): an extrusion, or a revolve, solid or void;
     /// `edit`, one it has already, redrawn.
     Form { revolve: bool, void: bool, edit: bool },
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A drag with Modify while sketching: a grip at a line's end, or a selection box from a pixel.
@@ -100,12 +96,9 @@ impl Sketch {
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
             Of::Region { masking: true, .. } => msg!("Create Masking Region Boundary"),
             Of::Edit(_) => "Edit Boundary",
-<<<<<<< HEAD
             Of::Site { tool, .. } => tool.title(),
             Of::EditSite { path: true, .. } => msg!("Edit Path"),
             Of::EditSite { path: false, .. } => "Edit Boundary",
-||||||| 445c3dcfb
-=======
             Of::Form { revolve: false, void: false, edit: false } => msg!("Modify | Create Extrusion"),
             Of::Form { revolve: true, void: false, edit: false } => msg!("Modify | Create Revolve"),
             Of::Form { revolve: false, void: true, edit: false } => msg!("Modify | Create Void Extrusion"),
@@ -130,7 +123,6 @@ impl Sketch {
             plan: Sheet::View3D,
             surface: None,
             history: Vec::new(),
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -500,13 +492,8 @@ impl BimApp {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
             Of::Edit(id) => ("edit_boundary", json!({"id": id, "sketch": lines})),
-<<<<<<< HEAD
-            Of::Site { .. } | Of::EditSite { .. } => return,
-||||||| 445c3dcfb
-=======
-            // A family's form is the family document's to finish (`editor/sketch.rs`), never the project's.
-            Of::Form { .. } => return,
->>>>>>> bim-par-upstream-moved-s1b
+            // A site tool's outline or path is finished above, and a family's form by its own document (`editor/sketch.rs`).
+            Of::Site { .. } | Of::EditSite { .. } | Of::Form { .. } => return,
         };
         // Solved, it may still be refused for what it makes (a shaft with a hole): the command says why.
         if let Some(made) = self.run(id, p) {
@@ -824,16 +811,9 @@ impl BimApp {
         });
     }
 
-<<<<<<< HEAD
-    /// The Mode panel at the ribbon's right end: Finish and Cancel while sketching, Edit Boundary when one floor, ceiling,
-    /// roof or shaft is selected, and with a property line Edit Table and Setbacks.
-||||||| 445c3dcfb
-    /// The Mode panel at the ribbon's right end: Finish and Cancel while sketching, Edit Boundary when one floor, ceiling,
-    /// roof or shaft is selected.
-=======
     /// The Mode panel at the ribbon's right end, as Revit's: Finish and Cancel while sketching, Edit Boundary when one floor,
-    /// ceiling, roof or shaft is selected, Edit Family when a family's instance is (Load Family too while placing one).
->>>>>>> bim-par-upstream-moved-s1b
+    /// ceiling, roof or shaft is selected (with a property line, Edit Table and Setbacks too), Edit Family when a family's
+    /// instance is (Load Family too while placing one).
     pub(crate) fn mode_panel(&mut self, ui: &mut Ui) {
         let sketching = self.sketch.is_some();
         let boundary = self.boundary_selected() && self.tool == Tool::Modify;
@@ -858,16 +838,22 @@ impl BimApp {
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.cancel_sketch();
                     }
-<<<<<<< HEAD
-                } else if self.site_boundary().is_some_and(|(_, path)| path) {
+                } else if boundary && self.site_boundary().is_some_and(|(_, path)| path) {
                     let tip = msg!("Edit Path: sketch its path again, lines and arcs end to end");
                     if ui.add_enabled_ui(!pinned, |ui| big_button(ui, Icon::Line, msg!("Edit Path"), false, tip)).inner.clicked() {
                         self.edit_boundary();
                     }
-                } else {
-                    // Revit greys Edit Boundary for a pinned element.
+                } else if boundary {
+                    // Revit greys Edit Boundary for a pinned element. A floor or a ceiling that follows a room has the room's outline.
+                    let followed = self.follows_a_room(&self.selection);
                     let tip = "Edit Boundary: sketch its outline and holes again";
-                    if ui.add_enabled_ui(!pinned, |ui| big_button(ui, Icon::Line, "Edit Boundary", false, tip)).inner.clicked() {
+                    let why = msg!("Its outline is its room's: disconnect it in Properties to sketch it");
+                    let open = !pinned && !followed;
+                    let mut r = ui.add_enabled_ui(open, |ui| big_button(ui, Icon::Line, "Edit Boundary", false, tip)).inner;
+                    if followed {
+                        r = r.on_disabled_hover_text(t(why));
+                    }
+                    if r.clicked() {
                         self.edit_boundary();
                     }
                     // A property line's: Revit's Edit Table, and our setbacks.
@@ -892,27 +878,11 @@ impl BimApp {
                             self.run("car_park_run", json!({"id": id}));
                         }
                     }
-||||||| 445c3dcfb
-                } else if big_button(ui, Icon::Line, "Edit Boundary", false, "Edit Boundary: sketch its outline and holes again").clicked()
-                {
-                    self.edit_boundary();
-=======
-                } else if boundary {
-                    // A floor or a ceiling that follows a room has the room's outline.
-                    let followed = self.follows_a_room(&self.selection);
-                    let tip = "Edit Boundary: sketch its outline and holes again";
-                    let why = msg!("Its outline is its room's: disconnect it in Properties to sketch it");
-                    let r = ui.add_enabled_ui(!followed, |ui| big_button(ui, Icon::Line, "Edit Boundary", false, tip)).inner;
-                    if r.on_disabled_hover_text(t(why)).clicked() {
-                        self.edit_boundary();
-                    }
                 }
                 if placing {
                     let tip = msg!("Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own");
                     if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
-                        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &bimcraft_core::files::FAMILIES);
-                        // A family the project has otherwise asks first: Family Already Exists.
-                        self.ask_file(ui.ctx(), dialog, false, |app, path| app.load_family_file(&path));
+                        self.load_family(ui.ctx());
                     }
                 }
                 if placing || family.is_some() {
@@ -923,7 +893,6 @@ impl BimApp {
                     {
                         self.edit_family(f);
                     }
->>>>>>> bim-par-upstream-moved-s1b
                 }
             });
         });

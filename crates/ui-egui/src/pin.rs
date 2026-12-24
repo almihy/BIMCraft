@@ -72,14 +72,12 @@ impl BimApp {
     pub(crate) fn delete_selection(&mut self) {
         let pinned = self.pinned_selection();
         let free: Vec<Id> = self.selection.iter().copied().filter(|id| !pinned.contains(id)).collect();
-        let mut warned = Vec::new();
-        if !free.is_empty() {
-            let Some(reply) = self.run("delete", json!({"ids": free})) else { return };
-            // A pinned door or window that went with its wall: Revit warns of it.
-            if let Some(note) = reply["note"].as_str() {
-                warned.push(note.to_string());
-            }
+        // What the delete itself warns of is kept, and the pinned ones' words come after it.
+        self.warned.clear();
+        if !free.is_empty() && !self.delete_elements(free) {
+            return;
         }
+        let mut warned = std::mem::take(&mut self.warned);
         if !pinned.is_empty() {
             // Only of what is still there: a pinned door that went with its deleted wall is the note's, not this.
             if pinned.iter().any(|id| self.session.model.elements.get(*id).is_some()) {
