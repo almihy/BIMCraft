@@ -60,7 +60,7 @@ impl ObjectStylesDialog {
 
 /// What a row is called: its category's name, a subcategory's under its category's (Doors > Opening), so it sorts beside it.
 fn row_name(key: &str) -> String {
-    match bimcraft_core::graphics::sub(key) {
+    match bimcraft_core::styles::model_sub(key) {
         Some(s) => format!("{} > {}", category(s.parent, true), t(s.name)),
         None => category(key, true),
     }
@@ -187,7 +187,7 @@ impl BimApp {
                     if ui.button(t("Reset")).on_hover_text(t("Back to the pens a project starts with")).clicked() {
                         for (c, s) in &mut d.draft {
                             // A subcategory starts as its category does.
-                            *s = default_of(bimcraft_core::graphics::sub(c).map_or(c, |sub| sub.parent));
+                            *s = default_of(bimcraft_core::styles::model_sub(c).map_or(c, |sub| sub.parent));
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
