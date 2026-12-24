@@ -9,16 +9,13 @@ use crate::popup::Modal;
 
 use bimcraft_i18n::msg;
 
-<<<<<<< HEAD
-mod array;
-mod assembly;
-||||||| 445c3dcfb
-=======
 mod adaptive_editor;
 mod adaptive_place;
 mod adaptive_view;
-mod assistant;
->>>>>>> bim-par-upstream-moved-s1b
+mod array;
+mod assembly;
+#[path = "assistant_off.rs"]
+pub mod assistant;
 mod background_grid;
 pub mod bench;
 mod browser;
@@ -32,13 +29,10 @@ mod clouds;
 mod codes;
 mod context;
 pub mod control;
-<<<<<<< HEAD
-mod curtain;
-||||||| 445c3dcfb
-=======
 mod coordinates;
+#[path = "cowork_off.rs"]
 pub mod cowork;
->>>>>>> bim-par-upstream-moved-s1b
+mod curtain;
 mod dialog;
 mod dimgrips;
 mod dimtypes;
@@ -52,13 +46,9 @@ mod favorites;
 mod fillpatterns;
 mod filter;
 mod find;
-<<<<<<< HEAD
+mod finishes;
 mod flip;
 mod fly;
-||||||| 445c3dcfb
-=======
-mod finishes;
->>>>>>> bim-par-upstream-moved-s1b
 mod footer;
 mod gpu;
 mod printsets;
@@ -68,13 +58,9 @@ mod stairtype;
 pub use gpu::limits_for;
 mod graphics;
 mod groups;
-<<<<<<< HEAD
+mod guide_refs;
 pub mod host;
 pub mod hostview;
-||||||| 445c3dcfb
-=======
-mod guide_refs;
->>>>>>> bim-par-upstream-moved-s1b
 pub mod icons;
 mod images;
 mod inquiry;
@@ -83,26 +69,16 @@ mod linestyles;
 mod lineweights;
 mod links;
 mod mep;
-<<<<<<< HEAD
-||||||| 445c3dcfb
-mod minimap;
-=======
 mod mesh;
-mod minimap;
 mod motion;
->>>>>>> bim-par-upstream-moved-s1b
 mod notes;
 mod objectstyles;
 mod opening;
 mod orbit;
 mod panelsched;
 mod paper;
-<<<<<<< HEAD
-mod pdfread;
-||||||| 445c3dcfb
-=======
 mod parameters;
->>>>>>> bim-par-upstream-moved-s1b
+mod pdfread;
 mod phasing;
 mod pin;
 mod pltable;
@@ -136,12 +112,8 @@ mod standards;
 mod start;
 mod structure;
 mod style;
-<<<<<<< HEAD
-mod tempdimprops;
-||||||| 445c3dcfb
-=======
 mod swap;
->>>>>>> bim-par-upstream-moved-s1b
+mod tempdimprops;
 mod templates;
 #[cfg(test)]
 mod tests;
@@ -259,7 +231,6 @@ pub enum Tool {
         start: Option<P2>,
         place: bool,
     },
-<<<<<<< HEAD
     /// Array the selection (Linear: `start` is the first point once clicked; Radial: as Rotate, about `centre`, `start` the
     /// angle's start, and with `place` the next click moves the centre).
     Array {
@@ -267,8 +238,6 @@ pub enum Tool {
         start: Option<P2>,
         place: bool,
     },
-||||||| 445c3dcfb
-=======
     /// Rotate Project North: the whole model about `centre` (the Project Base Point at first), as Rotate turns a
     /// selection, and every location's angle back by as much, so nothing moves in the world.
     RotateNorth {
@@ -284,7 +253,6 @@ pub enum Tool {
     ExportRegion(Option<P2>),
     /// Acquire Coordinates: the link or CAD drawing clicked gives the project its shared coordinates.
     Acquire,
->>>>>>> bim-par-upstream-moved-s1b
     /// Mirror the selection across a line picked, or with `draw`, a line drawn from `start`.
     Mirror {
         draw: bool,
@@ -515,12 +483,8 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Manage => 10,
         Tab::Modify => 11,
         Tab::Context => 12,
-<<<<<<< HEAD
-        #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
         Tab::Collaborate => 13,
->>>>>>> bim-par-upstream-moved-s1b
+        #[cfg(feature = "plugins")]
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -561,13 +525,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-<<<<<<< HEAD
-const SHORTCUTS: [(&str, &str); 69] = [
-||||||| 445c3dcfb
-const SHORTCUTS: [(&str, &str); 55] = [
-=======
-const SHORTCUTS: [(&str, &str); 62] = [
->>>>>>> bim-par-upstream-moved-s1b
+const SHORTCUTS: [(&str, &str); 75] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -636,7 +594,6 @@ const SHORTCUTS: [(&str, &str); 62] = [
     ("KS", "Keyboard Shortcuts"),
     // Revit has none for Manage > Location; BIMCraft's window of it.
     ("LO", msg!("Location")),
-    ("AI", msg!("Assistant")),
     ("CW", msg!("Co-Work")),
     ("BX", "Section Box"),
     ("GD", "Graphic Display Options"),
@@ -776,12 +733,9 @@ pub struct BimApp {
     background_grid_dialog: Option<background_grid::GridDialog>,
     /// Global grid snapping preference, independent of view graphics and templates.
     grid_snapping: bool,
-<<<<<<< HEAD
     /// Revit's Drag Elements on Selection: a drag from an element not yet selected moves it. Off, only what is selected
     /// drags, and a drag from anything else boxes a selection.
     pub(crate) drag_on_selection: bool,
-||||||| 445c3dcfb
-=======
     /// How guides and the live drawing's aids are drawn (Manage > Snaps): the refined look, or the classic one to compare it with.
     guide_style: style::GuideStyle,
     /// Whether Save and Save As write the project zipped (File > Settings > Files, the File menu): off, plain JSON.
@@ -789,7 +743,6 @@ pub struct BimApp {
     /// Whether the 3D view's section box shows what it cuts filled (Settings > Performance): off, its faces are left hollow,
     /// which spares cutting the model each time the box moves.
     pub(crate) cut_fills_3d: bool,
->>>>>>> bim-par-upstream-moved-s1b
     /// The origin marker on a plan, and the view's name in its corner (File > Settings): working aids, drawn on the screen and
     /// never in a drawing that is printed or exported.
     show_origin: bool,
@@ -1019,7 +972,6 @@ pub struct BimApp {
     cad_dialog: Option<bool>,
     /// Bringing a CAD drawing in: the box, while it's open.
     cad_box: Option<cad::CadBox>,
-<<<<<<< HEAD
     /// Insert > Import PDF (true) or Image (false) was pressed: its file dialog opens this frame.
     image_dialog: Option<bool>,
     /// Import PDF's box, while it's open.
@@ -1035,11 +987,8 @@ pub struct BimApp {
     reloading: Option<(u64, String, std::path::PathBuf)>,
     /// Scale's Options Bar: the length the first reference becomes, as typed.
     scale_length: String,
-||||||| 445c3dcfb
-=======
     /// Link Model's box (its positioning), while it's open.
     pub(crate) link_box: Option<links::LinkBox>,
->>>>>>> bim-par-upstream-moved-s1b
     /// A selected element's temporary dimension being typed: the element, which of its dimensions (a wall has one, a
     /// door or window two: from its wall's start, from its end), the length so far.
     dim_edit: Option<(Id, usize, String)>,
@@ -1207,7 +1156,6 @@ pub struct BimApp {
     purge_dialog: Option<purge::PurgeDialog>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
-<<<<<<< HEAD
     /// Go To View, as Find Referring Views opened it.
     go_to_view: Option<context::GoToView>,
     /// The selected wall or run whose end grip the last right click landed on, and the view it was in: the menu offers its
@@ -1216,11 +1164,8 @@ pub struct BimApp {
     /// The selection as last seen, and the one before it, which Select Previous brings back.
     selection_seen: Vec<Id>,
     selection_before: Vec<Id>,
-||||||| 445c3dcfb
-=======
     /// Manage > Run Script, while open.
     run_script: Option<script::RunScript>,
->>>>>>> bim-par-upstream-moved-s1b
     /// The Work Plane dialog's draft, while it's open or picking its points in the 3D view.
     work_plane: Option<workplane::Draft>,
     /// The Work Plane dialog's Show (T12): the 3D view's work plane drawn as a grid whether or not it is being set.
@@ -1252,16 +1197,11 @@ pub struct BimApp {
     /// The family and type the Component tool places, as picked, and how far it's turned, degrees.
     component: Option<(String, String)>,
     component_angle: f64,
-<<<<<<< HEAD
     /// The hand and facing Space has stepped the doors or windows being placed to, on top of the cursor's side of the wall; the
     /// next one put down keeps them.
     place_flip: flip::PlaceFlip,
     /// Whether Space has put the exterior side of the walls being drawn on the right of the way they are drawn.
     wall_flipped: bool,
-||||||| 445c3dcfb
-=======
-    /// Hinge hand for this run of the Door tool. Facing follows the pointer.
-    door_flip_hand: bool,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -1274,18 +1214,13 @@ pub struct BimApp {
     pub(crate) place_on_face: bool,
     /// The Component tool's Rotate after placement: each component placed is selected and Rotate starts about its point.
     rotate_after: bool,
->>>>>>> bim-par-upstream-moved-s1b
     /// The Properties palette's folded groups.
     collapsed: BTreeSet<&'static str>,
-<<<<<<< HEAD
     /// The groups of a family's instance parameters in Properties that are folded, by the group's name (Revit's parameter
     /// group, which a family names).
     collapsed_groups: BTreeSet<String>,
-||||||| 445c3dcfb
-=======
     /// The names of Properties' groups a project's parameters make, kept for `collapsed`.
     collapse_keys: Vec<&'static str>,
->>>>>>> bim-par-upstream-moved-s1b
     /// Where views show, last frame.
     view_rect: Rect,
     /// Where the last view drawn showed, whether it was the active view or not.
@@ -1337,7 +1272,6 @@ pub struct BimApp {
     dialog: Option<dialog::Dialog>,
     /// What the last Revit import left out and brought in, for as long as its project is the one open.
     revit_report: Option<revit::Report>,
-<<<<<<< HEAD
     /// The window is inside a page that keeps the project (Arqiflow's editor, `host.rs`): no files, start page, updater,
     /// plugins or control port, and Save asks the page.
     hosted: bool,
@@ -1348,8 +1282,6 @@ pub struct BimApp {
     /// A 3D view the person asked to render while hosted: the page takes it and opens its Render dialog
     /// ([`BimApp::take_render_request`]).
     render_asked: Option<host::RenderRequest>,
-||||||| 445c3dcfb
-=======
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
@@ -1370,7 +1302,6 @@ pub struct BimApp {
     export_last: std::collections::BTreeMap<String, bimcraft_core::export::Options>,
     /// What prints: the system's spooler, or in a test one that only remembers.
     spooler: std::sync::Arc<dyn export::print::Spooler>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The Options Bar's Height: up to a level above the plan's `level` (by default the next one up),
@@ -1541,13 +1472,9 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
         (false, true) => pal().text,
         (false, false) => pal().muted.gamma_multiply(0.6),
     };
-<<<<<<< HEAD
     // A name of one line under the icon; one of two a little closer, so the second line has room above the button's edge.
     let (first, step) = if lines.len() > 1 { (39.0, 12.0) } else { (42.0, 0.0) };
-||||||| 445c3dcfb
-=======
     let text = own.filter(|_| enabled).unwrap_or(text);
->>>>>>> bim-par-upstream-moved-s1b
     for (i, line) in lines.iter().enumerate() {
         p.text(rect.center_top() + vec2(0.0, first + step * i as f32), Align2::CENTER_CENTER, line, font.clone(), text);
     }
@@ -1812,47 +1739,12 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
 /// How tall a card floating over a view is (its tabs, its view control bar), points.
 const FLOATING_CARD: f32 = 30.0;
 
-<<<<<<< HEAD
 /// How much of the app bar's right end a hosting page keeps for its own (who else has the model open, Saved, Close), points:
 /// the title stays clear of it.
 const HOST_BAR_END: f32 = 240.0;
-||||||| 445c3dcfb
-/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 12] = [
-    (Tab::Architecture, msg!("Architecture"), Icon::Wall),
-    (Tab::Structure, msg!("Structure"), Icon::Beam),
-    (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
-    (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
-    (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
-    (Tab::Data, msg!("Data"), Icon::DataOutlet),
-    (Tab::Insert, msg!("Insert"), Icon::ImportCad),
-    (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
-    (Tab::Massing, msg!("Massing"), Icon::Mass),
-    (Tab::View, msg!("View"), Icon::View3D),
-    (Tab::Manage, msg!("Manage"), Icon::Settings),
-    (Tab::Modify, "Modify", Icon::Modify),
-];
-=======
-/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 13] = [
-    (Tab::Architecture, msg!("Architecture"), Icon::Wall),
-    (Tab::Structure, msg!("Structure"), Icon::Beam),
-    (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
-    (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
-    (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
-    (Tab::Data, msg!("Data"), Icon::DataOutlet),
-    (Tab::Insert, msg!("Insert"), Icon::ImportCad),
-    (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
-    (Tab::Massing, msg!("Massing"), Icon::Mass),
-    (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
-    (Tab::View, msg!("View"), Icon::View3D),
-    (Tab::Manage, msg!("Manage"), Icon::Settings),
-    (Tab::Modify, "Modify", Icon::Modify),
-];
->>>>>>> bim-par-upstream-moved-s1b
 
 /// The ribbon's tabs, in order (the contextual tab comes after them).
-const TABS: [(Tab, &str); 12] = [
+const TABS: [(Tab, &str); 13] = [
     (Tab::Architecture, msg!("Architecture")),
     (Tab::Structure, msg!("Structure")),
     (Tab::Plumbing, msg!("Plumbing")),
@@ -1862,6 +1754,7 @@ const TABS: [(Tab, &str); 12] = [
     (Tab::Insert, msg!("Insert")),
     (Tab::Annotate, msg!("Annotate")),
     (Tab::Massing, msg!("Massing & Site")),
+    (Tab::Collaborate, msg!("Collaborate")),
     (Tab::View, msg!("View")),
     (Tab::Manage, msg!("Manage")),
     (Tab::Modify, "Modify"),
@@ -1914,14 +1807,10 @@ impl BimApp {
             scan_contrast: footer::HIGH_CONTRAST,
             background_grid_dialog: None,
             grid_snapping: false,
-<<<<<<< HEAD
             drag_on_selection: true,
-||||||| 445c3dcfb
-=======
             guide_style: style::GuideStyle::default(),
             compressed_save: false,
             cut_fills_3d: true,
->>>>>>> bim-par-upstream-moved-s1b
             show_origin: true,
             show_view_name: true,
             ribbon_bottom: Pos2::ZERO,
@@ -2056,7 +1945,6 @@ impl BimApp {
             cloud_box: None,
             cad_dialog: None,
             cad_box: None,
-<<<<<<< HEAD
             image_dialog: None,
             pdf_box: None,
             placing: None,
@@ -2065,10 +1953,7 @@ impl BimApp {
             images_picked: None,
             reloading: None,
             scale_length: String::new(),
-||||||| 445c3dcfb
-=======
             link_box: None,
->>>>>>> bim-par-upstream-moved-s1b
             tab_cycle: false,
             curtain_tools: Default::default(),
             flow: selecting::Flow::default(),
@@ -2137,13 +2022,9 @@ impl BimApp {
             sketch: None,
             mode_width: 0.0,
             standards_dialog: None,
-<<<<<<< HEAD
-            #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
             codes_dialog: None,
             code_findings: None,
->>>>>>> bim-par-upstream-moved-s1b
+            #[cfg(feature = "plugins")]
             plugins: bimcraft_plugin::Plugins::empty(),
             #[cfg(feature = "plugins")]
             plugin_tabs: Vec::new(),
@@ -2161,15 +2042,11 @@ impl BimApp {
             options_dialog: None,
             purge_dialog: None,
             select_by_id: None,
-<<<<<<< HEAD
             go_to_view: None,
             menu_end: None,
             selection_seen: Vec::new(),
             selection_before: Vec::new(),
-||||||| 445c3dcfb
-=======
             run_script: None,
->>>>>>> bim-par-upstream-moved-s1b
             work_plane: None,
             show_work_plane: false,
             ids_of_selection: None,
@@ -2187,25 +2064,16 @@ impl BimApp {
             new_schedule: None,
             component: None,
             component_angle: 0.0,
-<<<<<<< HEAD
             place_flip: flip::PlaceFlip::default(),
             wall_flipped: false,
-||||||| 445c3dcfb
-=======
-            door_flip_hand: false,
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
             place_on_face: false,
             rotate_after: false,
->>>>>>> bim-par-upstream-moved-s1b
             collapsed: BTreeSet::new(),
-<<<<<<< HEAD
             collapsed_groups: BTreeSet::new(),
-||||||| 445c3dcfb
-=======
             collapse_keys: Vec::new(),
->>>>>>> bim-par-upstream-moved-s1b
             view_rect: Rect::ZERO,
             pane: Rect::ZERO,
             browser_tab: browser::Tab::All,
@@ -2286,15 +2154,7 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
-<<<<<<< HEAD
                 self.warned.clear();
-                // The core renames and drops the option with its set.
-                self.active_option = self.session.option.clone();
-||||||| 445c3dcfb
-                // The core renames and drops the option with its set.
-                self.active_option = self.session.option.clone();
-=======
->>>>>>> bim-par-upstream-moved-s1b
                 Some(v)
             }
             Err(e) => {
@@ -2361,12 +2221,8 @@ impl BimApp {
             | Tool::PasteLevel
             | Tool::MoveWitness { .. }
             | Tool::Rotate { .. }
-<<<<<<< HEAD
             | Tool::Array { .. }
-||||||| 445c3dcfb
-=======
             | Tool::RotateNorth { .. }
->>>>>>> bim-par-upstream-moved-s1b
             | Tool::Mirror { .. }
             | Tool::Align(_)
             | Tool::Trim(_)
