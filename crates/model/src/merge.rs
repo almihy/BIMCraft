@@ -17,9 +17,10 @@ pub const NOT_SETTINGS: [&str; 3] = ["elements", "next_id", "library"];
 /// How copies of a project tell each other what it holds, a number a room and a page compare: a page whose engine says
 /// another is not the room's, and loads again. 1: each setting a whole key (a whole map, `types`); 3: each entry of a map on
 /// its own, by its GUID, with its name apart (`types/wall/<guid>`, `types/wall/<guid>/name`), phases with their places, and the
-/// elements and entries pointing at entries by GUID ([`crate::sync_settings`]); 4: each element's id with it ([`Changes::ids`]).
-/// Raised when a copy of the older would misread what the newer tells.
-pub const FORMAT: u32 = 4;
+/// elements and entries pointing at entries by GUID ([`crate::sync_settings`]); 4: each element's id with it ([`Changes::ids`]);
+/// 5: the shapes a project's file has from format 91 on ([`crate::convert`]). Raised when a copy of the older would misread what the
+/// newer tells: so a step of the file's format that changes a shape raises this too.
+pub const FORMAT: u32 = 5;
 
 /// Most changes one call takes, and the longest JSON of one: what comes from another copy is hostile.
 pub const MAX_CHANGES: usize = 200_000;
@@ -500,7 +501,8 @@ impl Model {
 
     /// This model with the settings `c` changes, each copy's own kept: the entries it tells put in, renamed or taken out by GUID,
     /// and what in this copy points at an entry by name (its elements) following the renames; checked when `check` says. With what
-    /// this copy tells the room that it did not hear ([`Merged::fixes`]).
+    /// this copy tells the room that it did not hear ([`Merged::fixes`]). What the numbers of its file are is this copy's to say,
+    /// whatever `c` tells of them.
     fn with_settings(&self, c: &Changes, check: bool) -> Result<(Model, BTreeMap<String, Option<String>>), String> {
         if c.project.is_empty() {
             return Ok((self.clone(), BTreeMap::new()));
@@ -509,6 +511,9 @@ impl Model {
         let done = sync_settings::apply(self, &mut map, &c.project, c.complete)?;
         map.insert("elements".into(), Value::Object(Map::new()));
         map.insert("next_id".into(), serde_json::json!(self.next_id));
+        map.insert("format".into(), serde_json::json!(self.format));
+        map.insert("lineage".into(), serde_json::json!(self.lineage));
+        map.insert("upstream".into(), serde_json::json!(self.upstream));
         map.insert("library".into(), serde_json::to_value(&done.library).map_err(|e| e.to_string())?);
         let mut m: Model = serde_json::from_value(Value::Object(map)).map_err(|e| format!("the project's settings: {e}"))?;
         // The settings point at entries by GUID, as a file does: named again by the library they now have.
@@ -519,6 +524,9 @@ impl Model {
         if !done.renames.is_empty() {
             m.follow(self);
         }
+        // A shared family told is told alone: the families it is nested in hold it as it is now, in every copy alike.
+        m.nest_project_families();
+        m.refresh_shared();
         m.sync_library_stable();
         if check {
             m.check()?;
@@ -689,6 +697,11 @@ pub fn plural(category: &str) -> String {
         "detailgroup" => "detail groups".into(),
         "line" => "detail lines".into(),
         "region" => "filled regions".into(),
+        "refplane" => "reference planes".into(),
+        "circuit" => "circuits".into(),
+        "panelschedule" => "panel schedules".into(),
+        "spotcoordinate" => "spot coordinates".into(),
+        "project" => "project information".into(),
         c if c.ends_with('s') => format!("{c}es"),
         c => format!("{c}s"),
     }

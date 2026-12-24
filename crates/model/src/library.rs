@@ -20,6 +20,7 @@ use crate::ids::{Guid, Id};
 
 /// Where the library's ids start, counting down.
 pub const LAST_ID: Id = 999_999;
+use crate::family::{Family, NestedInstance};
 use crate::model::{Element, Model};
 use serde_json::Value;
 
@@ -302,27 +303,6 @@ impl HasPart for crate::model::SplitLine {
     }
 }
 
-<<<<<<< HEAD
-impl HasPart for crate::family::Reference {
-    fn ident(&mut self) -> (&mut Id, &mut Guid) {
-        (&mut self.id, &mut self.guid)
-    }
-}
-
-impl HasPart for crate::family::Dimension {
-    fn ident(&mut self) -> (&mut Id, &mut Guid) {
-        (&mut self.id, &mut self.guid)
-    }
-}
-
-impl HasPart for crate::family::Nested {
-    fn ident(&mut self) -> (&mut Id, &mut Guid) {
-        (&mut self.id, &mut self.guid)
-    }
-}
-
-||||||| 445c3dcfb
-=======
 impl HasPart for crate::family::NestedFamily {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -335,7 +315,6 @@ impl HasPart for crate::family::NestedInstance {
     }
 }
 
->>>>>>> bim-par-upstream-moved-s1b
 impl HasPart for crate::family::Symbol {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -708,6 +687,23 @@ impl<'de> Deserialize<'de> for Library {
     }
 }
 
+/// Each copy of the project's shared family `name` that `holder` nests, at any depth, changed by `change`, and each part placed
+/// of one given to `part`. A nested family of that name that isn't shared is its holder's own.
+fn shared_copies(holder: &mut Family, name: &str, change: &dyn Fn(&mut Family) -> bool, part: &mut dyn FnMut(&mut NestedInstance)) {
+    let mut held = false;
+    for n in &mut holder.nested {
+        if n.name == name && n.family.shared {
+            change(&mut n.family);
+            held = true;
+        } else {
+            shared_copies(&mut n.family, name, change, part);
+        }
+    }
+    if held {
+        holder.nested_instances.iter_mut().filter(|x| x.family == name).for_each(part);
+    }
+}
+
 /// What Purge Unused may take out, as a command names it: `type` (every kind of type, and a family's types), `family`, `material`,
 /// `picture`, `filter` and `template`.
 pub const PURGE_KINDS: [&str; 7] = ["type", "family", "material", "picture", "filter", "template", "titleblock"];
@@ -762,11 +758,19 @@ impl Model {
             },
             Kind::Family => self.families.remove(name).is_some(),
             Kind::FamilyType => name.split_once(": ").is_some_and(|(f, t)| {
-                self.families.get_mut(f).is_some_and(|fam| {
+                let gone = |fam: &mut Family| {
                     fam.identity.remove(t);
                     fam.forget_type(t);
                     fam.types.remove(t).is_some()
-                })
+                };
+                if !self.families.get_mut(f).is_some_and(gone) {
+                    return false;
+                }
+                // The families it is nested in hold it as it is here. A part of the type gone keeps its name, and draws nothing.
+                for holder in self.families.values_mut() {
+                    shared_copies(holder, f, &gone, &mut |_| {});
+                }
+                true
             }),
             Kind::Material => self.materials.remove(name).is_some(),
             Kind::Picture => self.images.remove(name).is_some(),
@@ -816,11 +820,26 @@ impl Model {
                 _ => false,
             },
             Kind::FamilyType => match (from.split_once(": "), to.split_once(": ")) {
-                (Some((f, old)), Some((g, new))) if f == g => self.families.get_mut(f).is_some_and(|fam| {
-                    mv(&mut fam.identity, old, new);
-                    fam.rename_type(old, new);
-                    mv(&mut fam.types, old, new)
-                }),
+                (Some((f, old)), Some((g, new))) if f == g => {
+                    let renamed = |fam: &mut Family| {
+                        mv(&mut fam.identity, old, new);
+                        fam.rename_type(old, new);
+                        mv(&mut fam.types, old, new)
+                    };
+                    if !self.families.get_mut(f).is_some_and(renamed) {
+                        return false;
+                    }
+                    // The families it is nested in hold it as it is here, and their parts of the type follow its name.
+                    for holder in self.families.values_mut() {
+                        shared_copies(holder, f, &renamed, &mut |part| {
+                            std::iter::once(&mut part.type_name)
+                                .chain(part.type_in.values_mut())
+                                .filter(|t| *t == old)
+                                .for_each(|t| *t = new.to_string());
+                        });
+                    }
+                    true
+                }
                 _ => false,
             },
             _ => false,
@@ -1066,19 +1085,12 @@ impl Model {
             add("sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))).collect());
             add("symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)).collect());
             add("connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)).collect());
-<<<<<<< HEAD
-            add("reference", "family", n, f.references.iter().map(|x| (x.id, x.guid)).collect());
-            add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
-            add("nested", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
-||||||| 445c3dcfb
-=======
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
             add("plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)).collect());
             add("line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)).collect());
             add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
             add("nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
             add("nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)).collect());
->>>>>>> bim-par-upstream-moved-s1b
         }
         for (n, g) in &self.detail_groups {
             add("member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)).collect());
@@ -1181,10 +1193,7 @@ impl Model {
                 let guid = if *keep_guid {
                     p.guid
                 } else {
-                    let mut g = make(self, None, &p.name());
-                    while g.is_nil() || g.pending().is_some() || guids.contains(&g) {
-                        g = Guid::new();
-                    }
+                    let g = untaken(make(self, None, &p.name()), |g| guids.contains(&g));
                     guids.insert(g);
                     g
                 };
@@ -1218,12 +1227,6 @@ impl Model {
             f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
             f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
             f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-<<<<<<< HEAD
-            f.references.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-            f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-||||||| 445c3dcfb
-=======
             // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
             let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
@@ -1239,11 +1242,17 @@ impl Model {
             f.rehost(&planes, &lines);
             // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
             let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+            // What cuts a form, what leaves it whole and what is joined to it are its family's forms, named by their GUIDs.
+            let renamed: BTreeMap<Guid, Guid> = parts.iter().copied().collect();
+            for g in f.forms.iter_mut().flat_map(|x| x.cut_by.iter_mut().chain(&mut x.uncut_by).chain(&mut x.joined_by)) {
+                if let Some(to) = renamed.get(g) {
+                    *g = *to;
+                }
+            }
             parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
             if !parts.is_empty() {
                 f.resolve_dimension_refs(&parts);
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
         for g in self.detail_groups.values_mut() {
             g.members.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
@@ -1366,10 +1375,7 @@ impl Model {
                 l.id = next;
             }
             if !keep[k].1 {
-                let mut g = guid(self, None, &l.part.name());
-                while g.is_nil() || g.pending().is_some() || guid_taken(self, &claimed_guids, g) {
-                    g = Guid::new();
-                }
+                let g = untaken(guid(self, None, &l.part.name()), |g| guid_taken(self, &claimed_guids, g));
                 claimed_guids.insert(g);
                 l.guid = g;
                 l.part.guid = g;
@@ -1435,11 +1441,7 @@ impl Model {
         for (kind, name) in now {
             if self.library.id(&kind, &name).is_none() {
                 let id = self.fresh_library_id();
-                let mut g = guid(self, Some(&kind), &name);
-                while self.library.by_guid(g).is_some() || self.elements.contains_key(g) || g.pending().is_some() {
-                    g = self.elements.fresh();
-                }
-                let guid = g;
+                let guid = untaken(guid(self, Some(&kind), &name), |g| self.library.by_guid(g).is_some() || self.elements.contains_key(g));
                 let _ = self.library.insert(id, Entry { kind, name, guid });
             }
         }
@@ -1467,19 +1469,12 @@ impl Model {
             f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-<<<<<<< HEAD
-            f.references.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-||||||| 445c3dcfb
-=======
             // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
             f.lines.iter_mut().for_each(|x| x.id = 0);
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.nested_instances.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
->>>>>>> bim-par-upstream-moved-s1b
         }
         for g in self.detail_groups.values_mut() {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1619,6 +1614,24 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
     }
 }
 
+/// The phases, the design option and the materials painted that an element's values (`params`) hold.
+fn params_refs(params: &mut BTreeMap<String, Value>, f: &mut dyn FnMut(&Kind, &mut String)) {
+    for (key, kind) in
+        [(crate::phasing::CREATED, Kind::Phase), (crate::phasing::DEMOLISHED, Kind::Phase), (crate::phasing::OPTION, Kind::DesignOption)]
+    {
+        if let Some(serde_json::Value::String(v)) = params.get_mut(key) {
+            f(&kind, v);
+        }
+    }
+    if let Some(serde_json::Value::Object(paint)) = params.get_mut(crate::paint::KEY) {
+        for v in paint.values_mut() {
+            if let serde_json::Value::String(m) = v {
+                f(&Kind::Material, m);
+            }
+        }
+    }
+}
+
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
@@ -1704,22 +1717,7 @@ impl crate::model::Element {
             graphics_refs(g, f);
         }
         if let Some(params) = self.params_mut() {
-            for (key, kind) in [
-                (crate::phasing::CREATED, Kind::Phase),
-                (crate::phasing::DEMOLISHED, Kind::Phase),
-                (crate::phasing::OPTION, Kind::DesignOption),
-            ] {
-                if let Some(serde_json::Value::String(v)) = params.get_mut(key) {
-                    f(&kind, v);
-                }
-            }
-            if let Some(serde_json::Value::Object(paint)) = params.get_mut(crate::paint::KEY) {
-                for v in paint.values_mut() {
-                    if let serde_json::Value::String(m) = v {
-                        f(&Kind::Material, m);
-                    }
-                }
-            }
+            params_refs(params, f);
         }
     }
 }
@@ -1750,7 +1748,6 @@ impl Model {
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
         }
-<<<<<<< HEAD
         // A curtain wall type names its panel type and its mullion types; they name their materials.
         for c in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             if !c.panel.is_empty() {
@@ -1766,8 +1763,6 @@ impl Model {
         for name in materials.filter(|n| !n.is_empty()) {
             f(&Kind::Material, name);
         }
-||||||| 445c3dcfb
-=======
         // A room type's floor and ceiling are types of the project's.
         for r in t.room.values_mut() {
             if let Some(floor) = &mut r.floor {
@@ -1777,7 +1772,6 @@ impl Model {
                 f(&Kind::Type("ceiling".into()), ceiling);
             }
         }
->>>>>>> bim-par-upstream-moved-s1b
         for m in self.materials.values_mut() {
             if let Some(tx) = m.texture.as_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
@@ -1817,6 +1811,8 @@ impl Model {
             }
         }
         f(&Kind::Location, &mut self.coordinates.active);
+        params_refs(&mut self.coordinates.base_params, f);
+        params_refs(&mut self.coordinates.survey_params, f);
         for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
             f(&Kind::PrintSet, &mut e.print_set);
         }
@@ -1836,11 +1832,14 @@ impl Model {
         }
     }
 
-    /// Each element's values of project parameters, keyed by what `key` makes of each parameter's name.
+    /// Each element's values of project parameters, and the Project Base Point's and the Survey Point's, keyed by what `key`
+    /// makes of each parameter's name.
     fn rekey_params(&mut self, key: &dyn Fn(&str) -> Option<String>) {
         for e in self.elements.values_mut() {
             rekey_params_of(e, key);
         }
+        rekey(&mut self.coordinates.base_params, key);
+        rekey(&mut self.coordinates.survey_params, key);
     }
 
     /// `e` as a file holds it: every name of a library entry its GUID, and its values of project parameters keyed by theirs
@@ -1887,195 +1886,42 @@ impl Model {
     }
 
     /// The project as a file holds it: every name of a library entry its GUID, and the values of project parameters
-    /// keyed by theirs.
+    /// keyed by theirs. It says its format, whose it is and the format of BIMCraft it goes by
+    /// ([`lineage`](crate::convert::lineage)).
     pub fn to_json(&self) -> Result<String, String> {
         let mut m = self.clone();
         m.sync_library();
         m.refs_to_file();
-        m.format = self.written_format();
-        // A build that reads up to 20 can't name Imported Categories as a group a template controls; written for it, a
-        // template leaves it out, and reading the file gives it back to the templates it is implied for
-        // ([`Model::imports_implied`]); `written_format` makes sure that is each that had it.
-        if m.format < crate::model::PDF_FORMAT {
-            for t in m.view_templates.values_mut() {
-                t.controls.remove(&crate::graphics::Group::Imports);
-            }
-        }
-        serde_json::to_string_pretty(&m).map_err(|e| e.to_string())
-    }
-
-    /// The format its file is written in: the oldest that holds all it has, the newest need first. [`crate::model::STYLES_FORMAT`]
-    /// when the project has subcategory styles, or a family has line patterns, whether its void cuts were measured, whether it is
-    /// cut in views (`cut_in_views`), or a
-    /// subcategory's line weights or pattern; [`crate::model::PARAMETRIC_FORMAT`] when a family from Revit stays parametric
-    /// (references, dimensions, nested parts, a catalog, blends, sweeps, holes, arcs, an arc that follows its ends, a form's
-    /// `source` and a void's `cuts`, Revit's result kept beside it, its check); [`crate::model::TYPES_FORMAT`] when a family has
-    /// forms or symbols of some of its types only, elevation symbols, a traced outline, a `cut` or a text parameter; [`crate::model::LEAF_FORMAT`] when it
-    /// places a door, a window or a component of a family whose forms or symbols say which views or detail levels draw them
-    /// (`show`), which a file of 21 would leave out, drawing a door's leaf shut in the wall again;
-    /// [`crate::model::PDF_FORMAT`] when a page of a PDF it holds is drawn from its lines, which a file of 20 would draw as its
-    /// raster images alone, or a view or a template hides a page's layers; [`crate::model::IMAGES_FORMAT`] when it holds
-    /// images, or a door or a window whose To Room is not on the side it swings to or faces (flipped since it was placed, or
-    /// its rooms flipped), which a file of 19 would give it back from its swing; else [`crate::model::PREVIOUS_FORMAT`], so
-    /// an older build opens it.
-    pub fn written_format(&self) -> u32 {
-        use crate::model::Element;
-        // What a build that reads up to 28 refuses: a wall type as Revit's, a layer's Finish 2, Wraps or Structural Material.
-        let layer =
-            |l: &crate::model::Layer| l.wraps || l.structural || l.priority.is_some() || l.function == crate::model::Function::Finish2;
-        // What a build that reads up to 32 refuses: a wall that keeps the line it was drawn on.
-        if self.elements.values().any(|e| matches!(e, Element::Wall(w) if w.drawn_on.is_some())) {
-            return crate::model::DRAWN_FORMAT;
-        }
-        // What a build that reads up to 31 refuses: a stair by component, a wall opening's parameter values.
-        if self.elements.values().any(|e| match e {
-            Element::Stair(st) => !st.flights.is_empty() || !st.sketched.is_empty(),
-            Element::WallOpening(o) => !o.params.is_empty(),
-            _ => false,
-        }) {
-            return crate::model::STAIR_FORMAT;
-        }
-        // What a build that reads up to 30 refuses: a wall opening, a curtain type that embeds.
-        if self.elements.values().any(|e| matches!(e, Element::WallOpening(_)))
-            || self.types.wall.values().any(|t| t.curtain.as_ref().is_some_and(|c| c.embed))
-        {
-            return crate::model::OPENING_FORMAT;
-        }
-        // What a build that reads up to 29 refuses: curtain walls, their types and their panels, mullions and grid lines.
-        if self.types.wall.values().any(crate::model::WallType::is_curtain)
-            || !self.types.curtain_panel.is_empty()
-            || !self.types.mullion.is_empty()
-            || self.elements.values().any(|e| match e {
-                Element::Wall(w) => !w.curtain.is_default(),
-                e => crate::curtain::host_of(e).is_some(),
-            })
-        {
-            return crate::model::CURTAIN_FORMAT;
-        }
-        let ends = |e: &Element| matches!(e, Element::Wall(w) if !(w.join_start && w.join_end));
-        if self.types.wall.values().any(crate::model::WallType::is_revits)
-            || self.layered_types().any(|(.., layers)| layers.iter().any(layer))
-            || !self.wall_joins.is_empty()
-            || self.elements.values().any(ends)
-            || self.elements.values().filter_map(crate::graphics::graphics_of_element).any(|g| g.same_type_joins)
-            || self.view_templates.values().any(|t| t.graphics.same_type_joins)
-            || self.elements.values().any(|e| matches!(e, Element::Component(c) if c.moves_with_nearby))
-        {
-            return crate::model::WALL_FORMAT;
-        }
-        // What a build that reads up to 27 refuses: a drawing held as its DWG.
-        if self.cads.values().any(crate::cad::Cad::is_dwg) {
-            return crate::model::DWG_FORMAT;
-        }
-        // What a build that reads up to 26 misreads or refuses: ramps along a path, the Parking category.
-        let parking = self.elements.values().any(|e| match e {
-            Element::Ramp(r) => !r.path.is_empty() || !r.slopes.is_empty(),
-            Element::SubDivision(sd) => sd.road.is_some(),
-            Element::Toposolid(f) => f.contours_hidden,
-            _ => false,
-        }) || self.families.values().any(|f| f.category == crate::family::Category::Parking)
-            || self
-                .parameters
-                .values()
-                .flat_map(|p| &p.categories)
-                .any(|c| matches!(c.as_str(), "toposolid" | "propertyline" | "subdivision" | "surveypoint" | "projectbasepoint"));
-        if parking {
-            return crate::model::PARKING_FORMAT;
-        }
-        // What a build that reads up to 25 refuses: the site as Revit has it.
-        let site = self.elements.values().any(|e| match e {
-            Element::SubDivision(_) | Element::SurveyPoint(_) | Element::ProjectBasePoint(_) => true,
-            Element::Toposolid(f) => !f.excavated_by.is_empty() || f.graded_from.is_some(),
-            Element::PropertyLine(p) => !p.edges.is_empty(),
-            _ => false,
-        }) || self
-            .families
-            .values()
-            .any(|f| matches!(f.category, crate::family::Category::Planting | crate::family::Category::SiteComponent))
-            || self.elements.values().any(|e| e.params().is_some_and(|p| p.keys().any(|k| crate::ground::reserved(k))));
-        if site {
-            return crate::model::SITE_FORMAT;
-        }
-        // What a build that reads up to 24 refuses as a field it doesn't know (it holds no such fields).
-        let styled = !self.subcategory_styles.is_empty()
-            || self.families.values().any(|f| {
-                f.cuts_measured
-                    || f.cut_in_views
-                    || !f.line_patterns.is_empty()
-                    || f.subcategories.iter().any(|s| s.projection.is_some() || s.cut.is_some() || s.pattern.is_some())
-            });
-        if styled {
-            return crate::model::STYLES_FORMAT;
-        }
-        let parametric = self.families.values().any(|f| {
-            !f.references.is_empty()
-                || !f.dimensions.is_empty()
-                || !f.nested.is_empty()
-                || f.catalog.is_some()
-                || !f.check.is_empty()
-                || f.editable.is_some()
-                || f.forms.iter().any(|x| {
-                    x.snapshot
-                        || !x.top.is_empty()
-                        || !x.path.is_empty()
-                        || !x.holes.is_empty()
-                        || !x.arcs.is_empty()
-                        || x.source.is_some()
-                        || x.cuts.is_some()
-                })
-                || f.symbols.iter().any(|y| y.snapshot || y.arc.as_ref().is_some_and(crate::family::Curve::follows_ends))
-        });
-        if parametric {
-            return crate::model::PARAMETRIC_FORMAT;
-        }
-        let families = self.families.values().any(|f| {
-            f.cut.is_some()
-                || f.parameters.iter().any(|p| p.kind == crate::family::Kind::Text)
-                || f.forms.iter().any(|x| !x.types.is_empty() || !x.outline.is_empty())
-                || f.symbols.iter().any(|y| !y.types.is_empty() || y.view != crate::family::SymbolView::Plan)
-        });
-        if families {
-            return crate::model::TYPES_FORMAT;
-        }
-        // A door, a window or a component of a family whose forms or symbols say which views and detail levels draw them, which
-        // a build of 21 would leave out, drawing a door's leaf shut in its wall again. A family no element places draws nothing.
-        let says_views = |f: &crate::family::Family| f.forms.iter().any(|x| x.show.is_some()) || f.symbols.iter().any(|x| x.show.is_some());
-        if self.elements.values().any(|e| match e {
-            Element::Door(o) | Element::Window(o) => o.family.as_ref().and_then(|n| self.families.get(n)).is_some_and(says_views),
-            Element::Component(c) => self.families.get(&c.family).is_some_and(says_views),
-            _ => false,
-        }) {
-            return crate::model::LEAF_FORMAT;
-        }
-        // A view or a template that hides a page's layers or sets how an import draws holds what a build of 20 refuses as a
-        // field it doesn't know. A template is written without Imported Categories, which 20 can't name, and reading the file
-        // gives the group back where it is implied: so a template that controls it where it isn't implied, or doesn't where
-        // it is, is this build's.
-        let views: Vec<&crate::graphics::Graphics> = self.elements.values().filter_map(crate::graphics::graphics_of_element).collect();
-        let pdf_graphics = views.iter().copied().chain(self.view_templates.values().map(|t| &t.graphics)).any(|g| g.holds_imports())
-            || self
-                .view_templates
-                .iter()
-                .any(|(name, t)| t.controls.contains(&crate::graphics::Group::Imports) != Self::imports_implied(name, t, &views));
-        if pdf_graphics || self.image_types.values().any(crate::raster::ImageType::drawn) {
-            return crate::model::PDF_FORMAT;
-        }
-        let images = !self.image_types.is_empty() || !self.rare("image").is_empty();
-        let rooms_kept = self.elements.values().any(|e| match e {
-            Element::Door(o) | Element::Window(o) => o.to_room_side != o.swing_side(),
-            _ => false,
-        });
-        if images || rooms_kept { crate::model::IMAGES_FORMAT } else { crate::model::PREVIOUS_FORMAT }
+        // Whatever the project holds, it is written in one format.
+        m.format = crate::convert::MERGED_FORMAT;
+        m.lineage = crate::convert::LINEAGE.into();
+        m.upstream = crate::model::FORMAT;
+        // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
+        let elements = std::mem::take(&mut m.elements);
+        crate::bimc::json(&m, &elements)
     }
 
     /// Whether a template read from a file older than 21, which can't name Imported Categories as a group it controls,
     /// controls it: when it controls every other group its kind of view has, as a new template does (and as Revit's
     /// templates include V/G Overrides Import), and that changes nothing a view following it draws: it hides no layers of
-    /// a drawing, and no view following it hides any of its own (which the template's would win over).
+    /// a drawing, and no view following it hides any of its own (which the template's would win over). Every other group is one
+    /// of the groups there were in 21: one that came later is named by no such template.
     pub(crate) fn imports_implied(name: &str, t: &crate::graphics::ViewTemplate, views: &[&crate::graphics::Graphics]) -> bool {
         use crate::graphics::Group;
+        const IN_21: [Group; 10] = [
+            Group::Categories,
+            Group::Filters,
+            Group::Range,
+            Group::Phase,
+            Group::Options,
+            Group::Scale,
+            Group::Detail,
+            Group::Style,
+            Group::BackgroundGrid,
+            Group::Imports,
+        ];
         let groups = t.kind.map_or_else(|| Group::ALL.to_vec(), crate::graphics::ViewKind::groups);
-        groups.iter().all(|g| *g == Group::Imports || t.controls.contains(g))
+        groups.iter().filter(|g| IN_21.contains(g)).all(|g| *g == Group::Imports || t.controls.contains(g))
             && t.graphics.layers.is_empty()
             && !views.iter().any(|g| g.template.as_deref() == Some(name) && !g.layers.is_empty())
     }
@@ -2106,17 +1952,7 @@ impl Model {
                 *name = g.to_string();
             }
         });
-<<<<<<< HEAD
         self.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
-||||||| 445c3dcfb
-        m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
-        serde_json::to_string_pretty(&m).map_err(|e| e.to_string())
-=======
-        m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
-        // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
-        let elements = std::mem::take(&mut m.elements);
-        crate::bimc::json(&m, &elements)
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// What a file's GUIDs name, named again: what [`Model::refs_to_file`] did, undone.
@@ -2162,6 +1998,17 @@ pub fn stable_guid(seed: u64, kind: Option<&Kind>, name: &str) -> Guid {
     Guid::seeded(seed, n)
 }
 
+/// `first`, or where it is no GUID or something has it (`taken`), the first that is free of those made of it and the number of
+/// the try: the same in every copy of the project, as [`stable_guid`]'s are.
+fn untaken(first: Guid, taken: impl Fn(Guid) -> bool) -> Guid {
+    let (mut g, mut tries) = (first, 0);
+    while g.pending().is_some() || taken(g) {
+        tries += 1;
+        g = Guid::seeded(crate::convert::seed_of(first), tries);
+    }
+    g
+}
+
 /// An element's values of its family's instance parameters, keyed by what `key` makes of `family: parameter`; a material
 /// parameter's value, by what `material` makes of it.
 fn rekey_family_params_of(
@@ -2192,7 +2039,13 @@ fn rekey_family_params_of(
 
 /// An element's values of project parameters, keyed by what `key` makes of each parameter's name.
 fn rekey_params_of(e: &mut Element, key: &dyn Fn(&str) -> Option<String>) {
-    let Some(params) = e.params_mut() else { return };
+    if let Some(params) = e.params_mut() {
+        rekey(params, key);
+    }
+}
+
+/// Values of project parameters, keyed by what `key` makes of each parameter's name.
+fn rekey(params: &mut BTreeMap<String, Value>, key: &dyn Fn(&str) -> Option<String>) {
     let names: Vec<String> = params.keys().filter(|k| key(k).is_some()).cloned().collect();
     for n in names {
         if let (Some(v), Some(k)) = (params.remove(&n), key(&n)) {

@@ -7,6 +7,10 @@
 //! It sees into a struct wherever serde asks for one by its fields: not inside an internally tagged or untagged enum,
 //! which serde reads as a whole, so [`Element`](crate::model::Element) is looked into by its category (`element`): those of
 //! the project, and the members of its detail groups, which `Model::read` walks the same way.
+//!
+//! A file of an older shape is converted first ([`crate::convert::raw`]), so that what it says in old keys is brought over and
+//! not left out here. The caller is told every key left out: a file of BIMCraft's own is refused for one, naming it, and any
+//! other opens without it.
 
 use serde::de::{self, DeserializeSeed, Deserializer, EnumAccess, IntoDeserializer, MapAccess, SeqAccess, VariantAccess, Visitor};
 use serde_json::{Map, Value};
@@ -49,26 +53,20 @@ pub fn element(kind: &str, v: &Value) -> Vec<String> {
     }
     kinds! {
         "level" => Level, "grid" => Grid, "refplane" => ReferencePlane, "wall" => Wall, "floor" => Floor, "ceiling" => Ceiling, "shaft" => Shaft,
-        "mass" => Mass, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
+        "mass" => Mass, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,
         "cable" => Run, "rebar" => Rebar, "component" => Component, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
         "text" => Note, "line" => DetailLine, "region" => FilledRegion, "detailgroup" => DetailGroup, "repeatingdetail" => RepeatingDetail, "spot" => Spot, "schedule" => Schedule, "view3d" => View3D,
-<<<<<<< HEAD
         "planview" => PlanView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport, "image" => crate::raster::ImageInstance,
         "site" => crate::masterplan::Site, "propertyline" => crate::masterplan::PropertyLine, "toposolid" => Floor,
-        "subdivision" => crate::ground::SubDivision, "surveypoint" => crate::ground::BasePoint, "projectbasepoint" => crate::ground::BasePoint,
+        "subdivision" => crate::ground::SubDivision,
         "curtainpanel" => crate::curtain::Panel, "mullion" => crate::curtain::Mullion, "curtaingrid" => crate::curtain::GridLine,
         "wallopening" => crate::model::WallOpening,
-||||||| 445c3dcfb
-        "planview" => PlanView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport,
-=======
-        "planview" => PlanView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport,
         "circuit" => crate::electrical::Circuit,
         "panelschedule" => crate::panel_schedule::PanelSchedule,
         "project" => crate::project_info::ProjectInfo,
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 

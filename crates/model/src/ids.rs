@@ -168,8 +168,11 @@ pub struct Guid(u128);
 
 impl Guid {
     /// A new GUID, from the system's random numbers (and, should they fail, the clock, the process and a count, mixed).
+    /// Never while a file from before is converted: what that makes has a GUID of what it is made of
+    /// ([`Model::insert_from`](crate::model::Model::insert_from)), the same in every copy of the project.
     #[allow(clippy::new_without_default)]
     pub fn new() -> Guid {
+        debug_assert!(!crate::convert::converting(), "a conversion made a random GUID");
         let mut b = [0u8; 16];
         if getrandom::fill(&mut b).is_err() {
             static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -839,6 +842,20 @@ impl<'de> Deserialize<'de> for Elements {
     }
 }
 
+impl crate::model::Model {
+    /// Adds an element made of the one whose GUID is `from`, its `n`th: as [`Model::insert`](crate::model::Model::insert), but
+    /// with a GUID worked out from the two, the same every time. Should something have it, the next is worked out from it.
+    pub fn insert_from(&mut self, from: Guid, n: u64, e: Element) -> Id {
+        let mut g = Guid::seeded(crate::convert::seed_of(from), n);
+        while self.elements.contains_key(g) || self.library.by_guid(g).is_some() || self.library.part_by_guid(g).is_some() {
+            g = Guid::seeded(crate::convert::seed_of(g), n);
+        }
+        let id = self.fresh_id();
+        let _ = self.elements.insert_as(id, g, e);
+        id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -888,6 +905,22 @@ mod tests {
             assert_eq!(Guid::parse(bad), None, "{bad}");
         }
         assert_eq!(Guid::parse("1234"), Some(Guid::of_id(1234)), "digits are an id");
+    }
+
+    #[test]
+    fn what_is_made_of_an_element_has_the_same_guid_every_time() {
+        let project = crate::model::Model::new("Made");
+        let made = || {
+            let _converting = crate::convert::Converting::new();
+            let mut m = project.clone();
+            let from = Guid::seeded(1, 1);
+            let ids = [1, 2, 1].map(|n| m.insert_from(from, n, grid()));
+            ids.map(|id| (id, m.guid(id)))
+        };
+        let (one, other) = (made(), made());
+        assert_eq!(one, other);
+        assert_eq!(one[0].1, Guid::seeded(crate::convert::seed_of(Guid::seeded(1, 1)), 1));
+        assert!(one[0].1 != one[1].1 && one[2].1 != one[0].1, "a second of one number has a GUID of its own");
     }
 
     #[test]
