@@ -1033,8 +1033,9 @@ mod tests {
             let mut s = Session::new();
             s.script(script).unwrap();
             let app = BimApp::new(s);
+            // Wide enough that no tab puts a button away in a panel's list.
             let mut h =
-                Harness::builder().with_size([1800.0, 1000.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+                Harness::builder().with_size([3000.0, 1000.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
             h.run();
             h
         }
@@ -1060,9 +1061,9 @@ mod tests {
         }
 
         // Finishes: a room with a floor of its own is asked about when it is deleted.
-        let mut h = app(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-room {"point": [4000, 3000]}
-type {"category": "room", "name": "Standard", "floor": "Generic - 200mm"}"#);
+        let mut h = app(r#"type {"category": "room", "name": "Finished", "floor": "Generic - 200mm"}
+wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+room {"point": [4000, 3000], "type": "Finished"}"#);
         let room = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "room").map(|(id, _)| *id).unwrap();
         h.state_mut().selection = vec![room];
         h.run();
