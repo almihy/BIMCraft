@@ -6,6 +6,7 @@ use crate::fills::*;
 
 use crate::engine::Session;
 use crate::model::{Element, Id};
+use crate::model_tests::graphics_testing::as_format;
 use crate::prim::{Prim, View};
 use crate::render::Drawing;
 use serde_json::{Value, json};
@@ -108,7 +109,7 @@ fn a_region_with_no_type_takes_solid_black_in_a_file_from_before_the_types_were_
         for key in keys {
             assert!(v.as_object_mut().and_then(|o| o.remove(key)).is_some(), "{key}");
         }
-        v["format"] = json!(5);
+        as_format(&mut v, 5);
         let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert!(m.region_types.contains_key(SOLID_BLACK) && !m.region_types.contains_key(solid));

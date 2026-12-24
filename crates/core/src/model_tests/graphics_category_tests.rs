@@ -192,7 +192,7 @@ fn saved_before_the_split() -> (String, [u64; 3]) {
     run(&mut s, "graphics", json!({"view": 100000, "categories": {"component": {"projection": {"color": [200, 0, 0]}}}}));
     run(&mut s, "graphics", json!({"view": 100001, "template": "Old"}));
     let mut v: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    v["format"] = json!(12);
+    as_format(&mut v, 12);
     (v.to_string(), ids)
 }
 

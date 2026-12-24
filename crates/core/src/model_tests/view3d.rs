@@ -3,7 +3,7 @@
 use crate::camera::{AZIMUTH, DisplayOptions, ELEVATION, FILM, LENS};
 use crate::geom::P2;
 use crate::geom::v3::{P3, add, cross, dot, mul, sub};
-use crate::graphics::Look;
+use crate::graphics::{Look, StairPart};
 use crate::model::{Element, Id, Model};
 use crate::prim::{PAPER, Rgb};
 use std::collections::{BTreeSet, HashMap};
@@ -896,17 +896,17 @@ fn near_a_line(cam: &Camera, img: &Image, p: P3) -> bool {
     (-1..=1).any(|dy| (-1..=1).any(|dx| img.color(x + f64::from(dx), y + f64::from(dy)) != PAPER))
 }
 
-/// The edges by the whole computation: a map from each side to the triangles on it.
+/// The edges by the whole computation: a map from each side to the triangles on it, a headroom's sides apart from the stair's.
 fn edges_by_a_map(scene: &Scene) -> Vec<(usize, [P3; 2])> {
     let corner = |t: &Tri, k: usize| t.p[k % 3];
     let q = |p: P3| p.map(|x| (x * 1e3).round() as i64);
     type Corner = [i64; 3];
-    let mut on: HashMap<(Corner, Corner), Vec<(usize, usize)>> = HashMap::new();
+    let mut on: HashMap<(Corner, Corner, bool), Vec<(usize, usize)>> = HashMap::new();
     for (i, t) in scene.tris.iter().enumerate() {
         for k in 0..3 {
             let (qa, qb) = (q(corner(t, k)), q(corner(t, k + 1)));
             if qa != qb {
-                on.entry((qa.min(qb), qa.max(qb))).or_default().push((i, k));
+                on.entry((qa.min(qb), qa.max(qb), t.part == StairPart::Headroom.tag())).or_default().push((i, k));
             }
         }
     }
@@ -924,7 +924,11 @@ fn edges_by_a_map(scene: &Scene) -> Vec<(usize, [P3; 2])> {
 fn the_edges_found_are_those_of_a_map_from_each_side_to_its_triangles() {
     let mut highrise = Session::new();
     highrise.execute("highrise", &serde_json::json!({})).unwrap();
-    for (name, s) in [("house", house()), ("highrise", highrise)] {
+    // A stair whose headroom stands on its treads, corner on corner.
+    let mut stair = Session::new();
+    stair.execute("stair", &serde_json::json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Monolithic 150mm"})).unwrap();
+    assert!(Scene::new(&stair.model).tris.iter().any(|t| t.part == StairPart::Headroom.tag()));
+    for (name, s) in [("house", house()), ("highrise", highrise), ("stair", stair)] {
         let scene = Scene::new(&s.model);
         let by_map = edges_by_a_map(&scene);
         assert!(by_map.len() > 100, "{name}: {} edges", by_map.len());
