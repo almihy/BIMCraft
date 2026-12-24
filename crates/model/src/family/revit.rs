@@ -4,6 +4,9 @@
 //! as JSON values, each thing that can't be translated is left out and said in plain words (`untranslated`), and what is
 //! made is tried in every type before it is kept, so the family always loads and the check decides what is drawn.
 //!
+//! It is written and tried in the shape and by the builder a family had up to format 33 (`convert::before`), then brought to today's as
+//! a family of a file of then is ([`from_ours`](crate::convert::family::from_ours)): what a definition comes to is said once.
+//!
 //! Lengths are mm in the family document's axes; [`Map`] takes them into the family's own (a door's or a window's: the
 //! opening's): `x_sign × x + x_offset`, `y_sign × y + y_offset`, `z - z_minus`. A bound number (B) is a number, `{ref, offset}` (a reference
 //! plane's coordinate along its axis plus an offset), `{param, scale, offset}` or `{formula}`; it becomes an [`Expr`]. A
@@ -13,10 +16,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use super::{
+use crate::convert::before::family::{
     Axis, Bend, Catalog, Curve, Dimension, DimensionKind, Expr, Family, Form, Kind, Levels, Nested, Plane, Reference, Ring, Show, Symbol,
     SymbolView, Val, nameable, number,
 };
+use crate::convert::before::{family as before, parametric, shapes};
 use crate::geom::P2;
 
 /// Things one definition may bring: curves in a loop, loops in a form, forms, lines.
@@ -85,13 +89,13 @@ fn unit_axes(a: [[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 /// Whether `dimensions` has room for one more measuring between `refs` references: under the most dimensions, and the most
 /// references they measure between in all.
 fn room(dimensions: &[Dimension], refs: usize) -> bool {
-    dimensions.len() < super::MAX_DIMENSIONS
-        && dimensions.iter().map(|d| d.refs.len()).sum::<usize>() + refs <= super::MAX_DIMENSION_REFERENCES
+    dimensions.len() < before::MAX_DIMENSIONS
+        && dimensions.iter().map(|d| d.refs.len()).sum::<usize>() + refs <= before::MAX_DIMENSION_REFERENCES
 }
 
 /// Type `t`'s values in the wall it was exported in.
 fn vals(f: &Family, t: &str, walls: &Walls) -> Result<BTreeMap<String, Val>, String> {
-    f.values_in(t, &BTreeMap::new(), walls.get(t).copied().unwrap_or(super::DEFAULT_WALL))
+    f.values_in(t, &BTreeMap::new(), walls.get(t).copied().unwrap_or(before::DEFAULT_WALL))
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -259,7 +263,7 @@ impl Reader<'_> {
             if let Some(x) = at.get(&self.first).or_else(|| at.values().next())
                 && let Ok(v) = number(&self.place(Expr::Number(*x), *axis), &values, &mut HashMap::new())
             {
-                values.insert(super::ref_key(name), Val::Number(v));
+                values.insert(before::ref_key(name), Val::Number(v));
             }
         }
         self.values = values;
@@ -800,7 +804,7 @@ impl Reader<'_> {
                     let (s, e, cn) = (self.at(&bit.start)?, self.at(&bit.end)?, self.at(centre)?);
                     let mut pts = vec![s];
                     let n = if self.map.mirrors() { normal.map(|x| -x) } else { *normal };
-                    pts.extend(super::shapes::arc3(s, e, cn, n, false));
+                    pts.extend(shapes::arc3(s, e, cn, n, false));
                     pts.push(e);
                     let line = pts.iter().map(|p| [Expr::Number(p[k[0]]), Expr::Number(p[k[1]])]).collect();
                     out.push(Symbol { line, ..base.clone() });
@@ -861,7 +865,7 @@ fn from_level(def: &Value, planes: &Planes, target: &str, f: &Family, params: &B
     let level_like = |id: &str| types.iter().all(|t| pos(id, t).is_some_and(|x| x.abs() < 0.05));
     // Edges: (a, b, term, sign) with b = a + sign × term in every type.
     let mut edges: Vec<(String, String, String)> = Vec::new();
-    for d in def["dimensions"].as_array().into_iter().flatten().take(super::MAX_DIMENSIONS) {
+    for d in def["dimensions"].as_array().into_iter().flatten().take(before::MAX_DIMENSIONS) {
         let ids: Vec<String> =
             d["refs"].as_array().into_iter().flatten().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect();
         let [a, b] = ids.as_slice() else { continue };
@@ -904,7 +908,7 @@ fn from_level(def: &Value, planes: &Planes, target: &str, f: &Family, params: &B
             } else {
                 continue;
             };
-            if !found.contains_key(next) && found.len() < super::MAX_REFERENCES {
+            if !found.contains_key(next) && found.len() < before::MAX_REFERENCES {
                 found.insert(next.clone(), format!("{here}{step}"));
                 queue.push_back(next.clone());
             }
@@ -922,42 +926,149 @@ fn from_level(def: &Value, planes: &Planes, target: &str, f: &Family, params: &B
     holds.then_some(formula)
 }
 
-/// `def` (Revit's definition of family `f`) translated into it: its references, dimensions, parametric forms and symbols,
-/// nested parts and type catalog, beside the forms and symbols it has (Revit's result, which become `snapshot` ones). What
-/// can't be translated is left out and said in `editable.untranslated`; materials `has_material` doesn't know are left off.
-pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> bool) -> Exported {
+/// `def` (Revit's definition of family `f`) translated into it: its reference planes, dimensions, parametric forms and symbols,
+/// nested parts and type catalog, beside the forms and symbols it has (Revit's result, which become `snapshot` ones). The families
+/// it holds stay: they are what its nested parts are of. What can't be translated is left out and said in
+/// `editable.untranslated`; materials `has_material` doesn't know are left off.
+pub fn translate(f: &mut super::Family, def: &Value, has_material: &dyn Fn(&str) -> bool) -> Exported {
     f.clear_crossing_outlines();
     for x in f.forms.iter_mut() {
         x.snapshot = true;
         // Revit's result says where it is drawn. A form its plan didn't draw is drawn neither cut nor below the cut: the
         // exporter writes no `plan_top` and `plan_cut` for it, which would default to drawing it below the cut.
-        let s = x.show.get_or_insert(Show::default());
-        if !s.plan {
-            s.plan_top = false;
-            s.plan_cut = false;
+        let v = x.visibility.get_or_insert_default();
+        if !v.plan {
+            v.plan_top = false;
+            v.plan_cut = false;
         }
     }
     for y in f.symbols.iter_mut() {
         y.snapshot = true;
     }
-    f.references.clear();
+    f.planes = super::datums();
+    f.planes_in_order = false;
+    f.unsolved = None;
     f.dimensions.clear();
-    f.nested.clear();
+    f.nested_instances.clear();
     f.check.clear();
     // What a void cuts was measured from the instance (`cuts_by: "instance"`): then its `cuts` is what it cuts. Any other word, as
     // `removal`, whose lists measured nothing, is no list at all: a void cuts every solid before it that it reaches.
     f.cuts_measured = def["cuts_by"].as_str() == Some("instance");
     // Revit's "Enable Cutting in Views", where the definition says it (`cut_in_views`, or Revit's own name for it); else what the
-    // family had (off).
+    // family had. Off is its category's own rule.
     if let Some(on) = def.get("cut_in_views").or_else(|| def.get("enable_cutting_in_views")).and_then(Value::as_bool) {
-        f.cut_in_views = on;
+        f.cut_in_views = on.then_some(true);
     }
-    let mut notes = Vec::new();
     if !def.is_object() {
         f.editable =
             Some(super::Editable { ok: false, reason: None, untranslated: vec!["its definition isn't one BIMCraft can read".into()] });
         return Exported::default();
     }
+    let mut was = as_it_was(f);
+    let exported = brought(&mut was, f, def, has_material);
+    keep(f, was);
+    exported
+}
+
+/// What a definition is read over of family `f`, in the shape of before: its category, its parameters and types, its
+/// subcategories, and Revit's result, which are all the forms and symbols it has.
+fn as_it_was(f: &super::Family) -> Family {
+    let parameter = |p: &super::Parameter| before::Parameter {
+        name: p.name.clone(),
+        kind: match p.kind {
+            super::Kind::Length => Kind::Length,
+            super::Kind::Angle => Kind::Angle,
+            super::Kind::YesNo => Kind::YesNo,
+            super::Kind::Number | super::Kind::Integer | super::Kind::Area | super::Kind::Volume => Kind::Number,
+            super::Kind::Material => Kind::Material,
+            super::Kind::Text | super::Kind::Url | super::Kind::FamilyType => Kind::Text,
+        },
+        instance: p.instance,
+        value: p.value.clone(),
+        formula: p.formula.clone(),
+        ..before::Parameter::default()
+    };
+    // Of its settings only the detail levels are read.
+    let levels = |v: super::Visibility| Levels { coarse: v.coarse, medium: v.medium, fine: v.fine };
+    let form = |x: &super::Form| Form {
+        void: x.void,
+        mesh: x.mesh.clone(),
+        show: x.visibility.map(levels).map(|l| Show { coarse: l.coarse, medium: l.medium, fine: l.fine, ..Show::default() }),
+        types: x.types.clone(),
+        snapshot: true,
+        ..Form::default()
+    };
+    // A symbol differs by its settings' name alone.
+    let symbol = |y: &super::Symbol| -> Option<Symbol> {
+        let mut v = serde_json::to_value(y).ok()?;
+        v.as_object_mut()?.remove("visibility");
+        Some(Symbol { show: y.visibility.map(levels), ..serde_json::from_value(v).ok()? })
+    };
+    Family {
+        category: serde_json::to_value(f.category).and_then(serde_json::from_value).unwrap_or_default(),
+        parameters: f.parameters.iter().map(parameter).collect(),
+        types: f.types.clone(),
+        subcategories: f.subcategories.iter().map(|s| before::Subcategory { name: s.name.clone(), ..Default::default() }).collect(),
+        forms: f.forms.iter().map(form).collect(),
+        symbols: f.symbols.iter().filter_map(symbol).collect(),
+        cuts_measured: f.cuts_measured,
+        ..Family::default()
+    }
+}
+
+/// What a definition came to, `was`, brought to today's shape and put in family `f`, beside Revit's result and the families it
+/// holds.
+fn keep(f: &mut super::Family, mut was: Family) {
+    // A window's Sill Height worked out by a formula is all that a definition changes of the parameters and the types.
+    for p in was.parameters.iter().filter(|p| p.formula.is_some()) {
+        match f.parameters.iter_mut().find(|q| q.name == p.name) {
+            Some(q) if q.formula.is_none() => q.formula.clone_from(&p.formula),
+            Some(_) => {}
+            None => f.parameters.push(super::Parameter {
+                name: p.name.clone(),
+                kind: super::Kind::Length,
+                value: p.value.clone(),
+                formula: p.formula.clone(),
+                ..super::Parameter::default()
+            }),
+        }
+    }
+    f.types.clone_from(&was.types);
+    let mut untranslated = was.editable.take().map(|e| e.untranslated).unwrap_or_default();
+    // Revit's result is in the family already.
+    was.forms.retain(|x| !x.snapshot);
+    was.symbols.retain(|y| !y.snapshot);
+    let mut made = serde_json::to_value(&was).unwrap_or_default();
+    // Its parts' GUIDs are new ones, as those of any part a command makes. What this says besides is of what held nothing (a label
+    // beside an EQ), or is in `unsolved`: nothing of the definition is lost by it.
+    crate::convert::family::from_ours(&mut made, crate::convert::seed_of(crate::ids::Guid::new()));
+    match serde_json::from_value::<super::Family>(made) {
+        Ok(mut made) => {
+            // Words are never handed down by a definition: the nested family keeps its own.
+            for n in &mut made.nested_instances {
+                if let Some(of) = f.nested_family(&n.family) {
+                    n.params.retain(|k, _| !of.family.parameters.iter().any(|p| p.name == *k && p.kind.text()));
+                }
+            }
+            f.planes = made.planes;
+            f.planes_in_order = made.planes_in_order;
+            f.unsolved = made.unsolved;
+            f.dimensions = made.dimensions;
+            f.catalog = made.catalog;
+            f.forms.extend(made.forms);
+            f.symbols.extend(made.symbols);
+            f.nested_instances = made.nested_instances;
+        }
+        Err(e) => untranslated.push(format!("its definition came to a family BIMCraft can't hold: {e}")),
+    }
+    f.editable = Some(super::Editable { ok: false, reason: None, untranslated });
+}
+
+/// `def` read into `f`: its references, dimensions, parametric forms and symbols, nested parts and type catalog, beside Revit's
+/// result, and what of it is left out (`editable.untranslated`). `now` is the family as it is today, whose nested families say how
+/// a planting's base is scaled.
+fn brought(f: &mut Family, now: &super::Family, def: &Value, has_material: &dyn Fn(&str) -> bool) -> Exported {
+    let mut notes = Vec::new();
     let to = &def["to_bimcraft"];
     let params: BTreeSet<String> = f
         .parameters
@@ -969,7 +1080,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     let mut planes = BTreeMap::new();
     let mut used = BTreeSet::new();
     let mut refs = Vec::new();
-    for (i, p) in def["reference_planes"].as_array().into_iter().flatten().take(super::MAX_REFERENCES).enumerate() {
+    for (i, p) in def["reference_planes"].as_array().into_iter().flatten().take(before::MAX_REFERENCES).enumerate() {
         let Some(id) = p.get("id").map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)) else { continue };
         // A sloped plane stays where it is: what is sketched on it is placed by its own numbers (`Reader::sloped`), and
         // what follows it in a dimension or a binding is said where it is read.
@@ -1004,11 +1115,11 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
         let fits = |w: f64| (1.0..=crate::model::MAX_COORD).contains(&w);
         // Where it says nothing: a nested door's or window's result was made in its own document at its own `Wall Thickness`, the
         // first dimension so labelled between ordinary planes (not the host's faces) says how thick, per type or for all.
-        let own = def["dimensions"].as_array().into_iter().flatten().take(super::MAX_DIMENSIONS).find(|d| {
+        let own = def["dimensions"].as_array().into_iter().flatten().take(before::MAX_DIMENSIONS).find(|d| {
             let ids = d["refs"]
                 .as_array()
                 .map(|r| r.iter().filter_map(|v| v.as_str().map(str::to_string).or_else(|| Some(v.to_string()))).collect::<Vec<_>>());
-            d.get("label").and_then(text) == Some(super::WALL)
+            d.get("label").and_then(text) == Some(before::WALL)
                 && ids.is_some_and(|ids| {
                     ids.len() >= 2
                         && ids.iter().all(|i| {
@@ -1028,7 +1139,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
                     .or_else(|| said.get(t).and_then(num))
                     .filter(|w| fits(*w))
                     .or_else(|| own_wall(t))
-                    .unwrap_or(super::DEFAULT_WALL);
+                    .unwrap_or(before::DEFAULT_WALL);
                 (t.clone(), w)
             })
             .collect()
@@ -1105,12 +1216,12 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
         if f.category.hosted() && *axis == Axis::Y && (kind == "host_exterior" || kind == "host_interior") {
             // The family's +y is toward the exterior, whichever way the document had it.
             let side = if kind == "host_exterior" { "" } else { "-" };
-            let half = reader.walls.get(&first).copied().unwrap_or(super::DEFAULT_WALL) / 2.0;
-            reader.values.insert(super::ref_key(name), Val::Number(if side.is_empty() { half } else { -half }));
+            let half = reader.walls.get(&first).copied().unwrap_or(before::DEFAULT_WALL) / 2.0;
+            reader.values.insert(before::ref_key(name), Val::Number(if side.is_empty() { half } else { -half }));
             references.push(Reference {
                 name: name.clone(),
                 axis: *axis,
-                at: Expr::Formula(format!("{side}{} / 2", super::WALL)),
+                at: Expr::Formula(format!("{side}{} / 2", before::WALL)),
                 is_reference: Some(kind.to_string()),
                 ..Reference::default()
             });
@@ -1135,13 +1246,13 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
                 None
             };
             if let Some(kind) = kind {
-                let half = reader.walls.get(&first).copied().unwrap_or(super::DEFAULT_WALL) / 2.0;
+                let half = reader.walls.get(&first).copied().unwrap_or(before::DEFAULT_WALL) / 2.0;
                 let (side, x) = if kind == "host_exterior" { ("", half) } else { ("-", -half) };
-                reader.values.insert(super::ref_key(name), Val::Number(x));
+                reader.values.insert(before::ref_key(name), Val::Number(x));
                 references.push(Reference {
                     name: name.clone(),
                     axis: *axis,
-                    at: Expr::Formula(format!("{side}{} / 2", super::WALL)),
+                    at: Expr::Formula(format!("{side}{} / 2", before::WALL)),
                     is_reference: Some(kind.to_string()),
                     ..Reference::default()
                 });
@@ -1206,7 +1317,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
         .into_iter()
         .flatten()
         .chain(def["constraints"].as_array().into_iter().flatten())
-        .take(super::MAX_DIMENSIONS * 2)
+        .take(before::MAX_DIMENSIONS * 2)
         .map(ids_of)
         .collect();
     let level_wanted = lists.iter().any(|ids| {
@@ -1226,7 +1337,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     {
         let at: BTreeMap<String, f64> = f.types.keys().map(|t| (t.clone(), 0.0)).collect();
         reader.planes.insert("__level".into(), (base.1.clone(), Axis::Z, at));
-    } else if level_wanted && references.len() < super::MAX_REFERENCES {
+    } else if level_wanted && references.len() < before::MAX_REFERENCES {
         let mut name = "Ref Level".to_string();
         for n in 2.. {
             if !references.iter().any(|r| r.name == name) {
@@ -1281,7 +1392,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     // Dimensions between planes; alignments locked between two planes.
     let mut dimensions = Vec::new();
     let mut over_budget = false;
-    for d in def["dimensions"].as_array().into_iter().flatten().take(super::MAX_DIMENSIONS) {
+    for d in def["dimensions"].as_array().into_iter().flatten().take(before::MAX_DIMENSIONS) {
         let kind = match d["kind"].as_str().unwrap_or("linear") {
             "angular" => DimensionKind::Angular,
             "radial" => DimensionKind::Radial,
@@ -1316,12 +1427,12 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
         // The host wall's thickness between its faces: the wall places them, as its own faces. Between two ordinary planes (a nested
         // window's own `Wall` plane) it is kept: the plane follows the wall it is placed in.
         let hosts_faces = ids.iter().any(|i| i.ends_with(".exterior") || i.ends_with(".interior"));
-        if label.as_deref() == Some(super::WALL) && f.category.hosted() && hosts_faces {
+        if label.as_deref() == Some(before::WALL) && f.category.hosted() && hosts_faces {
             continue;
         }
         let label = match label {
             Some(l) if reader.params.contains(&l) => Some(l),
-            Some(l) if l == super::WALL && f.category.hosted() => Some(l),
+            Some(l) if l == before::WALL && f.category.hosted() => Some(l),
             Some(l) => {
                 notes.push(format!("one of its sizes is set by `{l}`, which isn't one of the family's numbers"));
                 None
@@ -1344,7 +1455,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
             if !over_budget {
                 notes.push(format!(
                     "it has more dimensions than BIMCraft follows (more than {} references in all): the rest are left out",
-                    super::MAX_DIMENSION_REFERENCES
+                    before::MAX_DIMENSION_REFERENCES
                 ));
                 over_budget = true;
             }
@@ -1377,7 +1488,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     // Planes aligned to the same edge or face of a form (an id that is no plane) are aligned to each other, where they stand
     // together in every type.
     let mut via: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for c in def["constraints"].as_array().into_iter().flatten().take(super::MAX_DIMENSIONS) {
+    for c in def["constraints"].as_array().into_iter().flatten().take(before::MAX_DIMENSIONS) {
         if c["kind"].as_str() != Some("alignment") || !c["locked"].as_bool().unwrap_or(false) {
             continue;
         }
@@ -1487,7 +1598,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     }
     // Nested families, placed: mirrored by the family's own axes where they are.
     let mut nested = Vec::new();
-    for n in def["nested"].as_array().into_iter().flatten().take(super::MAX_NESTED) {
+    for n in def["nested"].as_array().into_iter().flatten().take(before::MAX_NESTED) {
         let made = (|| -> Result<Nested, String> {
             let family = n.get("family").and_then(text).ok_or("it names no family")?.to_string();
             let type_name = n.get("type").and_then(text).ok_or("it names no type")?.to_string();
@@ -1498,7 +1609,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
             let rotation = n.get("rotation").map(|r| reader.value(r)).transpose()?.unwrap_or_default();
             let mirrored = n["mirrored"].as_bool().unwrap_or(false);
             let mut params = BTreeMap::new();
-            for (k, b) in n["params"].as_object().into_iter().flatten().take(super::MAX_PARAMETERS) {
+            for (k, b) in n["params"].as_object().into_iter().flatten().take(before::MAX_PARAMETERS) {
                 // A material or a text handed down sizes nothing: the nested family keeps its own.
                 if b.get("param").and_then(Value::as_str).is_some_and(|p| !reader.params.contains(p)) {
                     continue;
@@ -1546,16 +1657,16 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
                 .filter(|(t, _)| f.types.contains_key(*t))
                 .filter_map(|(t, v)| Some((t.clone(), text(v)?.to_string())))
                 .collect();
-            let scale = planting_scale(f, &family, &type_name);
+            let scale = planting_scale(now, &family, &type_name);
             Ok(Nested { family, type_name, at, rotation, mirrored, params, visible, show, axes, type_in, scale, ..Nested::default() })
         })();
         match made {
             Ok(x) => {
-                if n["params"].as_object().is_some_and(|p| p.len() > super::MAX_PARAMETERS) {
+                if n["params"].as_object().is_some_and(|p| p.len() > before::MAX_PARAMETERS) {
                     notes.push(format!(
                         "its {} is given more than {} parameters, which BIMCraft doesn't follow: the rest are left out",
                         x.family,
-                        super::MAX_PARAMETERS
+                        before::MAX_PARAMETERS
                     ));
                 }
                 nested.push(x)
@@ -1566,7 +1677,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     }
     let catalog = def.get("type_catalog").filter(|c| !c.is_null()).and_then(|c| serde_json::from_value::<Catalog>(c.clone()).ok());
     // A catalog of more rows or columns than a family holds would make the family its own check refuses.
-    let most = super::parametric::MAX_CATALOG;
+    let most = parametric::MAX_CATALOG;
     let catalog = match catalog {
         Some(c) if c.columns.len() > most || c.rows.len() > most || c.rows.values().any(|r| r.len() > most) => {
             notes.push(format!("its type catalog holds more than {most} rows or columns, which BIMCraft doesn't hold: it is left out"));
@@ -1589,28 +1700,28 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     // A window whose sill plane stands above its level by a chain no parameter says (its Sill Height none, or 0 in every
     // type): its Sill Height is that chain, so it is placed in its wall where Revit places it.
     if let Some(c) = sill_from
-        && f.category == super::Category::Window
+        && f.category == before::Category::Window
     {
         let zero = f
             .types
             .keys()
-            .all(|t| matches!(vals(f, t, &walls).ok().and_then(|v| v.get(super::SILL).cloned()), None | Some(Val::Number(0.0))));
-        let room = f.parameters.len() < super::MAX_PARAMETERS;
-        match f.parameters.iter_mut().find(|p| p.name == super::SILL) {
+            .all(|t| matches!(vals(f, t, &walls).ok().and_then(|v| v.get(before::SILL).cloned()), None | Some(Val::Number(0.0))));
+        let room = f.parameters.len() < before::MAX_PARAMETERS;
+        match f.parameters.iter_mut().find(|p| p.name == before::SILL) {
             Some(p) if p.formula.is_none() && zero && matches!(p.kind, Kind::Length) && !p.instance => {
                 p.formula = Some(c);
                 // A type sets no value a formula works out.
                 for set in f.types.values_mut() {
-                    set.remove(super::SILL);
+                    set.remove(before::SILL);
                 }
             }
             Some(_) => {}
-            None if room => f.parameters.push(super::Parameter {
-                name: super::SILL.to_string(),
+            None if room => f.parameters.push(before::Parameter {
+                name: before::SILL.to_string(),
                 kind: Kind::Length,
                 value: serde_json::json!(0.0),
                 formula: Some(c),
-                ..super::Parameter::default()
+                ..before::Parameter::default()
             }),
             None => {}
         }
@@ -1622,7 +1733,7 @@ pub fn translate(f: &mut Family, def: &Value, has_material: &dyn Fn(&str) -> boo
     f.symbols.extend(symbols);
     f.nested = nested;
     notes.truncate(64);
-    f.editable = Some(super::Editable { ok: false, reason: None, untranslated: notes });
+    f.editable = Some(before::Editable { ok: false, reason: None, untranslated: notes });
     Exported { walls, openings }
 }
 
@@ -1633,7 +1744,7 @@ fn turned_as_revit(f: &Family, mut forms: Vec<Form>, walls: &Walls, said: &[bool
     let Some(first) = f.types.keys().next().cloned() else { return forms };
     let Ok(values) = vals(f, &first, walls) else { return forms };
     let snapshot: Vec<&Form> = f.forms.iter().filter(|x| x.snapshot && x.of_type(&first) && x.show.is_none_or(|s| s.fine)).collect();
-    let revit: f64 = snapshot.iter().map(|x| super::shapes::volume(&x.mesh).abs()).sum();
+    let revit: f64 = snapshot.iter().map(|x| shapes::volume(&x.mesh).abs()).sum();
     if revit <= 0.0 {
         return forms;
     }
@@ -1653,7 +1764,7 @@ fn turned_as_revit(f: &Family, mut forms: Vec<Form>, walls: &Walls, said: &[bool
     // How far it is from Revit's: each piece's box from the nearest of Revit's pieces' (mm), then the volume.
     let mut off = |forms: &[Form]| -> (f64, f64) {
         probe.forms = forms.to_vec();
-        let how = super::Build { snapshot: false, others: &|_| None, depth: 0, spent: &std::cell::Cell::new(0) };
+        let how = before::Build { snapshot: false, others: &|_| None, depth: 0, spent: &std::cell::Cell::new(0) };
         match probe.build(&first, &values, &mut HashMap::new(), &mut crate::csg::Meter::default(), how) {
             Ok(pieces) => {
                 let apart = pieces
@@ -1666,7 +1777,7 @@ fn turned_as_revit(f: &Family, mut forms: Vec<Form>, walls: &Walls, said: &[bool
                             .fold(f64::INFINITY, f64::min)
                     })
                     .sum::<f64>();
-                (apart, (pieces.iter().map(|p| super::shapes::volume(&p.tris).abs()).sum::<f64>() - revit).abs())
+                (apart, (pieces.iter().map(|p| shapes::volume(&p.tris).abs()).sum::<f64>() - revit).abs())
             }
             Err(_) => (f64::INFINITY, f64::INFINITY),
         }
@@ -1713,7 +1824,7 @@ fn masked_as_revit(f: &Family, first: &str, values: &BTreeMap<String, Val>, made
         let segments: Vec<(P2, P2)> = marks
             .iter()
             .filter_map(|m| match m {
-                super::Mark::Line(pts) => Some(pts),
+                before::Mark::Line(pts) => Some(pts),
                 _ => None,
             })
             .flat_map(|pts| pts.windows(2).map(|w| (w[0], w[1])))
@@ -1785,7 +1896,7 @@ fn free(dimensions: &[Dimension], references: &[Reference], name: &str) -> bool 
             .flat_map(|d| d.refs.iter().map(String::as_str))
             .collect();
         group.extend(more);
-        if group.len() == before || group.len() > super::MAX_REFERENCES {
+        if group.len() == before || group.len() > before::MAX_REFERENCES {
             break;
         }
     }
@@ -1801,17 +1912,18 @@ const SNAP_WITHIN: f64 = 304.8;
 /// planes standing upright, where Revit takes a tree within a foot of 20 ft (6096 mm) as 20 ft: `if(abs(Height - 6096) <=
 /// 304.8, 6096, Height) / 6096`. None where the family isn't a planting, holds its base itself
 /// (a shared base is the project's, not read here), or has no `Height` length to follow or no top plane to scale from.
-fn planting_scale(f: &Family, family: &str, type_name: &str) -> Option<Expr> {
-    if f.source.as_ref()?.category.as_deref() != Some("Planting") {
+fn planting_scale(f: &super::Family, family: &str, type_name: &str) -> Option<Expr> {
+    if f.provenance.as_ref()?.category.as_deref() != Some("Planting") {
         return None;
     }
-    if !f.parameters.iter().any(|p| p.name == "Height" && p.kind == Kind::Length) {
+    if !f.parameters.iter().any(|p| p.name == "Height" && p.kind == super::Kind::Length) {
         return None;
     }
-    let base = f.embedded.get(family)?;
+    let base = &f.nested_family(family).filter(|n| !n.family.shared)?.family;
     let values = base.values_in(type_name, &BTreeMap::new(), super::DEFAULT_WALL).ok()?;
-    let solved = base.solve(&values).ok()?;
-    let top = base.references.iter().filter(|r| r.axis == Axis::Z).filter_map(|r| solved.get(&r.name)).copied().fold(0.0_f64, f64::max);
+    let placed = base.placed_planes(&values).ok()?;
+    let upright = base.planes.iter().filter(|p| p.in_order() == Some(super::Axis::Z));
+    let top = upright.filter_map(|p| placed.get(&p.guid)).copied().fold(0.0_f64, f64::max);
     // Revit snaps a planting's height to 20 ft when it is within a foot of it (measured on its plan symbol, whatever the asset).
     (top.is_finite() && top > 0.0).then(|| Expr::Formula(format!("if(abs(Height - {SNAP}) <= {SNAP_WITHIN}, {SNAP}, Height) / {top}")))
 }
@@ -1896,7 +2008,14 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::family::{Cuts, DEFAULT_WALL, Expr, Family, Form, NestedFamily, Symbol, SymbolView, Val, Visibility, number};
     use crate::graphics::Detail;
+
+    /// The family `v` says in the words a package has, read as a load does.
+    fn opened(mut v: Value) -> Family {
+        crate::convert::family::from_ours(&mut v, 1);
+        serde_json::from_value(v).unwrap()
+    }
 
     /// The twelve triangles of a box, outward facing.
     fn boxed(a: [f64; 3], b: [f64; 3]) -> Value {
@@ -1923,7 +2042,7 @@ mod tests {
         for (k, x) in extra.as_object().into_iter().flatten() {
             v[k] = x.clone();
         }
-        serde_json::from_value(v).unwrap()
+        opened(v)
     }
 
     /// A closed rectangle of lines in the plane `z`, from (x0, y0) to (x1, y1).
@@ -1950,27 +2069,33 @@ mod tests {
         f.symbols.iter().filter(|y| !y.snapshot).collect()
     }
 
-    fn at_levels(coarse: bool, medium: bool, fine: bool) -> Option<Levels> {
-        Some(Levels { coarse, medium, fine })
+    fn at_levels(coarse: bool, medium: bool, fine: bool) -> Option<Visibility> {
+        Some(Visibility { coarse, medium, fine, ..Visibility::default() })
+    }
+
+    /// Where `f`'s own plane `name` is among a type's `values`.
+    fn plane(values: &BTreeMap<String, Val>, name: &str) -> f64 {
+        match values.get(&before::ref_key(name)) {
+            Some(Val::Number(x)) => *x,
+            other => panic!("{name}: {other:?}"),
+        }
     }
 
     /// A planting's base family: its ground at 0 and its top plane at 6096 mm, in its only type.
-    fn base() -> Family {
-        serde_json::from_value(json!({
+    fn base() -> Value {
+        json!({
             "category": "generic", "types": {"Base": {}},
             "references": [{"name": "Ground", "axis": "z", "at": 0, "origin": true}, {"name": "Top", "axis": "z", "at": 6096}]
-        }))
-        .unwrap()
+        })
     }
 
     /// A family of the Revit category `category`, with a `Height` parameter if `height`, holding the base nested in it.
     fn planted(category: &str, height: bool) -> Family {
         let parameters = if height { json!([{"name": "Height", "kind": "length", "value": 6000}]) } else { json!([]) };
-        serde_json::from_value(json!({
+        opened(json!({
             "category": "generic", "source": {"category": category}, "parameters": parameters,
             "types": {"Tree": {"Height": 3000}}, "embedded": {"Base": base()}
         }))
-        .unwrap()
     }
 
     fn base_in() -> Value {
@@ -1982,9 +2107,9 @@ mod tests {
     fn a_plantings_base_is_scaled_by_the_trees_height_over_the_bases_top_plane() {
         let mut f = planted("Planting", true);
         translated(&mut f, base_in());
-        assert_eq!(f.nested.len(), 1, "{:?}", f.editable);
+        assert_eq!(f.nested_instances.len(), 1, "{:?}", f.editable);
         // Revit takes a tree within a foot of 20 ft as 20 ft: 6000 and 6100 draw alike, 3000 and 6500 follow their own height.
-        let scale = f.nested[0].scale.clone().expect("a planting's base is scaled");
+        let scale = f.nested_instances[0].scale.clone().expect("a planting's base is scaled");
         for (height, want) in [(3000.0, 3000.0 / 6096.0), (6000.0, 1.0), (6100.0, 1.0), (6500.0, 6500.0 / 6096.0)] {
             let values = BTreeMap::from([("Height".to_string(), Val::Number(height))]);
             let k = number(&scale, &values, &mut HashMap::new()).expect("it works out");
@@ -1993,10 +2118,10 @@ mod tests {
         // Any other category's nested part is as it is, and so is a planting with no Height to follow.
         let mut other = planted("Furniture", true);
         translated(&mut other, base_in());
-        assert_eq!(other.nested[0].scale, None);
+        assert_eq!(other.nested_instances[0].scale, None);
         let mut flat = planted("Planting", false);
         translated(&mut flat, base_in());
-        assert_eq!(flat.nested[0].scale, None);
+        assert_eq!(flat.nested_instances[0].scale, None);
     }
 
     #[test]
@@ -2016,8 +2141,8 @@ mod tests {
         assert!(arc.start.is_some() && arc.end.is_some(), "{arc:?}");
         for (t, w) in [("A", 762.0), ("B", 915.0)] {
             let values = f.values_in(t, &BTreeMap::new(), 200.0).unwrap();
-            let marks = f.marks(t, &values, SymbolView::Plan, None).unwrap();
-            let Some(crate::family::Mark::Line(pts)) = marks.first() else { panic!("{t}: {marks:?}") };
+            let marks = f.marks_view(&values, SymbolView::Plan, None).unwrap();
+            let Some((crate::family::Mark::Line(pts), _)) = marks.first() else { panic!("{t}: {marks:?}") };
             let (first, last) = (pts[0], pts[pts.len() - 1]);
             assert!((first.0 - w).abs() < 0.1 && first.1.abs() < 0.1, "{t}: starts at {first:?}");
             assert!(last.0.abs() < 0.1 && (last.1 - w).abs() < 0.1, "{t}: ends at {last:?}");
@@ -2046,11 +2171,12 @@ mod tests {
         );
         let made: Vec<&Form> = f.forms.iter().filter(|x| !x.snapshot).collect();
         let by = |id: &str| made.iter().find(|x| x.source.as_deref() == Some(id)).copied().unwrap_or_else(|| panic!("no form {id}"));
-        assert_eq!(by("7").cuts, None);
-        assert_eq!(by("9").cuts, Some(vec!["8".to_string()]), "only forms the definition has");
-        assert_eq!(by("10").cuts, Some(Vec::new()), "an empty list cuts nothing");
-        assert_eq!(by("11").cuts, None, "one that says nothing keeps cutting what comes before it");
-        assert!(by("8").source.as_deref() == Some("8") && by("8").cuts.is_none());
+        assert_eq!(by("7").revit_cuts, None);
+        assert_eq!(by("9").revit_cuts, Some(vec!["8".to_string()]), "only forms the definition has");
+        assert_eq!(by("10").revit_cuts, Some(Vec::new()), "an empty list cuts nothing");
+        assert_eq!(by("11").revit_cuts, None, "one that says nothing keeps cutting what comes before it");
+        assert!(by("8").source.as_deref() == Some("8") && by("8").revit_cuts.is_none());
+        assert!(made.iter().all(|x| x.cuts == x.void.then_some(Cuts::Forms)), "none of a door's voids cuts its wall");
     }
 
     #[test]
@@ -2073,16 +2199,17 @@ mod tests {
     #[test]
     fn the_edge_points_of_an_arc_follow_its_ends() {
         // Its stored angles (0 to 90) are another type's; its ends, bound to Width, put it from 90 round to 180 here.
+        let (n, says) = (before::Expr::Number, |f: &str| before::Expr::Formula(f.into()));
         let arc = Curve {
-            centre: [Expr::Number(0.0), Expr::Number(0.0)],
-            radius: Expr::Number(100.0),
-            from: Expr::Number(0.0),
-            to: Expr::Number(90.0),
-            start: Some([Expr::Number(0.0), Expr::Formula("Width".into())]),
-            end: Some([Expr::Formula("-Width".into()), Expr::Number(0.0)]),
+            centre: [n(0.0), n(0.0)],
+            radius: n(100.0),
+            from: n(0.0),
+            to: n(90.0),
+            start: Some([n(0.0), says("Width")]),
+            end: Some([says("-Width"), n(0.0)]),
         };
-        let values = BTreeMap::from([("Width".to_string(), Val::Number(100.0))]);
-        let [a, m, b] = edge_points(&Symbol { arc: Some(arc), ..Symbol::default() }, &values).expect("it works out");
+        let values = BTreeMap::from([("Width".to_string(), before::Val::Number(100.0))]);
+        let [a, m, b] = edge_points(&before::Symbol { arc: Some(arc), ..before::Symbol::default() }, &values).expect("it works out");
         let near = |p: P2, x: f64, y: f64| (p.0 - x).abs() < 1e-6 && (p.1 - y).abs() < 1e-6;
         assert!(near(a, 0.0, 100.0) && near(b, -100.0, 0.0), "{a:?} {b:?}");
         assert!(near(m, -100.0 * 0.5_f64.sqrt(), 100.0 * 0.5_f64.sqrt()), "{m:?}");
@@ -2096,15 +2223,15 @@ mod tests {
             {"snapshot": true, "mesh": boxed([-450.0, -20.0, 50.0], [450.0, 20.0, 2100.0])}
         ]}));
         translated(&mut f, json!({"to_bimcraft": {}}));
-        let threshold = f.forms[0].show.unwrap();
+        let threshold = f.forms[0].visibility.unwrap();
         assert!(!threshold.plan && !threshold.plan_top && !threshold.plan_cut, "{threshold:?}");
         let values = f.values("A", &BTreeMap::new()).unwrap();
-        let pieces = f.pieces("A", &values).unwrap();
+        let pieces = f.pieces(&values).unwrap();
         assert_eq!(pieces.len(), 2);
         assert!(!pieces[0].in_plan_cut(Detail::Medium, 1200.0, true), "the threshold is not drawn below the cut");
         assert!(pieces[1].in_plan_cut(Detail::Medium, 1200.0, true), "the leaf the cut passes through still is");
         // A form that said nothing says everything now.
-        assert_eq!(f.forms[1].show, Some(Show::default()));
+        assert_eq!(f.forms[1].visibility, Some(Visibility::default()));
     }
 
     #[test]
@@ -2123,8 +2250,8 @@ mod tests {
         translated(&mut f, json!({"to_bimcraft": {}, "forms": [form(all), form(Value::Null)]}));
         let ours: Vec<&Form> = f.forms.iter().filter(|x| !x.snapshot).collect();
         assert_eq!(ours.len(), 2, "{:?}", f.editable);
-        assert_eq!(ours[0].show, Some(Show::default()), "it says so, though it says what the default does");
-        assert_eq!(ours[1].show, None, "one that says nothing still says nothing");
+        assert_eq!(ours[0].visibility, Some(Visibility::default()), "it says so, though it says what the default does");
+        assert_eq!(ours[1].visibility, None, "one that says nothing still says nothing");
     }
 
     /// A door whose Revit plan draws a rectangle's four edges at the levels `shows` say, one for each, and whose definition has
@@ -2149,9 +2276,9 @@ mod tests {
         let f = masked([both, medium.clone(), medium.clone(), medium]);
         let edges = made(&f);
         assert_eq!(edges.len(), 4, "{:?}", f.editable);
-        assert_eq!(edges[0].show, at_levels(false, true, true));
+        assert_eq!(edges[0].visibility, at_levels(false, true, true));
         for e in &edges[1..] {
-            assert_eq!(e.show, at_levels(false, true, false), "not drawn at Fine, where Revit's plan has no such edge");
+            assert_eq!(e.visibility, at_levels(false, true, false), "not drawn at Fine, where Revit's plan has no such edge");
         }
     }
 
@@ -2181,7 +2308,7 @@ mod tests {
         );
         let edges = made(&f);
         assert_eq!(edges.len(), 4);
-        assert!(edges.iter().all(|e| e.show == at_levels(false, true, false)));
+        assert!(edges.iter().all(|e| e.visibility == at_levels(false, true, false)));
     }
 
     #[test]
@@ -2229,12 +2356,11 @@ mod tests {
     /// A furniture family on a level at 0 whose base plane is at 0 in each type, its top at 762, `Height` labelled from one
     /// to the other, and the one form between them; `more` is added to the definition.
     fn desk(more: Value) -> Family {
-        let mut f: Family = serde_json::from_value(json!({
+        let mut f = opened(json!({
             "category": "furniture",
             "parameters": [{"name": "Height", "kind": "length", "value": 762}],
             "types": {"A": {"Height": 762}, "B": {"Height": 762}}
-        }))
-        .unwrap();
+        }));
         let plane = |id: &str, name: &str, at: f64, extra: Value| {
             let mut p = json!({"id": id, "name": name, "normal": [0, 0, 1], "at": {"A": at, "B": at}});
             for (k, x) in extra.as_object().into_iter().flatten() {
@@ -2264,11 +2390,11 @@ mod tests {
     fn a_desk_flexed_taller_keeps_its_base_on_the_level() {
         let f = desk(json!({}));
         for height in [900.0, 600.0] {
-            let given = BTreeMap::from([("Height".to_string(), height)]);
-            let values = f.values_given("A", &given, super::super::DEFAULT_WALL).unwrap();
-            let at = f.solve(&values).unwrap();
-            assert!(at["Base Plane"].abs() < 1e-6 && (at["Top Plane"] - height).abs() < 1e-6, "{at:?}");
-            let pieces = f.pieces("A", &values).unwrap();
+            let given = BTreeMap::from([("Height".to_string(), Val::Number(height))]);
+            let values = f.values_seeded("A", &BTreeMap::new(), DEFAULT_WALL, &given).unwrap();
+            f.placed_planes(&values).unwrap();
+            assert!(plane(&values, "Base Plane").abs() < 1e-6 && (plane(&values, "Top Plane") - height).abs() < 1e-6, "{values:?}");
+            let pieces = f.pieces(&values).unwrap();
             assert_eq!(pieces.len(), 1, "{:?}", f.editable);
             assert!(pieces[0].bottom.abs() < 1e-6 && (pieces[0].top - height).abs() < 1e-6, "{} .. {}", pieces[0].bottom, pieces[0].top);
         }
@@ -2282,8 +2408,8 @@ mod tests {
             {"id": "d", "kind": "linear", "refs": ["B", "T"], "label": "Height", "locked": true, "value": {"A": 762, "B": 762}},
             {"id": "e", "kind": "linear", "refs": ["T", "face"], "locked": false, "value": {"A": 762, "B": 762}}]});
         let f = desk(to_a_face);
-        assert!(f.references.iter().all(|r| r.name != "Ref Level"), "{:?}", f.references);
-        assert_eq!(f.references.len(), 3);
+        assert!(f.planes.iter().all(|p| p.name != "Ref Level"), "{:?}", f.planes);
+        assert_eq!(f.planes.iter().filter(|p| !p.datum()).count(), 3);
     }
 
     /// A door (a hosted family) of the planes `planes` ([id, name, normal, at]) and the dimensions `dimensions`, translated.
@@ -2313,12 +2439,12 @@ mod tests {
         let (planes, dimensions) = behind("Wall Thickness");
         let (f, _) = planed(planes, dimensions, json!({}));
         assert_eq!(f.dimensions.len(), 1, "{:?}", f.editable);
-        assert_eq!(f.dimensions[0].label.as_deref(), Some(super::super::WALL));
+        assert_eq!(f.dimensions[0].label.as_deref(), Some(before::WALL));
         assert!(f.check_parametric().is_ok(), "{:?}", f.check_parametric());
         for wall in [150.0, 250.0] {
             let values = f.values_in("A", &BTreeMap::new(), wall).unwrap();
-            let at = f.solve(&values).unwrap();
-            assert!((at["Wall"] + wall).abs() < 1e-6, "{wall}: {at:?}");
+            f.placed_planes(&values).unwrap();
+            assert!((plane(&values, "Wall") + wall).abs() < 1e-6, "{wall}: {values:?}");
         }
     }
 
@@ -2349,7 +2475,7 @@ mod tests {
         assert_eq!(said.walls.get("A"), Some(&300.0));
         let (planes, dimensions) = behind("Height");
         let (_, other) = planed(planes, dimensions, json!({}));
-        assert_eq!(other.walls.get("A"), Some(&super::super::DEFAULT_WALL));
+        assert_eq!(other.walls.get("A"), Some(&DEFAULT_WALL));
     }
 
     #[test]
@@ -2360,9 +2486,9 @@ mod tests {
         };
         let mut f = door(json!({}));
         translated(&mut f, json!({"to_bimcraft": {}, "nested": [part("1", true), part("2", false)]}));
-        assert_eq!(f.nested.len(), 2, "{:?}", f.editable);
-        assert_eq!(f.nested[0].show, None, "a shared part is drawn by its own family's settings");
-        assert!(f.nested[1].show.is_some_and(|s| !s.plan_top), "one that isn't keeps its host's: {:?}", f.nested[1].show);
+        let [shared, own] = f.nested_instances.as_slice() else { panic!("{:?}", f.editable) };
+        assert_eq!(shared.visibility, None, "a shared part is drawn by its own family's settings");
+        assert!(own.visibility.is_some_and(|v| !v.plan_top), "one that isn't keeps its host's: {:?}", own.visibility);
     }
 
     #[test]
@@ -2385,7 +2511,7 @@ mod tests {
         assert_eq!(edges.len(), 4, "{:?}", f.editable);
         for e in edges {
             assert_eq!(e.view, SymbolView::Side);
-            assert_eq!(e.show, at_levels(false, true, true), "every edge is Revit's side edge at Medium and Fine");
+            assert_eq!(e.visibility, at_levels(false, true, true), "every edge is Revit's side edge at Medium and Fine");
         }
     }
 
@@ -2410,14 +2536,14 @@ mod tests {
     #[test]
     fn a_definition_that_says_cutting_in_views_is_enabled_marks_the_family_so() {
         let mut f = door(json!({}));
-        assert!(!f.cut_in_views, "Revit's default is off");
+        assert_eq!(f.cut_in_views, None, "Revit's default is off");
         translated(&mut f, json!({"to_bimcraft": {}, "cut_in_views": true}));
-        assert!(f.cut_in_views);
+        assert_eq!(f.cut_in_views, Some(true));
         // A definition that says nothing leaves what the family had; one that says off turns it off.
         translated(&mut f, json!({"to_bimcraft": {}}));
-        assert!(f.cut_in_views);
+        assert_eq!(f.cut_in_views, Some(true));
         translated(&mut f, json!({"to_bimcraft": {}, "enable_cutting_in_views": false}));
-        assert!(!f.cut_in_views);
+        assert_eq!(f.cut_in_views, None);
     }
 
     /// A revolve of a 100 x 500 rectangle 100 out from its axis (z), a quarter turn, as a definition form, `turn` as given.
@@ -2483,7 +2609,7 @@ mod tests {
         assert_eq!(edges[0].subcategory.as_deref(), Some("Plan Swing"));
         assert_eq!(edges[1].subcategory, None);
         // None of Revit's lines is among theirs here, so their levels stay what their region says (nothing).
-        assert!(edges.iter().all(|e| e.show.is_none()));
+        assert!(edges.iter().all(|e| e.visibility.is_none()));
         // Without it, a region's `invisible` is still all its edges.
         let mut g = door(json!({}));
         translated(
@@ -2533,20 +2659,22 @@ mod tests {
     #[test]
     fn a_locked_segment_of_a_string_dimension_places_its_planes() {
         let at = |f: &Family, half: f64| {
-            let values = f.values_given("A", &BTreeMap::from([("Half".to_string(), half)]), super::super::DEFAULT_WALL).unwrap();
-            f.solve(&values).unwrap()
+            let given = BTreeMap::from([("Half".to_string(), Val::Number(half))]);
+            let values = f.values_seeded("A", &BTreeMap::new(), DEFAULT_WALL, &given).unwrap();
+            f.placed_planes(&values).unwrap();
+            ["Jamb", "Frame 1", "Frame 2"].map(|name| plane(&values, name))
         };
         // Wider, the jamb goes out with `Half`; the frame planes stay where they were: nothing holds them to it.
         let loose = at(&framed(false), 300.0);
-        assert!((loose["Jamb"] - 300.0).abs() < 1e-6 && (loose["Frame 1"] - 275.2).abs() < 1e-6, "{loose:?}");
+        assert!((loose[0] - 300.0).abs() < 1e-6 && (loose[1] - 275.2).abs() < 1e-6, "{loose:?}");
         // With the segments each its own locked dimension, they follow it, by 12.7 and by 19.1 more.
         let f = framed(true);
-        assert_eq!(f.dimensions.iter().filter(|d| d.locked && d.refs.len() == 2).count(), 2, "{:?}", f.dimensions);
+        assert_eq!(f.dimensions.iter().filter(|d| !d.locked.is_empty() && d.refs.len() == 2).count(), 2, "{:?}", f.dimensions);
         for half in [262.5, 300.0, 400.0] {
             let held = at(&f, half);
-            assert!((held["Jamb"] - half).abs() < 1e-6, "{half}: {held:?}");
-            assert!((held["Frame 1"] - (half + 12.7)).abs() < 1e-6, "{half}: {held:?}");
-            assert!((held["Frame 2"] - (half + 12.7 + 19.1)).abs() < 1e-6, "{half}: {held:?}");
+            assert!((held[0] - half).abs() < 1e-6, "{half}: {held:?}");
+            assert!((held[1] - (half + 12.7)).abs() < 1e-6, "{half}: {held:?}");
+            assert!((held[2] - (half + 12.7 + 19.1)).abs() < 1e-6, "{half}: {held:?}");
         }
     }
 
@@ -2554,29 +2682,27 @@ mod tests {
     fn values_set_on_a_nested_part_hold_for_that_instance() {
         // A plan swing of two Yes/No parameters, `LH` and `RH`, each switching an arc; its parent's instance of it sets them
         // directly (numbers: 1 and 0), not through a parameter of its own.
-        let swing: Family = serde_json::from_value(json!({
+        let swing = json!({
             "category": "generic",
             "parameters": [{"name": "LH", "kind": "yesno", "value": true}, {"name": "RH", "kind": "yesno", "value": true}],
             "types": {"Swing": {}},
             "symbols": [{"line": [[0, 0], [100, 0]], "visible": "LH"}, {"line": [[0, 0], [0, 100]], "visible": "RH"}]
-        }))
-        .unwrap();
+        });
         let mut f = door(json!({"embedded": {"Swing": swing}}));
         let leaf = |lh: Value, rh: Value| {
             json!({"to_bimcraft": {}, "nested": [{"id": "n", "family": "Swing", "type": "Swing", "at": [0, 0, 0],
                 "params": {"LH": lh, "RH": rh}}]})
         };
         translated(&mut f, leaf(json!(1), json!(0)));
-        assert_eq!(f.nested.len(), 1, "{:?}", f.editable);
-        assert_eq!(f.nested[0].params["LH"], Expr::Number(1.0));
-        assert_eq!(f.nested[0].params["RH"], Expr::Number(0.0));
-        let others = |_: &str| None;
+        assert_eq!(f.nested_instances.len(), 1, "{:?}", f.editable);
+        assert_eq!(f.nested_instances[0].params["LH"], Expr::Number(1.0));
+        assert_eq!(f.nested_instances[0].params["RH"], Expr::Number(0.0));
         let lines = |f: &Family| -> Vec<Vec<P2>> {
             let values = f.values("A", &BTreeMap::new()).unwrap();
-            f.marks_with("A", &values, SymbolView::Plan, None, &others)
+            f.marks_view(&values, SymbolView::Plan, None)
                 .unwrap()
                 .into_iter()
-                .filter_map(|m| match m {
+                .filter_map(|(m, _)| match m {
                     crate::family::Mark::Line(p) => Some(p),
                     _ => None,
                 })
@@ -2623,7 +2749,7 @@ mod tests {
             let at = -bb + (bb * bb - cc).sqrt();
             let want = (px + at * dx, pz + at * dz);
             let values = f.values(t, &BTreeMap::new()).unwrap();
-            let pieces = f.pieces(t, &values).unwrap();
+            let pieces = f.pieces(&values).unwrap();
             assert_eq!(pieces.len(), 1, "{t}");
             let nearest = pieces[0]
                 .tris
@@ -2641,5 +2767,66 @@ mod tests {
     /// What the definition's own forms became, not Revit's.
     fn made_forms(f: &Family) -> Vec<&Form> {
         f.forms.iter().filter(|x| !x.snapshot).collect()
+    }
+
+    #[test]
+    fn a_translation_leaves_the_families_it_holds_and_gives_each_part_a_guid_of_its_own() {
+        // Revit's result has the GUIDs a conversion gives by place; what the definition makes takes none of them.
+        let mut f = door(json!({
+            "forms": [{"mesh": boxed([0.0, 0.0, 0.0], [100.0, 50.0, 10.0])}],
+            "embedded": {"Knob": {"category": "generic", "types": {"Standard": {}},
+                "parameters": [{"name": "Size", "kind": "length", "value": 50}, {"name": "Finish", "kind": "material", "value": "Steel"}]}}
+        }));
+        let held: Vec<NestedFamily> = f.nested.clone();
+        assert_eq!(held.len(), 1);
+        let def = json!({"to_bimcraft": {},
+            "reference_planes": [{"id": "c", "name": "Center", "normal": [1, 0, 0], "defines_origin": true, "at": {"A": 0, "B": 0}},
+                {"id": "r", "name": "Edge", "normal": [1, 0, 0], "at": {"A": 900, "B": 900}}],
+            "dimensions": [{"id": "d", "kind": "linear", "refs": ["c", "r"], "label": "Width", "value": {"A": 900, "B": 900}}],
+            "forms": [{"id": "1", "kind": "extrusion", "normal": [0, 0, 1], "start": 0, "end": 10,
+                "loops": [rectangle(0.0, 0.0, 100.0, 50.0, 0.0)]}],
+            "nested": [{"id": "n", "family": "Knob", "type": "Standard", "at": [0, 0, 0], "params": {"Size": 60, "Finish": {"formula": "1"}}}]});
+        // Twice: a family translated again has its planes, dimensions and nested parts once.
+        for forms in [2, 3] {
+            translated(&mut f, def.clone());
+            assert_eq!(f.nested, held);
+            assert!(f.planes_in_order && f.unsolved.is_none());
+            assert_eq!((f.planes.len(), f.dimensions.len(), f.nested_instances.len()), (5, 1, 1), "{:?}", f.editable);
+            assert_eq!(f.forms.len(), forms);
+            // A material is never handed down: the nested family keeps its own.
+            assert_eq!(f.nested_instances[0].params.keys().map(String::as_str).collect::<Vec<_>>(), ["Size"]);
+            let guids = f
+                .planes
+                .iter()
+                .map(|p| p.guid)
+                .chain(f.forms.iter().map(|x| x.guid))
+                .chain(f.dimensions.iter().map(|d| d.guid))
+                .chain(f.nested_instances.iter().map(|n| n.guid));
+            let all: Vec<_> = guids.collect();
+            assert!(all.iter().all(|g| g.pending().is_none()));
+            assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), all.len(), "{all:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_placed_by_its_head_height_gets_a_sill_height_of_that_formula() {
+        // The sill plane stands `Head Height` less `Height` over the level, which no parameter says.
+        let mut f = opened(json!({"category": "window",
+            "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}, {"name": "Head Height", "value": 2100}],
+            "types": {"A": {}, "B": {"Height": 1500}}}));
+        let level = |id: &str, name: &str, a: f64, b: f64| json!({"id": id, "name": name, "normal": [0, 0, 1], "at": {"A": a, "B": b}});
+        translated(
+            &mut f,
+            json!({"to_bimcraft": {"z_minus": {"ref": "s"}},
+                "reference_planes": [level("l", "Level", 0.0, 0.0), level("h", "Head", 2100.0, 2100.0), level("s", "Sill", 900.0, 600.0)],
+                "dimensions": [
+                    {"id": "1", "kind": "linear", "refs": ["l", "h"], "label": "Head Height", "value": {"A": 2100, "B": 2100}},
+                    {"id": "2", "kind": "linear", "refs": ["s", "h"], "label": "Height", "value": {"A": 1200, "B": 1500}}]}),
+        );
+        let sill = f.parameters.iter().find(|p| p.name == before::SILL).expect("its Sill Height");
+        assert!(sill.formula.is_some(), "{sill:?}");
+        for (t, at) in [("A", 900.0), ("B", 600.0)] {
+            assert_eq!(f.values(t, &BTreeMap::new()).unwrap()[before::SILL], Val::Number(at), "{t}");
+        }
     }
 }
