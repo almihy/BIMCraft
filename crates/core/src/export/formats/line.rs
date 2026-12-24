@@ -18,8 +18,8 @@ use std::fmt::Write;
 
 use super::super::{Content, Ctx, Family, Format, Options, Out, Paged, Prepared, Takes};
 use super::styled;
+use crate::prim::DENSITY;
 use crate::render::{Prim, Rgb, View};
-use crate::sheet::DENSITY;
 
 /// How often, in primitives, the writer asks whether to stop.
 const ASK_EVERY: usize = 4096;
@@ -357,7 +357,9 @@ fn entities(
         }
         let layer = layer_of(i);
         match p {
-            Prim::Line { pts, width, color, dash, closed } => {
+            // Not drawn at all on paper, so not in the file.
+            Prim::Line { alpha: 0, .. } | Prim::Fill { alpha: 0, .. } => {}
+            Prim::Line { pts, width, color, dash, closed, .. } => {
                 let pts: Vec<(f64, f64)> = pts.iter().map(|q| place(*q)).filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
                 if pts.len() < 2 {
                     continue;
@@ -382,7 +384,7 @@ fn entities(
                 }
                 n += 1;
             }
-            Prim::Fill { rings, color } if *color != Rgb(255, 255, 255) => {
+            Prim::Fill { rings, color, .. } if *color != Rgb(255, 255, 255) => {
                 let rings: Vec<Vec<(f64, f64)>> = rings
                     .iter()
                     .map(|r| r.iter().map(|q| place(*q)).filter(|q| q.0.is_finite() && q.1.is_finite()).collect::<Vec<_>>())

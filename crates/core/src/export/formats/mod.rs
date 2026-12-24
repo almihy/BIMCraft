@@ -117,13 +117,16 @@ pub fn styled(d: &Drawing, setup: &PageSetup) -> Option<Drawing> {
     };
     Some(d.restyled(|p| {
         match p {
-            Prim::Fill { rings, color } => Prim::Fill { rings: rings.clone(), color: ink(*color, true) },
-            Prim::Line { pts, width, color, dash, closed } => Prim::Line {
+            Prim::Fill { rings, color, rule, alpha } => {
+                Prim::Fill { rings: rings.clone(), color: ink(*color, true), rule: *rule, alpha: *alpha }
+            }
+            Prim::Line { pts, width, color, dash, closed, alpha } => Prim::Line {
                 pts: pts.clone(),
                 width: if hairlines { 0.0 } else { *width },
                 color: ink(*color, false),
                 dash: dash.clone(),
                 closed: *closed,
+                alpha: *alpha,
             },
             Prim::Image { at, width, height, rgba, ink: is_ink } => Prim::Image {
                 at: *at,

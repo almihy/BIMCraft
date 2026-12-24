@@ -7,6 +7,8 @@ use crate::geom::P2;
 use crate::ids::{Changed, Id};
 use crate::model::{Element, Face, Line, Model, Reference, Section, TOL};
 
+pub use bimcraft_model::elevation_mark::{mark, settle};
+
 /// How far from its reference a mark stands when it is placed by a point on the reference itself, as a click on a wall is.
 pub const OUT: f64 = 1500.0;
 /// A point nearer the reference than this is a pick of the reference, not a place for the mark.
@@ -60,37 +62,6 @@ pub fn new_line(reference: Line, mid: P2) -> Option<Line> {
     let u = (reference.1 - reference.0).unit();
     let reach = (reference.0 - mid).dot(u).abs().max((reference.1 - mid).dot(u).abs());
     line(reference, mid, reach + PAST)
-}
-
-/// Where an elevation's mark stands: where it was put, else at the middle of its line.
-pub fn mark(v: &Section) -> P2 {
-    v.mark.unwrap_or((v.start + v.end) * 0.5)
-}
-
-/// `v` brought round to look at its reference from the side its mark stands on, when it has one and doesn't already:
-/// whether it changed. Its line keeps its length and stays square to the way it looks; when the mark alone went to the
-/// other side, the line follows it there, as far from the reference as it was.
-pub fn settle(v: &mut Section) -> bool {
-    let Some([a, b]) = v.reference else { return false };
-    let n = (b - a).unit().perp();
-    let side = |q: P2| (q - a).dot(n);
-    let d = side(mark(v));
-    if d.abs() <= TOL || n == P2(0.0, 0.0) {
-        return false;
-    }
-    // It looks to its left: along the reference when that is to the left, against it otherwise.
-    let look = if d > 0.0 { n * -1.0 } else { n };
-    let along = P2(look.1, -look.0);
-    let (mut mid, half) = ((v.start + v.end) * 0.5, v.start.dist(v.end) / 2.0);
-    if v.mark.is_some() && v.looking().dot(look) < 0.0 && side(mid) * d < 0.0 {
-        mid = mid - n * (2.0 * side(mid));
-    }
-    let (start, end) = (mid - along * half, mid + along * half);
-    if start.dist(v.start) <= TOL && end.dist(v.end) <= TOL {
-        return false;
-    }
-    (v.start, v.end) = (crate::commands::micron(start), crate::commands::micron(end));
-    true
 }
 
 /// The shortest a view's line gets by its grips, mm.
@@ -156,19 +127,19 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
     // Its mark stays where it is while its line changes under it.
     let pin = |v: &mut Section| {
         if elevation {
-            v.mark = Some(crate::commands::micron(mark(v)));
+            v.mark = Some(crate::geom::micron(mark(v)));
         }
     };
     match part {
         Part::Mark if !elevation => return Err("a section has no mark apart from its line; move it whole".into()),
         Part::Mark => {
-            v.mark = Some(crate::commands::micron(mark(&v) + by));
+            v.mark = Some(crate::geom::micron(mark(&v) + by));
             settle(&mut v);
         }
         Part::Line => {
             pin(&mut v);
             let by = look * by.dot(look);
-            (v.start, v.end) = (crate::commands::micron(v.start + by), crate::commands::micron(v.end + by));
+            (v.start, v.end) = (crate::geom::micron(v.start + by), crate::geom::micron(v.end + by));
         }
         Part::Start | Part::End => {
             if v.crop.is_none() {
@@ -181,9 +152,9 @@ pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Secti
                 return Err(format!("that leaves its line {length:.0} mm long; it is at least {SHORTEST} mm"));
             }
             if part == Part::Start {
-                v.start = crate::commands::micron(v.start + u * d);
+                v.start = crate::geom::micron(v.start + u * d);
             } else {
-                v.end = crate::commands::micron(v.end + u * d);
+                v.end = crate::geom::micron(v.end + u * d);
             }
         }
         Part::Far => {
