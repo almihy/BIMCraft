@@ -78,15 +78,21 @@ impl Tab {
 }
 
 /// The categories of the system's families the browser lists, besides the runs': what Edit Type edits and the Type Selector picks.
-<<<<<<< HEAD
-const SYSTEM_FAMILIES: [&str; 12] =
-    ["wall", "curtainpanel", "mullion", "floor", "roof", "ceiling", "door", "window", "column", "railing", "structuralcolumn", "footing"];
-||||||| 445c3dcfb
-const SYSTEM_FAMILIES: [&str; 10] =
-    ["wall", "floor", "roof", "ceiling", "door", "window", "column", "railing", "structuralcolumn", "footing"];
-=======
-const SYSTEM_FAMILIES: [&str; 11] =
-    ["wall", "floor", "roof", "ceiling", "door", "window", "column", "railing", "stair", "structuralcolumn", "footing"];
+const SYSTEM_FAMILIES: [&str; 13] = [
+    "wall",
+    "curtainpanel",
+    "mullion",
+    "floor",
+    "roof",
+    "ceiling",
+    "door",
+    "window",
+    "column",
+    "railing",
+    "stair",
+    "structuralcolumn",
+    "footing",
+];
 
 /// A view or sheet picked in the browser: Ctrl adds or takes one, Shift a run of them, as in any list of the system's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,7 +111,6 @@ impl Pick {
         })
     }
 }
->>>>>>> bim-par-upstream-moved-s1b
 
 /// What a click on an entry does.
 #[derive(Clone, Debug, PartialEq)]
@@ -127,11 +132,8 @@ enum Act {
     Pick(&'static str, String),
     /// A link: it is the selection, for Properties.
     Select(Id),
-<<<<<<< HEAD
     /// A 3D view's Render…: the hosting page renders it (none for the default `{3D}`, made or not).
     Render(Option<Id>),
-||||||| 445c3dcfb
-=======
     /// A Ctrl-click (toggles it) or a Shift-click (picks the run to it from the last picked; with Ctrl, adds the run).
     Choose(Pick, bool, bool),
     /// Create Print Set…, of these.
@@ -140,7 +142,6 @@ enum Act {
     Publisher,
     /// Expand All, or Collapse All.
     Fold(bool),
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// An entry of the tree, or a group of them.
@@ -638,7 +639,6 @@ impl BimApp {
                 // camera view. Opening one stands the 3D tab where its camera looks from.
                 // A hosted window's page renders: each has Render… (`host.rs`).
                 let active = self.active_3d();
-<<<<<<< HEAD
                 let render = |view: Option<Id>| self.offers_render().then_some((msg!("Render…"), Act::Render(view)));
                 let mut three: Vec<Node> = vec![
                     match m.default_3d() {
@@ -647,36 +647,15 @@ impl BimApp {
                     }
                     .with_menu(render(m.default_3d()).into_iter().collect()),
                 ];
-                three.extend(m.elements.iter().filter_map(|(id, e)| match e {
-||||||| 445c3dcfb
-                let mut three: Vec<Node> = vec![match m.default_3d() {
-                    Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), active == Some(id)),
-                    None => Node::leaf("{3D}", Act::Open3D(None), active.is_none()),
-                }];
-                three.extend(m.elements.iter().filter_map(|(id, e)| match e {
-=======
-                let mut three: Vec<Node> = vec![match m.default_3d() {
-                    Some(id) => Node::leaf("{3D}", Act::Open3D(Some(id)), active == Some(id)),
-                    None => Node::leaf("{3D}", Act::Open3D(None), active.is_none()),
-                }];
                 // A rare kind, kept by the lookup: the browser is built every frame.
                 three.extend(m.lookup().rare("view3d").filter_map(|id| Some((id, m.elements.get(id)?))).filter_map(|(id, e)| match e {
->>>>>>> bim-par-upstream-moved-s1b
                     Element::View3D(v) if v.name != "{3D}" => {
-<<<<<<< HEAD
-                        let leaf = Node::leaf(&v.name, Act::Open3D(Some(*id)), active == Some(*id));
+                        let leaf = Node::leaf(&v.name, Act::Open3D(Some(id)), active == Some(id));
                         // Render… (a hosted window's), then Show Camera, as Revit's: the camera selected, so every plan,
                         // section and elevation shows its eye, its view cone and its target, with their grips.
-                        let show = v.camera.is_some().then_some((msg!("Show Camera"), Act::Select(*id)));
-                        let menu = render(Some(*id)).into_iter().chain(show).chain([("Delete", Act::Delete(vec![*id]))]).collect();
+                        let show = v.camera.is_some().then_some((msg!("Show Camera"), Act::Select(id)));
+                        let menu = render(Some(id)).into_iter().chain(show).chain([("Delete", Act::Delete(vec![id]))]).collect();
                         Some(leaf.with_menu(menu))
-||||||| 445c3dcfb
-                        let leaf = Node::leaf(&v.name, Act::Open3D(Some(*id)), active == Some(*id));
-                        Some(leaf.with_menu(vec![("Delete", Act::Delete(vec![*id]))]))
-=======
-                        let leaf = Node::leaf(&v.name, Act::Open3D(Some(id)), active == Some(id));
-                        Some(leaf.with_menu(vec![("Delete", Act::Delete(vec![id]))]))
->>>>>>> bim-par-upstream-moved-s1b
                     }
                     _ => None,
                 }));
@@ -895,6 +874,29 @@ mod tests {
         let hit = spans(text, "vel").unwrap_or_default();
         assert_eq!(hit.iter().map(|(a, b)| &text[*a..*b]).collect::<Vec<_>>(), ["vel"]);
         assert_eq!(spans("ÉLÉVATION", "élé"), Some(vec![(0, 5)]));
+    }
+
+    #[test]
+    fn the_browser_has_its_thirteen_heads_in_order() {
+        let heads: Vec<String> = SYSTEM_FAMILIES.iter().map(|c| crate::lang::category(c, true)).collect();
+        assert_eq!(
+            heads,
+            [
+                "Walls",
+                "Curtain Panels",
+                "Curtain Wall Mullions",
+                "Floors",
+                "Roofs",
+                "Ceilings",
+                "Doors",
+                "Windows",
+                "Columns",
+                "Railings",
+                "Stairs",
+                "Structural Columns",
+                "Footings",
+            ]
+        );
     }
 
     #[test]
