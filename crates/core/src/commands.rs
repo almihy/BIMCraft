@@ -18203,7 +18203,8 @@ fn family_change(s: &mut Session, mut p: Value, load: Load) -> R {
 /// Whether two versions of a family are the same but for what doesn't change what it draws: its types' values (each type's
 /// own change is its own), their identity data, its checks, where it came from, its catalog, its IFC class, its kind, its
 /// connectors and the options that say how it is placed and shared. Numbers are the same at the same value however they are written (`900` and `900.0`).
-fn same_definition(a: &crate::family::Family, b: &crate::family::Family) -> bool {
+#[doc(hidden)]
+pub fn same_definition(a: &crate::family::Family, b: &crate::family::Family) -> bool {
     let plain = |f: &crate::family::Family| {
         let f = crate::family::Family {
             types: Default::default(),
@@ -18268,7 +18269,8 @@ fn strip_ids(v: &mut Value, parts: &BTreeMap<String, usize>) {
 }
 
 /// Whether two types' values are the same, numbers by their value.
-fn same_values(a: &BTreeMap<String, Value>, b: &BTreeMap<String, Value>) -> bool {
+#[doc(hidden)]
+pub fn same_values(a: &BTreeMap<String, Value>, b: &BTreeMap<String, Value>) -> bool {
     a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| same_json(v, w)))
 }
 

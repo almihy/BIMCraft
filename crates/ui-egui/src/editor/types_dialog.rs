@@ -123,9 +123,12 @@ impl FamilyEditor {
     /// What a rename changed in `f`, the draft's own family, taken into the draft.
     pub(super) fn taken_from(&mut self, f: &Family) {
         let e = FamilyEditor::of(&self.name, f);
+        // The checks stay as they came: what is changed here is told by the family it was opened from, whenever it is asked.
+        let (check, editable) = (std::mem::take(&mut self.kept.check), self.kept.editable.take());
         (self.params, self.types, self.forms, self.symbols) = (e.params, e.types, e.forms, e.symbols);
         (self.adaptive, self.connectors, self.planes, self.lines) = (e.adaptive, e.connectors, e.planes, e.lines);
         (self.dimensions, self.nested_instances, self.kept) = (e.dimensions, e.nested_instances, e.kept);
+        (self.kept.check, self.kept.editable) = (check, editable);
         self.options = e.options;
     }
 
