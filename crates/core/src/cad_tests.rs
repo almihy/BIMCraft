@@ -1130,23 +1130,34 @@ fn a_new_template_takes_import_settings_and_reads_back() {
     // A new template controls every group, Imported Categories among them, and holds nothing of any import.
     run(&mut s, "template", json!({"name": "Plan", "from": one}));
     assert!(s.model.view_templates["Plan"].controls.contains(&crate::graphics::Group::Imports));
-    // The file reads back with the template.
+    // The file reads back with the template, now and after each change of it below.
     let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert!(m.view_templates.contains_key("Plan"));
+    let reads_back = |s: &Session| {
+        let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.view_templates["Plan"], s.model.view_templates["Plan"]);
+    };
     // The box over Imported Categories' table.
     run(&mut s, "template", json!({"name": "Plan", "hide": ["cadimport"]}));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "show": ["cadimport"]}));
     // How an import draws, in the template.
     run(&mut s, "template", json!({"name": "Plan", "imports": {"plan": {"all": {"halftone": true}}}}));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "imports": {"plan": null}}));
     // A drawing's layers it hides.
     run(&mut s, "template", json!({"name": "Plan", "layers": {"plan": ["WALLS"]}}));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "layers": {"plan": null}}));
     // A following view's own: the template's (none hidden) win over them.
     let id = one_import(&mut s);
     run(&mut s, "cad_layers", json!({"id": id, "view": one, "hide": ["WALLS"]}));
     run(&mut s, "graphics", json!({"view": one, "template": "Plan"}));
+    reads_back(&s);
+    let (m, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(crate::graphics::graphics_of(&m, one), crate::graphics::graphics_of(&s.model, one), "the view's own");
 }
 
 fn one_import(s: &mut Session) -> u64 {

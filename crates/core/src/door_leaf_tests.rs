@@ -137,6 +137,25 @@ fn old_family(s: &mut Session) -> Value {
     )
 }
 
+/// The project's text as a file of `format` of ours, `family` the one family in it: its families held no planes, and it had no
+/// room types.
+fn as_ours(s: &Session, format: u32, family: &str) -> String {
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    crate::model_tests::graphics_testing::as_format(&mut file, format);
+    let families = file["families"].as_object_mut().unwrap();
+    families.retain(|name, _| name == family);
+    families[family].as_object_mut().unwrap().remove("planes");
+    file["types"].as_object_mut().unwrap().remove("room");
+    file.to_string()
+}
+
+/// The project written and read back has the families it had.
+fn families_read_back(s: &Session) {
+    let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(m.families, s.model.families);
+}
+
 #[test]
 fn a_door_family_drawing_its_leaf_shut_beside_its_swing_is_warned_of() {
     let mut s = Session::new();
@@ -162,14 +181,7 @@ fn a_door_family_from_before_visibility_settings_draws_its_leaf_open_once_its_pr
     let (closed, open) = lines(&before, door);
     assert!(closed.iter().any(|r| size(r).0 > 800.0), "the leaf shut across the opening: {closed:?}");
     assert!(panels(&open).is_empty());
-    // Its project, as a file of 21 of ours: its families held no planes, and it had no room types.
-    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    crate::model_tests::graphics_testing::as_format(&mut file, 21);
-    let families = file["families"].as_object_mut().unwrap();
-    families.retain(|name, _| name == "Room door");
-    families["Room door"].as_object_mut().unwrap().remove("planes");
-    file["types"].as_object_mut().unwrap().remove("room");
-    let (m, left_out) = Model::read(&file.to_string()).unwrap();
+    let (m, left_out) = Model::read(&as_ours(&s, 21, "Room door")).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let f = m.families.values().find(|f| f.symbols.len() == 2 && f.forms.len() == 4).unwrap();
     assert_eq!(f.forms[0].visibility.map(|x| (x.plan, x.coarse, x.fine)), Some((false, true, true)), "the leaf, in no plan");
@@ -216,7 +228,9 @@ fn a_door_whose_family_says_which_views_draw_it_is_placed_and_deleted() {
     // The built-in doors say it; a type of the project's own does not.
     let own = id_of(&run(&mut s, "door", json!({"at": [2000, 0], "type": "Single 900 x 2100"})));
     let door = id_of(&run(&mut s, "door", json!({"at": [5000, 0], "family": "Single Door"})));
+    families_read_back(&s);
     run(&mut s, "delete", json!({"ids": [door, own]}));
+    families_read_back(&s);
 }
 
 #[test]
@@ -287,15 +301,19 @@ fn a_family_whose_form_says_its_views_is_placed_made_per_type_and_parametric() {
                "forms": [{"profile": [[0, 0], [100, 0], [100, 100]], "to": 100, "show": {"side": false}}]}),
     );
     let c = id_of(&run(&mut s, "component", json!({"family": "Plinth", "type": "A", "at": [0, 0]})));
+    families_read_back(&s);
     // A form of some types only.
     run(
         &mut s,
         "family",
         json!({"name": "Plinth", "forms": [{"profile": [[0, 0], [100, 0], [100, 100]], "to": 100, "show": {"side": false}, "types": ["A"]}]}),
     );
+    families_read_back(&s);
     // A family that stays parametric.
     run(&mut s, "family", json!({"name": "Plinth", "references": [{"name": "Base", "axis": "z", "at": 0}]}));
+    families_read_back(&s);
     run(&mut s, "delete", json!({"ids": [c]}));
+    families_read_back(&s);
 }
 
 // Parts fixed to the leaf: the kick plates, levers and roses of a door whose leaf is hidden in plan go with it.
@@ -322,9 +340,9 @@ fn live(name: &str, family: &str, ty: &str, change: impl Fn(&mut crate::family::
     (s, door)
 }
 
-/// The project written, as format 22 as the live one is, and read back.
-fn read_again(s: &mut Session) {
-    let text = s.model.to_json().unwrap();
+/// The project written, as format 22 as the live one is, with its family `name`, and read back.
+fn read_again(s: &mut Session, name: &str) {
+    let text = as_ours(s, 22, name);
     assert!(text.contains(&format!("\"format\": {}", crate::model::LEAF_FORMAT)), "a project of format 22");
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -364,7 +382,7 @@ fn a_family_in_a_file_of_22_gets_its_kick_plates_levers_and_roses_hidden_in_plan
     assert!(closed.len() > 6, "and handle marks: {closed:?}");
     let in_3d = drawn_in_3d(&mut s, door);
     assert_eq!(hidden_in_plan(&s, name), vec![0], "only the leaf says so");
-    read_again(&mut s);
+    read_again(&mut s, name);
     // The leaf, its two roses, four lever pieces and two kick plates (forms 1, 5 to 12) say no plan; its frame (forms 2 to 4) is as it was.
     assert_eq!(hidden_in_plan(&s, name), vec![0, 4, 5, 6, 7, 8, 9, 10, 11]);
     let f = &s.model.families[name];
@@ -387,7 +405,7 @@ fn a_family_in_a_file_of_22_gets_its_kick_plates_levers_and_roses_hidden_in_plan
     assert_eq!(drawn_in_3d(&mut s, door), in_3d, "kick plates and handles are still built in 3D");
     // Read again, it is as it was.
     let once = s.model.families.clone();
-    read_again(&mut s);
+    read_again(&mut s, name);
     assert_eq!(s.model.families, once, "read twice, changed once");
     assert!(!s.model.families[name].clone().parts_hidden_with_leaves());
 }
@@ -399,7 +417,7 @@ fn the_cubicle_door_has_only_parts_fixed_to_its_leaf_and_they_all_go_with_it() {
     let (closed, _) = lines(&plan_at(&mut s, "medium"), door);
     assert!(!closed.is_empty(), "its hinge, lock and hook are outlined shut in the opening: {closed:?}");
     let in_3d = drawn_in_3d(&mut s, door);
-    read_again(&mut s);
+    read_again(&mut s, name);
     // The leaf (form 1) says it already; its hinge, lock, indicator and hook (forms 2 to 8) are on the leaf, within its width,
     // its height and a hand's reach of its faces. It has no frame to keep.
     assert_eq!(hidden_in_plan(&s, name), (0..8).collect::<Vec<_>>());
@@ -430,7 +448,7 @@ fn a_part_saying_every_view_draws_it_keeps_saying_so_and_what_is_not_on_the_leaf
         sill.guid = Default::default();
         f.forms.push(sill);
     });
-    read_again(&mut s);
+    read_again(&mut s, name);
     let f = &s.model.families[name];
     assert_eq!(f.forms[10].visibility, Some(Visibility::default()), "what a form says is kept");
     assert_eq!(hidden_in_plan(&s, name), vec![0, 4, 5, 6, 7, 8, 9, 11]);

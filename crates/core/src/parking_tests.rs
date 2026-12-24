@@ -87,7 +87,7 @@ fn a_ramp_by_path_climbs_along_lines_and_arcs_its_rise_shared_by_slope() {
     assert!((l.runs.last().unwrap().z.1 - 3000.0).abs() < 1e-6);
     // Mitred: one chord's end is the next one's start, no gaps.
     for w in l.runs.windows(2) {
-        let (a, b) = (w[0].ring(3500.0), w[1].ring(3500.0));
+        let (a, b) = (w[0].ring(), w[1].ring());
         assert!(a[1].dist(b[0]) < 1.0 && a[2].dist(b[3]) < 1.0, "{a:?} {b:?}");
     }
     // Moved, its path goes with it; mirrored, its arc turns the other way.
@@ -575,7 +575,7 @@ fn a_basement_with_walls_a_column_grid_and_two_ramps_from_the_ground_is_laid_out
             Element::StructuralColumn(_) => solid.push((format!("column {eid}"), m.column_outline(e))),
             Element::Ramp(rm) => {
                 let l = crate::stairs::ramp(m, rm);
-                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring(l.width))));
+                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring())));
             }
             _ => {}
         }
@@ -617,7 +617,7 @@ fn a_basement_with_walls_a_column_grid_and_two_ramps_from_the_ground_is_laid_out
         .filter(|ramp| {
             let Some(Element::Ramp(rm)) = m.elements.get(**ramp) else { panic!() };
             let l = crate::stairs::ramp(m, rm);
-            let foot = l.runs[0].ring(l.width);
+            let foot = l.runs[0].ring();
             let mid = (foot[0] + foot[3]) * 0.5;
             aisles.iter().any(|a| a.iter().map(|q| q.dist(mid)).fold(f64::INFINITY, f64::min) < 3500.0 || crate::geom::contains(a, mid))
         })
@@ -673,7 +673,7 @@ fn laid_clear(s: &Session, park: Id, area: &[P2]) {
             Element::Shaft(sh) => solid.push((format!("shaft {eid}"), sh.boundary.clone())),
             Element::Ramp(rm) => {
                 let l = crate::stairs::ramp(m, rm);
-                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring(l.width))));
+                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring())));
             }
             _ => {}
         }
@@ -734,7 +734,7 @@ fn feet_joined(s: &Session, park: Id) -> usize {
         })
         .filter(|rm| {
             let l = crate::stairs::ramp(m, rm);
-            let foot = l.runs[0].ring(l.width);
+            let foot = l.runs[0].ring();
             let mid = (foot[0] + foot[3]) * 0.5;
             aisles.iter().any(|a| a.iter().map(|q| q.dist(mid)).fold(f64::INFINITY, f64::min) < 3500.0 || crate::geom::contains(a, mid))
         })

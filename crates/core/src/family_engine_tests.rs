@@ -265,7 +265,7 @@ fn a_void_cuts_every_form_listed_before_it_that_it_reaches_whatever_its_cuts_say
     let none = |f: Family| {
         let mut f = f;
         for form in &mut f.forms {
-            form.cuts = None;
+            (form.cuts, form.revit_cuts) = (None, None);
         }
         f
     };
@@ -281,7 +281,7 @@ fn a_void_cuts_every_form_listed_before_it_that_it_reaches_whatever_its_cuts_say
     assert!((v[0] - whole / 2.0).abs() < 1.0 && (v[1] - whole / 2.0).abs() < 1.0, "both cut where `cuts` is absent: {v:?}");
     // `cuts` is a void's.
     let mut solid = hole(json!(["1"]), "last");
-    solid.forms[0].cuts = Some(vec!["2".into()]);
+    solid.forms[0].cuts = Some(crate::family::Cuts::Forms);
     assert!(solid.check(&|_| true).is_err_and(|e| e.contains("`cuts`")));
 }
 

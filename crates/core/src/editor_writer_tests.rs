@@ -95,11 +95,11 @@ fn a_stair_by_its_runs_climbs_them_with_its_landing_between() {
     let l = crate::stairs::stair(&s.model, &st);
     assert_eq!(l.runs.len(), 2);
     assert_eq!((l.runs[0].z, l.runs[1].z), ((10000.0, 12100.0), (12100.0, 14200.0)));
-    assert_eq!((l.runs[0].width, l.runs[1].width), (Some(1800.0), Some(1700.0)));
+    assert_eq!((l.runs[0].width, l.runs[1].width), (1800.0, 1700.0));
     assert_eq!(l.pads.len(), 1);
     assert!((l.pads[0].z - 12100.0).abs() < 1e-9);
     // its second run 1700 wide
-    let ring = l.runs[1].ring(st.width);
+    let ring = l.runs[1].ring();
     assert!((ring[0].dist(ring[3]) - 1700.0).abs() < 1e-6);
     assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // moved, its runs and landing go with it

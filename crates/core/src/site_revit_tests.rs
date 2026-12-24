@@ -272,7 +272,9 @@ fn an_old_georeference_becomes_the_survey_point_and_project_base_point() {
         ..Default::default()
     });
     let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
+    // Ours: no room types and no family with planes.
     crate::model_tests::graphics_testing::as_format(&mut v, 25);
+    v.as_object_mut().unwrap().remove("families");
     v["types"].as_object_mut().unwrap().remove("room");
     let (read, _) = Model::read(&v.to_string()).unwrap();
     let l = read.site().location(read.coordinates.survey);

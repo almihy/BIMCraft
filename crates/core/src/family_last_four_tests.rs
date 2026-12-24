@@ -202,8 +202,8 @@ fn each_new_field_alone_reads_back_and_a_subcategory_style_outlives_its_family()
     only(json!({"cuts_measured": true}));
     // Revit's Enable Cutting in Views, which a furniture family has off unless it says (a family without it writes nothing).
     let s = only(json!({"cut_in_views": true}));
-    assert!(s.model.families["Sample Block"].cut_in_views);
-    assert!(!only(json!({})).model.families["Sample Block"].cut_in_views);
+    assert!(s.model.families["Sample Block"].cut_in_views == Some(true));
+    assert!(only(json!({})).model.families["Sample Block"].cut_in_views != Some(true));
     only(json!({"subcategories": [{"name": "Edge", "cut": 3}]}));
 }
 

@@ -72,7 +72,7 @@ fn a_family_file_brings_its_materials_and_says_where_it_came_from() {
     assert_eq!(s.model.materials["Sample Oak"].color, [10, 20, 30]);
     assert_eq!(s.model.materials["Sample Steel"].color, [150, 152, 158]);
     let f = &s.model.families[NAME];
-    let src = f.source.clone().unwrap_or_default();
+    let src = f.provenance.clone().unwrap_or_default();
     assert_eq!(
         (src.library.as_deref(), src.version, src.app.as_deref(), src.file.as_deref()),
         (Some("fam_123"), Some(3), Some("BIMCraft sample"), Some("Sample Two-Type Flush Door.rfa"))
@@ -267,7 +267,7 @@ fn a_project_using_the_new_fields_reads_back_and_a_newer_file_is_refused() {
     let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.families[NAME], s.model.families[NAME]);
-    assert_eq!(m.families["Plain"].source, s.model.families["Plain"].source);
+    assert_eq!(m.families["Plain"].provenance, s.model.families["Plain"].provenance);
     assert_eq!(m.opening_local(&m.elements[&door]).unwrap().0.len(), 5);
     // A newer file is refused.
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
