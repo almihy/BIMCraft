@@ -11,7 +11,7 @@ use crate::BimApp;
 
 /// What the window keeps of the assistant: nothing.
 #[derive(Default)]
-pub struct State;
+pub struct State {}
 
 impl State {
     pub(crate) fn project_replaced(&mut self) {}

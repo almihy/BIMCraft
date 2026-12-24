@@ -27,7 +27,7 @@ use bimcraft_core::model::{Id, Model};
 use bimcraft_core::pdf::{Archive, Version};
 use bimcraft_core::render::Drawing;
 use bimcraft_i18n::msg;
-use egui::{Align, ComboBox, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::canvas::Place;
 use crate::lang::{t, tf};
@@ -446,7 +446,7 @@ impl BimApp {
     /// Writes `items` to the file `path` (a picture of several pages, a file a page beside it).
     /// `each`: a file for each item, named after `path` and the item's view.
     pub(crate) fn export_to(&mut self, path: PathBuf, items: Vec<Item>, options: Options, combine: bool, each: bool) {
-        // A page names a file with no folder: it goes where the session keeps what it writes.
+        // A page may name a file with no folder: it is kept under its own name (`worker::kept_name`).
         let folder = path.parent().filter(|f| !f.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from);
         let stem = path.file_stem().map(|s| literal(&s.to_string_lossy())).unwrap_or_default();
         let name = if each { format!("{stem} - {{SheetNumber}} {{ViewName}}") } else { stem.clone() };
@@ -510,7 +510,7 @@ impl BimApp {
                         Destination::File => t("File").to_string(),
                         Destination::Printer(p) => p.clone(),
                     };
-                    ComboBox::from_id_salt("export-destination").width(240.0).selected_text(shown).show_ui(ui, |ui| {
+                    crate::icons::combo("export-destination").width(240.0).selected_text(shown).show_ui(ui, |ui| {
                         ui.selectable_value(&mut d.destination, Destination::File, t("File"));
                         match &d.printers.found {
                             None => {
@@ -538,7 +538,7 @@ impl BimApp {
             }
             ui.label(t("Format"));
             ui.add_enabled_ui(!printing, |ui| {
-                ComboBox::from_id_salt("export-format").width(240.0).selected_text(format_name(format)).show_ui(ui, |ui| {
+                crate::icons::combo("export-format").width(240.0).selected_text(format_name(format)).show_ui(ui, |ui| {
                     let mut families: BTreeMap<Family, Vec<&Arc<dyn Format>>> = BTreeMap::new();
                     for f in registry.all() {
                         families.entry(f.family()).or_default().push(f);
@@ -582,7 +582,7 @@ impl BimApp {
                         d.of = Of::Set(first);
                     }
                     if let Of::Set(current) = &mut d.of {
-                        ComboBox::from_id_salt("export-print-set").width(150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
+                        crate::icons::combo("export-print-set").width(150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
                             for name in &names {
                                 ui.selectable_value(current, name.to_string(), name.as_str());
                             }
@@ -707,7 +707,7 @@ pub(crate) fn format_options(
                 Origin::Survey => t("Survey Point"),
                 Origin::Shared => t("Shared coordinates"),
             };
-            ComboBox::from_id_salt("export-origin").selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
+            crate::icons::combo("export-origin").selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
                 for origin in [Origin::Internal, Origin::Base, Origin::Survey, Origin::Shared] {
                     ui.selectable_value(&mut o.ifc_origin, origin, name(origin));
                 }
@@ -794,7 +794,7 @@ fn page_setup(
                 (None, Some(name)) => name.clone(),
                 (None, None) => own_name.clone(),
             };
-            ComboBox::from_id_salt("export-paper").selected_text(shown).show_ui(ui, |ui| {
+            crate::icons::combo("export-paper").selected_text(shown).show_ui(ui, |ui| {
                 if ui.selectable_label(p.size.is_none() && p.paper.is_none(), own_name).clicked() {
                     (p.size, p.paper) = (None, None);
                 }
@@ -920,7 +920,7 @@ fn paint_lines(ui: &Ui, left: f32, width: f32, lines: &[f32]) {
 pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
     egui::Grid::new("export-pdf").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label(t("Archive"));
-        ComboBox::from_id_salt("export-archive")
+        crate::icons::combo("export-archive")
             .selected_text(archive_name(s.archive))
             .show_ui(ui, |ui| {
                 for a in Archive::ALL {
@@ -932,7 +932,7 @@ pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
         ui.end_row();
         ui.label(t("Version"));
         ui.add_enabled_ui(s.archive == Archive::None, |ui| {
-            ComboBox::from_id_salt("export-pdf-version")
+            crate::icons::combo("export-pdf-version")
                 .selected_text(s.version.label())
                 .show_ui(ui, |ui| {
                     for v in Version::ALL {

@@ -64,7 +64,7 @@ impl Joined {
 
 /// The settings file's part: there is nothing to keep.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Prefs;
+pub struct Prefs {}
 
 impl Prefs {
     pub fn to_json(&self) -> Value {
@@ -88,7 +88,7 @@ pub struct Seen {
 
 /// The session's shared chat.
 #[derive(Default)]
-pub struct Ai;
+pub struct Ai {}
 
 /// The others on a plan, a section or a sheet: nobody.
 #[allow(clippy::too_many_arguments)]
@@ -146,7 +146,7 @@ mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
-    use crate::{BimApp, TABS, settings};
+    use crate::{BimApp, TABS, settings, shortcuts};
 
     fn nowhere(h: &Harness<BimApp>, place: &str) {
         for word in ["Co-Work", "Assistant"] {
@@ -156,6 +156,9 @@ mod tests {
 
     #[test]
     fn nothing_offers_cowork_or_the_assistant() {
+        for word in ["Co-Work", "Assistant"] {
+            assert!(!shortcuts::ACTIONS.contains(&word), "{word} in Keyboard Shortcuts");
+        }
         for app in [BimApp::new(Session::new()), BimApp::hosted_on(Session::new())] {
             let mut h = Harness::builder()
                 .with_size([2400.0, 900.0])
@@ -163,6 +166,7 @@ mod tests {
                 .with_step_dt(0.25)
                 .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
             h.run();
+            assert!(h.state().palettes().iter().all(|p| p.name() != "Assistant"), "Assistant in the palettes");
             if let Some(file) = h.query_by_label("File") {
                 file.click();
             }

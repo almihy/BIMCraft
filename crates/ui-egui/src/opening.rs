@@ -62,7 +62,7 @@ impl BimApp {
             self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true };
             return false;
         }
-        // A browser has no thread to give it: the project is read here, in this frame.
+        // A browser has no thread to give it: the project is read here, in this frame, with no box shown and no Cancel.
         #[cfg(target_arch = "wasm32")]
         work();
         self.opening = Some(Opening { path: path.to_path_buf(), file, progress, answer, since: Instant::now() });

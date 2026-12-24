@@ -12,7 +12,7 @@ use std::sync::Arc;
 use bimcraft_core::export::{self, Family, Format, ModelTokens, Options, Registry, Status as Ready, naming};
 use bimcraft_core::model::Model;
 use bimcraft_core::publish::{self, Entry, Folder, PublishSet};
-use egui::{Align, ComboBox, Context, Layout, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, Context, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -404,19 +404,21 @@ impl BimApp {
                             ui.label(RichText::new(t("Make a publishing set with New… to choose what it writes.")).color(pal().muted));
                             return;
                         }
-                        ui.horizontal(|ui| {
-                            let l = ui.label(t("Destination"));
-                            let hint = t("Asked when published");
-                            let edit = TextEdit::singleline(&mut d.draft.folder).char_limit(publish::MAX_PATH).hint_text(hint);
-                            ui.add_sized([420.0, 20.0], edit)
-                                .labelled_by(l.id)
-                                .on_hover_text(t("A folder. One that isn't absolute is beside the project's file."));
-                            // A page has no folders to browse.
-                            browse = !hosted && ui.button(t("Browse…")).clicked();
-                        });
-                        ui.checkbox(&mut d.draft.overwrite, t("Overwrite existing files"))
-                            .on_hover_text(t("Otherwise a file already there is kept and the new one is numbered"));
-                        ui.separator();
+                        // A page has no folder to publish to, nor files in one to write over.
+                        if !hosted {
+                            ui.horizontal(|ui| {
+                                let l = ui.label(t("Destination"));
+                                let hint = t("Asked when published");
+                                let edit = TextEdit::singleline(&mut d.draft.folder).char_limit(publish::MAX_PATH).hint_text(hint);
+                                ui.add_sized([420.0, 20.0], edit)
+                                    .labelled_by(l.id)
+                                    .on_hover_text(t("A folder. One that isn't absolute is beside the project's file."));
+                                browse = ui.button(t("Browse…")).clicked();
+                            });
+                            ui.checkbox(&mut d.draft.overwrite, t("Overwrite existing files"))
+                                .on_hover_text(t("Otherwise a file already there is kept and the new one is numbered"));
+                            ui.separator();
+                        }
                         ScrollArea::vertical()
                             .id_salt("publisher-folders")
                             .max_height(HEIGHT - 110.0)
@@ -745,7 +747,7 @@ impl BimApp {
                                     .collect();
                                 let Some(e) = folder.entries.get_mut(ei) else { continue };
                                 let held = |set: &str, format: &str| others.iter().any(|(s, f)| s == set && f == format);
-                                ComboBox::from_id_salt(("publisher-set", ei)).width(190.0).selected_text(e.print_set.clone()).show_ui(
+                                crate::icons::combo(("publisher-set", ei)).width(190.0).selected_text(e.print_set.clone()).show_ui(
                                     ui,
                                     |ui| {
                                         for name in model.print_sets.keys() {
@@ -763,7 +765,7 @@ impl BimApp {
                                 );
                                 let format = registry.find(&e.format).ok().cloned();
                                 let shown = format.as_ref().map_or_else(|| e.format.clone(), |f| format_name(f.as_ref()));
-                                ComboBox::from_id_salt(("publisher-format", ei)).width(150.0).selected_text(shown).show_ui(ui, |ui| {
+                                crate::icons::combo(("publisher-format", ei)).width(150.0).selected_text(shown).show_ui(ui, |ui| {
                                     for (family, list) in &families {
                                         ui.label(RichText::new(t(family_name(*family))).color(pal().muted));
                                         for f in list {

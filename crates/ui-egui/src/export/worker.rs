@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bimcraft_core::export::{self, Ctx, Job, Report};
+use bimcraft_core::files::Files;
 use bimcraft_i18n::msg;
 use egui::{Context, ProgressBar, Ui};
 
@@ -34,11 +35,19 @@ pub(crate) struct PrintTo {
 /// What a job did, and when it was printed, whether the printer took it (its name) or why not.
 type Answer = Result<(Report, Option<Result<String, String>>), String>;
 
+/// The files of a job for a session that keeps its writes, by the paths they were written to; none when they are on disk.
+type Written = Vec<(String, Vec<u8>)>;
+
+/// The name a file is kept under: one written in no folder (`./Plan.pdf`) by its name alone, as it was asked for.
+fn kept_name(name: &str) -> &str {
+    name.strip_prefix("./").unwrap_or(name)
+}
+
 /// An export under way.
 pub(crate) struct Running {
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Progress>>,
-    answer: Receiver<Answer>,
+    answer: Receiver<(Answer, Written)>,
     /// Where its files go, for the note when it is done.
     folder: PathBuf,
     publish_set: Option<String>,
@@ -119,6 +128,9 @@ impl BimApp {
         }
         let model = Arc::clone(&self.session.model);
         let registry = self.session.exports.clone();
+        // A session that keeps its writes is given them when the job is done (`poll_export`); a spooler reads its from disk.
+        let mut files = Files::default();
+        files.keep_writes = self.session.files.keeps_writes() && print.is_none();
         let cancel = Arc::new(AtomicBool::new(false));
         let steps = match &work {
             Work::Job(job) => job.items.len(),
@@ -146,8 +158,8 @@ impl BimApp {
             let ctx = Ctx { cancelled: &cancelled, progress: &progress };
             // The writers read a project that may be anyone's: whatever they do, the window gets an answer.
             let report = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &work {
-                Work::Job(job) => export::run(&model, &registry, job, &ctx),
-                Work::Publish { set, root } => bimcraft_core::publish::run(&model, &registry, set, root, &ctx),
+                Work::Job(job) => export::run(&model, &registry, job, &ctx, &mut files),
+                Work::Publish { set, root } => bimcraft_core::publish::run(&model, &registry, set, root, &ctx, &mut files),
             }))
             .unwrap_or_else(|p| Err(stopped(&*p)));
             let answer = report.map(|report| {
@@ -170,7 +182,7 @@ impl BimApp {
                 });
                 (report, printed)
             });
-            let _ = send.send(answer);
+            let _ = send.send((answer, files.take_written()));
         };
         #[cfg(not(target_arch = "wasm32"))]
         if let Err(e) = std::thread::Builder::new().name("export".into()).spawn(write) {
@@ -187,15 +199,21 @@ impl BimApp {
     /// Once a frame: what a finished export did, in the status box.
     pub(crate) fn poll_export(&mut self, ctx: &Context) {
         let Some(job) = &self.export_job else { return };
-        let answer = match job.answer.try_recv() {
+        let (answer, written) = match job.answer.try_recv() {
             Ok(answer) => answer,
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint_after(Duration::from_millis(100));
                 return;
             }
-            Err(TryRecvError::Disconnected) => Err("the export stopped without an answer".to_string()),
+            Err(TryRecvError::Disconnected) => (Err("the export stopped without an answer".to_string()), Vec::new()),
         };
         let Some(job) = self.export_job.take() else { return };
+        // Those made before a job was cancelled or failed too, as they would be on a disk.
+        let files = &mut self.session.files;
+        let kept = written
+            .into_iter()
+            .try_for_each(|(name, bytes)| files.write(Path::new(kept_name(&name)), bytes).map_err(|e| format!("{name}: {e}")));
+        let answer = kept.and(answer);
         if let (Some(name), Ok((report, _))) = (&job.publish_set, &answer)
             && !report.published.is_empty()
             && self.session.model.publish_sets.contains_key(name)
@@ -221,6 +239,8 @@ impl BimApp {
     /// The export's bar and its Cancel, in the status bar while one is written.
     pub(crate) fn export_progress(&mut self, ui: &mut Ui) {
         let Some(job) = &self.export_job else { return };
+        // The next frame looks at it (`poll_export`): one begun by a dialog's answer has no input to bring a frame.
+        ui.ctx().request_repaint_after(Duration::from_millis(100));
         let mut cancel = false;
         if job.cancelled() {
             ui.label(egui::RichText::new(t("Cancelling…")).color(pal().muted));
@@ -260,4 +280,67 @@ fn said(report: &Report, folder: &Path) -> Status {
         text.push_str(&format!("\n{}", tf(msg!("and {} more not written"), &[&(report.failed.len() - 5).to_string()])));
     }
     Status { text, error: !report.failed.is_empty() || (n == 0 && !report.cancelled) }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use bimcraft_core::engine::Session;
+    use bimcraft_core::export::{Item, Options};
+    use egui::Context;
+    use serde_json::json;
+
+    use crate::BimApp;
+
+    const PROJECT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+print_set {"name": "Plans", "views": ["Level 1"]}"#;
+
+    /// A window in a page, on a small project.
+    fn hosted() -> BimApp {
+        let mut s = Session::new();
+        s.script(PROJECT).unwrap();
+        BimApp::hosted_on(s)
+    }
+
+    /// What the page takes once the export under way is done.
+    fn taken(app: &mut BimApp) -> Vec<(String, Vec<u8>)> {
+        let ctx = Context::default();
+        for _ in 0..2000 {
+            app.poll_export(&ctx);
+            if !app.exporting() {
+                assert!(!app.status.error, "{}", app.status.text);
+                return app.session.files.take_written();
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("it never came");
+    }
+
+    #[test]
+    fn what_a_hosted_window_exports_is_the_pages_to_take_and_not_on_the_disk() {
+        let mut app = hosted();
+        for name in ["hosted-export/a.pdf", "hosted-export.pdf"] {
+            let level = app.session.model.levels()[0].0;
+            let items = vec![Item { view: Some(app.session.model.guid(level)), format: "pdf".into() }];
+            app.export_to(PathBuf::from(name), items, Options::default(), false, false);
+            let written = taken(&mut app);
+            assert_eq!(written.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), [name]);
+            assert!(written[0].1.starts_with(b"%PDF"));
+        }
+        assert!(!Path::new("hosted-export").exists() && !Path::new("hosted-export.pdf").exists());
+    }
+
+    #[test]
+    fn what_a_hosted_window_publishes_is_the_pages_to_take_and_not_on_the_disk() {
+        let mut app = hosted();
+        let folders = json!([{"name": "PDF", "entries": [{"print_set": "Plans", "format": "pdf"}]}]);
+        app.session.execute("publish_set", &json!({"name": "Hosted issue", "folders": folders})).unwrap();
+        assert!(app.publish_to("Hosted issue", PathBuf::from("Hosted issue")));
+        let written = taken(&mut app);
+        assert_eq!(written.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["Hosted issue/PDF/Level 1.pdf"]);
+        assert!(written[0].1.starts_with(b"%PDF"));
+        assert!(!Path::new("Hosted issue").exists());
+    }
 }
