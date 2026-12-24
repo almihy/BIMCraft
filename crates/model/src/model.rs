@@ -5706,8 +5706,13 @@ impl Model {
         }
         let none = BTreeMap::new();
         let (Ok(base), Ok(with)) = (f.values_in(type_name, &none, wall), f.values_in(type_name, params, wall)) else { return Ok(()) };
-        if f.solve(&base).is_ok()
-            && let Err(e) = f.solve(&with)
+        // A family whose planes are placed in order says apart why they can't be.
+        let holds = |v: &BTreeMap<String, Val>| -> Result<(), String> {
+            f.placed_planes(v)?;
+            f.solve(v).map(|_| ()).map_err(|e| e.to_string())
+        };
+        if holds(&base).is_ok()
+            && let Err(e) = holds(&with)
         {
             return Err(format!("{who}: Constraints are not satisfied: {e}"));
         }
