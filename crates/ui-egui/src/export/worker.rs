@@ -133,7 +133,7 @@ impl BimApp {
         };
         // The window looks again every tenth of a second while it runs (`poll_export`).
         let (stop, tell) = (Arc::clone(&cancel), Arc::clone(&progress));
-        let spawned = std::thread::Builder::new().name("export".into()).spawn(move || {
+        let write = move || {
             if let Some(gate) = gate {
                 let _ = gate.recv();
             }
@@ -164,17 +164,22 @@ impl BimApp {
                             .map(|()| to.printer.clone())
                     };
                     // The spooler has its own copy: the file was only for it.
+                    #[cfg(not(target_arch = "wasm32"))]
                     let _ = std::fs::remove_dir_all(work.folder());
                     sent
                 });
                 (report, printed)
             });
             let _ = send.send(answer);
-        });
-        if let Err(e) = spawned {
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(e) = std::thread::Builder::new().name("export".into()).spawn(write) {
             self.status = Status { text: tf("Couldn't export: {}", &[&e.to_string()]), error: true };
             return false;
         }
+        // A browser has no thread to give it: the files are written here, in this frame.
+        #[cfg(target_arch = "wasm32")]
+        write();
         self.export_job = Some(Running { cancel, progress, answer, folder, publish_set });
         true
     }

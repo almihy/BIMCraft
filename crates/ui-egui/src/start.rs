@@ -78,7 +78,7 @@ pub fn picture(path: &Path) -> Option<ColorImage> {
         return None;
     }
     // A project is zipped (`bimc.rs`): its JSON is held to the same size, which is what says how long its picture takes.
-    let text = bimcraft_core::bimc::unpack(std::fs::read(path).ok()?, MAX_THUMB_FILE).ok()?;
+    let text = bimcraft_core::bimc::unpack(bimcraft_core::files::Given::default().read(path).ok()?, MAX_THUMB_FILE).ok()?;
     std::panic::catch_unwind(|| {
         let m = Model::from_json(&text).ok()?;
         let scene = Scene::new(&m);

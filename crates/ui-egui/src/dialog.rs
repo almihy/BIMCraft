@@ -131,19 +131,28 @@ impl BimApp {
         );
     }
 
-    /// Asks for a folder, and calls `then` with its path in a later frame, as [`BimApp::ask_file`] does.
-    pub(crate) fn ask_folder(&mut self, ctx: &Context, dialog: rfd::AsyncFileDialog, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
-        let future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>> =
-            Box::pin(async move { dialog.pick_folder().await.map(|f| vec![f]) });
-        self.begin(
-            ctx,
-            future,
-            Box::new(|app, paths| {
+    /// Asks for a folder, and calls `then` with its path in a later frame, as [`BimApp::ask_file`] does. A page has none to
+    /// give (its files go one by one), so nothing is asked there.
+    pub(crate) fn ask_folder(&mut self, ctx: &Context, ask: Ask, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
+        if self.dialog.is_some() || self.hosted() {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (tx, answer) = channel();
+            let dialog = ask.system();
+            let future: Pin<Box<dyn Future<Output = Option<Vec<rfd::FileHandle>>> + Send>> =
+                Box::pin(async move { dialog.pick_folder().await.map(|f| vec![f]) });
+            wait(ctx, future, tx);
+            let then: Then = Box::new(|app, paths| {
                 if let Some(path) = paths.into_iter().next() {
                     then(app, path);
                 }
-            }),
-        );
+            });
+            self.dialog = Some(Dialog { answer, then, asked: None });
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (ctx, ask, then);
     }
 
     /// Asks for one file or several to open, and calls `then` with their paths in a later frame, as [`BimApp::ask_file`] does.

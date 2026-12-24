@@ -205,7 +205,7 @@ fn sample(m: &Model, format: &dyn Format, set: &str, publishing: &str, template:
     let first = publish::items(m, set, format).first().and_then(|i| i.view).and_then(|g| m.elements.id(g));
     let extra: BTreeMap<String, String> =
         [("PrintSet".to_string(), set.to_string()), ("PublishSet".to_string(), publishing.to_string())].into();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let now = web_time::SystemTime::now().duration_since(web_time::SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let kind = export::kind_of(m, first).unwrap_or(export::Kind::Sheet);
     let template = if template.trim().is_empty() { export::default_name(kind) } else { template };
     // One file of them all is no view's: only the project's tokens mean anything there.
@@ -269,7 +269,7 @@ impl BimApp {
     }
 
     pub(crate) fn import_publisher_xml(&mut self, path: &std::path::Path) -> Result<(Option<String>, usize), String> {
-        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let bytes = self.session.files.given.read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         if bytes.len() > 10 * 1024 * 1024 {
             return Err("The Publisher XML file is too large".to_string());
         }
@@ -387,6 +387,7 @@ impl BimApp {
         let mut run: Vec<Value> = Vec::new();
         let mut then: Option<Option<String>> = None;
         let (mut close, mut save, mut go, mut browse, mut edit_sets) = (false, false, false, false, false);
+        let hosted = self.hosted();
         let mut transfer = None;
         let mut new_set: Option<(usize, usize)> = None;
         let r = Modal::new(egui::Id::new("publisher"), t("Publisher")).width(940.0).show(ctx, |ui| {
@@ -410,7 +411,8 @@ impl BimApp {
                             ui.add_sized([420.0, 20.0], edit)
                                 .labelled_by(l.id)
                                 .on_hover_text(t("A folder. One that isn't absolute is beside the project's file."));
-                            browse = ui.button(t("Browse…")).clicked();
+                            // A page has no folders to browse.
+                            browse = !hosted && ui.button(t("Browse…")).clicked();
                         });
                         ui.checkbox(&mut d.draft.overwrite, t("Overwrite existing files"))
                             .on_hover_text(t("Otherwise a file already there is kept and the new one is numbered"));
@@ -511,7 +513,7 @@ impl BimApp {
             self.open_new_print_set();
         }
         if browse {
-            let dialog = rfd::AsyncFileDialog::new().set_title(t("Destination"));
+            let dialog = crate::dialog::Ask::new().set_title(t("Destination"));
             self.ask_folder(ctx, dialog, |app, path| {
                 if let Some(d) = &mut app.publisher {
                     d.draft.folder = path.to_string_lossy().into_owned();
@@ -519,9 +521,15 @@ impl BimApp {
             });
         }
         if matches!(transfer, Some(TransferChoice::Export)) && (!d.changed() || self.save_publish_set(&mut d)) {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("Publisher XML", &["xml"]).set_file_name("bimcraft-publishing-sets.xml");
+            let dialog = crate::dialog::Ask::new().add_filter("Publisher XML", &["xml"]).set_file_name("bimcraft-publishing-sets.xml");
             self.ask_file(ctx, dialog, true, |app, path| {
-                let result = transfer_xml(&app.session.model).and_then(|xml| export::write_file(&path, xml.as_bytes()));
+                let result = transfer_xml(&app.session.model).and_then(|xml| {
+                    if app.session.files.keeps_writes() {
+                        app.session.files.write(&path, xml.into_bytes()).map_err(|e| format!("{}: {e}", path.display()))
+                    } else {
+                        export::write_file(&path, xml.as_bytes())
+                    }
+                });
                 if let Err(error) = result {
                     if let Some(d) = &mut app.publisher {
                         d.error = Some(error);
@@ -532,7 +540,7 @@ impl BimApp {
             });
         }
         if matches!(transfer, Some(TransferChoice::Import)) && (!d.changed() || self.save_publish_set(&mut d)) {
-            let dialog = rfd::AsyncFileDialog::new().add_filter("Publisher XML", &["xml"]);
+            let dialog = crate::dialog::Ask::new().add_filter("Publisher XML", &["xml"]);
             self.ask_file(ctx, dialog, false, |app, path| match app.import_publisher_xml(&path) {
                 Ok((name, missing)) => {
                     if let Some(d) = &mut app.publisher {
@@ -555,13 +563,15 @@ impl BimApp {
         }
         if go && (!d.changed() || self.save_publish_set(&mut d)) {
             let name = d.current.clone().unwrap_or_default();
-            match d.draft.root(self.session.path.as_deref(), None) {
+            // A page has no folders: what is published is kept under the set's name, and the files go one by one.
+            let root = if hosted { Ok(PathBuf::from(naming::safe(&name))) } else { d.draft.root(self.session.path.as_deref(), None) };
+            match root {
                 Ok(root) => {
                     self.publish_to(&name, root);
                 }
                 // No destination of its own, or one beside a project not saved yet: asked for.
                 Err(_) => {
-                    let dialog = rfd::AsyncFileDialog::new().set_title(t("Publish to"));
+                    let dialog = crate::dialog::Ask::new().set_title(t("Publish to"));
                     self.ask_folder(ctx, dialog, move |app, path| {
                         app.publish_to(&name, path);
                     });

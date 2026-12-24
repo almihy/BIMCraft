@@ -6,7 +6,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::time::{Duration, Instant};
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::model::Model;
@@ -14,6 +13,7 @@ use bimcraft_core::progress::{CANCELLED, Progress};
 use bimcraft_i18n::msg;
 use egui::{Context, Id, ProgressBar, RichText};
 use serde_json::{Value, json};
+use web_time::{Duration, Instant};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -46,20 +46,25 @@ impl BimApp {
         }
         let progress = Arc::new(Progress::new());
         let (send, answer) = channel();
-        let (to, watched, dwg) = (path.to_path_buf(), Arc::clone(&progress), self.session.dwg.clone());
-        let spawned = std::thread::Builder::new().name("open".into()).spawn(move || {
+        let (to, watched, given) = (path.to_path_buf(), Arc::clone(&progress), self.session.files.given.clone());
+        let work = move || {
             let mut s = Session::new();
-            s.dwg = dwg;
+            // A file the window was given is read from what it was given.
+            s.files.given = given;
             s.progress = Some(watched);
             // The engine runs the command under `catch_unwind` and leaves the scratch session as it was on any failure.
             let read = s.execute("open", &json!({"path": to.to_string_lossy()})).map(|reply| (Arc::clone(&s.model), s.path.clone(), reply));
             drop(s);
             let _ = send.send(read);
-        });
-        if let Err(e) = spawned {
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(e) = std::thread::Builder::new().name("open".into()).spawn(work) {
             self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true };
             return false;
         }
+        // A browser has no thread to give it: the project is read here, in this frame.
+        #[cfg(target_arch = "wasm32")]
+        work();
         self.opening = Some(Opening { path: path.to_path_buf(), file, progress, answer, since: Instant::now() });
         true
     }
