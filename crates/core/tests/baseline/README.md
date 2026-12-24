@@ -11,6 +11,7 @@ saved work is lost. Everything here is invented; nothing comes from a real proje
 | Every command and its parameters | `commands.json` |
 | Pictures of plans, a ceiling plan, sections, 3D views and a sheet | `pictures/` |
 | Fields of the model no fixture fills | `unfilled.txt` |
+| Stairs, the rows of the two points, property lines and a storefront, the heights spots and level heads print, IFC's GUIDs, walls' outlines to the last bit (`extra.rs`) | `figures-extra.json` |
 | Every solid, plan mark and opening of every family, by type | `families.json`, `families-odd.json`; the families as files, `families/*.json` |
 
 **Who saved them.** `today` is this repository's engine at the baseline, and `today-*-kept` the same projects as merge
@@ -35,7 +36,7 @@ same `make_todays` filter) wrote `saved/today-families*` and `families/*.json`; 
 project, so after the merge read its diff before keeping it.
 
 **When something here fails.** A difference made on purpose is recorded with `BIMCRAFT_BLESS=1` and its reason said in the
-commit; read the diff of the sidecars, line by line, before committing it. `figures`, `counts` and the projects themselves are never
+commit; read the diff of the sidecars, line by line, before committing it. `figures`, `counts`, `figures-extra.json` and the projects themselves are never
 made again after the merge. `make_todays` (ignored) wrote `today-*`.
 
 **Tests that already failed** on 24 December, before the merge: `model_tests::view3d_gpu::picking_the_mesh_through_a_section_box...`,
