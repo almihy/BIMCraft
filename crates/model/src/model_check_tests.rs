@@ -120,3 +120,14 @@ fn the_two_points_hold_the_projects_parameters_alone() {
     m.coordinates.base_params.insert(crate::phasing::CREATED.into(), json!(m.phases[0]));
     assert_eq!(m.check(), Ok(()));
 }
+
+#[test]
+fn a_parameter_renamed_on_opening_takes_the_points_values_with_it() {
+    let mut m = Model::new("Points");
+    let area = json!({"kind": "text", "categories": ["wall", "surveypoint"]});
+    m.parameters.insert("Area".into(), serde_json::from_value(area).unwrap());
+    m.coordinates.survey_params.insert("Area".into(), json!("North"));
+    m.renamed_clashing_parameters();
+    assert_eq!(m.coordinates.survey_params.get("Custom Area"), Some(&json!("North")));
+    assert_eq!(m.coordinates.survey_params.len(), 1);
+}

@@ -6411,6 +6411,16 @@ impl Model {
                 }
                 rename(e);
             }
+            // The two points hold values as elements do.
+            for (category, params) in
+                [("projectbasepoint", &mut self.coordinates.base_params), ("surveypoint", &mut self.coordinates.survey_params)]
+            {
+                if param.categories.iter().any(|k| k == category)
+                    && let Some(v) = params.remove(&name)
+                {
+                    params.insert(to.clone(), v);
+                }
+            }
             self.parameters.insert(to, param);
         }
     }
