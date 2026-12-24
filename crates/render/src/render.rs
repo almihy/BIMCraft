@@ -165,14 +165,15 @@ pub struct Drawing {
 }
 
 impl Drawing {
-    /// A copy through the same view, each primitive as `f` makes it, its owners, parts, pens and subcategories kept: how it
-    /// prints in other colours or other lines.
+    /// A copy through the same view, each primitive as `f` makes it, its owners, parts, pens, halftones and subcategories
+    /// kept: how it prints in other colours or other lines.
     pub fn restyled(&self, f: impl Fn(&Prim) -> Prim) -> Drawing {
         let mut d = Drawing::new(self.view);
         d.prims = self.prims.iter().map(f).collect();
         d.owners = self.owners.clone();
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
+        d.halftone = self.halftone.clone();
         d.subs = self.subs.clone();
         d.notes = self.notes.clone();
         d
@@ -374,10 +375,15 @@ impl Drawing {
             return;
         }
         order.sort_by_key(|i| !solid(i));
+        // These two may be shorter than `prims`.
+        self.halftone.resize(self.prims.len(), false);
+        self.subs.resize(self.prims.len(), None);
         put(&mut self.prims, from, &order);
         put(&mut self.owners, from, &order);
         put(&mut self.parts, from, &order);
         put(&mut self.pens, from, &order);
+        put(&mut self.halftone, from, &order);
+        put(&mut self.subs, from, &order);
     }
     /// Each line marked [`BY_CATEGORY`] in the pen its owner's object style gives, cut or in projection as its part is: before
     /// a view's overrides set theirs.
@@ -425,7 +431,7 @@ impl Drawing {
     fn note_dash(&self, pattern: &[f32]) -> Option<Vec<f32>> {
         on_paper(pattern, self.k)
     }
-    /// How many times [`sheet::DENSITY`] pixels a mm of the paper this view stands for is: what its pens, dashes and
+    /// How many times [`crate::prim::DENSITY`] pixels a mm of the paper this view stands for is: what its pens, dashes and
     /// drafting patterns are sized by.
     pub(crate) fn paper(&self) -> f32 {
         self.paper
@@ -506,6 +512,21 @@ impl Drawing {
         self.text_shaped(text, at, height, angle, (1.0, false), color);
     }
 
+    /// Notes each character of `text` that is `missing`, so drawn as a question mark: once each, and no more than 32 notes.
+    fn note_unlettered(&mut self, text: &str, missing: impl Fn(char) -> bool) {
+        for ch in text.chars() {
+            if self.notes.len() >= 32 {
+                break;
+            }
+            if missing(ch) {
+                let note = format!("Drawing lettering has no glyph for U+{:04X}; drawn as a question mark (?)", ch as u32);
+                if !self.notes.contains(&note) {
+                    self.notes.push(note);
+                }
+            }
+        }
+    }
+
     /// [`Drawing::text_turned`], its letters `wide` times as wide as the lettering draws them and, `mirrored`, read backwards,
     /// each letter mirrored, as a drawing's text may be (DXF's width factor and backward flag).
     pub(crate) fn text_shaped(
@@ -532,19 +553,14 @@ impl Drawing {
             for letter in &label.fill {
                 self.push(Prim::fill(letter.iter().map(|r| r.iter().map(at).collect()).collect(), color));
             }
-        } else {
-            // Only this path draws '?' for what the lettering has no glyph for: the fonts behind it, and notes, have their own.
-            for ch in text.chars() {
-                if self.notes.len() >= 32 {
-                    break;
-                }
-                if !font::has(ch) {
-                    let note = format!("Drawing lettering has no glyph for U+{:04X}; drawn as a question mark (?)", ch as u32);
-                    if !self.notes.contains(&note) {
-                        self.notes.push(note);
-                    }
-                }
+            // A letter none of the fonts has either is the lettering's question mark, which is lines: a label all fills has none.
+            if !label.strokes.is_empty() {
+                let face = crate::text::resolve(crate::text::LETTERING, false, false);
+                let question = crate::text::shape(&face, '?');
+                self.note_unlettered(text, |ch| !ch.is_whitespace() && !font::has(ch) && crate::text::shape(&face, ch) == question);
             }
+        } else {
+            self.note_unlettered(text, |ch| !font::has(ch));
             for pts in font::strokes(text, -w / 2.0, height / 2.0, height) {
                 let pts = pts.into_iter().map(turned).map(placed).collect();
                 self.push(Prim::line(pts, (height / 10.0).max(1.0), color, None, false));
@@ -1523,18 +1539,20 @@ fn property_outline(d: &mut Drawing, pl: &crate::masterplan::PropertyLine) {
     }
 }
 
-/// Actual lettering bounds, including round stroke caps and accents.
+/// Actual lettering bounds, including round stroke caps and accents, and the letters that are filled (Arabic's).
 fn text_bounds(prims: &[Prim]) -> Option<[f32; 4]> {
     let mut bounds: Option<[f32; 4]> = None;
+    let mut take = |&(x, y): &(f32, f32), r: f32| {
+        bounds = Some(match bounds {
+            None => [x - r, y - r, x + r, y + r],
+            Some(b) => [b[0].min(x - r), b[1].min(y - r), b[2].max(x + r), b[3].max(y + r)],
+        });
+    };
     for p in prims {
-        if let Prim::Line { pts, width, .. } = p {
-            for &(x, y) in pts {
-                let r = width / 2.0;
-                bounds = Some(match bounds {
-                    None => [x - r, y - r, x + r, y + r],
-                    Some(b) => [b[0].min(x - r), b[1].min(y - r), b[2].max(x + r), b[3].max(y + r)],
-                });
-            }
+        match p {
+            Prim::Line { pts, width, .. } => pts.iter().for_each(|p| take(p, width / 2.0)),
+            Prim::Fill { rings, .. } => rings.iter().flatten().for_each(|p| take(p, 0.0)),
+            Prim::Image { .. } => {}
         }
     }
     bounds
