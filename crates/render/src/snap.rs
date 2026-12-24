@@ -265,10 +265,10 @@ impl Default for Snaps {
             corners: false,
             turn: 0,
             stair_corners: false,
-            // Off: grids lend no guides of their own until asked to.
+            // Off until asked for: the guides are the whole model's, grids among them, and resting the pointer marks nothing.
             guides_from_grids: false,
-            mark_on_hover: true,
-            guides_from_whole_model: false,
+            mark_on_hover: false,
+            guides_from_whole_model: true,
             preferred_face: None,
         }
     }
@@ -299,8 +299,8 @@ pub struct Found {
     /// The element it came from, by the id Select by ID finds it by: none for a sketch's own lines, the points picked so far,
     /// a scan, a guide's angle or nothing.
     pub source: Option<Id>,
-    /// Which line of a wall it landed on — its exterior face, its centre line or its interior face — when the snap is to a
-    /// wall's own line. None for every other snap, and for an arc, whose faces are arcs and not references.
+    /// Which line of a wall it landed on (its exterior face, its centre line or its interior face) when the snap is to a
+    /// wall's own line. An arc lends only its centre line, its faces being arcs. None for every other snap.
     pub face: Option<Face>,
 }
 
