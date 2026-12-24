@@ -444,7 +444,12 @@ impl BimApp {
             return;
         }
         match read_family_file(&self.session.files.given, path) {
-            Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc }),
+            Ok((name, family, notes)) => {
+                if !notes.is_empty() {
+                    self.status = Status { text: notes.join("; "), error: false };
+                }
+                self.nest_family(name, family, exists::After::Nest { doc });
+            }
             Err(text) => self.status = Status { text, error: true },
         }
     }

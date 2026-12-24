@@ -6,7 +6,7 @@ use bimcraft_i18n::msg;
 use egui::{TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
 
-use super::{FamilyEditor, document, expr_text, field, split_top, text_expr};
+use super::{FamilyEditor, document, expr_text, field, retyped, split_top, text_expr};
 use crate::lang::t;
 
 /// A connector as Properties types it: the family's own, its numbers and formulas as text.

@@ -178,7 +178,8 @@ impl FamilyEditor {
 
     /// The draft has gone into the project (or the family it is nested in), which has it as `f`: its types' checks, whether it can
     /// be edited, and why its dimensions can't hold are `f`'s from now on, with the planes and dimensions that is said of, or the
-    /// next load would write the old ones back. So in the history's steps too, a type of another name then keeping its own.
+    /// next load would write the old ones back. So in the history's steps too, a type of another name then keeping its own. Its
+    /// planes and dimensions take the ids they have in `f`, so one drawn here is the one `f` has.
     pub(super) fn loaded_as(&mut self, f: &Family) {
         let was = self.kept.clone();
         let same = |k: &mut Family| {
@@ -187,10 +188,24 @@ impl FamilyEditor {
             k.planes.clone_from(&f.planes);
             k.dimensions.clone_from(&f.dimensions);
         };
+        let ids = |planes: &mut [RefPlane], dims: &mut [bimcraft_core::family::FamilyDimension]| {
+            for p in planes.iter_mut().filter(|p| !p.guid.is_nil()) {
+                if let Some(now) = f.planes.iter().find(|x| x.guid == p.guid) {
+                    p.id = now.id;
+                }
+            }
+            for d in dims.iter_mut().filter(|d| !d.guid.is_nil()) {
+                if let Some(now) = f.dimensions.iter().find(|x| x.guid == d.guid) {
+                    d.id = now.id;
+                }
+            }
+        };
         same(&mut self.kept);
         self.kept.check.clone_from(&f.check);
+        ids(&mut self.planes, &mut self.dimensions);
         let State { undo, redo, mark, .. } = &mut self.document;
         for d in undo.iter_mut().chain(redo).chain(mark) {
+            ids(&mut d.planes, &mut d.dimensions);
             if d.kept == was {
                 d.kept.clone_from(&self.kept);
                 continue;
@@ -921,7 +936,8 @@ impl BimApp {
     /// family that isn't adaptive, the family and its forms and symbols.
     pub(crate) fn family_properties(&mut self, ui: &mut Ui) {
         let Some(mut ed) = self.take_family() else { return };
-        // A reference plane's name typed, whatever is selected by then: the formulas reading the plane by its name follow.
+        // A reference plane's name typed in a field that went away meanwhile (another thing selected): the formulas reading the
+        // plane by its name follow.
         if !ui.ctx().text_edit_focused()
             && let Some((g, was)) = ui.data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)))
             && let Some(now) = ed.planes.iter().find(|p| p.guid == g).map(|p| p.name.clone()).filter(|now| *now != was)
@@ -956,6 +972,7 @@ impl BimApp {
             if let Some(p) = ed.planes.iter_mut().find(|p| p.guid == g) {
                 let datum = p.datum();
                 let before = p.name.clone();
+                let mut typed = None;
                 group(ui, msg!("Identity Data"), |ui| {
                     let l = ui.label(t("Name"));
                     if datum {
@@ -968,9 +985,18 @@ impl BimApp {
                                 d.get_temp_mut_or_insert_with(UiId::new(PLANE_NAMING), || (g, before.clone()));
                             });
                         }
+                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo.
+                        if r.lost_focus() {
+                            typed = ui
+                                .data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)))
+                                .map(|(_, was)| (was, p.name.clone()));
+                        }
                     }
                     ui.end_row();
                 });
+                if let Some((was, now)) = typed.filter(|(was, now)| was != now) {
+                    ed.plane_renamed(&was, &now);
+                }
                 if !datum && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
                     self.status = Status { text: e, error: true };
                 }
@@ -1712,7 +1738,7 @@ impl BimApp {
         });
         if dialog == DocDialog::Types {
             // Name and Parameter Properties, over Family Types.
-            super::types_dialog::over(ctx, ed);
+            super::types_dialog::over(ctx, ed, &self.session.files.given);
         }
         // A formula that doesn't read is refused, as Revit's Family Types refuses it, with T9's words; Cancel still goes back.
         if (ok || apply)

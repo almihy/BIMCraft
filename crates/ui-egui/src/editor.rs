@@ -1054,9 +1054,13 @@ impl FamilyEditor {
 }
 
 /// What is wrong with family `now` that was not with `was`, what it was before a change: a change is refused for these alone, so
-/// one with an old fault elsewhere can still be worked on.
+/// one with an old fault elsewhere can still be worked on. A fault names a dimension by its place in the list, so `was` is read
+/// without the dimensions the change took away; and as `now` is, told or not why they can't hold.
 pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
     let any = |_: &str| true;
+    let mut was = was.clone();
+    was.dimensions.retain(|d| d.guid.is_nil() || now.dimensions.iter().any(|n| n.guid == d.guid));
+    was.unsolved.clone_from(&now.unsolved);
     let mut old = was.faults(&any);
     let mut new: Vec<String> = now
         .faults(&any)
@@ -1596,9 +1600,10 @@ impl FamilyEditor {
     }
 }
 
-/// The family in the file at `path`, one of the files `given` or on disk: its name (its own, else the file's), and what it holds.
-/// One saved in the shape families had before is brought to today's first, its parts' GUIDs worked out from its name.
-fn read_family_file(given: &bimcraft_core::files::Given, path: &std::path::Path) -> Result<(String, Family), String> {
+/// The family in the file at `path`, one of the files `given` or on disk: its name (its own, else the file's), what it holds, and
+/// what of it was lost or can't hold. One saved in the shape families had before is brought to today's first, its parts' GUIDs
+/// worked out from its name.
+fn read_family_file(given: &bimcraft_core::files::Given, path: &std::path::Path) -> Result<(String, Family, Vec<String>), String> {
     use bimcraft_core::library::{Kind, stable_guid};
     let text = given.read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
@@ -1606,9 +1611,9 @@ fn read_family_file(given: &bimcraft_core::files::Given, path: &std::path::Path)
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let name = name.unwrap_or(stem);
     let n = stable_guid(0, Some(&Kind::Family), &name).as_u128();
-    bimcraft_core::convert::family::from_ours(&mut v, (n >> 64) as u64 ^ n as u64);
+    let notes = bimcraft_core::convert::family::from_ours(&mut v, (n >> 64) as u64 ^ n as u64);
     let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
-    Ok((name, family))
+    Ok((name, family, notes))
 }
 
 impl BimApp {
@@ -1685,11 +1690,11 @@ impl BimApp {
             return;
         }
         match read_family_file(&self.session.files.given, path) {
-            Ok((name, family)) => {
+            Ok((name, family, notes)) => {
                 let mut editor = FamilyEditor::of(&name, &family);
                 editor.original = None;
                 self.open_family_document(editor, Some(path.to_path_buf()));
-                self.status = Status::default();
+                self.status = Status { text: notes.join("; "), error: false };
             }
             Err(text) => self.status = Status { text, error: true },
         }
@@ -2348,6 +2353,23 @@ mod tests {
         ed.edit_form_sketch(0).unwrap();
         ed.finish_form_sketch(units).unwrap();
         assert!(ed.sketch.is_none() && ed.views.status.is_some(), "it goes through, and what was wrong before is said");
+        // A lock before the two that contradict taken off while sketching: they are named by other places in the list, and are the
+        // same old fault.
+        let mut f = contradictory();
+        let mut first = f.dimensions[1].clone();
+        first.guid = bimcraft_core::ids::Guid::parse("6f1c2a3b-4d5e-4f60-8a72-000000000009").unwrap();
+        first.refs = serde_json::from_value(
+            json!([{"plane": "6f1c2a3b-4d5e-4f60-8a72-000000000003"}, {"plane": "6f1c2a3b-4d5e-4f60-8a72-000000000004"}]),
+        )
+        .unwrap();
+        first.locked[0].length = 600.0;
+        let gone = first.guid;
+        f.dimensions.insert(0, first);
+        let mut other = FamilyEditor::of("Old", &f);
+        other.edit_form_sketch(0).unwrap();
+        other.sketch.as_mut().unwrap().unlocked = vec![gone];
+        other.finish_form_sketch(units).unwrap();
+        assert!(other.sketch.is_none() && other.dimensions.len() == 2);
         // The lock of the other pair holds; a second one of them at another length can't, and is this Finish's own fault.
         let lock = |n: u32, length: f64| -> bimcraft_core::family::FamilyDimension {
             let g = |k: u32| json!({"plane": format!("6f1c2a3b-4d5e-4f60-8a72-00000000000{k}")});
@@ -2428,6 +2450,34 @@ mod tests {
         dimensions::slide_plane(side, 50.0);
         let place = if side.start[0] > 450.0 { "(Width / 2) + 50" } else { "(Width / 2) - 50" };
         assert_eq!(side.place, Some(Expr::Formula(place.into())));
+    }
+
+    #[test]
+    fn a_plane_moved_by_its_parameter_keeps_its_place() {
+        use bimcraft_core::family::constraints::Edit;
+        let mut ed = FamilyEditor::of("Held", &held());
+        let side = ed.planes.iter().position(|p| p.name == "Side").unwrap();
+        let (guid, way) = (ed.planes[side].guid, ed.planes[side].frame().z[0]);
+        ed.apply_edits(vec![Edit::Plane(guid, 550.0 * way), Edit::Parameter("Width".into(), 1100.0)]);
+        assert_eq!(ed.planes[side].place, Some(Expr::Formula("Width / 2".into())), "at the new Width it is there");
+        assert!((ed.planes[side].start[0] - 550.0).abs() < 1e-6 && (ed.planes[side].end[0] - 550.0).abs() < 1e-6);
+        ed.apply_edits(vec![Edit::Plane(guid, 560.0 * way)]);
+        assert_eq!(ed.planes[side].place, Some(Expr::Formula("(Width / 2) + 10".into())));
+    }
+
+    #[test]
+    fn a_plane_drawn_is_the_projects_once_loaded() {
+        let mut ed = FamilyEditor::of("Old", &contradictory());
+        ed.planes.last_mut().unwrap().id = 0;
+        ed.dimensions.last_mut().unwrap().id = 0;
+        // The project gives them ids, and says why the dimensions can't hold.
+        let mut now = ed.family().unwrap();
+        now.planes.last_mut().unwrap().id = 100_001;
+        now.dimensions.last_mut().unwrap().id = 100_002;
+        now.unsolved = Some("they contradict each other".into());
+        ed.loaded_as(&now);
+        let back = ed.family().unwrap();
+        assert_eq!((back.unsolved, back.planes, back.dimensions), (now.unsolved, now.planes, now.dimensions));
     }
 
     #[test]

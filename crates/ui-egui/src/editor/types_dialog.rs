@@ -497,9 +497,10 @@ fn buttons(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>) {
 }
 
 /// The dialogs Family Types opens over itself: Name (New Type, Rename Type) and Parameter Properties (New and Edit Parameter).
-pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor) {
+/// A shared parameters file is one of the files `given`, else the disk's.
+pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor, given: &bimcraft_core::files::Given) {
     naming(ctx, ed);
-    editing(ctx, ed);
+    editing(ctx, ed, given);
 }
 
 /// Name: a new type's name (a copy of the type shown) or the type's new name. OK refuses a blank or a name taken.
@@ -557,12 +558,12 @@ fn naming(ctx: &Context, ed: &mut FamilyEditor) {
 
 /// Parameter Properties, as T2 describes a parameter: family or shared (picked from a shared parameters file, its name and
 /// kind the file's), its name, Type or Instance, reporting, what it holds, and the group it is listed under.
-fn editing(ctx: &Context, ed: &mut FamilyEditor) {
+fn editing(ctx: &Context, ed: &mut FamilyEditor, given: &bimcraft_core::files::Given) {
     let Some(mut e) = ed.types_dialog.editing.take() else { return };
     let (mut ok, mut cancel) = (false, false);
     // The shared parameters file read again when its path changes.
     if e.is_shared && e.read.as_ref().is_none_or(|(path, _)| *path != e.file) && !e.file.trim().is_empty() {
-        let read = SharedFile::read(std::path::Path::new(e.file.trim()))
+        let read = SharedFile::read(given, std::path::Path::new(e.file.trim()))
             .map(|f| f.parameters.iter().filter_map(|d| d.kind().ok().map(|(k, of)| (d.guid, d.name.clone(), k, of))).collect());
         e.read = Some((e.file.clone(), read));
     }

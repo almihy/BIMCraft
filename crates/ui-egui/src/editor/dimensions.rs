@@ -731,16 +731,28 @@ impl FamilyEditor {
 
     /// Edits a drag or Align worked out, made to the draft: planes moved along their normals, extrusion ends given numbers, a
     /// label's parameter given its new value in the type previewed (an instance parameter's, its default).
-    pub(crate) fn apply_edits(&mut self, edits: Vec<Edit>) {
-        let values = self.values();
+    pub(crate) fn apply_edits(&mut self, mut edits: Vec<Edit>) {
+        // The parameters first: where a plane is told to stand is read with the values it will have.
+        edits.sort_by_key(|e| !matches!(e, Edit::Parameter(..)));
         for e in edits {
             match e {
                 Edit::Plane(g, at) => {
-                    if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
-                        let z = p.frame().z;
-                        let way: f64 = z.iter().sum();
-                        let placed = p.place.as_ref().and_then(|e| crate::adaptive_editor::worth(e, &values)).map(|x| x * way);
-                        slide_plane(p, at - placed.unwrap_or(p.start[0] * z[0] + p.start[1] * z[1] + p.start[2] * z[2]));
+                    let Some(i) = self.planes.iter().position(|p| p.guid == g) else { continue };
+                    let values = if self.planes[i].place.is_some() { self.values() } else { BTreeMap::new() };
+                    let p = &mut self.planes[i];
+                    let z = p.frame().z;
+                    let way: f64 = z.iter().sum();
+                    // Its place changes by what it is off by, which is nothing where the parameters alone moved it.
+                    if let Some(place) = &mut p.place
+                        && let Some(off) = crate::adaptive_editor::worth(place, &values).map(|x| at * way - x)
+                        && off.abs() > 1e-6
+                    {
+                        plus(place, off);
+                    }
+                    let by = at - (p.start[0] * z[0] + p.start[1] * z[1] + p.start[2] * z[2]);
+                    for (k, n) in z.iter().enumerate() {
+                        p.start[k] += n * by;
+                        p.end[k] += n * by;
                     }
                 }
                 Edit::End(i, end, v) => {
