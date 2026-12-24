@@ -2472,6 +2472,132 @@ mod tests {
     }
 
     #[test]
+    fn a_plane_renamed_or_deleted_goes_by_the_familys_own_formulas() {
+        let mut v: Value = serde_json::from_str(HELD).unwrap();
+        v["nested"][0]["family"] = json!({
+            "types": {"Short": {}, "Long": {}}, "parameters": [{"name": "Depth", "formula": "ref(Face) * 3"}],
+            "planes": [{"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000060", "name": "Face", "start": [-500, 80, 0], "end": [500, 80, 0], "up": [0, 0, 1]}]
+        });
+        let f: Family = serde_json::from_value(v).unwrap();
+        let mut ed = FamilyEditor::of("Held", &f);
+        ed.params[2].formula = "ref( Face ) * 2".into();
+        let face = ed.planes.iter().position(|p| p.name == "Face").unwrap();
+        ed.planes[face].name = "Front".into();
+        ed.plane_renamed("Face", "Front");
+        assert_eq!(ed.params[2].formula, "ref( Front ) * 2", "however it is spaced");
+        assert_eq!(ed.family().unwrap().nested, f.nested, "a nested family's plane of that name is another");
+        let front = ed.planes[face].guid;
+        assert!(ed.delete_plane(front).unwrap_err().contains("ref( Front ) * 2"));
+        // Read by the nested family's own formula alone, it may go.
+        let mut ed = FamilyEditor::of("Held", &f);
+        ed.delete_plane(front).unwrap();
+        assert!(ed.planes.iter().all(|p| p.guid != front));
+    }
+
+    #[test]
+    fn a_new_dimension_says_which_way_its_planes_are() {
+        use bimcraft_core::family::views::{self as fv, Which};
+        use bimcraft_core::family::{DimKind, DimRef};
+        let mut f = contradictory();
+        f.dimensions.clear();
+        let made = |f: &Family, a: usize, b: usize| {
+            let ed = FamilyEditor::of("Block", f);
+            let values = ed.values();
+            let st = fv::stage(ed.scratch(&Model::new("x"), f).unwrap(), f, &values, &|_| true);
+            let refs = [a, b].map(|i| DimRef::Plane(f.planes[i].guid));
+            dimensions::new_dimension(f, &values, &st, Which::Plan, &refs, bimcraft_core::geom::P2(0.0, 0.0), DimKind::Aligned)
+        };
+        // Left and Right, Front and Back, picked in either order: -1 where the second is toward -x or -y of the first.
+        for (a, b, k) in [(0, 1, 0), (1, 0, 0), (2, 3, 1), (3, 2, 1)] {
+            let d = made(&f, a, b);
+            let at: Vec<f64> = d.refs.iter().map(|r| f.planes.iter().find(|p| *r == DimRef::Plane(p.guid)).unwrap().start[k]).collect();
+            assert_eq!(d.sense, (at[1] < at[0]).then(|| vec![-1]), "{a} {b}: {at:?}");
+        }
+        // Back's normal is toward -y, so it is measured from; labelled, the two keep their sides.
+        let d = made(&f, 2, 3);
+        assert_eq!((d.refs[0], &d.sense), (DimRef::Plane(f.planes[3].guid), &Some(vec![-1])));
+        let mut ed = FamilyEditor::of("Block", &f);
+        let g = d.guid;
+        ed.dimensions.push(d);
+        ed.set_label(g, Some("Width".into())).unwrap();
+        let labelled = ed.family().unwrap();
+        let flexed = labelled.flexed(&ed.values()).unwrap();
+        assert!((flexed.planes[3].start[1] - flexed.planes[2].start[1] - 900.0).abs() < 1e-6, "{:?}", flexed.planes);
+        // A family of the other kind reads none, and is given none.
+        f.planes_in_order = false;
+        assert_eq!(made(&f, 2, 3).sense, None);
+    }
+
+    #[test]
+    fn a_dimension_that_loses_a_plane_in_the_editor_keeps_the_way_of_the_others() {
+        use bimcraft_core::family::DimRef;
+        let mut f = contradictory();
+        f.dimensions.truncate(1);
+        let mut far = f.planes[1].clone();
+        far.guid = bimcraft_core::ids::Guid::new();
+        far.name = "Far".into();
+        (far.start[0], far.end[0]) = (600.0, 600.0);
+        let [left, right, gone] = [f.planes[0].guid, f.planes[1].guid, far.guid];
+        f.planes.push(far);
+        let d = &mut f.dimensions[0];
+        (d.refs, d.label, d.sense) = ([right, gone, left].map(DimRef::Plane).to_vec(), None, Some(vec![1, -1]));
+        let mut ed = FamilyEditor::of("Block", &f);
+        ed.delete_plane(gone).unwrap();
+        assert_eq!((&ed.dimensions[0].refs[..], &ed.dimensions[0].sense), (&[right, left].map(DimRef::Plane)[..], &Some(vec![-1])));
+    }
+
+    #[test]
+    fn an_arc_about_a_centre_turned_is_told_by_its_ends_and_turn() {
+        use bimcraft_core::family::Spot;
+        use bimcraft_core::family::constraints::Edit;
+        use bimcraft_core::family::sketch::FormCurve;
+        let mut ed = FamilyEditor::of("Held", &held());
+        let n = Expr::Number;
+        ed.apply_edits(vec![Edit::Turn(0, 0, -90.0)]);
+        let arc = FormCurve::Line { start: [n(0.0), n(0.0)], end: [Expr::Formula("Width".into()), n(0.0)], turn: Some(n(-90.0)) };
+        assert_eq!(ed.forms[0].form().unwrap().sketch[0].curve, arc);
+        ed.apply_edits(vec![Edit::Turn(0, 0, -60.0), Edit::Point(0, 0, Spot::End, [1100.0, 0.0])]);
+        let arc = FormCurve::Line { start: [n(0.0), n(0.0)], end: [n(1100.0), n(0.0)], turn: Some(n(-60.0)) };
+        assert_eq!(ed.forms[0].form().unwrap().sketch[0].curve, arc);
+    }
+
+    #[test]
+    fn a_whole_turns_ends_go_with_its_centre() {
+        use bimcraft_core::family::constraints::Edit;
+        use bimcraft_core::family::sketch::FormCurve;
+        use bimcraft_core::family::{Spot, Val};
+        let x = |s: &str| [Expr::Formula(s.into()), Expr::Number(0.0)];
+        let mut f = held();
+        f.forms[0].sketch.truncate(1);
+        f.forms[0].sketch[0].curve = FormCurve::Arc {
+            start: x("Width / 2 + 100"),
+            end: x("100 + Width / 2"),
+            centre: Some(x("Width / 2")),
+            through: Some(x("Width / 2 - 100")),
+            clockwise: false,
+        };
+        let mut ed = FamilyEditor::of("Held", &f);
+        for to in [[700.0, 50.0], [690.0, 40.0]] {
+            ed.apply_edits(vec![Edit::Point(0, 0, Spot::Centre, to)]);
+            let FormCurve::Arc { start, end, centre: Some(centre), through: Some(through), .. } =
+                ed.forms[0].form().unwrap().sketch[0].curve.clone()
+            else {
+                panic!("it is an arc still")
+            };
+            assert_eq!(centre, to.map(Expr::Number));
+            // As far from it as they were, at any Width.
+            for width in [1000.0, 1400.0] {
+                let values = BTreeMap::from([("Width".to_string(), Val::Number(width))]);
+                let at = |p: &[Expr; 2]| [0, 1].map(|k| crate::adaptive_editor::worth(&p[k], &values).unwrap());
+                for (p, off) in [(&start, 100.0), (&end, 100.0), (&through, -100.0)] {
+                    let q = at(p);
+                    assert!((q[0] - to[0] - off).abs() < 1e-6 && (q[1] - to[1]).abs() < 1e-6, "{p:?} at {width}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_plane_moved_by_its_parameter_keeps_its_place() {
         use bimcraft_core::family::constraints::Edit;
         let mut ed = FamilyEditor::of("Held", &held());
