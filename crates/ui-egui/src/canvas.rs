@@ -3192,11 +3192,14 @@ impl BimApp {
         params
     }
 
-    /// The step a turn about `centre` goes by when its second ray is taken at `to`, the point snapped at pixel `at`:
-    /// `turn_step`'s while nothing holds the point, none where the plan's geometry or a guide does, so the turn reaches it.
-    fn free_turn_step(&self, m: &Model, level: Id, v: &View, at: (f32, f32), centre: P2, to: P2) -> f64 {
+    /// A point the ray Rotate takes from `centre` runs through, `to` being where pixel `at` snapped: `to` itself where the
+    /// plan's geometry or a guide holds it, else one as far out on the angular increment in force (`turn_step`).
+    fn turn_ray(&self, m: &Model, level: Id, v: &View, at: (f32, f32), centre: P2, to: P2) -> P2 {
         let f = self.snap(m, level, v, at, &[centre], false);
-        if self.unheld(v, at, false, &f) && f.at == to { self.turn_step(v, centre, to) } else { 0.0 }
+        if !self.unheld(v, at, false, &f) || f.at != to {
+            return to;
+        }
+        centre + snap_angle(to - centre, self.turn_step(v, centre, to)) * centre.dist(to)
     }
 
     /// Where a drag of the selection starts from: the model point pressed, or the point of the plan's geometry it lies at (the
@@ -3230,8 +3233,11 @@ impl BimApp {
         let to = if free && !mods.shift { v.mm(q) } else { f.at };
         let by = if free { round(to - base) } else { micron(to - base) };
         let &[id] = self.selection.as_slice() else { return (by, Some(f)) };
-        // A dimension's line moves only square to itself, as far as the drag goes that way: along it, it stays put.
-        if let Some(Element::Dimension(d)) = m.elements.get(id) {
+        // An aligned or linear dimension's line moves only square to itself, as far as the drag goes that way: along it, it
+        // stays put. An angle's arc, a radius' text and an arc length go where they are taken.
+        if let Some(Element::Dimension(d)) = m.elements.get(id)
+            && matches!(d.kind, DimKind::Aligned | DimKind::Linear)
+        {
             let off = m.crossings(d).0.perp();
             return (if off.length() > 1e-9 { off * by.dot(off) } else { P2(0.0, 0.0) }, Some(f));
         }
@@ -3417,11 +3423,16 @@ impl BimApp {
             &Tool::Rotate { centre, start, place } => {
                 self.tool = match (place, start) {
                     (true, _) => Tool::Rotate { centre: self.snap_point(m, level, v, at, &[], false), start: None, place: false },
-                    // The angle's rays snap as any point does, with the angle guides running from the centre.
-                    (false, None) => Tool::Rotate { centre, start: Some(self.snap_point(m, level, v, at, &[centre], false)), place: false },
+                    // The angle's rays snap as any point does, with the angle guides running from the centre. Each is put on the
+                    // angular increment where it is taken, if at all (`turn_ray`), so the angle between them is exact.
+                    (false, None) => {
+                        let to = self.snap_point(m, level, v, at, &[centre], false);
+                        Tool::Rotate { centre, start: Some(self.turn_ray(m, level, v, at, centre, to)), place: false }
+                    }
                     (false, Some(from)) => {
                         let to = self.snap_point(m, level, v, at, &[centre], false);
-                        return self.turn(centre, angle_between(centre, from, to, self.free_turn_step(m, level, v, at, centre, to)));
+                        let ray = self.turn_ray(m, level, v, at, centre, to);
+                        return self.turn(centre, angle_between(centre, from, ray, 0.0));
                     }
                 };
             }
@@ -5358,10 +5369,14 @@ impl BimApp {
         self.dimension_highlights(ui, m, v, rect, key);
     }
 
-    /// The equality control over the middle of a dimension's chain: over an equal chain while the pointer is near it, and
-    /// always while the dimension is selected. A click makes the chain equal or not, as Revit's EQ; one that isn't equal
+    /// The equality control over the middle of a dimension's chain, with Modify: over an equal chain while the pointer is near
+    /// it, and always while the dimension is selected. A click makes the chain equal or not, as Revit's EQ; one that isn't equal
     /// wears it struck through. Screen only: never drawn in a plan, a PNG or on paper.
     fn dimension_eq_hint(&mut self, ui: &mut Ui, m: &Model, v: &View, rect: Rect, key: Id) {
+        // A tool that draws has the clicks there.
+        if self.tool != Tool::Modify {
+            return;
+        }
         let cursor = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p));
         let q = cursor.map(|p| v.mm((p.x - rect.min.x, p.y - rect.min.y)));
         let near = 25.0 / v.scale;
@@ -5376,7 +5391,7 @@ impl BimApp {
             if d.alignment || !matches!(d.kind, DimKind::Aligned | DimKind::Linear) {
                 continue;
             }
-            let selected = matches!(self.selection.as_slice(), [one] if *one == id) && self.tool == Tool::Modify;
+            let selected = matches!(self.selection.as_slice(), [one] if *one == id);
             if !(selected || d.equal && cursor.is_some()) || !m.annotation_in(e, key) {
                 continue;
             }
@@ -5392,7 +5407,9 @@ impl BimApp {
             if !selected && !(hovered && d.equal) {
                 continue;
             }
-            let at = pos(rect.min, v.px(d.at + n * ((first + last) / 2.0))) + vec2(0.0, -30.0);
+            // Selected, the middle segment's number and its Dimension Text button may stand there: it goes clear above them.
+            let up = if selected { 56.0 } else { 30.0 };
+            let at = pos(rect.min, v.px(d.at + n * ((first + last) / 2.0))) + vec2(0.0, -up);
             let text = m.dimension_type(d).equality_text;
             let size = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), pal().accent_ink).size() + vec2(10.0, 4.0);
             let chip = Rect::from_center_size(at, size);
@@ -6062,7 +6079,7 @@ impl BimApp {
                         label(cursor, format!("{}° (Enter)", self.typed_length.trim()));
                     }
                     (Some(from), None) => {
-                        let angle = angle_between(centre, from, to, self.free_turn_step(m, level, v, q, centre, to));
+                        let angle = angle_between(centre, from, self.turn_ray(m, level, v, q, centre, to), 0.0);
                         p.line_segment([c, sc.screen(from)], thin);
                         p.line_segment([c, sc.screen(to)], stroke);
                         ghost(&turned(c, angle));
@@ -7125,6 +7142,72 @@ mod tests {
         let by = P2(500.0, 0.0);
         for (a, b) in was.iter().zip(&now) {
             assert!(b.start.dist(a.start + by) < 0.01 && b.end.dist(a.end + by) < 0.01, "{a:?} to {b:?}: {}", app.status.text);
+        }
+    }
+
+    #[test]
+    fn an_angular_dimension_is_dragged_where_the_hand_goes() {
+        let mut h = app("wall {\"points\": [[0, 0], [4000, 0]]}\nwall {\"points\": [[0, 0], [0, 4000]]}\n\
+                         dimension {\"kind\": \"angular\", \"refs\": [[2000, 0], [0, 2000]], \"at\": [1000, 1000]}");
+        let app = h.state_mut();
+        app.grid_snapping = false;
+        let m = Arc::clone(&app.session.model);
+        let level = app.plan_key().expect("a plan");
+        let dimension = |m: &Model| {
+            m.elements.iter().find_map(|(id, e)| match e {
+                Element::Dimension(d) => Some((*id, d.at)),
+                _ => None,
+            })
+        };
+        let (id, was) = dimension(&m).expect("the dimension");
+        let v = View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 800, height: 600 };
+        app.selection = vec![id];
+        app.drop_selection(&m, level, &v, was, v.px(was + P2(0.0, 500.0)), Modifiers::NONE);
+        let (_, now) = dimension(&app.session.model).expect("the dimension");
+        assert!(now.dist(was + P2(0.0, 500.0)) < 0.01, "{was:?} to {now:?}: {}", app.status.text);
+    }
+
+    #[test]
+    fn rotate_keeps_a_start_ray_snapped_to_a_corner_when_its_end_is_free() {
+        let mut h = app("wall {\"points\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], \"closed\": true}\n\
+                         wall {\"points\": [[1000, 3000], [3000, 3000]]}");
+        let app = h.state_mut();
+        app.grid_snapping = false;
+        app.snaps.alignment_guides = false;
+        let m = Arc::clone(&app.session.model);
+        let level = app.plan_key().expect("a plan");
+        let centre = P2(2000.0, 3000.0);
+        let wall = m.elements.iter().find(|(_, e)| matches!(e, Element::Wall(w) if w.start == P2(1000.0, 3000.0))).map(|(id, _)| *id);
+        let wall = wall.expect("the wall inside");
+        let v = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+        app.selection = vec![wall];
+        app.tool = Tool::Rotate { centre, start: None, place: false };
+        app.click(&m, (level, level), &v, v.px(P2(8000.0, 0.0)), None, Modifiers::NONE);
+        assert!(matches!(app.tool, Tool::Rotate { start: Some(p), .. } if p == P2(8000.0, 0.0)), "the corner: {:?}", app.tool);
+        // A pixel off due east, with nothing there to hold it: the 1° increment puts it due east.
+        app.click(&m, (level, level), &v, v.px(P2(5000.0, 3010.0)), None, Modifiers::NONE);
+        let a = 0.5f64.atan();
+        let want = centre + P2(a.cos(), a.sin()) * 1000.0;
+        let end = app.session.model.wall(wall).map(|w| w.end).expect("the wall");
+        assert!(end.dist(want) < 0.01, "turned by the corner's own {:.3}°: {end:?}, not {want:?}", a.to_degrees());
+    }
+
+    #[test]
+    fn an_equal_chain_shows_no_eq_while_another_tool_is_in_hand() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = app("wall {\"points\": [[0, 0], [0, 4000]]}\nwall {\"points\": [[2500, 0], [2500, 4000]]}\n\
+                         wall {\"points\": [[5000, 0], [5000, 4000]]}\n\
+                         dimension {\"refs\": [[0, 2000], [2500, 2000], [5000, 2000]], \"at\": [2500, -1000]}");
+        let m = Arc::clone(&h.state().session.model);
+        let id = m.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(_))).map(|(id, _)| *id).expect("the dimension");
+        h.state_mut().run("dimension_constraint", json!({"id": id, "equal": true}));
+        let at = h.state().screen(P2(2500.0, -1000.0));
+        for (tool, shown) in [(Tool::Modify, true), (Tool::Measure(None), false)] {
+            h.state_mut().tool = tool;
+            h.hover_at(at);
+            h.run();
+            h.run();
+            assert_eq!(h.query_by_label("Equal").is_some(), shown, "{:?}", h.state().tool);
         }
     }
 }
