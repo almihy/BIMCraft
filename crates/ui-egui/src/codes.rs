@@ -571,10 +571,12 @@ impl BimApp {
     }
 
     /// The rules the dialog shows, written as an XML file at `path`: worked out on a copy of the project, so that what is
-    /// not applied yet is exported as shown and the project stays as it is.
+    /// not applied yet is exported as shown and the project stays as it is. The copy writes through the project's own files,
+    /// where a page takes what was written.
     pub(crate) fn export_code(&mut self, path: &std::path::Path, code: &str, rules: &Map<String, Value>, electrical: &Value, name: &str) {
         let mut scratch = bimcraft_core::engine::Session::new();
         *scratch.model_mut() = (*self.session.model).clone();
+        scratch.files = std::mem::take(&mut self.session.files);
         let mut p = json!({"path": path.to_string_lossy()});
         if !name.is_empty() {
             p["name"] = json!(name);
@@ -582,6 +584,7 @@ impl BimApp {
         let reply = scratch
             .execute("building_code", &json!({"set": code, "stairs": rules, "electrical": electrical}))
             .and_then(|_| scratch.execute("building_code_export", &p));
+        self.session.files = scratch.files;
         if let Some(d) = self.codes_dialog.as_mut() {
             d.error = reply.err().unwrap_or_default();
         }
@@ -716,5 +719,30 @@ impl BimApp {
         if !((ok && done) || cancel || r.should_close()) {
             self.codes_dialog = Some(d);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bimcraft_core::engine::Session;
+    use std::path::Path;
+
+    #[test]
+    fn a_code_exported_is_kept_for_the_page_to_take() {
+        let mut app = BimApp::new(Session::new());
+        app.session.files.keep_writes = true;
+        app.session.files.give("Given.xml", vec![1]);
+        let m = app.session.model.clone();
+        app.export_code(Path::new("Office.xml"), "ibc", &rules_of(&m, "ibc"), &json!({}), "Office");
+        let written = app.take_written();
+        let [(name, bytes)] = written.as_slice() else { panic!("one file: {}", written.len()) };
+        assert_eq!(name, "Office.xml");
+        assert!(String::from_utf8_lossy(bytes).contains("Office"));
+        assert_eq!(app.session.model.building_code().code, m.building_code().code, "the project stays as it is");
+        // Refused, the session has its files still.
+        app.export_code(Path::new("Office.xml"), "no such code", &Map::new(), &json!({}), "");
+        assert!(app.take_written().is_empty());
+        assert!(app.session.files.keep_writes && app.session.files.given.has(Path::new("Given.xml")));
     }
 }

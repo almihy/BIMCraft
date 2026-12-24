@@ -128,6 +128,8 @@ impl BimApp {
         let asks = ids.iter().any(|id| matches!(m.elements.get(id), Some(Element::Room(r)) if left(r.floor) || left(r.ceiling)));
         if asks {
             self.deleting_rooms = Some(ids);
+            // What is said while the window asks is of this delete, and is said again once it is answered.
+            self.warned.clear();
             return true;
         }
         ids.is_empty() || self.delete_now(json!({"ids": ids}))
@@ -169,7 +171,13 @@ impl BimApp {
             self.deleting_rooms = None;
         }
         if let Some(keep) = keep {
-            self.delete_now(json!({"ids": ids, "keep_finishes": keep}));
+            // The words for the pinned ones left, which the delete would clear, come after its own.
+            let left = std::mem::take(&mut self.warned);
+            if self.delete_now(json!({"ids": ids, "keep_finishes": keep})) {
+                let mut warned = std::mem::take(&mut self.warned);
+                warned.extend(left);
+                self.warn(warned);
+            }
         }
     }
 }

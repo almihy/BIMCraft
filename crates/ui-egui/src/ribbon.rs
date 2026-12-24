@@ -1070,8 +1070,10 @@ room {"point": [4000, 3000], "type": "Finished"}"#);
         press(&mut h, "Modify | Rooms");
         opens(&mut h, "Delete", "Delete Rooms");
 
-        // Panel Schedules, on Electrical, of the board selected: a view under its own name.
+        // Panel Schedules, on Electrical, of the board selected: a view under its own name. The tab first: a selected board's
+        // Properties have a group of the same name.
         let mut h = app("");
+        press(&mut h, "Electrical");
         let board = h
             .state_mut()
             .run("component", json!({"family": "Distribution Board", "type": "12 circuits", "at": [4000, 3000]}))
@@ -1080,7 +1082,6 @@ room {"point": [4000, 3000], "type": "Finished"}"#);
         h.state_mut().run("panel", json!({"id": board, "distribution": "127/220 V", "mains": 63, "slots": 24}));
         h.state_mut().selection = vec![board];
         h.run();
-        press(&mut h, "Electrical");
         press(&mut h, "Panel Schedule");
         let id = h.state().showing_panel_schedule().unwrap_or_else(|| panic!("{}", h.state().status.text));
         let name = h.state().session.model.view_name(id).unwrap().to_string();

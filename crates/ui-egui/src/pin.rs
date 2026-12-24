@@ -5,6 +5,7 @@
 //! the status box warns, as Revit's warning (not an error), "Pinned objects were not deleted. To delete them, unpin them before
 //! using delete."
 
+use bimcraft_core::coordinates::Point;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use egui::{Align2, Rect, Ui, WidgetInfo, WidgetType, pos2, vec2};
@@ -25,6 +26,16 @@ fn pin_spot(m: &Model, id: Id) -> Option<P2> {
             let (_, (a, b)) = lines.first().copied()?;
             Some((a + b) * 0.5)
         }),
+    }
+}
+
+/// Whether `id` is the Project Base Point or the Survey Point, pinned: they are no elements, and their pins are kept with the
+/// coordinates.
+fn pinned_point(m: &Model, id: Id) -> bool {
+    match Point::of(m, id) {
+        Some(Point::Base) => m.coordinates.base_pinned,
+        Some(Point::Survey) => m.coordinates.survey_pinned,
+        Some(Point::Internal) | None => false,
     }
 }
 
@@ -54,7 +65,8 @@ impl BimApp {
 
     /// `refuse_pinned_ids`, saying "rotate" for a turn.
     pub(crate) fn refuse_pinned_as(&mut self, ids: &[Id], turning: bool) -> bool {
-        let pinned = self.session.model.pinned_among(ids);
+        let m = &self.session.model;
+        let pinned: Vec<Id> = ids.iter().copied().filter(|id| m.is_pinned(*id) || pinned_point(m, *id)).collect();
         if pinned.is_empty() {
             return false;
         }
@@ -141,5 +153,33 @@ impl BimApp {
             crate::canvas::tag(p, r.right_bottom() + vec2(2.0, 4.0), Align2::LEFT_TOP, t("Pinned: click to unpin"));
         }
         response.clicked()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bimcraft_core::engine::Session;
+
+    #[test]
+    fn a_pinned_survey_or_base_point_is_not_moved() {
+        for p in [Point::Base, Point::Survey] {
+            let mut s = Session::new();
+            let co = &mut s.model_mut().coordinates;
+            (co.base_pinned, co.survey_pinned) = (true, true);
+            let mut app = BimApp::new(s);
+            let id = p.id(&app.session.model).unwrap();
+            let before = app.session.model.coordinates.clone();
+            app.selection = vec![id];
+            assert!(app.refuse_pinned(), "dragged, or by the Move tool");
+            app.status = Status::default();
+            app.place_point(p, [1000.0, 2000.0, 300.0]);
+            assert!(app.status.error && app.status.text.contains(&id.to_string()), "typed: {}", app.status.text);
+            assert_eq!(p.at(&app.session.model.coordinates), p.at(&before));
+            // Unpinned, it goes.
+            app.run("unpin", json!({"ids": [id]}));
+            app.place_point(p, [1000.0, 2000.0, 300.0]);
+            assert_eq!(p.at(&app.session.model.coordinates), [1000.0, 2000.0, 300.0], "{}", app.status.text);
+        }
     }
 }

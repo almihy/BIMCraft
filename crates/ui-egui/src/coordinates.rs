@@ -1434,10 +1434,10 @@ impl BimApp {
         true
     }
 
-    /// Point `p` put at internal `to`, mm, by the `coordinates` command.
+    /// Point `p` put at internal `to`, mm, by the `base_point` command, which moves the Survey Point as its clip says. A pinned
+    /// point stays.
     pub(crate) fn place_point(&mut self, p: Point, to: [f64; 3]) {
-        let how = if self.session.model.coordinates.clipped { "system" } else { "point" };
-        match p {
+        let which = match p {
             Point::Internal => {
                 self.status = Status {
                     text: t(
@@ -1445,15 +1445,16 @@ impl BimApp {
                     )
                     .into(),
                     error: true,
-                }
+                };
+                return;
             }
-            Point::Base => {
-                self.run("coordinates", json!({"base": to}));
-            }
-            Point::Survey => {
-                self.run("coordinates", json!({"survey": to, "move": how}));
-            }
+            Point::Base => "project",
+            Point::Survey => "survey",
+        };
+        if p.id(&self.session.model).is_some_and(|id| self.refuse_pinned_ids(&[id])) {
+            return;
         }
+        self.run("base_point", json!({"which": which, "at": [to[0], to[1]], "elevation": to[2]}));
     }
 
     /// Manage > Location (LO): the window, on the project's coordinates as they are.
