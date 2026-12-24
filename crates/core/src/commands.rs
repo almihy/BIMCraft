@@ -796,7 +796,7 @@ other_files(
         "property_line",
         "Property Line",
         &["PL"],
-        "{points: [[x, y] or [x, y, bulge], …] | table: [{distance, bearing, type?: line|arc, radius?, side?: L|R}, …] | cad: {id, \
+        "{points: [[x, y] or [x, y, bulge], …] | sketch: [line, …] | table: [{distance, bearing, type?: line|arc, radius?, side?: L|R}, …] | cad: {id, \
          entities?, layers?, box?}, start?: [x, y], edges?, level?, name?} Revit's Property Line (with `table`, its Edit Table: \
          from `start`, each segment's distance and survey bearing against true north, N 45°30'00\" E or an azimuth in degrees; \
          an arc's chord, radius and side; closed by a last segment where it doesn't, its `closure` returned); `edges` each \
@@ -805,8 +805,9 @@ other_files(
          the plot's boundary through `points`, \
          closed (the last joins the first), an arc where a point gives the bulge of the piece from it to the next (DXF's: \
          the tangent of a quarter of its angle, positive counter-clockwise), or along the one closed outline a pick of a CAD \
-         import's lines makes (`cad`, as `cad_outlines` takes it; on the import's level unless `level` says). Drawn dash-dot \
-         in plan. Returns `id`, its \
+         import's lines makes (`cad`, as `cad_outlines` takes it; on the import's level unless `level` says), or through \
+         `sketch`, lines and arcs drawn in any order that make one loop. Drawn dash-dot \
+         in plan; named Property Line 1, 2… when no `name` is given. Returns `id`, its `name`, its \
          `area_m2` (its arcs' exactly), `buildable_area_m2`, `closure` where a table didn't close, and `element`",
         property_line,
     ),
@@ -885,7 +886,7 @@ other_files(
         &[],
         "{toposolid?, link? | source?, replace?, phase?} Revit's Graded Region: the existing ground copied in as the proposed ground, \
          a toposolid of its own (the lowest toposolid when `toposolid` doesn't name one): of this project, of the linked model \
-         `link` (loaded), or of the project `source` (its text); on the level of the same name here (else the nearest), at the same \
+         `link` (loaded), or of the project `source` (its text, or the name of a file given to the session); on the level of the same name here (else the nearest), at the same \
          height. Made in `phase` (the last by default); a copy of this project's toposolid demolishes it in that phase. With \
          `replace`, an existing proposed ground takes the existing ground again (its id, type, excavations and sub-divisions \
          kept). It keeps the existing ground as it was taken, and its cut and fill against it (Revit 2026's: within its outline, \
@@ -897,7 +898,7 @@ other_files(
         "Base Point",
         &[],
         "{which?: survey|project, at?: [x,y], elevation?, east?, north?, height?, angle?, clipped?} Revit's Survey Point and Project \
-         Base Point (made at the origin when missing). Moved (`at`, `elevation`): the survey point clipped takes the shared \
+         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; not in plan while it is pinned): the survey point clipped takes the shared \
          coordinates with it, unclipped it moves alone and reads where it is; the project base point moves alone. `east`, \
          `north`, `height` (mm): the survey point's shared coordinates; on the project base point, the project relocated on the \
          survey so it reads them (Specify Coordinates at a Point). `angle` (the project base point's Angle to True North, \
@@ -970,7 +971,7 @@ other_files(
         "property_line_edit",
         "Edit Property Line",
         &[],
-        "{id, points? | table?, start?, name?, edges?, level?} changes a property line: its points anew, or its table (as \
+        "{id, points? | sketch? | table?, start?, name?, edges?, level?} changes a property line: its points anew, or its table (as \
          `property_line` takes it), its name, its level, and its edges' setbacks (`edges`: a list one a segment, or {index: \
          edge}; each {setback?, kind?: street|side|rear|corner, street?, street_width?}, null clearing one). Returns `id`, \
          `area_m2`, `buildable_area_m2`, `closure` where a table didn't close, `element`",
@@ -3083,7 +3084,8 @@ other_files(
          from the map's east (`rotation`, degrees counterclockwise: true north east of project north) and a distance on the map \
          over the same in the project (`scale`, 1 as it starts; in plan only, heights stay true). It is the active site: \
          `location` names it and keeps others, and says it at the Survey Point. Any field makes one; what isn't given keeps its \
-         value. `clear` takes it away. With nothing, it says it (null for none). A projected EPSG code this version knows is the \
+         value. `clear` takes away the map system and what is known of it, and leaves the numbers, which are the shared \
+         coordinates (`coordinates {reset}` clears those). With nothing, it says it (null for none). A projected EPSG code this version knows is the \
          site's map system: it names itself as the description, and WGS84 (`convert_coordinates`, `location`'s `latitude` and \
          `longitude`) and a map unit other than the metre go through it. `search` (with `limit`, 20 by default) finds systems \
          whose code it is or whose name has all its words (`found`), and the countries and cities it names (`places`: \
@@ -12857,7 +12859,7 @@ fn dimension_constraint(s: &mut Session, p: &Value) -> R {
             if d.locked.iter().any(|l| (l.length - even).abs() > 0.01) {
                 return Err(bad(c, format!("dimension {id}'s locked segment keeps a length its equal segments can't all have")));
             }
-            crate::constraints::keep_more(s, &before, &[st[0].2.id, st[k].2.id])
+            crate::engine::keep_more(s, &before, &[st[0].2.id, st[k].2.id])
                 .map_err(|e| bad(c, format!("dimension {id} can't be equal: {e}")))?;
             let now = current_dimension(s, c, id)?;
             let (_, after) = s.model.stations(&now);
@@ -20033,7 +20035,7 @@ fn point_named(m: &Model, v: &Value) -> Option<(Point, Id)> {
         .find(|(point, id)| v.as_u64() == Some(*id) || v.as_str() == Some(point.name()))
 }
 
-/// The elements `modify`'s `id` or `ids` name, and the two points among them ([`point_named`]), which are no elements.
+/// The elements a command's `id` or `ids` name, and the two points among them ([`point_named`]), which are no elements.
 fn modify_targets(c: &str, m: &Model, p: &Value) -> Result<(Vec<Id>, Vec<(Point, Id)>), String> {
     let asked: Vec<&Value> = match (p.get("ids"), p.get("id")) {
         (Some(Value::Array(a)), _) if a.len() <= MAX_POINTS => a.iter().collect(),
@@ -20124,6 +20126,9 @@ fn modify_point(c: &str, m: &mut Model, point: Point, id: Id, fields: &Map<Strin
 #[cfg(test)]
 #[path = "modify_point_tests.rs"]
 mod modify_point_tests;
+#[cfg(test)]
+#[path = "point_pin_tests.rs"]
+mod point_pin_tests;
 
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
@@ -21124,7 +21129,6 @@ pub(crate) fn duplicate_mapped(c: &str, s: &mut Session, ids: &[Id], mo: &Motion
     // A beam, a column, a footing or a floor copied brings its bars, as Revit's does: they are copied as the rest are, to where
     // the motion takes them, and stand on the copy of their host.
     let m = &s.model;
-<<<<<<< HEAD
     let hosts_copied: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     let once: BTreeSet<Id> = ids.iter().copied().collect();
     let mut all: Vec<Id> = ids.to_vec();
@@ -21148,9 +21152,6 @@ pub(crate) fn duplicate_mapped(c: &str, s: &mut Session, ids: &[Id], mo: &Motion
 /// those that were on the clipboard when they were copied.
 pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> Result<(Vec<Id>, BTreeMap<Guid, Guid>), String> {
     let m = &s.model;
-    let heads: BTreeMap<Id, P2> = tag_heads(m, ids, mo).into_iter().collect();
-||||||| 445c3dcfb
-=======
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
     let kept: Vec<Id> =
         ids.iter().copied().filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_)))).collect();
@@ -21158,7 +21159,7 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }
     let ids = kept.as_slice();
->>>>>>> bim-par-upstream-moved-s1b
+    let heads: BTreeMap<Id, P2> = tag_heads(m, ids, mo).into_iter().collect();
     let copying: BTreeSet<Id> = ids.iter().copied().collect();
     let copying_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     let mut copies = Vec::new();
@@ -21170,15 +21171,11 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             Element::Door(o) | Element::Window(o) if copying_guids.contains(&o.host) => {}
             Element::WallOpening(o) if copying_guids.contains(&o.host) => {}
             Element::Railing(Railing { host: Some(h), .. }) if copying_guids.contains(&h) => {}
-<<<<<<< HEAD
             // A copied curtain wall brings its hand-made grid lines (below); its panels and mullions are never copied: the
             // copy lays out its own.
             e if crate::curtain::host_of(&e).is_some_and(|h| copying_guids.contains(&h)) => {}
-||||||| 445c3dcfb
-=======
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && copying_guids.contains(&h.host.guid())) => {}
->>>>>>> bim-par-upstream-moved-s1b
             e @ (Element::Dimension(_) | Element::Tag(_) | Element::Spot(_)) => notes.push((id, e)),
             e => copies.push((id, e)),
         }
@@ -21214,7 +21211,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             (id, e)
         })
         .collect();
-<<<<<<< HEAD
     // What was done by hand to each curtain wall copied (segments removed, mullions deleted, panels and mullions freed), to
     // put on its copy, whose lines are named anew.
     let hands: Vec<(Guid, crate::curtain::Hand, f64)> = ids
@@ -21224,8 +21220,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             Some((m.guid(*id), crate::curtain::hand(m, *id), Axis::of(w).length()))
         })
         .collect();
-||||||| 445c3dcfb
-=======
     // What is on the faces of copied hosts: a copy on the copy, taken as its host is (on a floor's, a ceiling's or a roof's),
     // or at its place along the copied wall's side.
     let (slabs, sides) = face_hosted(m, ids);
@@ -21237,7 +21231,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
         let Some(e) = m.elements.get(id) else { continue };
         on_faces.push((id, if mo.mirror { side_mirrored(m, e).unwrap_or_else(|| e.clone()) } else { e.clone() }));
     }
->>>>>>> bim-par-upstream-moved-s1b
     let m = s.model_mut();
     let mut made = Vec::new();
     // Each copied element's copy.
@@ -21255,11 +21248,8 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
                 }))
             }
             Element::Railing(r) => r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
-<<<<<<< HEAD
             Element::CurtainGrid(l) => l.host = hosts.get(&l.host).copied().unwrap_or(l.host),
             Element::WallOpening(o) => o.host = hosts.get(&o.host).copied().unwrap_or(o.host),
-||||||| 445c3dcfb
-=======
             // On the copy of its host's face, where its place there puts it.
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && hosts.contains_key(&h.host.guid())) =>
@@ -21276,7 +21266,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
                     (cp.at, cp.offset) = (at, offset);
                 }
             }
->>>>>>> bim-par-upstream-moved-s1b
             Element::Door(o) | Element::Window(o) => {
                 o.host = hosts.get(&o.host).copied().unwrap_or(o.host);
                 o.mark = next_number(m.elements.values().filter_map(|e| match e {
@@ -21298,37 +21287,28 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
     // What points at another element copied with it points at that element's copy: walls attached to roofs or floors, roofs joined
     // to roofs, bars in what they reinforce.
     for id in &made {
-<<<<<<< HEAD
-        match m.elements.get_mut(id) {
-            Some(Element::Wall(w)) => {
-                for at in [&mut w.attach_top, &mut w.attach_base] {
-                    *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
-                }
+        let ties = match m.elements.get_mut(id) {
+            Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
+            Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
+            Some(Element::Roof(r)) => vec![&mut r.join],
+            Some(Element::Rebar(r)) => vec![&mut r.host],
+            Some(Element::SubDivision(sd)) => {
+                sd.host = hosts.get(&sd.host).copied().unwrap_or(sd.host);
+                Vec::new()
             }
-            Some(Element::Roof(r)) => r.join = r.join.map(|j| hosts.get(&j).copied().unwrap_or(j)),
-            Some(Element::Rebar(r)) => r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
-            Some(Element::SubDivision(sd)) => sd.host = hosts.get(&sd.host).copied().unwrap_or(sd.host),
-            Some(Element::Toposolid(t)) => t.excavated_by.iter_mut().for_each(|g| *g = hosts.get(g).copied().unwrap_or(*g)),
-            _ => {}
+            Some(Element::Toposolid(t)) => {
+                t.excavated_by.iter_mut().for_each(|g| *g = hosts.get(g).copied().unwrap_or(*g));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        };
+        for at in ties {
+            *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
     }
     for (from, hand, length) in &hands {
         if let Some(copy) = hosts.get(from).and_then(|g| m.elements.id(*g)) {
             crate::curtain::hand_to(m, copy, hand, &|s| if mo.mirror { length - s } else { s });
-||||||| 445c3dcfb
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            for at in [&mut w.attach_top, &mut w.attach_base] {
-                *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
-            }
-=======
-        let ties = match m.elements.get_mut(id) {
-            Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
-            Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
-            _ => Vec::new(),
-        };
-        for at in ties {
-            *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     for (from, mut e) in notes {
@@ -21360,15 +21340,22 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
 
 fn align_element(s: &mut Session, p: &Value) -> R {
     let c = "align";
-    let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id` is required"))?;
+    // The survey point or the project base point, by its two axes, else an element.
+    let point = p.get("id").and_then(|v| point_named(&s.model, v));
     let line = |name| -> Result<Line, String> {
         match points(c, p, name)?.as_slice() {
             [a, b] => Ok((*a, *b)),
             _ => Err(bad(c, format!("`{name}` must contain two points"))),
         }
     };
-    let placement = crate::align::Placement::new(line("reference")?, line("line")?)?;
-    let id = s.model.elements.id(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+    let placement = geom::Placement::new(line("reference")?, line("line")?)?;
+    let id = match point {
+        Some((_, id)) => id,
+        None => {
+            let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id` is required"))?;
+            s.model.elements.id(id).ok_or_else(|| bad(c, format!("no element {id}")))?
+        }
+    };
     if crate::align::lines(&s.model, id).is_empty() {
         return Err(bad(c, format!("element {id} has no straight alignment line in plan")));
     }
@@ -21382,7 +21369,10 @@ fn align_element(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "a door or window can only slide along its host wall; align its jambs, or align the wall"));
     }
     let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
-    relocate(c, s, &[id], &mo, None)?;
+    match point {
+        Some(point) => ground::move_points(c, s, &[point], &mo)?,
+        None => relocate(c, s, &[id], &mo, None)?,
+    }
     let (reference, line) = (line("reference")?, line("line")?);
     let moved = (placement.map(line.0), placement.map(line.1));
     let lock = if flag(c, p, "lock")? { Some(alignment_lock(c, s, id, id_opt(c, p, "to")?, reference, moved)?) } else { None };
@@ -21391,7 +21381,7 @@ fn align_element(s: &mut Session, p: &Value) -> R {
 
 /// Align's padlock: element `id`'s reference along `moved`, and the reference of element `to` (else of whatever has one) along
 /// `reference`, kept on one line: a dimension between them, its one segment locked at 0 (`Dimension::alignment`), which
-/// `constraints::keep` holds as it holds the others.
+/// `engine::keep_constraints` holds as it holds the others.
 fn alignment_lock(c: &str, s: &mut Session, id: Id, to: Option<Guid>, reference: Line, moved: Line) -> Result<Id, String> {
     let m = &s.model;
     // Whether line `l` lies along the line through `on`.
@@ -21529,13 +21519,7 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
     }
     let (n, st) = s.model.stations(&d);
     let segment = count_opt(c, p, "segment", 0)?;
-<<<<<<< HEAD
-    let (Some((from, ..)), Some((to, _, _))) = (st.get(segment), st.get(segment + 1)) else {
-||||||| 445c3dcfb
-    let (Some((from, ..)), Some((to, _, r))) = (st.get(segment), st.get(segment + 1)) else {
-=======
     if st.len() < 2 || segment + 1 >= st.len() {
->>>>>>> bim-par-upstream-moved-s1b
         return Err(bad(c, format!("dimension {id} has segments 0 to {}, not {segment}", st.len().saturating_sub(2))));
     }
     let hold = hold_param(&s.model, c, p)?;
@@ -21558,29 +21542,21 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
             }
         }
     };
-<<<<<<< HEAD
-    let by = value - (to - from);
-    let moved = s.model.dimension_moves(id, segment).ok_or_else(|| bad(c, "what it measures to is gone"))?;
-    // The number is typed by moving what it measures to; a pinned element is not moved.
-    if by.abs() > 1e-9 {
-        pin::refuse_pinned(c, &s.model, &[moved], pin::Held::Move)?;
-    }
-||||||| 445c3dcfb
-    let by = value - (to - from);
-    let moved = s.model.elements.id(r.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
-=======
     let (from, to) = (st[anchor].0, st[mover].0);
     let distance = (to - from).abs();
     let signed = if to >= from { value - distance } else { distance - value };
     let (r_anchor, r_mover) = (&st[anchor].2, &st[mover].2);
+    // The number is typed by moving what it measures to; a pinned element is not moved.
+    let moved_id = s.model.elements.id(r_mover.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
+    if signed.abs() > 1e-9 {
+        pin::refuse_pinned(c, &s.model, &[moved_id], pin::Held::Move)?;
+    }
     // A locked segment is locked at the value before what keeps it is kept, so the lock holds the new length.
->>>>>>> bim-par-upstream-moved-s1b
     if let Some(l) = d.locked.iter_mut().find(|l| l.segment == segment) {
         l.length = value;
         s.model_mut().elements.insert(id, Element::Dimension(d.clone()));
     }
     // One element gives both ends of the segment: its length (or its thickness, which isn't the dimension's to set).
-    let moved_id = s.model.elements.id(r_mover.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
     let moved = if r_anchor.id == r_mover.id {
         let Some(w) = s.model.wall(moved_id).cloned() else {
             return Err(bad(
@@ -21624,7 +21600,7 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
         moved_id
     };
     // The segment is that long once what keeps it is kept, and every lock holds: else the engine takes it all back.
-    crate::constraints::keep(s, &before).map_err(|e| bad(c, format!("segment {segment} can't be {value}: {e}")))?;
+    crate::engine::keep_constraints(s, &before).map_err(|e| bad(c, format!("segment {segment} can't be {value}: {e}")))?;
     let now = current_dimension(s, c, id)?;
     let values = s.model.dimension_values(&now);
     if values.get(segment).is_none_or(|v| (v - value).abs() > 0.01) {
@@ -21704,7 +21680,7 @@ fn dimension_value_equal(
     if signed.abs() > 1e-9 {
         move_by(s, moved_id, n * signed)?;
     }
-    crate::constraints::keep_more(s, before, &[st[0].2.id, st[k].2.id])
+    crate::engine::keep_more(s, before, &[st[0].2.id, st[k].2.id])
         .map_err(|e| bad(c, format!("its segments can't all be {value}: {e}")))?;
     let now = current_dimension(s, c, id)?;
     let (_, after) = s.model.stations(&now);
@@ -21798,7 +21774,7 @@ fn wall_length(s: &mut Session, p: &Value) -> R {
             resize_wall(s, c, id, &WallGrowth { wall_id: id, wall: &w, signed, n: u, segment: 0 })?;
         }
     }
-    crate::constraints::keep(s, &before)?;
+    crate::engine::keep_constraints(s, &before)?;
     let Some(now) = s.model.wall(id) else { return Err(bad(c, "the wall is gone")) };
     let length = Axis::of(now).length();
     if (length - value).abs() > 0.01 {
@@ -22009,7 +21985,8 @@ pub(crate) fn move_by(s: &mut Session, id: Id, by: P2) -> Result<(), String> {
 
 fn move_elements(s: &mut Session, p: &Value) -> R {
     let c = "move";
-    let ids = ids_param(c, &s.model, p)?;
+    // The survey point and the project base point are no elements: they are moved apart (`taken`).
+    let (ids, taken) = modify_targets(c, &s.model, p)?;
     let by = point_req(c, p, "by")?;
     // Moving one end: `Some(true)` the start, `Some(false)` the end.
     let end = match string(c, p, "end")? {
@@ -22017,6 +21994,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         Some(name) => {
             // A part of a section or an elevation, as its grips in plan move it.
             if let [one] = ids.as_slice()
+                && taken.is_empty()
                 && let Some(e @ (Element::Section(v) | Element::Elevation(v))) = s.model.elements.get(*one)
             {
                 let part = crate::elevation::Part::named(&name)
@@ -22033,17 +22011,13 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             }
         }
     };
-<<<<<<< HEAD
     let grid = |id: Id| matches!(s.model.elements.get(id), Some(Element::Grid(_)));
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some() || grid(*one)) {
-        return Err(bad(c, "`end` moves an end of one wall, one run or one grid; give `ids` one of them"));
-||||||| 445c3dcfb
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some()) {
-        return Err(bad(c, "`end` moves an end of one wall or one run; give `ids` one wall or one run"));
-=======
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some()) {
-        return Err(bad(c, "`end` moves an end of one wall or one run, or a part of one section or elevation; give `ids` one of those"));
->>>>>>> bim-par-upstream-moved-s1b
+    let ends = |id: Id| s.model.wall(id).is_some() || s.model.run_of(id).is_some() || grid(id);
+    if end.is_some() && !(taken.is_empty() && matches!(ids.as_slice(), [one] if ends(*one))) {
+        return Err(bad(
+            c,
+            "`end` moves an end of one wall, one run or one grid, or a part of one section or elevation; give `ids` one of those",
+        ));
     }
     // Revit's Drag Wall End: a wall's end taken alone (`joined: false`), or the ends at one point of the walls given
     // (`node`). What else ends there stays where it is, and so leaves the join.
@@ -22055,6 +22029,9 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     if let Some(at) = at {
+        if let Some((_, id)) = taken.first() {
+            return Err(bad(c, format!("`node` and `joined` move the ends of walls; element {id} is no wall")));
+        }
         pin::refuse_pinned(c, &s.model, &ids, pin::Held::Move)?;
         let mut moved = Vec::new();
         for id in &ids {
@@ -22121,7 +22098,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         }
         pin::refuse_pinned(c, m, &landed.iter().map(|(id, ..)| *id).collect::<Vec<_>>(), pin::Held::Move)?;
     }
-    let all = ids.clone();
+    let all: Vec<Id> = ids.iter().copied().chain(taken.iter().map(|(_, id)| *id)).collect();
     let ids: Vec<Id> = ids.into_iter().filter(|id| !landed.iter().any(|(other, ..)| other == id)).collect();
     let held: Vec<(Id, bool)> =
         if disjoin { ids.iter().filter_map(|id| Some((*id, s.model.wall(*id)?.join))).collect() } else { Vec::new() };
@@ -22133,11 +22110,12 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             }
         }
     };
+    let mo = Motion { map: &|q| q + by, slide: Some(by), mirror: false };
+    ground::move_points(c, s, &taken, &mo)?;
     if disjoin {
         joining(s, Some(false));
     }
-    let moved =
-        if ids.is_empty() { Ok(()) } else { relocate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end) };
+    let moved = if ids.is_empty() { Ok(()) } else { relocate(c, s, &ids, &mo, end) };
     if disjoin {
         joining(s, None);
     }
@@ -22158,9 +22136,19 @@ fn copy(s: &mut Session, p: &Value) -> R {
     duplicate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false })
 }
 
+/// What `p` names taken whole by `mo`: its elements, and the survey point and the project base point among them. All their ids.
+fn transform_all(c: &str, s: &mut Session, p: &Value, mo: &Motion) -> Result<Vec<Id>, String> {
+    let (mut ids, points) = modify_targets(c, &s.model, p)?;
+    ground::move_points(c, s, &points, mo)?;
+    if !ids.is_empty() {
+        relocate(c, s, &ids, mo, None)?;
+    }
+    ids.extend(points.iter().map(|(_, id)| *id));
+    Ok(ids)
+}
+
 fn rotate(s: &mut Session, p: &Value) -> R {
     let c = "rotate";
-    let ids = ids_param(c, &s.model, p)?;
     let about = point_req(c, p, "about")?;
     let angle = num(c, p, "angle")?.ok_or_else(|| bad(c, "`angle` in degrees, counter-clockwise, is required"))?;
     let (sin, cos) = angle.to_radians().sin_cos();
@@ -22170,15 +22158,14 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     };
     let mo = Motion { map: &turn, slide: None, mirror: false };
     if flag(c, p, "copy")? {
+        let ids = ids_param(c, &s.model, p)?;
         return duplicate(c, s, &ids, &mo);
     }
-    relocate(c, s, &ids, &mo, None)?;
-    Ok(json!({"rotated": ids}))
+    Ok(json!({"rotated": transform_all(c, s, p, &mo)?}))
 }
 
 fn mirror(s: &mut Session, p: &Value) -> R {
     let c = "mirror";
-    let ids = ids_param(c, &s.model, p)?;
     let axis = points(c, p, "axis")?;
     let (a, b) = match axis.as_slice() {
         [a, b] if a.dist(*b) > TOL => (*a, *b),
@@ -22191,20 +22178,19 @@ fn mirror(s: &mut Session, p: &Value) -> R {
     };
     let mo = Motion { map: &reflect, slide: None, mirror: true };
     if flag(c, p, "copy")? {
+        let ids = ids_param(c, &s.model, p)?;
         return duplicate(c, s, &ids, &mo);
     }
-    relocate(c, s, &ids, &mo, None)?;
-    Ok(json!({"mirrored": ids}))
+    Ok(json!({"mirrored": transform_all(c, s, p, &mo)?}))
 }
 
 fn corner(s: &mut Session, p: &Value) -> R {
     let c = "corner";
     let ids = ids_param(c, &s.model, p)?;
     let m = &s.model;
-    refuse_pinned(c, m, &ids, "trim")?;
+    pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
     let [a, b] = ids.as_slice() else { return Err(bad(c, "`ids` takes two walls")) };
     if let (Some(Element::DetailLine(la)), Some(Element::DetailLine(lb))) = (m.elements.get(*a), m.elements.get(*b)) {
-        pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
         if la.view != lb.view {
             return Err(bad(c, format!("detail lines {a} and {b} are in different views; trim lines of one view")));
         }
@@ -22255,9 +22241,6 @@ fn split(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     pin::refuse_pinned(c, m, &ids_param(c, m, p).unwrap_or_default(), pin::Held::Move)?;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a wall or a detail line, is required"))?;
-    if let Some(lid) = m.elements.id(id) {
-        refuse_pinned(c, m, &[lid], "split")?;
-    }
     if let Some(lid) = m.elements.id(id)
         && let Some(Element::DetailLine(l)) = m.elements.get(lid)
     {
@@ -22378,7 +22361,7 @@ fn join_polyline(s: &mut Session, p: &Value) -> R {
     let c = "join_polyline";
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
-    refuse_pinned(c, m, &ids, "join")?;
+    pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
     if ids.len() < 2 {
         return Err(bad(c, "give two detail lines or more to join"));
     }
@@ -22433,16 +22416,9 @@ fn offset(s: &mut Session, p: &Value) -> R {
         .ok_or_else(|| bad(c, format!("a {} can't be offset by {d} mm (it would turn inside out, or fold over itself)", l.curve.kind())))?
         .map(micron);
     let copy = absent(p.get("copy")) || flag(c, p, "copy")?;
-<<<<<<< HEAD
     if !copy {
         pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     }
-||||||| 445c3dcfb
-=======
-    if !copy {
-        refuse_pinned(c, m, &[id], "offset")?;
-    }
->>>>>>> bim-par-upstream-moved-s1b
     let m = s.model_mut();
     let out = DetailLine { curve, ..l };
     if copy {
@@ -22473,12 +22449,7 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
         .ok_or_else(|| bad(c, "`boundary`, a line to trim or extend to, is required"))?;
     let edge = crate::draw::element_curve(m, boundary).ok_or_else(|| bad(c, format!("{boundary} has no line to trim or extend to")))?;
     let ids = ids_param(c, m, p)?;
-<<<<<<< HEAD
     pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
-||||||| 445c3dcfb
-=======
-    refuse_pinned(c, m, &ids, "trim")?;
->>>>>>> bim-par-upstream-moved-s1b
     let keep = points(c, p, "keep")?;
     if keep.len() != ids.len() {
         return Err(bad(c, format!("`keep` gives a point on each line to keep: {} for {} lines", keep.len(), ids.len())));
@@ -22541,12 +22512,7 @@ fn fillet(s: &mut Session, p: &Value) -> R {
     let c = "fillet";
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
-<<<<<<< HEAD
     pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
-||||||| 445c3dcfb
-=======
-    refuse_pinned(c, m, &ids, "round")?;
->>>>>>> bim-par-upstream-moved-s1b
     let &[a, b] = ids.as_slice() else { return Err(bad(c, "`ids` is two detail lines")) };
     // Two straight walls: cut back, and an arc wall like the first between them.
     if let (Some(wa), Some(wb)) = (m.wall(a).cloned(), m.wall(b).cloned()) {
@@ -22625,7 +22591,7 @@ fn line_of(c: &str, m: &Model, p: &Value) -> Result<(Id, DetailLine), String> {
 fn vertex(s: &mut Session, p: &Value) -> R {
     let c = "vertex";
     let (id, l) = line_of(c, &s.model, p)?;
-    refuse_pinned(c, &s.model, &[id], "change")?;
+    pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     let at = point_req(c, p, "at")?;
     let delete = flag(c, p, "delete")?;
     // Near the line, as Split asks, or the vertex nearest: not a point across the drawing.
@@ -22650,7 +22616,7 @@ fn vertex(s: &mut Session, p: &Value) -> R {
 fn convert_spline(s: &mut Session, p: &Value) -> R {
     let c = "convert_spline";
     let (id, l) = line_of(c, &s.model, p)?;
-    refuse_pinned(c, &s.model, &[id], "convert")?;
+    pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     let curve = l.curve.converted().ok_or_else(|| bad(c, format!("detail line {id} is a {}, not a spline", l.curve.kind())))?;
     let kind = curve.kind();
     let curve = rounded(curve);
@@ -22663,7 +22629,7 @@ fn explode(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a detail line, is required"))?;
     let lid = m.elements.id(id).ok_or_else(|| bad(c, "there's no such element"))?;
-    refuse_pinned(c, m, &[lid], "explode")?;
+    pin::refuse_pinned(c, m, &[lid], pin::Held::Move)?;
     let Some(Element::DetailLine(l)) = m.elements.get(lid).cloned() else { return Err(bad(c, format!("{lid} is not a detail line"))) };
     let parts = crate::curves::explode(&l.curve);
     if parts.len() < 2 {
@@ -22713,6 +22679,30 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
     }
 }
 
+/// A family's type `entry` (`family: type`) deleted, or renamed `to`, since `before`: refused for a fault the family did not
+/// have ([`crate::family::Family::check`]). A family it is nested in keeps what it says of a type gone and draws nothing of
+/// it: what is wrong with one now that was not is returned, to warn of.
+fn family_type_changed(c: &str, m: &Model, before: &Model, entry: &str, to: Option<&str>) -> Result<Vec<String>, String> {
+    let Some((family, old)) = entry.split_once(": ") else { return Ok(Vec::new()) };
+    let mut warnings = Vec::new();
+    for (name, now) in m.families.iter() {
+        let Some(was) = before.families.get(name).filter(|was| *was != now) else { continue };
+        // An old fault that names the type by its old name is the same fault under the new one.
+        let mut known = was.faults(&|n| before.materials.contains_key(n));
+        if let Some(to) = to {
+            let renamed: Vec<String> = known.iter().map(|e| e.replace(&format!("`{old}`"), &format!("`{to}`"))).collect();
+            known.extend(renamed);
+        }
+        let new = now.faults(&|n| m.materials.contains_key(n)).into_iter().filter(|e| !known.contains(e));
+        let new: Vec<String> = new.map(|e| format!("family `{name}`: {e}")).collect();
+        if name == family && !new.is_empty() {
+            return Err(bad(c, new.join("\n")));
+        }
+        warnings.extend(new);
+    }
+    Ok(warnings)
+}
+
 fn delete_type(s: &mut Session, p: &Value) -> R {
     let c = "delete_type";
     let m = &s.model;
@@ -22740,8 +22730,12 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
         deleted = r["deleted"].as_array().cloned().unwrap_or_default();
     }
     s.model_mut().remove_entry(&kind, &name);
+    let warnings = if kind == LibKind::FamilyType { family_type_changed(c, &s.model, &before, &name, None)? } else { Vec::new() };
     let gone: Vec<Id> = deleted.iter().filter_map(Value::as_u64).collect();
-    let said = json!({"deleted": {"kind": label, "name": name}, "instances": instances.len(), "elements": gone});
+    let mut said = json!({"deleted": {"kind": label, "name": name}, "instances": instances.len(), "elements": gone});
+    if !warnings.is_empty() {
+        said["warnings"] = json!(warnings);
+    }
     Ok(pin::type_pins_deleted(said, &before, &gone, &instances))
 }
 
@@ -22759,6 +22753,7 @@ fn rename_type(s: &mut Session, p: &Value) -> R {
     if to_entry == from {
         return Ok(json!({"renamed": {"kind": label, "from": from, "to": to}}));
     }
+    let before = Arc::clone(&s.model);
     let m = s.model_mut();
     if m.library_names().iter().any(|(k, n)| *k == kind && *n == to_entry) {
         return Err(bad(c, format!("there's already a {label} `{to}`")));
@@ -22767,6 +22762,9 @@ fn rename_type(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("there is no {label} `{from}`")));
     }
     rename_entry(m, &kind, &from, &to_entry);
+    if kind == LibKind::FamilyType {
+        family_type_changed(c, &s.model, &before, &from, Some(&to))?;
+    }
     let shown = |n: &str| n.split_once(": ").filter(|_| kind == LibKind::FamilyType).map_or(n, |(_, t)| t).to_string();
     Ok(json!({"renamed": {"kind": label, "from": shown(&from), "to": to}}))
 }
@@ -22814,9 +22812,16 @@ fn purge(s: &mut Session, p: &Value) -> R {
 }
 
 fn delete(s: &mut Session, p: &Value) -> R {
-<<<<<<< HEAD
     // A pinned element is not deleted until it is unpinned, as in Revit; what goes with a host it hangs on does go.
-    let asked = ids_param("delete", &s.model, p)?;
+    let (asked, points) = modify_targets("delete", &s.model, p)?;
+    // As Revit: the survey point and the project base point are always there; a view hides them.
+    if let Some((point, id)) = points.first() {
+        let what = if *point == Point::Survey { "the survey point" } else { "the project base point" };
+        return Err(bad(
+            "delete",
+            format!("{what} ({id}) can't be deleted, as in Revit: hide it in Visibility/Graphics (Site), or move it with `base_point`"),
+        ));
+    }
     let m = &s.model;
     // A curtain wall's panels, mullions and grid lines go with their wall, pinned by it or not.
     let all: BTreeSet<Id> = asked.iter().copied().collect();
@@ -22844,23 +22849,9 @@ fn delete(s: &mut Session, p: &Value) -> R {
             _ => {}
         }
     }
-    // As Revit: the survey point and the project base point are always there; a view hides them.
-    if let Some(id) =
-        asked.iter().find(|id| matches!(s.model.elements.get(**id), Some(Element::SurveyPoint(_) | Element::ProjectBasePoint(_))))
-    {
-        let what =
-            if matches!(s.model.elements.get(*id), Some(Element::SurveyPoint(_))) { "the survey point" } else { "the project base point" };
-        return Err(bad(
-            "delete",
-            format!("{what} ({id}) can't be deleted, as in Revit: hide it in Visibility/Graphics (Site), or move it with `base_point`"),
-        ));
-    }
-||||||| 445c3dcfb
-=======
     // A room's own floor and ceiling go with it, unless they are to be kept: then they stay, ordinary ones.
     let with = with_finishes(s, p)?;
     let p = with.as_ref().unwrap_or(p);
->>>>>>> bim-par-upstream-moved-s1b
     #[cfg(test)]
     let mut twin = s.clone();
     let before = Arc::clone(&s.model);
@@ -22961,12 +22952,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::WallOpening(o)) => gone.contains(&o.host),
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
-<<<<<<< HEAD
                 Some(Element::SubDivision(sd)) => gone.contains(&sd.host),
-||||||| 445c3dcfb
-=======
                 Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
->>>>>>> bim-par-upstream-moved-s1b
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                 Some(Element::Tag(t)) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension(d)) => d.view.is_some_and(|v| gone.contains(&v)),
@@ -22979,20 +22966,14 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::RepeatingDetail(r)) => gone.contains(&r.view),
                 Some(Element::Spot(sp)) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::CadImport(ci)) => ci.view.is_some_and(|v| gone.contains(&v)),
-<<<<<<< HEAD
-                Some(Element::Image(im)) => gone.contains(&im.view),
-                // A curtain wall's panels, mullions and grid lines go with it.
-                Some(e) => crate::curtain::host_of(e).is_some_and(|h| gone.contains(&h)),
-                None => false,
-||||||| 445c3dcfb
-                _ => false,
-=======
                 // A board takes its circuits.
                 Some(Element::Circuit(x)) => gone.contains(&x.panel),
                 // And its panel schedules.
                 Some(Element::PanelSchedule(v)) => gone.contains(&v.panel),
-                _ => false,
->>>>>>> bim-par-upstream-moved-s1b
+                Some(Element::Image(im)) => gone.contains(&im.view),
+                // A curtain wall's panels, mullions and grid lines go with it.
+                Some(e) => crate::curtain::host_of(e).is_some_and(|h| gone.contains(&h)),
+                None => false,
             };
             if hosted {
                 next.insert(guid);
@@ -23023,9 +23004,6 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             kept.push((id, d));
         }
     }
-    // What goes takes what is pinned with it: refuse, rather than delete what was locked.
-    let pinned: Vec<Id> = gone.iter().filter(|g| m.pinned.contains(*g)).filter_map(|g| m.elements.id(*g)).collect();
-    refuse_pinned("delete", m, &pinned, "delete")?;
     let mut deleted: Vec<Id> = gone.iter().filter_map(|g| m.elements.id(*g)).collect();
     deleted.sort_unstable();
     let ties: BTreeSet<Id> = gone
@@ -23132,16 +23110,12 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::WallOpening(o) => gone.contains(&o.host),
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
-<<<<<<< HEAD
                         Element::SubDivision(sd) => gone.contains(&sd.host),
-||||||| 445c3dcfb
-=======
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
                         // A circuit hangs on its board.
                         Element::Circuit(x) => gone.contains(&x.panel),
                         // A panel schedule hangs on its board, as its viewports hang on it.
                         Element::PanelSchedule(v) => gone.contains(&v.panel),
->>>>>>> bim-par-upstream-moved-s1b
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         Element::Tag(t) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
@@ -23184,8 +23158,6 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    let pinned: Vec<Id> = gone.iter().filter(|g| m.pinned.contains(*g)).filter_map(|g| m.elements.id(*g)).collect();
-    refuse_pinned(c, m, &pinned, "delete")?;
     // A circuit loses the devices that go, and stays, a spare, when none is left.
     let mut emptied = Vec::new();
     for (id, guid, e) in m.elements.with_guids() {
@@ -23491,7 +23463,7 @@ fn building_code_export(s: &mut Session, p: &Value) -> R {
     if code.based_on.is_empty() {
         code.based_on = code.code.clone();
     }
-    std::fs::write(&path, code.to_xml()).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    s.files.write(Path::new(&path), code.to_xml().into_bytes()).map_err(|e| bad(c, format!("{path}: {e}")))?;
     Ok(json!({"path": path, "name": code.name, "based_on": code.based_on}))
 }
 
@@ -23502,11 +23474,11 @@ fn building_code_import(s: &mut Session, p: &Value) -> R {
     only(c, p, &["path", "name", "set"])?;
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the XML file to read"))?;
     let set = flag(c, p, "set")?;
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{path}: {e}")))?.len();
+    let size = s.files.given.size(Path::new(&path)).map_err(|e| bad(c, format!("{path}: {e}")))?;
     if size > codes::MAX_XML as u64 {
         return Err(bad(c, format!("{path}: larger than a building code's file (1 MB)")));
     }
-    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    let text = s.files.given.read_to_string(Path::new(&path)).map_err(|e| bad(c, format!("{path}: {e}")))?;
     // A file named after a code BIMCraft has (one exported as it was) comes in under another name.
     let renamed = string(c, p, "name")?;
     let (code, left_out) = codes::BuildingCode::from_xml(&text, renamed.as_deref()).map_err(|e| bad(c, format!("{path}: {e}")))?;
@@ -23743,12 +23715,22 @@ fn georeference(s: &mut Session, p: &Value) -> R {
     match p.get("clear") {
         None | Some(Value::Null) => {}
         Some(Value::Bool(true)) if !given => {
-            if s.model.georeference.is_some() {
-                s.model_mut().georeference = None;
+            // The map system goes, and what was said of it. Its numbers are the shared coordinates, and stay.
+            let g = crate::model::Georeference {
+                crs: String::new(),
+                description: None,
+                geodetic_datum: None,
+                vertical_datum: None,
+                map_projection: None,
+                map_zone: None,
+                ..s.model.site().clone()
+            };
+            if s.model.site() != &g {
+                s.model_mut().set_site(g);
             }
-            return Ok(json!({"georeference": null}));
+            return Ok(json!({"georeference": s.model.georeference}));
         }
-        Some(Value::Bool(true)) => return Err(bad(c, "`clear` takes the georeference away, and nothing else with it")),
+        Some(Value::Bool(true)) => return Err(bad(c, "`clear` takes the map system away, and nothing is set with it")),
         Some(Value::Bool(false)) => {}
         Some(_) => return Err(bad(c, "`clear` is true or false")),
     }
@@ -23779,24 +23761,8 @@ fn georeference(s: &mut Session, p: &Value) -> R {
             }
         }
         g.check().map_err(|e| bad(c, e))?;
-<<<<<<< HEAD
-        // Its numbers are the survey point's and the project base point's: set there, and read back from them.
-        if ["eastings", "northings", "height", "rotation"].iter().any(|k| !absent(p.get(*k))) {
-            ground::points_from_numbers(s.model_mut(), &g);
-        }
-        if let Some((e, n, h, r)) = s.model.georeference_numbers() {
-            let round = |v: f64| (v * 1000.0).round() / 1000.0;
-            (g.eastings, g.northings, g.height, g.rotation) = (round(e), round(n), round(h), round(r));
-        }
-        if s.model.georeference.as_ref() != Some(&g) {
-            s.model_mut().georeference = Some(g);
-||||||| 445c3dcfb
-        if s.model.georeference.as_ref() != Some(&g) {
-            s.model_mut().georeference = Some(g);
-=======
         if s.model.site() != &g {
             s.model_mut().set_site(g);
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     Ok(json!({"georeference": s.model.georeference}))
@@ -24727,7 +24693,6 @@ fn inspect(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
-<<<<<<< HEAD
 fn review_warnings(s: &mut Session, p: &Value) -> R {
     let c = "warnings";
     only(c, p, &["rule", "severity", "element"])?;
@@ -24763,8 +24728,6 @@ fn review_warnings(s: &mut Session, p: &Value) -> R {
     Ok(json!({"count": hits.len(), "of": all.len(), "warnings": hits}))
 }
 
-||||||| 445c3dcfb
-=======
 /// `v` as a number: one, or a number written as text (`"300"`, `"2.5"`).
 fn number(v: &Value) -> Option<f64> {
     match v {
@@ -24795,7 +24758,6 @@ fn holds(kind: schedule::Kind, held: &Value, wanted: &Value) -> bool {
     }
 }
 
->>>>>>> bim-par-upstream-moved-s1b
 fn elements(s: &mut Session, p: &Value) -> R {
     let c = "elements";
     let m = &s.model;
@@ -24845,7 +24807,7 @@ fn elements(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`{name}` holds {}, and `value` must be one: {v}", kind_names.join(" or "))));
     }
     let rooms = crate::rooms::Rooms::new(m);
-    let hits: Vec<Id> = m
+    let mut hits: Vec<Id> = m
         .elements
         .iter()
         .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
@@ -24866,6 +24828,11 @@ fn elements(s: &mut Session, p: &Value) -> R {
         })
         .map(|(id, _)| *id)
         .collect();
+    // The survey point and the project base point have rows too, though they are no elements: on no level, in no schedule.
+    if level.is_none() && kinds.is_none() {
+        let asked = [Point::Survey, Point::Base].into_iter().filter(|q| cat.as_deref().is_none_or(|k| q.subcategory() == k));
+        hits.extend(asked.filter_map(|q| q.id(m)));
+    }
     let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
     Ok(json!({"count": hits.len(), "returned": page.len(), "elements": page}))
 }
