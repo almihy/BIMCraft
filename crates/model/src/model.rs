@@ -74,57 +74,14 @@ pub const CEILING_CUT: f64 = 2300.0;
 pub const CEILING_HEIGHT: f64 = 2600.0;
 /// The steepest slope a floor or a roof may have, degrees.
 pub const MAX_SLOPE: f64 = 75.0;
-<<<<<<< HEAD
 /// The closest a floor's contours may be drawn, mm: a site's are a metre or half a metre apart.
 pub const MIN_CONTOURS: f64 = 50.0;
-/// The version of the project file this build writes, and the newest it reads. 25: a project or a family says how it is drawn in
-/// line weights, colours and patterns: the project's `subcategory_styles` (what each family subcategory draws in), a family's
-/// `line_patterns`, a subcategory's `projection`, `cut` and `pattern` (Revit's Object Styles of a family's subcategories), and
-/// whether a family's void cuts were measured (`cuts_measured`), whether a family is cut in views (`cut_in_views`). A build that reads up to 24 refuses each as a field it doesn't
-/// know, so a project is written as 25 only when it holds one ([`Model::written_format`]); nothing in a file of 24 changes and it
-/// takes no step. 24: a family from Revit stays parametric:
-/// it may hold references (`references`, read by formulas as `ref(Name)`), dimensions that place them (`dimensions`), nested
-/// parts (`nested`), a type catalog, forms that are blends (`top`), sweeps (`path`, `section`), extrusions with holes and
-/// true arcs (`arcs`), Revit's own result kept beside its definition (`snapshot` forms and symbols, drawn only in a type
-/// whose `check` failed), and whether it is `editable`. A build that reads up to 23 would draw both Revit's result and the
-/// definition at once, and refuse `ref(…)` in a formula, so a project is written as 24 only when a family uses them
-/// ([`Model::written_format`]); nothing in a file of 23 changes and it takes no step. 23: a family's form or symbol may be of
-/// some of its types only (`types`), a symbol may be drawn in sections and elevations (`view`: `front`, `side`), a mesh form
-/// may carry its own outline (`outline`), a door's or window's family may cut an opening other than its width by height
-/// (`cut`), and a parameter may hold text (kind `text`). A build that reads up to 22 would draw every type's forms at once and
-/// the elevation symbols in plan, cut the wall to the leaf, and refuse a text parameter, so a project is written as 23 only
-/// when one of its families uses them ([`Model::written_format`]); what a family only says of itself (`source`, `host`,
-/// `subcategories`, `flips`, a parameter's `unit` and `group`) an older build leaves out, and it takes no step. Nothing in a
-/// file of 22 changes. 22: a family's form may say which detail levels and views draw it (`show`: Revit's Visibility Settings,
-/// a door's leaf shut in its opening drawn in no plan), and a symbol which detail levels (`show`; none, every level but
-/// Coarse); the built-in doors draw their leaves open, a panel as thick as the leaf, with their swings, at every level, as
-/// Revit's door families do. A file of 21 or older has a swinging door family's shut leaf drawn in no plan and its open
-/// leaf's line made a panel, once, as it is read ([`crate::family::Family::leaves_drawn_open`]); a build that reads up to 21
-/// would leave `show` out and draw the shut leaf in the wall again, so a project is written as 22 only when it places a door,
-/// a window or a component of a family whose forms or symbols say it ([`Model::written_format`]). A door family's parts fixed to its hidden
-/// leaf (kick plates, levers, roses) that say nothing of their views are given the leaf's, as a project of any format is read, with
-/// no step of their own: a form that says something is kept, so a file read again is as it was. 21: a page of a PDF may be drawn from its
-/// lines, layer by layer, over a picture of only its raster images (an image's `drawn`, with a small picture of the whole page,
-/// `thumb`); an image may hide layers of its lines (`hidden`) and a view's graphics hide them in that view (`pdf_layers`).
-/// Nothing in a file of 20 changes (its pages stay pictures of the whole page), but a build that reads up to 20 would leave
-/// `drawn` out as a field it doesn't know and draw such a page as its raster images alone, its lines missing, not say "saved
-/// by a newer BIMCraft". A project with no page drawn so is written as 20 ([`IMAGES_FORMAT`]) or 19. 20: a door or a window keeps the side of its
-/// wall its To Room is on (`to_room_side`), set as it is placed and kept through its flips, as Revit's From Room and To Room;
-/// a file of 19 has it from the side each swings to or faces, once, as it is read, and a build that reads up to 19 would leave
-/// it out and take it from the swing, so a door flipped since it was placed would say its rooms the other way round. A project
-/// may also hold images and PDF pages (`image_types`, library entries of kind `image`) and the `image` element places one in a
-/// view, which a build that reads up to 19 would refuse on opening (a category it doesn't know), not say "saved by a newer
-/// BIMCraft". A project that needs neither is written as 19 ([`PREVIOUS_FORMAT`]), so an older build opens it. 18: a family's connector may be a `pipe`,
-||||||| 445c3dcfb
-/// The version of the project file this build writes, and the newest it reads. 18: a family's connector may be a `pipe`,
-=======
 /// The version of the project file this build writes, and the newest it reads. 19: a schedule may be of sheets, the
 /// sheet list (`of: "sheet"`, as the Room or Level Schedule is); nothing in a file of 18 changes, but a build that reads
 /// up to 18 holds `sheet` as a category schedules aren't of, and would draw its sheet list with no columns, not say
 /// "saved by a newer BIMCraft". 18: a beam's or a structural column's type may
 /// have a steel section (`profile`), which a build that reads up to 17 would leave out as a field it doesn't know, drawing and
 /// scheduling the member as the solid rectangle or circle round its section; a family's connector may be a `pipe`,
->>>>>>> bim-par-upstream-moved-s1b
 /// `data` or `earthing` one, with no `system` (a pipe's `domain`, `flow`, `size`), and any may have a place (`at`, `direction`);
 /// the starter fixtures and fittings have them; a project may hold title blocks of its own (`title_blocks`, library entries of
 /// kind `title-block`; one may give the paper rectangle views are placed in by default, `drawing_area`, and draw the
@@ -219,79 +176,6 @@ pub const MIN_CONTOURS: f64 = 50.0;
 /// 2: the library has ids and GUIDs too
 /// (`library`), and what names a library entry holds its GUID. 1: elements have GUIDs, ids six digits, and what points at
 /// an element holds its GUID. None (0): a file from before.
-<<<<<<< HEAD
-pub const FORMAT: u32 = 33;
-/// [`FORMAT`], by what it brought: a wall put on another of its lines keeps the line it was drawn on (a wall's `drawn_on`), by
-/// which its joins are found; a build that reads up to 32 would refuse it, not say "saved by a newer BIMCraft". A project
-/// with none is written as 32 or older ([`Model::written_format`]); nothing in a file of 32 changes.
-pub const DRAWN_FORMAT: u32 = FORMAT;
-/// The format of a stair by component (a stair's `flights`, `StairRun`, and its `sketched` landings) and a
-/// wall opening's parameter values (`params`); a build that reads up to 31 would refuse them, not say "saved by a newer
-/// BIMCraft". A project with none of them is written as 31 or older ([`Model::written_format`]); nothing in a file of 31
-/// changes.
-pub const STAIR_FORMAT: u32 = 32;
-/// [`FORMAT`], by what it brought: wall openings (the element `wallopening`, Revit's Wall Opening) and a curtain type's
-/// `embed` (Automatically Embed); a build that reads up to 30 would refuse them, not say "saved by a newer BIMCraft". A
-/// project with none of them is written as 30 or older ([`Model::written_format`]); nothing in a file of 30 changes.
-pub const OPENING_FORMAT: u32 = 31;
-/// [`FORMAT`], by what it brought: curtain walls (`curtain.rs`): a wall type's `curtain`, a wall's `curtain`, the types
-/// `curtain_panel` and `mullion` and the elements `curtainpanel`, `mullion` and `curtaingrid`; a build that reads up to 29
-/// would refuse them, not say "saved by a newer BIMCraft". A project with none of them is written as 29 or older
-/// ([`Model::written_format`]); nothing in a file of 29 changes.
-pub const CURTAIN_FORMAT: u32 = 30;
-/// The format a project is written in when it needs nothing of [`CURTAIN_FORMAT`]'s but holds a wall type as Revit's (its Core Boundary rows, Function, Wrapping at Inserts and at
-/// Ends, Coarse Scale Fill), a layer's Finish 2, Wraps and Structural Material; a build that reads up to 28 would refuse the
-/// fields, not say "saved by a newer BIMCraft". A project whose types have none of them is written as 28 or older
-/// ([`Model::written_format`]); nothing in a file of 28 changes.
-pub const WALL_FORMAT: u32 = 29;
-/// The format a project is written in when it needs nothing of [`WALL_FORMAT`]'s but holds a CAD drawing as the DWG it was brought in as (`dwg` in its `CadFile`), read again
-/// straight when the project opens, where it was held as the DXF it was made into; a build that reads up to 27 would refuse
-/// the field, not say "saved by a newer BIMCraft". A project with no DWG held is written as 27 ([`Model::written_format`]);
-/// nothing in a file of 27 changes.
-pub const DWG_FORMAT: u32 = 28;
-/// [`FORMAT`], by what it brought: ramps and parking as Revit has them (docs/parking-ramps-plan.md): a ramp along a path
-/// with its runs' own slopes, the Parking category and its Parking Space family, a car park's bays and aisles as elements
-/// of their own. The masterplan's ramps, parking stalls and parking bands of a file of 26 or older are converted, and its
-/// car parks laid out again as their bays' elements, as it is read ([`crate::carpark::convert`]); a build that reads up to
-/// 26 would misread a ramp's path and refuse the Parking category, not say "saved by a newer BIMCraft".
-/// [`FORMAT`], by what it brought: the site as Revit has it (sub-divisions, survey and project base points, toposolids
-/// excavated and graded, property lines' edges, planting and site families). The masterplan's areas, trees and
-/// furniture of a file of 25 or older are converted, and its building pads made excavating floors, as it is read
-/// ([`crate::ground::convert`]); a build that reads up to 25 would refuse the new categories, not say "saved by a newer
-/// BIMCraft".
-pub const SITE_FORMAT: u32 = 26;
-pub const PARKING_FORMAT: u32 = 27;
-/// The format a project is written in when it needs nothing of [`SITE_FORMAT`]'s but has families' subcategories styled
-/// or measured void cuts.
-pub const STYLES_FORMAT: u32 = 25;
-/// The format a project is written in when it needs nothing of [`STYLES_FORMAT`]'s but a family from Revit stays parametric
-/// (references, dimensions, nested parts, a catalog, blends, sweeps, holes, arcs, Revit's result kept beside it), which a build
-/// that reads up to 23 would misread ([`Model::written_format`]).
-pub const PARAMETRIC_FORMAT: u32 = 24;
-/// The format a project is written in when its families need nothing of [`PARAMETRIC_FORMAT`]'s but some
-/// have per-type forms, elevation symbols, traced outlines, a cut or text parameters, which a build that reads up to 22
-/// would misread ([`Model::written_format`]).
-pub const TYPES_FORMAT: u32 = 23;
-/// The format a project is written in when it needs nothing of [`TYPES_FORMAT`]'s but it places a door, a window or a component
-/// of a family whose forms or symbols say which views and detail levels draw them (Visibility Settings), which a build that
-/// reads up to 21 would leave out, drawing a door's leaf shut in the wall again ([`Model::written_format`]). A file older than
-/// this has its swinging door families' leaves drawn open as it is read ([`Model::migrate`]).
-pub const LEAF_FORMAT: u32 = 22;
-/// The format a project is written in when it needs nothing of [`LEAF_FORMAT`]'s but a page of a PDF it holds is drawn from its
-/// lines, or a view or a template hides a page's layers or sets how an import draws, which a build that reads up to 20 would
-/// misread ([`Model::written_format`]). A file older than this can't name Imported Categories as a group a template controls
-/// ([`Model::implied_imports`]).
-pub const PDF_FORMAT: u32 = 21;
-/// The format a project is written in when it holds images, or a door's or a window's To Room kept against its swing, but
-/// nothing of [`PDF_FORMAT`]'s or later ([`Model::written_format`]).
-pub const IMAGES_FORMAT: u32 = 20;
-/// The format a project is written in when it needs nothing of [`IMAGES_FORMAT`]'s or later (no images, every door's and
-/// window's To Room on the side it swings to or faces, no PDF page drawn from its lines, no family that needs 22 or later), so a build
-/// that reads up to 19 opens it ([`Model::written_format`]).
-pub const PREVIOUS_FORMAT: u32 = 19;
-||||||| 445c3dcfb
-pub const FORMAT: u32 = 18;
-=======
 /// 20 (0.12's, which every change since 19 shares; the Family Editor's unreleased builds wrote 20 to 32 too, and a file of
 /// theirs stamped 20 opens as one of 0.12's, 21 and up as newer): rooms have types (`types.room`), which may name a floor type and a ceiling type, and a room holds the floor and the
 /// ceiling made for it (`floor`, `ceiling`); a build that reads up to 19 would lose the links and leave the finishes behind. And
@@ -318,8 +202,55 @@ pub const FORMAT: u32 = 18;
 /// project its own (`electrical_methods`); a build that reads up to 20 would leave them out, and `demand` and `building_demand`
 /// would ask for a method again. A file of 20 needs no step but the stair types a project starts with, which
 /// [`Model::migrate`] gives a file without any.
+///
+/// A file this build writes says this number as its `upstream`, and in `format` a number of our own line's
+/// (`convert::lineage::MERGED_FORMAT`).
 pub const FORMAT: u32 = 21;
->>>>>>> bim-par-upstream-moved-s1b
+/// The numbers this line of BIMCraft gave its files before a file said whose it is (its `lineage`): they are not
+/// [`FORMAT`]'s, whose 19 and up brought other things. Each is named by what it brought, and what reads a file of the line asks
+/// whether it is older (`convert`). 33: a wall put on another of its lines keeps the line it was drawn on (a wall's
+/// `drawn_on`), by which its joins are found.
+pub const DRAWN_FORMAT: u32 = 33;
+/// A stair by component (a stair's `flights`, [`StairRun`], and its `sketched` landings) and a wall opening's parameter values
+/// (`params`).
+pub const STAIR_FORMAT: u32 = 32;
+/// Wall openings (the element `wallopening`, Revit's Wall Opening) and a curtain type's `embed` (Automatically Embed).
+pub const OPENING_FORMAT: u32 = 31;
+/// Curtain walls (`curtain.rs`): a wall type's `curtain`, a wall's `curtain`, the types `curtain_panel` and `mullion` and the
+/// elements `curtainpanel`, `mullion` and `curtaingrid`.
+pub const CURTAIN_FORMAT: u32 = 30;
+/// A wall type as Revit's (its Core Boundary rows, Function, Wrapping at Inserts and at Ends, Coarse Scale Fill), a layer's
+/// Finish 2, Wraps and Structural Material.
+pub const WALL_FORMAT: u32 = 29;
+/// A CAD drawing held as the DWG it was brought in as (`dwg` in its `CadFile`), read again straight when the project opens,
+/// where it was held as the DXF it was made into.
+pub const DWG_FORMAT: u32 = 28;
+/// Ramps and parking as Revit has them (docs/parking-ramps-plan.md): a ramp along a path with its runs' own slopes, the Parking
+/// category and its Parking Space family, a car park's bays and aisles as elements of their own. The masterplan's ramps,
+/// parking stalls and parking bands of an older file are converted, and its car parks laid out again as their bays' elements,
+/// as it is read ([`crate::carpark::convert`]).
+pub const PARKING_FORMAT: u32 = 27;
+/// The site as Revit has it (sub-divisions, survey and project base points, toposolids excavated and graded, property lines'
+/// edges, planting and site families). The masterplan's areas, trees and furniture of an older file are converted, and its
+/// building pads made excavating floors, as it is read ([`crate::ground::convert`]).
+pub const SITE_FORMAT: u32 = 26;
+/// How a project or a family is drawn in line weights, colours and patterns: the project's `subcategory_styles`, a family's
+/// `line_patterns`, a subcategory's `projection`, `cut` and `pattern`, whether its void cuts were measured (`cuts_measured`)
+/// and whether it is cut in views (`cut_in_views`).
+pub const STYLES_FORMAT: u32 = 25;
+/// A family from Revit that stays parametric: references, dimensions, nested parts, a catalog, blends, sweeps, holes, arcs,
+/// Revit's result kept beside it.
+pub const PARAMETRIC_FORMAT: u32 = 24;
+/// A family's forms and symbols of some of its types only, elevation symbols, traced outlines, a cut and text parameters.
+pub const TYPES_FORMAT: u32 = 23;
+/// A family's forms and symbols that say which views and detail levels draw them (Visibility Settings). An older file has its
+/// swinging door families' leaves drawn open as it is read ([`crate::family::Family::leaves_drawn_open`]).
+pub const LEAF_FORMAT: u32 = 22;
+/// A page of a PDF drawn from its lines, whose layers a view or a template may hide. An older file can't name Imported
+/// Categories as a group a template controls ([`Model::implied_imports`]).
+pub const PDF_FORMAT: u32 = 21;
+/// Images, and a door's or a window's To Room kept against its swing.
+pub const IMAGES_FORMAT: u32 = 20;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -423,16 +354,6 @@ pub struct RoomSeparator {
     pub level: Guid,
     pub start: P2,
     pub end: P2,
-}
-
-/// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PropertyLine {
-    #[serde(default)]
-    pub name: String,
-    pub level: Guid,
-    pub points: Vec<P2>,
 }
 
 /// A reinforcing bar: a round bar of `diameter` mm bent along `path` (mm: x east, y north, z over `level`), of steel `grade`. It
@@ -1488,21 +1409,13 @@ pub struct Room {
     pub point: P2,
     pub name: String,
     pub number: String,
-<<<<<<< HEAD
     /// Revit's Occupancy: what the room is used for (a bedroom, an office, a kitchen), as the brief and the codes name its use;
     /// empty when not said.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub occupancy: String,
-    /// What it is filled with on plans, red, green and blue: none, no fill.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-||||||| 445c3dcfb
-    /// What it is filled with on plans, red, green and blue: none, no fill.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-=======
     /// What a file from before format 20 holds, a colour of the room's own on plans: `Model::migrate` moves it to a room
     /// type (`RoomType::colour`), so a room of the project has none, and `Model::check` refuses one.
     #[serde(default, skip_serializing)]
->>>>>>> bim-par-upstream-moved-s1b
     pub colour: Option<[u8; 3]>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1672,18 +1585,14 @@ pub enum Face {
     Right,
     Start,
     End,
-<<<<<<< HEAD
     /// A wall's core centre line, its core's exterior face and its core's interior face: the core runs from its first structure
     /// layer to its last, so a wall has these only when it has such a layer that does not fill all of it. New in file format 19.
     CoreCentre,
     CoreLeft,
     CoreRight,
-||||||| 445c3dcfb
-=======
     /// A stair's edge seen in plan, by its place in [`crate::stairs::reference_edges`]: a run's side or end, a riser, a
     /// landing's edge.
     Edge(u32),
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Face {
@@ -1717,14 +1626,10 @@ impl Face {
             Face::Right => "right face",
             Face::Start => "start",
             Face::End => "end",
-<<<<<<< HEAD
             Face::CoreCentre => "core centre line",
             Face::CoreLeft => "core left face",
             Face::CoreRight => "core right face",
-||||||| 445c3dcfb
-=======
             Face::Edge(_) => "edge",
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 }
@@ -2860,18 +2765,6 @@ pub struct Stair {
     pub tread: f64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub landings: Vec<Landing>,
-<<<<<<< HEAD
-    /// Revit's stair by component: its runs as drawn (`flights`: `elements` gives `runs` as laid out, for every stair), each from the middle of its first riser to the middle of its last, in
-    /// the order they climb, each of its own width and number of risers ([`StairRun`]). Then `start`, `angle` and `width`
-    /// are the first run's, `landings` is empty, and its risers are the runs' together, the rise shared out evenly.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub flights: Vec<StairRun>,
-    /// Its landings as Revit's sketched landings, with `runs`: each an outline in plan, at the top of the run before it (the
-    /// first after the first run, and so on).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sketched: Vec<Vec<P2>>,
-||||||| 445c3dcfb
-=======
     /// The line `start` is on: the stair's left edge, its middle or its right edge.
     #[serde(default, skip_serializing_if = "StairLine::is_centre")]
     pub line: StairLine,
@@ -2897,7 +2790,15 @@ pub struct Stair {
     /// Edges of its landings moved out (or in) from where its layout puts them: an edge no step stands on, of a landing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub edges: Vec<LandingEdge>,
->>>>>>> bim-par-upstream-moved-s1b
+    /// Revit's stair by component: its runs as drawn (`flights`: `elements` gives `runs` as laid out, for every stair), each from the middle of its first riser to the middle of its last, in
+    /// the order they climb, each of its own width and number of risers ([`StairRun`]). Then `start`, `angle` and `width`
+    /// are the first run's, `landings` is empty, and its risers are the runs' together, the rise shared out evenly.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flights: Vec<StairRun>,
+    /// Its landings as Revit's sketched landings, with `runs`: each an outline in plan, at the top of the run before it (the
+    /// first after the first run, and so on).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sketched: Vec<Vec<P2>>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3482,7 +3383,6 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? w.attach_base { f(g) }
             }
             Element::Floor(Floor { level, .. }) | Element::Ceiling(Ceiling { level, .. }) => f(level),
-<<<<<<< HEAD
             Element::Toposolid(Floor { level, excavated_by, .. }) => {
                 f(level);
                 for g in excavated_by {
@@ -3496,13 +3396,7 @@ macro_rules! visit_refs {
             Element::Mullion(x) => f(& $($m)? x.host),
             Element::CurtainGrid(x) => f(& $($m)? x.host),
             Element::WallOpening(x) => f(& $($m)? x.host),
-            Element::SurveyPoint(_) | Element::ProjectBasePoint(_) => {}
-            Element::Room(Room { level, top_level, .. }) => {
-||||||| 445c3dcfb
-            Element::Room(Room { level, top_level, .. }) => {
-=======
             Element::Room(Room { level, top_level, floor, ceiling, .. }) => {
->>>>>>> bim-par-upstream-moved-s1b
                 f(level);
                 if let Some(g) = top_level { f(g) }
                 if let Finish::Connected(g) = floor { f(g) }
@@ -3572,7 +3466,6 @@ macro_rules! visit_refs {
             }
             Element::Image(im) => f(& $($m)? im.view),
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
-            Element::PropertyLine(pl) => f(& $($m)? pl.level),
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
                 for g in & $($m)? c.devices {
@@ -3606,7 +3499,6 @@ pub enum Element {
     /// A room separation line: it bounds rooms and builds nothing.
     #[serde(rename = "roomseparator")]
     RoomSeparator(RoomSeparator),
-    PropertyLine(PropertyLine),
     Dimension(Dimension),
     /// A dimension in a 3D view, between points or edges of the model.
     Dimension3D(Dimension3D),
@@ -3659,7 +3551,6 @@ pub enum Element {
     PointCloud(PointCloud),
     /// A CAD drawing placed in the model.
     CadImport(CadImport),
-<<<<<<< HEAD
     /// A raster image or a PDF page placed in one view; of Revit's Raster Images.
     Image(crate::raster::ImageInstance),
     /// An element of the site and masterplan: a lane, a lawn, a pond, a tree, a car park… (`masterplan.rs`).
@@ -3673,12 +3564,6 @@ pub enum Element {
     /// Revit's Sub-division: a part of a toposolid's top of a type of its own, raised or sunk (`ground.rs`).
     #[serde(rename = "subdivision")]
     SubDivision(crate::ground::SubDivision),
-    /// Revit's Survey Point: where the project is on the survey (its shared coordinates).
-    #[serde(rename = "surveypoint")]
-    SurveyPoint(crate::ground::BasePoint),
-    /// Revit's Project Base Point: a reference point of the project, and the angle to true north.
-    #[serde(rename = "projectbasepoint")]
-    ProjectBasePoint(crate::ground::BasePoint),
     /// Revit's Curtain Panel: a panel a curtain wall fills a cell of its grid with (`curtain.rs`).
     CurtainPanel(crate::curtain::Panel),
     /// Revit's Curtain Wall Mullion: on a segment of a curtain wall's grid line.
@@ -3688,8 +3573,6 @@ pub enum Element {
     /// Revit's Wall Opening: a rectangle cut through a wall (`WallOpening`).
     #[serde(rename = "wallopening")]
     WallOpening(WallOpening),
-||||||| 445c3dcfb
-=======
     /// An electrical circuit: devices on a distribution board, behind one breaker.
     Circuit(crate::electrical::Circuit),
     /// A distribution board's load schedule, a view of its own.
@@ -3697,7 +3580,6 @@ pub enum Element {
     /// The project's information (Revit's Project Information): one in a project at most.
     #[serde(rename = "project")]
     ProjectInfo(crate::project_info::ProjectInfo),
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Element {
@@ -3711,8 +3593,6 @@ impl Element {
             | Element::SubDivision(crate::ground::SubDivision { params, .. })
             | Element::CurtainPanel(crate::curtain::Panel { params, .. })
             | Element::Mullion(crate::curtain::Mullion { params, .. })
-            | Element::SurveyPoint(crate::ground::BasePoint { params, .. })
-            | Element::ProjectBasePoint(crate::ground::BasePoint { params, .. })
             | Element::Ceiling(Ceiling { params, .. })
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
@@ -3726,16 +3606,10 @@ impl Element {
             | Element::Component(Component { params, .. })
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
-<<<<<<< HEAD
             | Element::Railing(Railing { params, .. })
+            | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. })
             | Element::WallOpening(WallOpening { params, .. }) => Some(params),
             Element::Site(s) => Some(&s.params),
-||||||| 445c3dcfb
-            | Element::Railing(Railing { params, .. }) => Some(params),
-=======
-            | Element::Railing(Railing { params, .. })
-            | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
->>>>>>> bim-par-upstream-moved-s1b
             _ => None,
         }
     }
@@ -3750,8 +3624,6 @@ impl Element {
             | Element::SubDivision(crate::ground::SubDivision { params, .. })
             | Element::CurtainPanel(crate::curtain::Panel { params, .. })
             | Element::Mullion(crate::curtain::Mullion { params, .. })
-            | Element::SurveyPoint(crate::ground::BasePoint { params, .. })
-            | Element::ProjectBasePoint(crate::ground::BasePoint { params, .. })
             | Element::Ceiling(Ceiling { params, .. })
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
@@ -3765,16 +3637,10 @@ impl Element {
             | Element::Component(Component { params, .. })
             | Element::Stair(Stair { params, .. })
             | Element::Ramp(Ramp { params, .. })
-<<<<<<< HEAD
             | Element::Railing(Railing { params, .. })
+            | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. })
             | Element::WallOpening(WallOpening { params, .. }) => Some(params),
             Element::Site(s) => Some(&mut s.params),
-||||||| 445c3dcfb
-            | Element::Railing(Railing { params, .. }) => Some(params),
-=======
-            | Element::Railing(Railing { params, .. })
-            | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
->>>>>>> bim-par-upstream-moved-s1b
             _ => None,
         }
     }
@@ -3910,12 +3776,8 @@ impl Element {
             Element::Link(_) => "link",
             Element::PointCloud(_) => "pointcloud",
             Element::CadImport(_) => "cadimport",
-<<<<<<< HEAD
             Element::Image(_) => "image",
-||||||| 445c3dcfb
-=======
             Element::ProjectInfo(_) => crate::project_info::CATEGORY,
->>>>>>> bim-par-upstream-moved-s1b
             Element::Schedule(_) => "schedule",
             Element::View3D(_) => "view3d",
             Element::PlanView(_) => "planview",
@@ -3931,7 +3793,6 @@ impl Element {
             Element::Window(_) => "window",
             Element::Room(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
-            Element::PropertyLine(_) => "propertyline",
             Element::Rebar(_) => "rebar",
             Element::Dimension(_) => "dimension",
             Element::Dimension3D(_) => "dimension3d",
@@ -3964,8 +3825,6 @@ impl Element {
             Element::PropertyLine(_) => "propertyline",
             Element::Toposolid(_) => "toposolid",
             Element::SubDivision(_) => "subdivision",
-            Element::SurveyPoint(_) => "surveypoint",
-            Element::ProjectBasePoint(_) => "projectbasepoint",
             Element::CurtainPanel(_) => "curtainpanel",
             Element::Mullion(_) => "mullion",
             Element::CurtainGrid(_) => "curtaingrid",
@@ -4646,14 +4505,10 @@ pub struct ColumnType {
     pub depth: f64,
     #[serde(default)]
     pub round: bool,
-<<<<<<< HEAD
     #[serde(default, skip_serializing_if = "crate::type_data::TypeIdentity::is_empty")]
     pub identity: crate::type_data::TypeIdentity,
-||||||| 445c3dcfb
-=======
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A run's type: a section `width` across by `depth` deep, or round, `width` across; made of `material` (one of the
@@ -4667,14 +4522,10 @@ pub struct RunType {
     pub round: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
-<<<<<<< HEAD
     #[serde(default, skip_serializing_if = "crate::type_data::TypeIdentity::is_empty")]
     pub identity: crate::type_data::TypeIdentity,
-||||||| 445c3dcfb
-=======
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<Profile>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
@@ -5002,13 +4853,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-<<<<<<< HEAD
-pub const PARAMETER_CATEGORIES: [&str; 33] = [
-||||||| 445c3dcfb
-pub const PARAMETER_CATEGORIES: [&str; 25] = [
-=======
-pub const PARAMETER_CATEGORIES: [&str; 26] = [
->>>>>>> bim-par-upstream-moved-s1b
+pub const PARAMETER_CATEGORIES: [&str; 34] = [
     "wall",
     "floor",
     "ceiling",
@@ -5034,7 +4879,6 @@ pub const PARAMETER_CATEGORIES: [&str; 26] = [
     "downconductor",
     "groundconductor",
     "cable",
-<<<<<<< HEAD
     // The site's, as Revit allows project parameters on them: a plot's source, an edge's notes.
     "toposolid",
     "propertyline",
@@ -5046,29 +4890,18 @@ pub const PARAMETER_CATEGORIES: [&str; 26] = [
     "mullion",
     // Revit's Wall Opening.
     "wallopening",
-||||||| 445c3dcfb
-=======
     "project",
->>>>>>> bim-par-upstream-moved-s1b
 ];
 
 impl ProjectParameter {
     /// Whether `v` is a value it holds.
     pub fn holds(&self, v: &serde_json::Value) -> bool {
         match self.kind {
-<<<<<<< HEAD
             ParameterKind::Text => v.as_str().is_some_and(|t| t.len() <= MAX_PARAMETER_TEXT),
-            ParameterKind::Number | ParameterKind::Length => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
-||||||| 445c3dcfb
-            ParameterKind::Text => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
-            ParameterKind::Number | ParameterKind::Length => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
-=======
-            ParameterKind::Text => v.as_str().is_some_and(|t| t.chars().count() <= MAX_TEXT),
             ParameterKind::Number | ParameterKind::Length | ParameterKind::Area | ParameterKind::Volume | ParameterKind::Angle => {
                 v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
             }
             ParameterKind::Integer => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD && x.fract() == 0.0),
->>>>>>> bim-par-upstream-moved-s1b
             ParameterKind::YesNo => v.is_boolean(),
         }
     }
@@ -5090,7 +4923,7 @@ impl ProjectParameter {
                 return Err(format!("it has a set for {c}s, which it isn't for"));
             }
             named(&format!("the set for {c}s"), set)?;
-            if !crate::ifc::foreign_set(set) {
+            if !crate::ifc_classes::foreign_set(set) {
                 return Err(format!("BIMCraft reads `{set}` into fields of its own; put {c}s' values in another set"));
             }
         }
@@ -13753,3 +13586,7 @@ pub fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
 #[cfg(test)]
 #[path = "model_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model_elements_tests.rs"]
+mod elements_tests;
