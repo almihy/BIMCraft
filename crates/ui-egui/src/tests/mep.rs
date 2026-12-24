@@ -753,29 +753,6 @@ fn an_older_components_override_is_the_rows_of_the_family_categories() {
     assert!(!g.categories.contains_key("component") && !g.hides("lighting") && g.hides("outlet"), "{g:?}");
     assert!(drawn_of(&h, lamp) > 0 && drawn_of(&h, outlet) == 0);
 }
-<<<<<<< HEAD
-||||||| 445c3dcfb
-
-#[test]
-fn an_older_components_override_is_the_rows_of_the_family_categories_in_rev() {
-    an_older_components_override_is_the_rows_of_the_family_categories(app(FIXTURES_PLAN));
-}
-
-#[test]
-fn an_older_components_override_is_the_rows_of_the_family_categories_in_bimcraft() {
-    an_older_components_override_is_the_rows_of_the_family_categories(bimcraft(FIXTURES_PLAN));
-}
-=======
-
-#[test]
-fn an_older_components_override_is_the_rows_of_the_family_categories_in_rev() {
-    an_older_components_override_is_the_rows_of_the_family_categories(app(FIXTURES_PLAN));
-}
-
-#[test]
-fn an_older_components_override_is_the_rows_of_the_family_categories_in_bimcraft() {
-    an_older_components_override_is_the_rows_of_the_family_categories(bimcraft(FIXTURES_PLAN));
-}
 
 /// A distribution board placed by command, and selected.
 fn board_selected(h: &mut Harness<BimApp>, at: [i32; 2]) -> Id {
@@ -1012,4 +989,3 @@ fn the_panel_schedule_edits_its_circuits_in_place_and_marks_slots_as_spares_and_
     h.run();
     assert_eq!(circuit_of(&h, circuit).map(|c| c.number), Some(1));
 }
->>>>>>> bim-par-upstream-moved-s1b

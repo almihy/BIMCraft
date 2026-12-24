@@ -262,7 +262,6 @@ fn a_click_on_the_triad_never_reaches_the_model_behind_it() {
 
 #[test]
 fn a_drag_that_begins_on_the_triad_does_not_orbit_the_view() {
-<<<<<<< HEAD
     let mut h = three_d();
     let before = camera(&h);
     let from = h.state().triad_empty().expect("a place with no end");
@@ -272,31 +271,6 @@ fn a_drag_that_begins_on_the_triad_does_not_orbit_the_view() {
     let start = h.state().orbit.rect.center();
     drag_screen(&mut h, start, start + vec2(60.0, 0.0), PointerButton::Primary);
     assert_ne!(camera(&h).azimuth, before.azimuth, "the view still orbits");
-||||||| 445c3dcfb
-    for rev in [true, false] {
-        let mut h = three_d(rev);
-        let before = camera(&h);
-        let from = h.state().triad_empty().expect("a place with no end");
-        drag_screen(&mut h, from, from + vec2(-120.0, 90.0), PointerButton::Primary);
-        assert_eq!(camera(&h), before, "rev {rev}: the triad took the drag");
-        // A drag elsewhere still orbits.
-        let start = h.state().orbit.rect.center();
-        drag_screen(&mut h, start, start + vec2(60.0, 0.0), PointerButton::Primary);
-        assert_ne!(camera(&h).azimuth, before.azimuth, "rev {rev}: the view still orbits");
-    }
-=======
-    for rev in [true, false] {
-        let mut h = three_d(rev);
-        let before = camera(&h);
-        let from = h.state().triad_empty().expect("a place with no end");
-        drag_screen(&mut h, from, from + vec2(-120.0, 90.0), PointerButton::Primary);
-        assert_eq!(camera(&h), before, "rev {rev}: the triad took the drag");
-        // A drag elsewhere still orbits.
-        let start = h.state().orbit.rect.center();
-        orbit_screen(&mut h, start, start + vec2(60.0, 0.0));
-        assert_ne!(camera(&h).azimuth, before.azimuth, "rev {rev}: the view still orbits");
-    }
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 #[test]

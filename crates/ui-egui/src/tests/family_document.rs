@@ -18,17 +18,15 @@ fn associate(h: &mut Harness<BimApp>, label: &str) {
 
 #[test]
 fn conventional_family_opens_as_a_document_in_both_profiles() {
-    for profile in [crate::style::Profile::Rev, crate::style::Profile::BimCraft] {
-        let mut h = harness("", 0.25, profile);
-        h.set_size(vec2(1600.0, 800.0));
-        h.state_mut().edit_family("Table");
-        h.run();
-        assert!(h.query_by_label("Load into Project").is_some(), "the family document owns the ribbon");
-        assert!(h.query_by_label("Load into Project and Close").is_some());
-        assert!(h.query_by_label("Family Category and Parameters").is_some());
-        assert!(h.query_by_label("Family Types").is_some());
-        assert!(h.query_by_label("Close Family").is_some());
-    }
+    let mut h = app("");
+    h.set_size(vec2(1600.0, 800.0));
+    h.state_mut().edit_family("Table");
+    h.run();
+    assert!(h.query_by_label("Load into Project").is_some(), "the family document owns the ribbon");
+    assert!(h.query_by_label("Load into Project and Close").is_some());
+    assert!(h.query_by_label("Family Category and Parameters").is_some());
+    assert!(h.query_by_label("Family Types").is_some());
+    assert!(h.query_by_label("Close Family").is_some());
 }
 
 #[test]

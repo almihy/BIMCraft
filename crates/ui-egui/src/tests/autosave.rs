@@ -1,14 +1,6 @@
 use super::*;
-<<<<<<< HEAD
-use bimcraft_core::autosave::backup_path;
-use web_time::{Duration, Instant};
-||||||| 445c3dcfb
-use bimcraft_core::autosave::backup_path;
-use std::time::{Duration, Instant};
-=======
 use bimcraft_core::autosave::{backup_path, old_backup_path};
-use std::time::{Duration, Instant};
->>>>>>> bim-par-upstream-moved-s1b
+use web_time::{Duration, Instant};
 
 fn enable(h: &mut Harness<BimApp>, root: &std::path::Path) {
     let ctx = h.ctx.clone();

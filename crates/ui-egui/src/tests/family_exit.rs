@@ -28,12 +28,11 @@ const TYPES: [(&str, f64, f64); 3] = [("900 x 1200", 900.0, 1200.0), ("1200 x 15
 /// The frame's members, in mm: how far inside the opening its inner lines are.
 const MEMBER: f64 = 50.0;
 
-/// The project in the window, in Rev, as large as the views need.
+/// The project in the window, as large as the views need.
 fn project() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(PROJECT).unwrap();
-    let mut app = BimApp::new(s);
-    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let app = BimApp::new(s);
     let mut h = Harness::builder()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)
@@ -557,6 +556,8 @@ fn built(h: &Harness<BimApp>, wall: Id, window: Id, w: f64, ht: f64) {
         width: 1000,
         height: 1000,
         lens: None,
+        shift: [0.0, 0.0],
+        clip: None,
     };
     let img = scene.render(&cam, &[]);
     let at = |x: f64, z: f64| {

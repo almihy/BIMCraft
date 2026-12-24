@@ -45,16 +45,11 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
-<<<<<<< HEAD
-/// One of Manage > Additional Settings' dialogs (Line Weights, Line Styles, Line Patterns, Fill Patterns), from its list.
-||||||| 445c3dcfb
-/// One of Manage > Annotation Settings' dialogs (Line Weights, Line Styles, Line Patterns, Fill Patterns), from its list.
-=======
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     press(h, "File");
     // A submenu's label carries its arrow.
-    press(h, &format!("{menu} ⏵"));
+    press(h, &format!("{menu} ›"));
     press(h, item);
 }
 
@@ -79,8 +74,7 @@ fn new_project(h: &mut Harness<BimApp>) {
     file_menu(h, "New", &format!("Project {n}"));
 }
 
-/// One of Manage > Annotation Settings' dialogs (Line Weights, Line Styles, Line Patterns, Fill Patterns), from its list.
->>>>>>> bim-par-upstream-moved-s1b
+/// One of Manage > Additional Settings' dialogs (Line Weights, Line Styles, Line Patterns, Fill Patterns), from its list.
 fn annotation(h: &mut Harness<BimApp>, item: &str) {
     if h.query_by_label("Additional Settings").is_none() {
         press(h, "Manage");
@@ -322,12 +316,15 @@ fn key(h: &mut Harness<BimApp>, k: Key) {
     h.run();
 }
 
-/// Letters typed over the view: a two-letter shortcut.
-/// `letters` typed with Ctrl held, as BIMCraft's shortcuts are, all in one go.
+/// Letters typed over the view: a two-letter shortcut. Over a family's document they are typed with Ctrl held, all in one go.
 fn shortcut(h: &mut Harness<BimApp>, letters: &str) {
-    let keys: Vec<Key> = letters.chars().filter_map(|c| Key::from_name(&c.to_ascii_uppercase().to_string())).collect();
-    assert_eq!(keys.len(), letters.chars().count(), "every letter of {letters} is a key");
-    h.key_combination_modifiers(Modifiers::COMMAND, &keys);
+    if h.state().active_family().is_some() {
+        let keys: Vec<Key> = letters.chars().filter_map(|c| Key::from_name(&c.to_ascii_uppercase().to_string())).collect();
+        assert_eq!(keys.len(), letters.chars().count(), "every letter of {letters} is a key");
+        h.key_combination_modifiers(Modifiers::COMMAND, &keys);
+    } else {
+        h.event(Event::Text(letters.into()));
+    }
     h.run();
 }
 
@@ -1125,7 +1122,6 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     }
     use crate::lang::Lang;
     // Names the catalogs don't have yet: KS shows them in English until a translator gives them, as any missing translation.
-<<<<<<< HEAD
     let awaiting = [
         "Graphic Display Options",
         "Select All Instances in Entire Project",
@@ -1134,13 +1130,14 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Snap to Remote Objects",
         "Snap to Point Clouds",
         "Close Open Loop",
+        "Pin",
+        "Unpin",
+        "Co-Work",
+        "Building Codes",
+        "Code Check",
+        "Convert to Sketch",
+        "Separate Storeys",
     ];
-||||||| 445c3dcfb
-    let awaiting = ["Graphic Display Options"];
-=======
-    let awaiting =
-        ["Graphic Display Options", "Pin", "Unpin", "Co-Work", "Building Codes", "Code Check", "Convert to Sketch", "Separate Storeys"];
->>>>>>> bim-par-upstream-moved-s1b
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
         for l in [Lang::Portuguese, Lang::Spanish] {
             assert!(crate::lang::translated_in(l, name).is_some(), "{name} in {l:?}");
@@ -1244,40 +1241,20 @@ fn saving_writes_the_project_and_exports_by_extension() {
 }
 
 #[test]
-<<<<<<< HEAD
 fn file_export_lists_the_3d_scene_as_gltf_and_an_export_leaves_the_project_unsaved() {
     let mut h = app(SAMPLE);
     press(&mut h, "File");
     // The submenu's label carries its arrow too.
     h.get_by_label_contains("Export").click();
     h.run();
-    assert!(h.query_by_label("3D Scene as glTF…").is_some(), "File > Export lists glTF");
-||||||| 445c3dcfb
-fn file_export_lists_the_3d_scene_as_gltf_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
-        press(&mut h, "File");
-        // The submenu's label carries its arrow too.
-        h.get_by_label_contains("Export").click();
-        h.run();
-        assert!(h.query_by_label("3D Scene as glTF…").is_some(), "{name}: File > Export lists glTF");
+    for item in ["Export…", "Publisher…", "Print Set…"] {
+        // Export…'s label carries its shortcut too.
+        assert!(h.query_all_by_label_contains(item).next().is_some(), "File > Export lists {item}");
     }
-=======
-fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
-        press(&mut h, "File");
-        // The submenu's label carries its arrow too.
-        h.get_by_label_contains("Export").click();
-        h.run();
-        for item in ["Export…", "Publisher…", "Print Set…"] {
-            // Export…'s label carries its shortcut too.
-            assert!(h.query_all_by_label_contains(item).next().is_some(), "{name}: File > Export lists {item}");
-        }
-        // The exports that saved at once with the defaults are gone: the dialog and the Publisher write them.
-        for gone in ["IFC…", "View as PNG…", "Plan as SVG…", "Sheets as PDF…", "3D Scene as glTF…", "Print Sets…"] {
-            assert!(h.query_by_label(gone).is_none(), "{name}: File > Export no longer lists {gone}");
-        }
+    // The exports that saved at once with the defaults are gone: the dialog and the Publisher write them.
+    for gone in ["IFC…", "View as PNG…", "Plan as SVG…", "Sheets as PDF…", "3D Scene as glTF…", "Print Sets…"] {
+        assert!(h.query_by_label(gone).is_none(), "File > Export no longer lists {gone}");
     }
->>>>>>> bim-par-upstream-moved-s1b
     let mut h = app(SAMPLE);
     let dir = std::env::temp_dir().join(format!("bimcraft-ui-gltf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1903,21 +1880,9 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
     let style = |h: &Harness<BimApp>| Look::of_3d(&h.state().session.model).style();
     press(&mut h, "Default 3D View");
     assert_eq!(h.state().sheet, Sheet::View3D);
-<<<<<<< HEAD
-    // Shaded until told otherwise; a 3D view has no scale, and has a detail level, as Revit's bar.
-||||||| 445c3dcfb
-    // Shaded until told otherwise; a 3D view has no scale or detail level.
-=======
-    // Shaded until told otherwise; a 3D view has no scale, and (F8) has a detail level, which a family's forms read.
->>>>>>> bim-par-upstream-moved-s1b
+    // Shaded until told otherwise; a 3D view has no scale, and has a detail level, as Revit's bar, which a family's forms read.
     assert!(painted_text(&h).contains(&"Shaded".to_string()));
-<<<<<<< HEAD
-    assert!(h.query_by_label("Scale").is_none() && h.query_by_label("Detail Level").is_some());
-||||||| 445c3dcfb
-    assert!(h.query_by_label("Scale").is_none() && h.query_by_label("Detail Level").is_none());
-=======
     assert!(h.query_by_label("Scale").is_none() && h.query_all_by_label("Detail Level").count() > 0);
->>>>>>> bim-par-upstream-moved-s1b
     pick(&mut h, Role::Button, "Visual Style");
     press(&mut h, "Wireframe");
     assert_eq!(style(&h), VisualStyle::Wireframe);
@@ -2074,16 +2039,8 @@ fn a_door_pointed_at_a_wall_shows_how_far_it_stands_from_the_ends() {
     let Some(Element::Door(o)) = m.elements.values().find(|e| matches!(e, Element::Door(_))) else { panic!("no door") };
     let ctx = egui::Context::default();
     let painter = egui::Painter::new(ctx, egui::LayerId::background(), egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)));
-<<<<<<< HEAD
-    let v = bimcraft_core::render::View { scale: 0.06, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
-    let spans: Vec<String> = crate::canvas::opening_dimensions(&painter, &m, &v, o, 0.0).into_iter().map(|(_, text, _)| text).collect();
-||||||| 445c3dcfb
-    let v = bimcraft_core::render::View { scale: 0.06, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
-    let spans: Vec<String> = crate::canvas::opening_dimensions(&painter, &m, &v, o).into_iter().map(|(_, text, _)| text).collect();
-=======
     let v = bimcraft_core::render::View { angle: 0.0, scale: 0.06, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
-    let spans: Vec<String> = crate::canvas::opening_dimensions(&painter, &m, &v, o).into_iter().map(|(_, text, _)| text).collect();
->>>>>>> bim-par-upstream-moved-s1b
+    let spans: Vec<String> = crate::canvas::opening_dimensions(&painter, &m, &v, o, 0.0).into_iter().map(|(_, text, _)| text).collect();
     assert_eq!(spans, ["1900", "5900"]);
 }
 
@@ -2386,7 +2343,9 @@ fn in_3d_a_box_from_the_left_picks_what_lies_wholly_inside_and_from_the_right_wh
     let on: Vec<Pos2> = corners.iter().map(|p| h.state().screen3(*p)).collect();
     let (lo, hi) = on.iter().fold((on[0], on[0]), |(lo, hi), p| (lo.min(*p), hi.max(*p)));
     let before = h.state().orbit.camera;
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
     drag_screen(&mut h, lo, hi, PointerButton::Primary);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
     assert_eq!(h.state().selection, [south], "window: wholly inside");
     assert_eq!(h.state().orbit.camera, before);
     key(&mut h, Key::Escape);
@@ -2396,6 +2355,45 @@ fn in_3d_a_box_from_the_left_picks_what_lies_wholly_inside_and_from_the_right_wh
     drag_screen(&mut h, a + vec2(0.0, -10.0), b + vec2(0.0, 10.0), PointerButton::Primary);
     h.event(Event::ModifiersChanged(Modifiers::NONE));
     assert_eq!(h.state().selection, [south], "crossing: what it touches");
+}
+
+#[test]
+fn in_3d_a_shift_drag_boxes_shift_and_the_middle_button_orbit_the_middle_button_pans_and_the_wheel_zooms() {
+    let mut h = app(BOX);
+    press(&mut h, "Default 3D View");
+    let cam = |h: &Harness<BimApp>| h.state().orbit.camera.unwrap();
+    let (start, mid) = (cam(&h), h.state().orbit.rect.center());
+    // Shift and a primary drag are a selection box, as in a plan: the view stays.
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Primary);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    assert_eq!(cam(&h), start, "Shift and the primary button don't turn the view");
+    drag_screen(&mut h, mid, mid + vec2(0.0, 50.0), PointerButton::Middle);
+    let panned = cam(&h);
+    assert!(panned.target != start.target && panned.azimuth == start.azimuth, "{panned:?}");
+    // Shift and the middle button orbit, as in Revit: 100 px to the right turns the model 40°; dragging down looks from higher up.
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Middle);
+    let turned = cam(&h);
+    assert!((turned.azimuth - (start.azimuth - 40.0)).abs() < 0.5 && turned.elevation == start.elevation, "{turned:?}");
+    drag_screen(&mut h, mid, mid + vec2(0.0, 50.0), PointerButton::Middle);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    h.run();
+    let raised = cam(&h);
+    assert!(raised.elevation > turned.elevation + 15.0, "{raised:?}");
+    h.hover_at(mid);
+    h.event(Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, 120.0),
+        phase: TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    h.run();
+    let zoomed = cam(&h);
+    assert!(zoomed.scale > raised.scale * 1.2, "{zoomed:?}");
+    // Zoom to Fit: the whole model again, from where the camera is now.
+    press(&mut h, "Zoom to Fit");
+    assert!(cam(&h).scale < zoomed.scale && cam(&h).azimuth == zoomed.azimuth);
 }
 
 #[test]
@@ -2430,17 +2428,11 @@ fn the_elevation_tool_looks_at_the_wall_clicked_and_turns_round_when_dragged_pas
     let mut h = app(BOX);
     press(&mut h, "View");
     press(&mut h, "Elevation");
-<<<<<<< HEAD
-    click(&mut h, P2(4000.0, 6500.0));
-||||||| 445c3dcfb
-    click(&mut h, P2(4000.0, 7000.0));
-=======
     // Beside the building there is nothing to look at: no elevation.
     click(&mut h, P2(4000.0, 9000.0));
     assert!(ids(&h, "elevation").is_empty());
     // The north wall, clicked on its outer half: the mark stands 1.5 m outside its centre line, looking south at it.
     click(&mut h, P2(4000.0, 6050.0));
->>>>>>> bim-par-upstream-moved-s1b
     let made = ids(&h, "elevation");
     assert_eq!(made.len(), 1);
     assert_eq!((field(&h, made[0], "name"), field(&h, made[0], "looking")), (json!("Elevation 1"), json!([0.0, -1.0])));
@@ -2463,6 +2455,17 @@ fn the_elevation_tool_looks_at_the_wall_clicked_and_turns_round_when_dragged_pas
     drag(&mut h, P2(1000.0, 4500.0), P2(1300.0, 2500.0));
     assert_eq!(mid(&h), P2(4000.0, 2500.0));
     assert_eq!(field(&h, made[0], "mark"), json!([4000.0, 4000.0]));
+}
+
+#[test]
+fn the_elevation_tool_looks_at_the_building_from_where_it_is_clicked() {
+    let mut h = app(BOX);
+    press(&mut h, "View");
+    press(&mut h, "Elevation");
+    click(&mut h, P2(4000.0, 6500.0));
+    let made = ids(&h, "elevation");
+    assert_eq!((field(&h, made[0], "name"), field(&h, made[0], "looking")), (json!("North"), json!([0.0, -1.0])));
+    assert!(h.query_by_label("Elevations (Building Elevation)").is_some());
 }
 
 #[test]
@@ -2841,6 +2844,21 @@ fn a_stair_run_ends_where_clicked_and_the_next_goes_on_from_the_corner() {
 }
 
 #[test]
+fn a_stair_run_ends_where_clicked_and_the_next_turns_toward_the_third_click() {
+    let mut h = app(BOX);
+    tool(&mut h, "Stair");
+    press(&mut h, "Railings");
+    // 7 treads north: 8 risers, 9 to go; then to the right of the landing.
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(1000.0, 2960.0));
+    assert!(ids(&h, "stair").is_empty(), "risers are left: the next run waits");
+    click(&mut h, P2(3000.0, 3500.0));
+    let st = ids(&h, "stair");
+    assert_eq!((st.len(), field(&h, st[0], "landings")), (1, json!([{"at": 8.0, "turn": -90.0}])));
+    assert!(ids(&h, "railing").is_empty(), "Railings off");
+}
+
+#[test]
 fn ramps_climb_at_the_options_bars_slope_and_turn_at_landings() {
     let mut h = app(BOX);
     tool(&mut h, "Ramp");
@@ -2953,7 +2971,7 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent ⏵".
+/// File > Open Recent: a submenu's label reads out its arrow too, "Open Recent ›".
 fn open_recent(h: &mut Harness<BimApp>) {
     h.get_by_label_contains("Open Recent").click();
     h.run();
@@ -5137,6 +5155,8 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
         a.0.0, a.0.1, a.1.0, a.1.1, b.0.0, b.0.1, b.1.0, b.1.1
     ));
     h.state_mut().snaps.mark_on_hover = false;
+    // The guides are the drawing's own context's: the mark, not every wall of the model, lines up.
+    h.state_mut().snaps.guides_from_whole_model = false;
     tool(&mut h, "Wall");
     click(&mut h, start_face);
     let view = match h.state().sheet {
@@ -5258,6 +5278,9 @@ fn a_guide_is_entered_at_8_px_and_left_at_12() {
 fn a_grid_near_the_cursor_lends_a_guide_until_its_switch_is_off() {
     use bimcraft_core::alignment::AlignmentAxis;
     let mut h = app("grid {\"start\": [0, 0], \"end\": [0, 5000]}");
+    // The grids lend guides once asked: off to begin with, when the guides are the whole model's.
+    h.state_mut().snaps.guides_from_grids = true;
+    h.state_mut().snaps.guides_from_whole_model = false;
     let (level, scale) = {
         let m = &h.state().session.model;
         let level = m.levels()[0].0;
@@ -5398,6 +5421,8 @@ fn a_wall_swept_over_is_marked_once() {
         let id = ids(&h, "wall")[0];
         bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"))
     };
+    // Resting the pointer marks nothing until asked to.
+    h.state_mut().snaps.mark_on_hover = true;
     tool(&mut h, "Wall");
     let view = match h.state().sheet {
         crate::Sheet::Plan(id) | crate::Sheet::Ceiling(id) => id,
@@ -5460,7 +5485,7 @@ fn manage_snaps_picks_the_guide_style() {
     assert!(h.query_by_label("Guide style").is_some());
     choose(&mut h, "Guide style", "Classic");
     assert_eq!(h.state().guide_style, GuideStyle::Classic);
-    press(&mut h, "Close");
+    press(&mut h, "OK");
     assert_eq!(h.state().guide_style, GuideStyle::Classic, "kept when the window closes");
 }
 
@@ -7293,14 +7318,6 @@ fn a_tool_with_choices_of_its_own_opens_them_from_a_panels_list() {
     assert!(!egui::Popup::is_any_open(&h.ctx), "the list and its choices close with it");
 }
 
-<<<<<<< HEAD
-/// UN (Project Units) at the least a window can be: the tool is a small icon on the ribbon, or in its panel's list, which the
-/// shortcut then opens; the first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the
-/// next.
-||||||| 445c3dcfb
-/// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
-/// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
-=======
 /// Manage > Project Language lists every language a project can be in, Vietnamese among them as it is in Settings > Language
 /// (#367), and picking it puts the project in it.
 #[test]
@@ -7316,9 +7333,9 @@ fn project_language_lists_every_project_language_and_picks_vietnamese() {
     assert_eq!(h.state().session.model.language, Language::Vietnamese);
 }
 
-/// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
-/// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
->>>>>>> bim-par-upstream-moved-s1b
+/// UN (Project Units) at the least a window can be: the tool is a small icon on the ribbon, or in its panel's list, which the
+/// shortcut then opens; the first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the
+/// next.
 #[test]
 fn the_units_shortcut_gets_to_the_choices_in_the_smallest_window_too() {
     let mut h = app(BOX);
@@ -8064,25 +8081,25 @@ component {{\"family\": \"Revit Box\", \"type\": \"A\", \"at\": [3000, 3000]}}"
 fn loading_a_family_the_project_has_asks_whether_to_keep_its_values() {
     let mut h = app(BOX);
     h.state_mut().session.files.give("Revit Box.json", revit_box(750.0).to_string().into_bytes());
-    h.state_mut().load_family_file("Revit Box.json".into());
+    h.state_mut().load_picked_family("Revit Box.json".into());
     h.run();
     assert!(h.query_by_label("Family Already Exists").is_none(), "a family the project hasn't loads at once");
     assert!(h.state().session.model.families.contains_key("Revit Box"));
     h.state_mut().session.execute("family", &json!({"name": "Revit Box", "types": {"A": {"Width": 1600}}})).unwrap();
     let width = |h: &Harness<BimApp>| h.state().session.model.families["Revit Box"].types["A"].get("Width").cloned();
     // Cancel: nothing loaded.
-    h.state_mut().load_family_file("Revit Box.json".into());
+    h.state_mut().load_picked_family("Revit Box.json".into());
     h.run();
     assert!(h.query_by_label_contains("which already exists in this project").is_some());
     press(&mut h, "Cancel");
     assert_eq!(width(&h), Some(json!(1600)));
     // Overwrite the existing version: the project's 1600 kept.
-    h.state_mut().load_family_file("Revit Box.json".into());
+    h.state_mut().load_picked_family("Revit Box.json".into());
     h.run();
     press(&mut h, "Overwrite the existing version");
     assert_eq!(width(&h), Some(json!(1600)));
     // ... and its parameter values: the file's (it says none for A: the parameter's own).
-    h.state_mut().load_family_file("Revit Box.json".into());
+    h.state_mut().load_picked_family("Revit Box.json".into());
     h.run();
     press(&mut h, "Overwrite the existing version and its parameter values");
     assert_eq!(width(&h), None);
@@ -8110,12 +8127,12 @@ fn loading_a_family_that_nests_a_shared_family_the_project_has_asks_which_versio
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(BOX);
     let handle_width = |h: &Harness<BimApp>| h.state().session.model.families["Handle"].forms[0].profile[1][0].clone();
-    h.state_mut().load_family_file(shared_handle_package(dir.path(), "Sample Door A", 50.0));
+    h.state_mut().load_picked_family(shared_handle_package(dir.path(), "Sample Door A", 50.0));
     h.run();
     assert!(h.query_by_label("Family Already Exists").is_none() && h.query_by_label("Shared Family Already Exists").is_none());
     assert_eq!(handle_width(&h), bimcraft_core::family::Expr::Number(50.0));
     // Another door nesting a different Handle: asked; the project's is used.
-    h.state_mut().load_family_file(shared_handle_package(dir.path(), "Sample Door B", 60.0));
+    h.state_mut().load_picked_family(shared_handle_package(dir.path(), "Sample Door B", 60.0));
     h.run();
     assert!(h.query_by_label("Shared Family Already Exists").is_some());
     assert!(h.query_by_label("Overwrite the existing version").is_none(), "the family itself isn't asked: it is new");
@@ -8123,7 +8140,7 @@ fn loading_a_family_that_nests_a_shared_family_the_project_has_asks_which_versio
     assert!(h.state().session.model.families.contains_key("Sample Door B"));
     assert_eq!(handle_width(&h), bimcraft_core::family::Expr::Number(50.0), "the project's version kept");
     // A third: the version it brings replaces it.
-    h.state_mut().load_family_file(shared_handle_package(dir.path(), "Sample Door C", 60.0));
+    h.state_mut().load_picked_family(shared_handle_package(dir.path(), "Sample Door C", 60.0));
     h.run();
     press(&mut h, "Use the version you are loading");
     assert!(h.state().session.model.families.contains_key("Sample Door C"));
@@ -8415,12 +8432,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 
 mod adaptive_modelling;
 mod align;
-<<<<<<< HEAD
 mod arabic;
-||||||| 445c3dcfb
-=======
-mod assistant;
->>>>>>> bim-par-upstream-moved-s1b
 mod autosave;
 mod browser;
 mod cad;
@@ -8432,14 +8444,9 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod control;
-<<<<<<< HEAD
+mod coordinates;
 mod curtain;
 mod curtain_tools;
-||||||| 445c3dcfb
-=======
-mod coordinates;
-mod cowork;
->>>>>>> bim-par-upstream-moved-s1b
 mod dialog;
 mod dimensions;
 mod dims3d;
@@ -8447,14 +8454,10 @@ mod display;
 mod dock;
 mod draw;
 mod electrical;
-<<<<<<< HEAD
-mod fill_rules;
-||||||| 445c3dcfb
-=======
 mod export;
 mod family_formulas;
 mod file_extensions;
->>>>>>> bim-par-upstream-moved-s1b
+mod fill_rules;
 mod fills;
 mod filter;
 mod flip;
@@ -8486,15 +8489,9 @@ mod planviews;
 mod plugins;
 mod popup;
 mod presets;
-<<<<<<< HEAD
-||||||| 445c3dcfb
-mod profile;
-=======
 mod printsets;
-mod profile;
 mod projectinfo;
 mod publisher;
->>>>>>> bim-par-upstream-moved-s1b
 mod purge;
 mod qol;
 mod reinforce;
@@ -9058,7 +9055,6 @@ fn choose_item(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
-<<<<<<< HEAD
 /// The menu's top level, group by group, as `context_items` gives it: each item by its label, a submenu by its name.
 fn menu_order(h: &Harness<BimApp>) -> Vec<Vec<&'static str>> {
     let mut groups = Vec::new();
@@ -9079,77 +9075,16 @@ fn menu_order(h: &Harness<BimApp>) -> Vec<Vec<&'static str>> {
 
 /// Revit's zooming, in the menu of every view but a schedule.
 const ZOOMS: [&str; 5] = ["Zoom In Region", "Zoom Out (2x)", "Zoom To Fit", "Previous Pan/Zoom", "Next Pan/Zoom"];
-||||||| 445c3dcfb
-const MENU: [&str; 8] = ["Cancel", "Zoom to Fit", "Zoom In", "Home View", "Edit Type", "Select All Instances", "Hide Element", "Delete"];
-=======
-const MENU: [&str; 10] =
-    ["Cancel", "Zoom to Fit", "Zoom In", "Home View", "Edit Type", "Select All Instances", "Hide Element", "Delete", "Pin", "Unpin"];
->>>>>>> bim-par-upstream-moved-s1b
 
 #[test]
-<<<<<<< HEAD
 fn a_submenu_is_marked_with_a_glyph_the_interfaces_own_font_draws() {
     // egui's own mark, "⏵", is in egui's symbol face only, which a page's build leaves out: Hide in View showed "?" there.
     let h = app(BOX);
     assert!(h.ctx.fonts_mut(|f| f.has_glyphs(&egui::FontId::proportional(13.0), crate::context::SUBMENU_ARROW)));
     assert_ne!(crate::context::SUBMENU_ARROW, egui::containers::menu::SubMenuButton::RIGHT_ARROW);
-||||||| 445c3dcfb
-fn a_right_click_in_a_plan_opens_a_menu_of_what_the_view_and_the_selection_can_do() {
-    let mut h = app(BOX);
-    // Nothing selected: the view's own items, not the selection's.
-    let at = h.state().screen(P2(4000.0, 3000.0));
-    assert_eq!(offered(&mut h, at, &MENU), ["Cancel", "Zoom to Fit", "Zoom In"]);
-    // Zoom In zooms about the view's middle, and the menu closes.
-    let before = h.state().screen(P2(0.0, 0.0));
-    choose_item(&mut h, "Zoom In");
-    assert_ne!(h.state().screen(P2(0.0, 0.0)), before);
-    assert_eq!(h.query_all_by_label("Zoom Out").count(), 1, "the menu closed: only the navigation bar's");
-    // A wall selected: Edit Type opens its type's properties.
-    let south = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
-    click(&mut h, P2(4000.0, 0.0));
-    assert_eq!(h.state().selection, [south]);
-    let at = h.state().screen(P2(4000.0, 3000.0));
-    assert_eq!(
-        offered(&mut h, at, &MENU),
-        ["Cancel", "Zoom to Fit", "Zoom In", "Edit Type", "Select All Instances", "Hide Element", "Delete"]
-    );
-    choose_item(&mut h, "Edit Type");
-    assert!(h.state().type_dialog.is_some(), "Type Properties is open");
-    assert_eq!(h.state().selection, [south], "a right click leaves the selection as it was");
-=======
-fn a_right_click_in_a_plan_opens_a_menu_of_what_the_view_and_the_selection_can_do() {
-    let mut h = app(BOX);
-    // Nothing selected: the view's own items, not the selection's.
-    let at = h.state().screen(P2(4000.0, 3000.0));
-    assert_eq!(offered(&mut h, at, &MENU), ["Cancel", "Zoom to Fit", "Zoom In"]);
-    // Zoom In zooms about the view's middle, and the menu closes.
-    let before = h.state().screen(P2(0.0, 0.0));
-    choose_item(&mut h, "Zoom In");
-    assert_ne!(h.state().screen(P2(0.0, 0.0)), before);
-    assert_eq!(h.query_all_by_label("Zoom Out").count(), 1, "the menu closed: only the navigation bar's");
-    // A wall selected: Edit Type opens its type's properties.
-    let south = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
-    click(&mut h, P2(4000.0, 0.0));
-    assert_eq!(h.state().selection, [south]);
-    let at = h.state().screen(P2(4000.0, 3000.0));
-    assert_eq!(
-        offered(&mut h, at, &MENU),
-        ["Cancel", "Zoom to Fit", "Zoom In", "Edit Type", "Select All Instances", "Hide Element", "Delete", "Pin", "Unpin"]
-    );
-    // Pin keeps it where it is, and the menu offers to take the pin out again.
-    choose_item(&mut h, "Pin");
-    assert!(h.state().session.model.is_pinned(south));
-    offered(&mut h, at, &MENU);
-    choose_item(&mut h, "Unpin");
-    assert!(!h.state().session.model.is_pinned(south));
-    choose_item(&mut h, "Edit Type");
-    assert!(h.state().type_dialog.is_some(), "Type Properties is open");
-    assert_eq!(h.state().selection, [south], "a right click leaves the selection as it was");
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 #[test]
-<<<<<<< HEAD
 fn a_right_click_in_a_plan_opens_revits_menu_of_what_the_view_and_the_selection_can_do() {
     let mut h = app(BOX);
     // Nothing selected: Revit's menu on empty space.
@@ -9226,7 +9161,7 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
     let at = h.state().screen(P2(3800.0, 3000.0));
     assert_eq!(offered(&mut h, at, &["Edit Family"]), ["Edit Family"]);
     choose_item(&mut h, "Edit Family");
-    assert!(h.state().family_editor.is_some(), "the table's family in the Family Editor");
+    assert!(h.state().active_family().is_some(), "the table's family in the Family Editor");
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
     let at = h.state().screen(P2(4000.0, 0.0));
@@ -9234,10 +9169,6 @@ component {{\"family\": \"Table\", \"type\": \"1600 x 900\", \"at\": [3000, 3000
 }
 
 #[test]
-fn a_right_click_on_a_wall_or_a_runs_end_offers_to_refuse_or_take_up_its_join() {
-||||||| 445c3dcfb
-fn a_wall_or_a_run_selected_offers_to_refuse_or_take_up_its_joins() {
-=======
 fn a_family_instance_selected_offers_edit_family_on_the_right_click_as_revit_does() {
     let mut h = app("");
     h.state_mut()
@@ -9266,8 +9197,7 @@ fn a_family_instance_selected_offers_edit_family_on_the_right_click_as_revit_doe
 }
 
 #[test]
-fn a_wall_or_a_run_selected_offers_to_refuse_or_take_up_its_joins() {
->>>>>>> bim-par-upstream-moved-s1b
+fn a_right_click_on_a_wall_or_a_runs_end_offers_to_refuse_or_take_up_its_join() {
     let mut h = app(r#"strip_footing {"points": [[0, 0], [4000, 0]]}"#);
     let footing = ids(&h, "stripfooting")[0];
     let joined = |h: &Harness<BimApp>| h.state().session.model.run_of(footing).unwrap().join;
@@ -9359,16 +9289,10 @@ fn every_view_has_the_right_click_menu() {
     h.get_by_label("Hall").click();
     h.run();
     let at = h.get_by_label("Hall").rect().center();
-<<<<<<< HEAD
     assert_eq!(
         offered(&mut h, at, &["Cancel", "Zoom Out (2x)", "Select All Instances", "Delete"]),
         ["Cancel", "Select All Instances", "Delete"]
     );
-||||||| 445c3dcfb
-    assert_eq!(offered(&mut h, at, &MENU), ["Cancel", "Edit Type", "Select All Instances", "Delete"]);
-=======
-    assert_eq!(offered(&mut h, at, &MENU), ["Cancel", "Edit Type", "Select All Instances", "Delete", "Pin", "Unpin"]);
->>>>>>> bim-par-upstream-moved-s1b
     choose_item(&mut h, "Delete");
     assert!(ids(&h, "room").is_empty());
 }
@@ -9526,7 +9450,7 @@ fn ids_of_selection_shows_each_ones_id_guid_and_ifc_globalid_and_copies_them() {
 fn a_moving_view_waits_for_its_plan_until_it_rests_or_leaves_what_is_kept() {
     use crate::canvas::{REST, out_of_reach, waits};
     use web_time::Duration;
-    let kept = bimcraft_core::render::View { scale: 0.1, cx: 0.0, cy: 0.0, width: 1000, height: 800 };
+    let kept = bimcraft_core::render::View { angle: 0.0, scale: 0.1, cx: 0.0, cy: 0.0, width: 1000, height: 800 };
     let ms = Duration::from_millis;
     // Moved a little: what is kept covers it, and it waits out the rest of its rest.
     let near = bimcraft_core::render::View { cx: 2000.0, ..kept };
@@ -9750,7 +9674,6 @@ fn adaptive_editor_visual_preview_in_three_looks() {
     }
 }
 mod background_grid;
-<<<<<<< HEAD
 
 #[test]
 fn array_linear_makes_the_numbered_members_a_distance_apart_and_selects_them_all() {
@@ -9926,8 +9849,6 @@ fn tab_steps_the_snap_through_what_is_at_the_cursor_and_a_move_starts_again() {
     hover(&mut h, P2(5040.0, 30.0));
     assert_eq!(h.state().snap_turn, 0);
 }
-||||||| 445c3dcfb
-=======
 
 mod extrusion_properties;
 mod family_align_forms;
@@ -9958,4 +9879,3 @@ mod industrial_doors;
 mod nested_families;
 mod preview_visibility;
 mod sheet_fit;
->>>>>>> bim-par-upstream-moved-s1b

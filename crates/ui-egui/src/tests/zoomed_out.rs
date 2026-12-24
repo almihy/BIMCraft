@@ -76,7 +76,7 @@ fn reach(prim: &Prim) -> f32 {
 
 /// `pts` (mm) on screen in a plan `scale` px a mm, centred on them.
 fn on_screen(pts: &[(f64, f64)], scale: f64) -> Vec<(f32, f32)> {
-    let view = View { scale, cx: -400.0, cy: 800.0, width: 900, height: 700 };
+    let view = View { angle: 0.0, scale, cx: -400.0, cy: 800.0, width: 900, height: 700 };
     pts.iter().map(|q| view.px(P2(q.0, q.1))).collect()
 }
 
