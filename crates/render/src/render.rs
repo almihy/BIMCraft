@@ -5274,9 +5274,13 @@ fn fit_by(extent: impl Fn(f64) -> [P2; 2], width: u32, height: u32, n: f64) -> V
     View { angle: 0.0, scale: fits_at, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width, height }
 }
 
+/// How near an arc wall's face an edge's end is taken to lie on it: mm.
+const ON_ARC: f64 = 0.01;
+
 /// `ring` with a corner more wherever an edge of it crosses one of the lines `offs` mm to the left of `axis`, an arc, and
-/// halfway between where an edge crosses one twice: how far off an arc a point lies doesn't run evenly along an edge, so only
-/// from corner to corner of this is an edge on one side of each line. By a straight axis it is as it was.
+/// halfway between where an edge crosses one twice, its own ends counted where they lie on the line ([`ON_ARC`]): how far off
+/// an arc a point lies doesn't run evenly along an edge, so only from corner to corner of this is an edge on one side of each
+/// line. By a straight axis it is as it was.
 fn split_at_arcs(axis: &Axis, ring: Vec<P2>, offs: [f64; 2]) -> Vec<P2> {
     let Some(centre) = axis.centre() else { return ring };
     let mut out = Vec::with_capacity(ring.len() + 6);
@@ -5291,8 +5295,11 @@ fn split_at_arcs(axis: &Axis, ring: Vec<P2>, offs: [f64; 2]) -> Vec<P2> {
             if len2 > 0.0 && root > 0.0 {
                 let (t0, t1) = ((-dot - root.sqrt()) / len2, (-dot + root.sqrt()) / len2);
                 at.extend([t0, t1].into_iter().filter(|t| 0.0 < *t && *t < 1.0));
-                if t0 > -1e-9 && t1 < 1.0 + 1e-9 {
-                    at.push((t0 + t1) / 2.0);
+                // An end a hair inside the line has its crossing past it, farther the flatter they meet.
+                let on = |q: P2| (q.dist(centre) - r).abs() < ON_ARC;
+                let middle = (t0 + t1) / 2.0;
+                if (t0 > 0.0 || on(a)) && (t1 < 1.0 || on(b)) && 0.0 < middle && middle < 1.0 {
+                    at.push(middle);
                 }
             }
         }
@@ -5310,7 +5317,7 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec
     let off = |q: P2| axis.project(q).1;
     let ends = axis.arc().is_none().then(|| (axis.tangent(0.0), axis.length()));
     // How near a face an edge's ends lie when it is the face's: an arc's are found less exactly.
-    let near = if axis.arc().is_some() { 0.01 } else { 1e-6 };
+    let near = if axis.arc().is_some() { ON_ARC } else { 1e-6 };
     let on = |q: P2, face: f64| (off(q) - face).abs() < near;
     // An edge along a face is the face's; one across the wall, from face to face, is a jamb (F10: a ring whose jambs
     // ran straight from one face to the other lost them).
@@ -5325,13 +5332,17 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec
         if inside.len() < 3 {
             continue;
         }
-        // Along a curved face the paper ends on the arc, as the face does.
+        // Along a curved face the paper ends on the arc, as the face does: the short way round. Past the end of a wall that is
+        // almost a circle, a corner is nearer the wall's other end, and there the edge stays straight.
         let mut paper: Vec<P2> = Vec::with_capacity(inside.len());
         for (a, b) in geom::ring_edges(&inside) {
             paper.push(a);
             if let Some(face) = face_of(a, b).filter(|_| axis.arc().is_some()) {
-                let run = axis.points(axis.project(a).0, axis.project(b).0, face);
-                paper.extend(run.iter().skip(1).take(run.len().saturating_sub(2)));
+                let (s0, s1) = (axis.project(a).0, axis.project(b).0);
+                if axis.radius().is_some_and(|r| (s1 - s0).abs() <= PI * r) {
+                    let run = axis.points(s0, s1, face);
+                    paper.extend(run.iter().skip(1).take(run.len().saturating_sub(2)));
+                }
             }
         }
         d.fill(&[paper], PAPER);

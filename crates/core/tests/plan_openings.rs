@@ -161,6 +161,62 @@ mod tests {
     }
 
     #[test]
+    fn a_void_that_ends_a_hair_inside_a_curved_face_has_its_back_drawn() {
+        let mut s = Session::new();
+        // Its corners 6099.995 from the arc's centre, 0.005 inside the outer face of the wall below.
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Niche", "category": "window", "types": {"A": {}},
+            "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}],
+            "forms": [
+                {"void": true, "plane": "xz", "profile": [[-500, 0], [500, 0], [500, 1500], [-500, 1500]], "from": -79.4686, "to": 79.4686},
+                {"profile": [[-100, -20], [100, -20], [100, 20], [-100, 20]], "from": 0, "to": "Height"}
+            ]}),
+        );
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "arc": 60, "height": 3000}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "window", json!({"at": [3000, -804], "family": "Niche", "type": "A", "sill": 900}));
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: -400.0, width: 800, height: 400 };
+        let all = lines(&draw(&s.model, level, view), Some(wall));
+        let back = all.iter().filter(|(a, b)| (a.1 + 883.3).abs() < 1.0 && (b.1 + 883.3).abs() < 1.0);
+        let back: f64 = back.map(|(a, b)| a.dist(*b)).sum();
+        assert!((back - 1000.0).abs() < 2.0, "the void's back, whole: {back}, {all:?}");
+    }
+
+    #[test]
+    fn a_void_past_the_end_of_an_almost_closed_wall_clears_no_more_than_itself() {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Wide", "category": "window", "types": {"A": {}},
+            "parameters": [{"name": "Width", "value": 100}, {"name": "Height", "value": 1500}],
+            "forms": [
+                {"void": true, "plane": "xz", "profile": [[-500, 0], [500, 0], [500, 1500], [-500, 1500]], "from": -300, "to": 300},
+                {"profile": [[-40, -20], [40, -20], [40, 20], [-40, 20]], "from": 0, "to": "Height"}
+            ]}),
+        );
+        // An arc of radius 5000 about (43.6, -4999.8), its ends 87 apart; the window's middle is 100 before its end.
+        run(&mut s, "wall", json!({"points": [[0, 0], [87.265, 0]], "arc": 359, "height": 3000}));
+        let made = run(&mut s, "window", json!({"at": [187.2, -1.9], "family": "Wide", "type": "A", "sill": 900}));
+        let window = made["id"].as_u64();
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.05, cx: 0.0, cy: -5000.0, width: 700, height: 700 };
+        let d = draw(&s.model, level, view);
+        let mut fills = 0;
+        for (p, _) in d.prims.iter().zip(&d.owners).filter(|(_, by)| **by == window) {
+            let Prim::Fill { rings, .. } = p else { continue };
+            fills += 1;
+            for q in rings.iter().flatten() {
+                let q = d.view.mm(*q);
+                assert!(q.dist(P2(187.2, -1.9)) < 700.0, "only the void is cleared, not the wall round to {q:?}");
+            }
+        }
+        assert!(fills > 0, "the void clears the wall");
+    }
+
+    #[test]
     fn a_sill_below_the_cut_shows_only_where_the_wall_does_not_hide_it() {
         let mut s = Session::new();
         // A window 1200 wide with a sill board 1400 wide, from the wall's middle to 50 past its face.
