@@ -972,7 +972,8 @@ pub fn field_text(m: &Model, id: impl crate::ids::Key, name: &str) -> Option<Str
 /// Field `name` of element `id`, and what it holds, as its category's schedule works it out: a
 /// length in mm, an area in m², a yes or no as a boolean. None where the element has no such
 /// field, or no value for it.
-pub(crate) fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
+#[doc(hidden)]
+pub fn field_value_with(m: &Model, id: impl crate::ids::Key, name: &str, rooms: &Rooms) -> Option<(Kind, Value)> {
     let id = m.elements.id(id)?;
     let e = m.elements.get(id)?;
     let cat = e.category();
@@ -1006,7 +1007,8 @@ fn chosen(sc: &Schedule, cat: &str) -> Vec<Field> {
 }
 
 /// What `what` holds, said: `text`, `a number`…
-pub(crate) fn holding(k: Kind) -> &'static str {
+#[doc(hidden)]
+pub fn holding(k: Kind) -> &'static str {
     match k {
         Kind::Text => "text",
         Kind::Number => "a number",
