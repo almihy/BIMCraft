@@ -5310,9 +5310,10 @@ const MAX_BELOW: usize = 600;
 /// covers in plan below the cut (its triangles clipped there and laid flat), but where the cut (`cut_rings`, and what `over`
 /// says covers a point: the wall cut round the opening) or the part below the cut of a piece reaching higher covers both
 /// sides of it. An edge is the shadow's where one side of it is in the
-/// shadow and the other not, so the triangles a cut leaves split along a face draw nothing between them. Each edge with the
-/// place of its piece in `pieces`.
-fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, over_edges): Cover, cut: f64) -> Vec<(usize, P2, P2)> {
+/// shadow and the other not, so the triangles a cut leaves split along a face draw nothing between them. A piece wholly
+/// below the cut that the wall hides nothing of is its whole outline, closed. Each run with the place of its piece in
+/// `pieces`, and whether it closes.
+fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, over_edges): Cover, cut: f64) -> Vec<(usize, Vec<P2>, bool)> {
     let shadows: Vec<(Vec<[P2; 3]>, f64)> = pieces
         .iter()
         .map(|p| {
@@ -5326,7 +5327,7 @@ fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, ove
     if shadows.iter().map(|(t, _)| t.len()).sum::<usize>() > MAX_BELOW {
         // Too many to sort out: each one's outline, as a component's is drawn, but of one the plane cuts, whose section is.
         for (i, p) in pieces.iter().enumerate().filter(|(_, p)| p.top <= cut) {
-            out.extend(geom::ring_edges(&p.outline).map(|(a, b)| (i, a, b)));
+            out.push((i, p.outline.clone(), true));
         }
         return out;
     }
@@ -5344,7 +5345,8 @@ fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, ove
         .chain(cut_rings.iter().flat_map(|r| geom::ring_edges(r)))
         .chain(over_edges.iter().copied())
         .collect();
-    for (i, (tris, top)) in shadows.iter().enumerate() {
+    for (i, (piece, (tris, top))) in pieces.iter().zip(&shadows).enumerate() {
+        let (first, mut hidden) = (out.len(), false);
         let covered = |q: P2| {
             over(q)
                 || cut_rings.iter().any(|r| r.len() >= 3 && geom::contains(r, q))
@@ -5385,16 +5387,24 @@ fn below_cut(pieces: &[&crate::family::Piece], cut_rings: &[Vec<P2>], (over, ove
                 let (left, right) = (mid + n, mid - n);
                 // Not the shadow's edge, covered on both sides, or where the cut's line is drawn already.
                 let on_cut = cut_rings.iter().any(|r| geom::ring_edges(r).any(|(c, e)| geom::dist_to_segment(mid, c, e) < 0.1));
-                if inside(tris, left) == inside(tris, right) || (covered(left) && covered(right)) || on_cut {
+                if inside(tris, left) == inside(tris, right) {
+                    continue;
+                }
+                hidden |= over(left) && over(right);
+                if (covered(left) && covered(right)) || on_cut {
                     continue;
                 }
                 let key = |x: P2| [(x.0 * 1e3).round() as i64, (x.1 * 1e3).round() as i64];
                 let (kp, kq) = (key(p), key(q));
                 let k = if kp < kq { [kp[0], kp[1], kq[0], kq[1]] } else { [kq[0], kq[1], kp[0], kp[1]] };
                 if seen.insert(k) {
-                    out.push((i, p, q));
+                    out.push((i, vec![p, q], false));
                 }
             }
+        }
+        if !hidden && piece.top <= cut {
+            out.truncate(first);
+            out.push((i, piece.outline.clone(), true));
         }
     }
     out
@@ -5642,7 +5652,7 @@ fn opening(
             family_line(d, m, e, piece.subcategory.as_deref(), &piece.outline, false, true);
         }
         // What lies below it (a sill member, the frame's lower rail between its jambs), seen from it in projection, as walls
-        // below the cut are: each form's outline there, but where the cut or a higher form covers it.
+        // below the cut are: each form's outline, but where the wall hides it, or the form's own cut covers it.
         let below: Vec<&crate::family::Piece> = pieces.iter().filter(|p| p.bottom < under).collect();
         // The wall cut round the opening covers what lies under it: within its faces, but where the opening clears it.
         let void_rings: Vec<Vec<P2>> = voids.iter().flat_map(|v| solids::level_slice(v, cut)).collect();
@@ -5663,9 +5673,9 @@ fn opening(
         } else {
             edges.extend(void_rings.iter().flat_map(|r| geom::ring_edges(r)));
         }
-        for (i, a, b) in below_cut(&below, &cut_rings, (&wall_covers, &edges), cut) {
+        for (i, run, closed) in below_cut(&below, &cut_rings, (&wall_covers, &edges), cut) {
             let sub = below.get(i).and_then(|p| p.subcategory.as_deref());
-            family_line(d, m, e, sub, &[a, b], false, false);
+            family_line(d, m, e, sub, &run, false, closed);
         }
         d.part(Part::Cut);
         return;
