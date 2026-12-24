@@ -15,7 +15,7 @@
 use crate::geom::{self, P2};
 use crate::model::Id;
 use crate::solid::{Frame, Loop, Seg};
-use crate::solids::{ElementSolids, Vis};
+use crate::solids::ElementSolids;
 
 /// The rings of an element's layers: each layer (as `Origin::layer` counts them) and its rings.
 pub(crate) type LayerRings = Vec<(u16, Vec<Vec<P2>>)>;
@@ -58,18 +58,19 @@ impl ElementCut {
 
 /// The cut `es` is made into by the vertical plane `frame`, `len` mm of it from where it begins (`p`, along unit `u`: the
 /// frame's own origin and direction), its `x` moved on by `shift`. Layers the plane does not reach are not sliced. Only what the
-/// view `drawn` says draws a piece is cut (a form of a family drawn at Fine only is not cut in a Coarse section, one that is drawn
-/// in no front view is not cut in a section that looks at the family's front).
+/// view `drawn` says draws a piece is cut, asked of the views the piece is drawn in and the part of its element it is (a form of
+/// a family drawn at Fine only is not cut in a Coarse section, one that is drawn in no front view is not cut in a section that
+/// looks at the family's front, and a stair's headroom only where it is shown).
 pub(crate) fn cut_element(
     es: &ElementSolids,
     frame: &Frame,
     (p, u): (P2, P2),
     len: f64,
     shift: f64,
-    drawn: &dyn Fn(Vis) -> bool,
+    drawn: &dyn Fn(u32, u8) -> bool,
 ) -> ElementCut {
     let mut out = ElementCut::default();
-    for (layer, solid) in &es.drawn_layers(drawn) {
+    for (layer, solid) in &es.drawn_parts(drawn) {
         if !reaches(solid.bounds().map(|b| (b.min, b.max)), frame) {
             // Its twin, which tests hold it to: what is passed over is cut by none of the plane.
             if crate::selfcheck::on(crate::selfcheck::Check::SectionLayers) {
@@ -83,7 +84,7 @@ pub(crate) fn cut_element(
             out.regions.push((*layer, regions));
         }
     }
-    for open in &es.open {
+    for open in es.open.iter().filter(|o| drawn(o.piece.vis(), o.piece.part())) {
         out.open.extend(open.piece.cuts(p, u, len));
     }
     if shift != 0.0 {

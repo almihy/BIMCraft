@@ -146,6 +146,7 @@ struct Ink {
     part: Part,
     pen: Option<Pen>,
     half: bool,
+    sub: Option<&'static str>,
 }
 
 /// A convex piece of a masking region, and the box round it.
@@ -187,7 +188,7 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
             .iter()
             .map(|ink| {
                 let pen = ink.pen.map(|p| {
-                    let st = style_of(m, ink.owner, None);
+                    let st = style_of(m, ink.owner, ink.sub);
                     if p == BY_CATEGORY { if ink.part == Part::Cut { st.cut } else { st.projection } } else { p }
                 });
                 match (&ink.prim, pen) {
@@ -211,7 +212,14 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
         .flat_map(|(ink, stroke)| {
             // A section's picture is no element's: its ink is the region's now, as its pattern is.
             let (owner, part) = if ink.owner.is_some() { (ink.owner, ink.part) } else { (owner, Part::Pattern) };
-            area.clip(&ink.prim, view, stroke).into_iter().map(move |prim| Ink { prim, owner, part, pen: ink.pen, half: ink.half })
+            area.clip(&ink.prim, view, stroke).into_iter().map(move |prim| Ink {
+                prim,
+                owner,
+                part,
+                pen: ink.pen,
+                half: ink.half,
+                sub: ink.sub,
+            })
         })
         .collect();
     // Its twin, which tests hold it to: every ink clipped, the same lines and fills in the same order.
@@ -223,7 +231,7 @@ pub(super) fn foreground(d: &mut Drawing, m: &Model, rings: &[Vec<P2>]) {
         assert!(every == kept, "a region keeps other ink through the grid than among all of it");
     }
     for ink in restored {
-        keep(d, ink.prim, ink.owner, ink.part, ink.pen, ink.half);
+        keep(d, ink.prim, ink.owner, ink.part, ink.pen, ink.half, ink.sub);
     }
 }
 
@@ -353,7 +361,7 @@ fn visible(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Vec<I
         for cover in candidates(span).into_iter().filter(|cover| near(span, cover)) {
             parts = parts.into_iter().flat_map(|p| outside(&p, d.view, &cover.rings, &cover.boxes)).collect();
         }
-        out.extend(parts.into_iter().map(|prim| Ink { prim, owner: None, part: Part::Projection, pen: None, half: false }));
+        out.extend(parts.into_iter().map(|prim| Ink { prim, owner: None, part: Part::Projection, pen: None, half: false, sub: None }));
     }
     for (i, (((prim, owner), part), pen)) in d.prims.iter().zip(&d.owners).zip(&d.parts).zip(&d.pens).take(end).enumerate() {
         let model = owner.and_then(|id| m.elements.get(id)).is_some_and(|e| crate::graphics::is_model(e.category()));
@@ -371,8 +379,8 @@ fn visible(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Vec<I
                 break;
             }
         }
-        let half = d.half(i);
-        out.extend(parts.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen, half }));
+        let (half, sub) = (d.half(i), d.subs.get(i).copied().flatten());
+        out.extend(parts.into_iter().map(|prim| Ink { prim, owner: *owner, part: *part, pen: *pen, half, sub }));
     }
     (out, cut)
 }
