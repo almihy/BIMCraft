@@ -95,9 +95,13 @@ pub fn check(path: &Path, sidecar: &Path, name: &str) -> Vec<String> {
             match opened(&json!({"elements": kept.elements, "project": kept.project, "ids": kept.ids}).to_string()) {
                 Ok((e, left)) => {
                     let differ = entries(&e).unwrap();
-                    let gone = kept.elements.iter().filter(|(g, t)| differ.elements.get(*g) != Some(*t)).count();
+                    let same = |g: &Guid, t: &Option<String>| differ.elements.get(g).is_some_and(|d| d == t || by_guid(d) == by_guid(t));
+                    let gone = kept.elements.iter().filter(|(g, t)| !same(g, t)).count();
                     if !left.is_empty() || gone > 0 {
-                        wrong.push(format!("{name}: as entries, {gone} elements differ and {} were refused: {:?}", left.len(), left.first()));
+                        let first = kept.elements.iter().find(|(g, t)| !same(g, t));
+                        let show = |t: Option<&Option<String>>| t.and_then(Option::as_ref).map_or("gone".into(), |t| t.chars().take(1200).collect::<String>());
+                        let first = first.map(|(g, t)| format!("\n  was {}\n  now {}", show(Some(t)), show(differ.elements.get(g))));
+                        wrong.push(format!("{name}: as entries, {gone} elements differ and {} were refused: {:?}{}", left.len(), left.first(), first.unwrap_or_default()));
                     }
                 }
                 Err(e) => wrong.push(format!("{name}: as entries: {e}")),
@@ -113,6 +117,40 @@ pub fn check(path: &Path, sidecar: &Path, name: &str) -> Vec<String> {
         wrong.push(format!("{name}: opening it changes it otherwise than recorded\n  recorded {}\n  now      {}", show(&side["on_opening"]), show(&found)));
     }
     wrong
+}
+
+/// An entry with the number of each of its parts (a shape's point, a sketch's line) replaced by the part's GUID wherever it is
+/// told: entries carry the numbers of elements (`ids`), and a part is given its number anew by whoever takes it in.
+fn by_guid(entry: &Option<String>) -> Option<Value> {
+    fn parts(v: &Value, out: &mut Map<String, Value>) {
+        match v {
+            Value::Object(o) => {
+                if let (Some(id), Some(g)) = (o.get("id").filter(|x| x.is_u64()), o.get("guid")) {
+                    out.insert(id.to_string(), g.clone());
+                }
+                o.values().for_each(|x| parts(x, out));
+            }
+            Value::Array(a) => a.iter().for_each(|x| parts(x, out)),
+            _ => {}
+        }
+    }
+    fn put(v: &mut Value, of: &Map<String, Value>) {
+        match v {
+            Value::Object(o) => o.values_mut().for_each(|x| put(x, of)),
+            Value::Array(a) => a.iter_mut().for_each(|x| put(x, of)),
+            Value::Number(n) => {
+                if let Some(g) = of.get(&n.to_string()) {
+                    *v = g.clone();
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut v: Value = serde_json::from_str(entry.as_ref()?).unwrap();
+    let mut of = Map::new();
+    parts(&v, &mut of);
+    put(&mut v, &of);
+    Some(v)
 }
 
 /// Whether two records of what opening changes are the same, their figures to tolerance.

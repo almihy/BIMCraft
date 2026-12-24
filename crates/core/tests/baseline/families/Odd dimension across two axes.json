@@ -1,0 +1,96 @@
+{
+  "category": "generic",
+  "dimensions": [
+    {
+      "guid": "ecf10aeb-6540-4d2d-aedd-815f6c229a68",
+      "id": 999402,
+      "label": "Width",
+      "refs": [
+        "Left",
+        "Right"
+      ]
+    },
+    {
+      "guid": "79a86a68-3e73-4353-9846-e89da1eafb95",
+      "id": 999401,
+      "locked": true,
+      "refs": [
+        "Mid",
+        "Up"
+      ],
+      "value": 50.0
+    }
+  ],
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "b9aff9ea-ad95-45b7-ac8f-0cf0157f0ffa",
+      "id": 999407,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          100.0
+        ],
+        [
+          "ref(Left)",
+          160.0
+        ]
+      ],
+      "to": 50.0
+    }
+  ],
+  "name": "Odd dimension across two axes",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 300
+    }
+  ],
+  "references": [
+    {
+      "at": -150.0,
+      "axis": "x",
+      "guid": "1075ab76-60dd-4066-9450-b39d525e333f",
+      "id": 999406,
+      "name": "Left"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "472fc8bc-5bd1-429c-950d-cc62309b860e",
+      "id": 999405,
+      "name": "Mid",
+      "origin": true
+    },
+    {
+      "at": 190.0,
+      "axis": "x",
+      "guid": "be8a9f5f-3aeb-46e2-9a73-7097cf5980a6",
+      "id": 999404,
+      "name": "Right"
+    },
+    {
+      "at": 70.0,
+      "axis": "z",
+      "guid": "9e1cc9a2-9a7a-42df-8be8-ebc2fabc4737",
+      "id": 999403,
+      "name": "Up"
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Width": 500
+    }
+  }
+}

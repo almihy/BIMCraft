@@ -1,0 +1,98 @@
+{
+  "category": "generic",
+  "dimensions": [
+    {
+      "guid": "9187ff24-18f9-4a9d-acfc-6bf18487b639",
+      "id": 999381,
+      "label": "Width",
+      "refs": [
+        "Left",
+        "Right"
+      ]
+    },
+    {
+      "eq": true,
+      "guid": "19c7992b-0b31-49ac-9bde-55b37ba441ca",
+      "id": 999380,
+      "locked": true,
+      "refs": [
+        "Left",
+        "Mid",
+        "Right"
+      ],
+      "value": 222.0
+    }
+  ],
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "e4c993e7-17f8-4b6e-8076-14d63793d254",
+      "id": 999386,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          100.0
+        ],
+        [
+          "ref(Left)",
+          160.0
+        ]
+      ],
+      "to": 50.0
+    }
+  ],
+  "name": "Odd equal and locked",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 300
+    }
+  ],
+  "references": [
+    {
+      "at": -150.0,
+      "axis": "x",
+      "guid": "efc02250-00e9-4451-a968-0d964d9e67de",
+      "id": 999385,
+      "name": "Left"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "8c46102d-eb58-402d-a44c-d9c47242465b",
+      "id": 999384,
+      "name": "Mid",
+      "origin": true
+    },
+    {
+      "at": 190.0,
+      "axis": "x",
+      "guid": "bca264d8-cf9e-412e-9863-9112ff1e46a4",
+      "id": 999383,
+      "name": "Right"
+    },
+    {
+      "at": 70.0,
+      "axis": "z",
+      "guid": "932fed63-f43c-4fe6-8bc2-36200399cc8d",
+      "id": 999382,
+      "name": "Up"
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Width": 500
+    }
+  }
+}

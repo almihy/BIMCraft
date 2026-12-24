@@ -1,0 +1,34 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "axis": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "circle": {
+        "centre": [
+          6000.0,
+          0.0
+        ],
+        "radius": 1000.0
+      },
+      "from": 0.0,
+      "guid": "bf94a931-a141-4f3b-aaa0-6fc8c8377ffe",
+      "id": 999332,
+      "plane": "xz",
+      "to": 360.0
+    }
+  ],
+  "name": "Odd many triangles part",
+  "parameters": [],
+  "types": {
+    "A": {}
+  }
+}

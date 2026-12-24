@@ -1,0 +1,42 @@
+a family: embedded, check, rpc, cuts_measured, line_patterns
+a family's dimension: kind, locked, value, sense
+a family's form: section_holes, section_end_holes, at, snapshot
+a family's nested part: mirrored, params, visible, types, show, type_in, axes, scale
+a family's symbol: snapshot
+a layer: variable, wraps, structural, priority
+a material: cut_pattern
+a view's graphics: filters, options
+a wall type: core, function
+an image: scale
+beam: join, params
+cadimport: stretch
+ceiling: sketch, params
+column: params, room_bounding
+component: moves_with_nearby
+curtainpanel: params
+dimension: view, prefix, suffix, above, below, replace
+duct: end_offset, join, params
+elevation: crop, graphics
+floor: sketch, contours, contours_hidden, excavated_by, graded_from
+footing: top_level, params, room_bounding
+image: mirrored, hidden
+level: crop, section_box, computation_height
+line: through, arc, knots, end_tangent
+mullion: params
+pipe: params
+projectbasepoint: elevation, east, north, height, clipped, params
+railing: params
+ramp: params
+repeatingdetail: mirrored
+roof: sketch
+room: colour
+shaft: sketch
+site: phase, source, ref, parts, notes
+structuralcolumn: params, room_bounding
+subdivision: sketch
+surveypoint: elevation, angle, params
+tag: view
+text: size
+toposolid: openings, offset, slope, arrow, structural, pattern_origin, pattern_angle, sketch, contours_hidden
+wall: top_offset, join_end
+window: panel, cell, params

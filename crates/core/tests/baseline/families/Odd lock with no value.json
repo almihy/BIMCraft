@@ -1,0 +1,86 @@
+{
+  "category": "generic",
+  "dimensions": [
+    {
+      "guid": "d25ba4ee-7dbd-4e31-803f-2dcb6d32e5da",
+      "id": 999391,
+      "locked": true,
+      "refs": [
+        "Left",
+        "Right"
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "7256a528-116f-4002-9fc3-0f465e6e4789",
+      "id": 999396,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          100.0
+        ],
+        [
+          "ref(Left)",
+          160.0
+        ]
+      ],
+      "to": 50.0
+    }
+  ],
+  "name": "Odd lock with no value",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 300
+    }
+  ],
+  "references": [
+    {
+      "at": -150.0,
+      "axis": "x",
+      "guid": "8b5d9856-3377-439a-b8b5-b179e7ad12fb",
+      "id": 999395,
+      "name": "Left"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "22bc2a2f-2914-4ee6-a2c5-501816887931",
+      "id": 999394,
+      "name": "Mid",
+      "origin": true
+    },
+    {
+      "at": 190.0,
+      "axis": "x",
+      "guid": "d7698b85-155f-4d5d-890a-6cc60eb77797",
+      "id": 999393,
+      "name": "Right"
+    },
+    {
+      "at": 70.0,
+      "axis": "z",
+      "guid": "803a544d-c0d9-472b-ae0e-32876690a0c5",
+      "id": 999392,
+      "name": "Up"
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Width": 500
+    }
+  }
+}

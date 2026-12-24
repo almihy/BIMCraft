@@ -1,0 +1,506 @@
+{
+  "category": "furniture",
+  "embedded": {
+    "Clip": {
+      "category": "generic",
+      "cuts_measured": true,
+      "forms": [
+        {
+          "from": 0.0,
+          "material": "Metal",
+          "plane": "xy",
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              100.0,
+              0.0
+            ],
+            [
+              100.0,
+              90.0
+            ],
+            [
+              0.0,
+              90.0
+            ]
+          ],
+          "source": "1",
+          "to": 100.0
+        },
+        {
+          "from": 0.0,
+          "material": "Metal",
+          "plane": "xy",
+          "profile": [
+            [
+              150.0,
+              0.0
+            ],
+            [
+              250.0,
+              0.0
+            ],
+            [
+              250.0,
+              90.0
+            ],
+            [
+              150.0,
+              90.0
+            ]
+          ],
+          "source": "2",
+          "to": 100.0
+        },
+        {
+          "cuts": [
+            "3"
+          ],
+          "from": 30.0,
+          "plane": "xy",
+          "profile": [
+            [
+              -50.0,
+              10.0
+            ],
+            [
+              550.0,
+              10.0
+            ],
+            [
+              550.0,
+              25.0
+            ],
+            [
+              -50.0,
+              25.0
+            ]
+          ],
+          "to": 110.0,
+          "void": true
+        },
+        {
+          "cuts": [
+            "1",
+            "4"
+          ],
+          "from": 30.0,
+          "plane": "xy",
+          "profile": [
+            [
+              -50.0,
+              30.0
+            ],
+            [
+              550.0,
+              30.0
+            ],
+            [
+              550.0,
+              40.0
+            ],
+            [
+              -50.0,
+              40.0
+            ]
+          ],
+          "to": 110.0,
+          "void": true
+        },
+        {
+          "cuts": [],
+          "from": 30.0,
+          "plane": "xy",
+          "profile": [
+            [
+              -50.0,
+              45.0
+            ],
+            [
+              550.0,
+              45.0
+            ],
+            [
+              550.0,
+              55.0
+            ],
+            [
+              -50.0,
+              55.0
+            ]
+          ],
+          "to": 110.0,
+          "void": true
+        },
+        {
+          "from": 30.0,
+          "plane": "xy",
+          "profile": [
+            [
+              -50.0,
+              60.0
+            ],
+            [
+              550.0,
+              60.0
+            ],
+            [
+              550.0,
+              68.0
+            ],
+            [
+              -50.0,
+              68.0
+            ]
+          ],
+          "to": 110.0,
+          "void": true
+        },
+        {
+          "from": 0.0,
+          "material": "Metal",
+          "plane": "xy",
+          "profile": [
+            [
+              300.0,
+              0.0
+            ],
+            [
+              400.0,
+              0.0
+            ],
+            [
+              400.0,
+              90.0
+            ],
+            [
+              300.0,
+              90.0
+            ]
+          ],
+          "source": "3",
+          "to": 100.0
+        },
+        {
+          "from": 0.0,
+          "material": "Metal",
+          "plane": "xy",
+          "profile": [
+            [
+              450.0,
+              0.0
+            ],
+            [
+              550.0,
+              0.0
+            ],
+            [
+              550.0,
+              90.0
+            ],
+            [
+              450.0,
+              90.0
+            ]
+          ],
+          "source": "4",
+          "to": 100.0
+        },
+        {
+          "cuts": [
+            "2",
+            "3"
+          ],
+          "from": 30.0,
+          "plane": "xy",
+          "profile": [
+            [
+              -50.0,
+              72.0
+            ],
+            [
+              550.0,
+              72.0
+            ],
+            [
+              550.0,
+              84.0
+            ],
+            [
+              -50.0,
+              84.0
+            ]
+          ],
+          "to": 110.0,
+          "void": true
+        }
+      ],
+      "parameters": [],
+      "types": {
+        "A": {}
+      }
+    },
+    "Shell": {
+      "category": "generic",
+      "dimensions": [
+        {
+          "label": "Size",
+          "refs": [
+            "Edge",
+            "Far"
+          ]
+        }
+      ],
+      "embedded": {
+        "Pin": {
+          "category": "generic",
+          "forms": [
+            {
+              "circle": {
+                "centre": [
+                  0.0,
+                  0.0
+                ],
+                "radius": 8.0
+              },
+              "from": 0.0,
+              "plane": "yz",
+              "to": "Length"
+            },
+            {
+              "from": 8.0,
+              "plane": "xy",
+              "profile": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  20.0,
+                  0.0
+                ],
+                [
+                  0.0,
+                  14.0
+                ]
+              ],
+              "to": 20.0
+            }
+          ],
+          "parameters": [
+            {
+              "kind": "length",
+              "name": "Length",
+              "value": 60
+            }
+          ],
+          "types": {
+            "Std": {}
+          }
+        }
+      },
+      "forms": [
+        {
+          "from": 0.0,
+          "plane": "xy",
+          "profile": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              "Size",
+              0.0
+            ],
+            [
+              "Size",
+              "Size / 2"
+            ],
+            [
+              0.0,
+              "Size"
+            ]
+          ],
+          "to": "Tall"
+        },
+        {
+          "from": 20.0,
+          "plane": "xy",
+          "profile": [
+            [
+              10.0,
+              10.0
+            ],
+            [
+              "Size / 2",
+              10.0
+            ],
+            [
+              10.0,
+              "Size / 2"
+            ]
+          ],
+          "to": "Tall + 5",
+          "void": true
+        }
+      ],
+      "nested": [
+        {
+          "at": [
+            "Size",
+            10.0,
+            30.0
+          ],
+          "family": "Pin",
+          "params": {
+            "Length": "Size / 3"
+          },
+          "type": "Std"
+        }
+      ],
+      "parameters": [
+        {
+          "kind": "length",
+          "name": "Size",
+          "value": 100
+        },
+        {
+          "kind": "length",
+          "name": "Tall",
+          "value": 50
+        }
+      ],
+      "references": [
+        {
+          "at": 0.0,
+          "axis": "x",
+          "name": "Edge",
+          "origin": true
+        },
+        {
+          "at": 100.0,
+          "axis": "x",
+          "name": "Far"
+        }
+      ],
+      "symbols": [
+        {
+          "line": [
+            [
+              "ref(Far)",
+              0.0
+            ],
+            [
+              0.0,
+              "Size"
+            ]
+          ]
+        }
+      ],
+      "types": {
+        "One": {},
+        "Two": {
+          "Tall": 90
+        }
+      }
+    }
+  },
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "80c7cc37-45b4-4b81-9a20-a85b88b980b9",
+      "id": 998381,
+      "plane": "xy",
+      "profile": [
+        [
+          -20.0,
+          -200.0
+        ],
+        [
+          20.0,
+          -200.0
+        ],
+        [
+          20.0,
+          -150.0
+        ],
+        [
+          -20.0,
+          -150.0
+        ]
+      ],
+      "to": 400.0
+    }
+  ],
+  "name": "Holder of its own",
+  "nested": [
+    {
+      "at": [
+        "Width / 2",
+        0.0,
+        100.0
+      ],
+      "family": "Clip",
+      "guid": "85294a01-5584-4c48-8b1b-7e56d70636c1",
+      "id": 998380,
+      "type": "A"
+    },
+    {
+      "at": [
+        "-Width / 2",
+        0.0,
+        100.0
+      ],
+      "family": "Clip",
+      "guid": "97318366-a92e-43bf-9ba7-1861be519600",
+      "id": 998379,
+      "mirrored": true,
+      "rotation": 90.0,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        400.0,
+        0.0
+      ],
+      "family": "Shell",
+      "guid": "ee2d8300-d37f-4d11-b7d5-305d5c0a00ab",
+      "id": 998378,
+      "params": {
+        "Size": "Width / 4"
+      },
+      "type": "One",
+      "type_in": {
+        "B": "Two"
+      }
+    },
+    {
+      "at": [
+        0.0,
+        -500.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "20dab610-3fcd-464a-af94-5abd6151041b",
+      "id": 998377,
+      "type": "Long"
+    }
+  ],
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 700
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Width": 950
+    }
+  }
+}

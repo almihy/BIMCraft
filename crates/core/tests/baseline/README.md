@@ -11,6 +11,7 @@ saved work is lost. Everything here is invented; nothing comes from a real proje
 | Every command and its parameters | `commands.json` |
 | Pictures of plans, a ceiling plan, sections, 3D views and a sheet | `pictures/` |
 | Fields of the model no fixture fills | `unfilled.txt` |
+| Every solid, plan mark and opening of every family, by type | `families.json`, `families-odd.json`; the families as files, `families/*.json` |
 
 **Who saved them.** `today` is this repository's engine at the baseline, and `today-*-kept` the same projects as merge
 entries, `{"revision", "elements": {guid: json}, "project": {key: json}, "ids": {guid: id}}`. `ours-18` to `ours-33` are the engines
@@ -23,6 +24,15 @@ lowest format it needs, so the number a file really holds is its `format`; toget
 area and box, read out of the glTF) are the saving engine's, measured in its own file opened again; `refused` is what that version
 could not make. `on_opening` is what today's engine finds otherwise, and must go on finding: `changed` figures as
 `[then, now]`, what was `left_out`, how many elements' GUIDs are gone (`elements_lost`), or why the file is `refused`.
+
+**Families** (`families.rs`). `scenes/families.scene` has a family for each kind of form on each of its planes, solid and as a void,
+and one each for what sizes, nests, cuts, hides and styles them, all lopsided; `families-odd.scene` has those the engine opens and
+upstream's check would refuse, in a project of their own so that one refused loses no others. The record has each solid's
+volume, centre, box and second moments, so a solid mirrored or turned over within its box is seen, and each family once more at a
+width no type has. It is compared with the families come by four ways: the project saved, its entries, the family files and the
+scene run again. A solid is the same to 1 in 1,000,000 of its volume and 0.01 mm. `make_todays_families` (ignored, run by the
+same `make_todays` filter) wrote `saved/today-families*` and `families/*.json`; `BIMCRAFT_BLESS=1` writes the record from the saved
+project, so after the merge read its diff before keeping it.
 
 **When something here fails.** A difference made on purpose is recorded with `BIMCRAFT_BLESS=1` and its reason said in the
 commit; read the diff of the sidecars, line by line, before committing it. `figures`, `counts` and the projects themselves are never

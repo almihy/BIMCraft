@@ -1,0 +1,115 @@
+{
+  "counts": {
+    "component": 42.0,
+    "door": 4.0,
+    "level": 2.0,
+    "wall": 1.0,
+    "window": 4.0
+  },
+  "figures": {
+    "wall": {
+      "area_m2": 144.9,
+      "length": 40000.0,
+      "volume_m3": 28.979
+    }
+  },
+  "format": 26,
+  "library": {
+    "dimension-type": 2.0,
+    "distribution-system": 4.0,
+    "family": 145.0,
+    "family-parameter": 179.0,
+    "family-type": 210.0,
+    "fill-pattern": 10.0,
+    "filled-region-type": 6.0,
+    "line-pattern": 7.0,
+    "line-style": 7.0,
+    "material": 21.0,
+    "phase": 2.0,
+    "phase-filter": 5.0,
+    "text-type": 3.0,
+    "type:beam": 3.0,
+    "type:cable": 3.0,
+    "type:cabletray": 3.0,
+    "type:ceiling": 2.0,
+    "type:column": 2.0,
+    "type:conduit": 4.0,
+    "type:door": 2.0,
+    "type:downconductor": 3.0,
+    "type:duct": 3.0,
+    "type:floor": 1.0,
+    "type:footing": 2.0,
+    "type:groundconductor": 2.0,
+    "type:pipe": 4.0,
+    "type:railing": 1.0,
+    "type:roof": 1.0,
+    "type:stripfooting": 1.0,
+    "type:structuralcolumn": 3.0,
+    "type:wall": 3.0,
+    "type:window": 2.0,
+    "type:wire": 3.0,
+    "view-template": 3.0,
+    "voltage": 7.0,
+    "wire-type": 4.0
+  },
+  "made_by": "the engine at the baseline",
+  "mesh": {
+    "component": {
+      "area": 281.486,
+      "elements": 42.0,
+      "hi": {
+        "0": 30.6,
+        "1": 14.14,
+        "2": 0.28
+      },
+      "lo": {
+        "0": -30.5,
+        "1": -0.2,
+        "2": -63.0
+      }
+    },
+    "door": {
+      "area": 27.894,
+      "elements": 4.0,
+      "hi": {
+        "0": 23.55,
+        "1": 2.245,
+        "2": 10.1
+      },
+      "lo": {
+        "0": 1.505,
+        "1": 0.0,
+        "2": 9.89
+      }
+    },
+    "wall": {
+      "area": 331.101,
+      "elements": 1.0,
+      "hi": {
+        "0": 40.0,
+        "1": 4.0,
+        "2": 10.1
+      },
+      "lo": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": 9.9
+      }
+    },
+    "window": {
+      "area": 15.471,
+      "elements": 4.0,
+      "hi": {
+        "0": 17.6,
+        "1": 2.15,
+        "2": 10.1
+      },
+      "lo": {
+        "0": 7.44,
+        "1": 0.57,
+        "2": 9.84
+      }
+    }
+  },
+  "on_opening": {}
+}

@@ -1,0 +1,228 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "058d23a5-26d6-4583-bed0-5139160f5f45",
+      "id": 998418,
+      "material": "Timber",
+      "plane": "xy",
+      "profile": [
+        [
+          "-Width / 2",
+          -20.0
+        ],
+        [
+          "Width / 2",
+          -20.0
+        ],
+        [
+          "Width / 2",
+          20.0
+        ],
+        [
+          "-Width / 2",
+          35.0
+        ]
+      ],
+      "to": 30.0
+    }
+  ],
+  "name": "Carrier of brackets",
+  "nested": [
+    {
+      "at": [
+        "-Width / 2",
+        100.0,
+        30.0
+      ],
+      "family": "Bracket",
+      "guid": "200364af-2ea7-4e46-b0b0-7406e203673b",
+      "id": 998417,
+      "type": "Short"
+    },
+    {
+      "at": [
+        0.0,
+        200.0,
+        "Width / 10"
+      ],
+      "family": "Bracket",
+      "guid": "8be249f6-210e-46a8-bfce-524810408f4d",
+      "id": 998416,
+      "params": {
+        "Drop": "Width / 12",
+        "Reach": "Width / 5"
+      },
+      "rotation": "Turn",
+      "type": "Short"
+    },
+    {
+      "at": [
+        "Width / 2",
+        300.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "815838f0-890a-43e5-ab45-93c7664d243d",
+      "id": 998415,
+      "mirrored": true,
+      "rotation": 200.0,
+      "type": "Long"
+    },
+    {
+      "at": [
+        0.0,
+        -300.0,
+        50.0
+      ],
+      "axes": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      ],
+      "family": "Bracket",
+      "guid": "ad765e51-6c07-4545-9258-83e1b63876ce",
+      "id": 998414,
+      "type": "Short"
+    },
+    {
+      "at": [
+        300.0,
+        -300.0,
+        50.0
+      ],
+      "axes": [
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "family": "Bracket",
+      "guid": "238bd1d2-3af8-4f6d-ba84-1eee1dafba05",
+      "id": 998413,
+      "params": {
+        "Drop": 55.0
+      },
+      "type": "Short"
+    },
+    {
+      "at": [
+        -300.0,
+        -600.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "7c9f3caa-af35-41ff-9967-3b0b95b7552e",
+      "id": 998412,
+      "scale": "Width / 600",
+      "type": "Long"
+    },
+    {
+      "at": [
+        0.0,
+        -900.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "753e0418-a5f5-41fb-a1c4-0bc0cc41e97b",
+      "id": 998411,
+      "type": "Short",
+      "type_in": {
+        "B": "Long"
+      }
+    },
+    {
+      "at": [
+        600.0,
+        -900.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "56bd21ad-ea63-4f4c-86b5-8908953532c8",
+      "id": 998410,
+      "type": "Long",
+      "visible": "Extra"
+    },
+    {
+      "at": [
+        600.0,
+        -1200.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "14bc58e9-c1b6-444d-846a-11ddb60b8572",
+      "id": 998409,
+      "params": {
+        "Lip shown": 0.0
+      },
+      "type": "Long",
+      "types": [
+        "B"
+      ]
+    },
+    {
+      "at": [
+        0.0,
+        -1500.0,
+        0.0
+      ],
+      "family": "Bracket",
+      "guid": "806f99cc-91fc-4fc9-870b-baa8d76e8a69",
+      "id": 998408,
+      "show": {
+        "coarse": false,
+        "front": false
+      },
+      "type": "Short"
+    }
+  ],
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 900
+    },
+    {
+      "kind": "angle",
+      "name": "Turn",
+      "value": 30
+    },
+    {
+      "kind": "yesno",
+      "name": "Extra",
+      "value": true
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Extra": false,
+      "Turn": 75,
+      "Width": 1300
+    }
+  }
+}

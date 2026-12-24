@@ -1,0 +1,63 @@
+{
+  "counts": {
+    "component": 26.0,
+    "level": 2.0
+  },
+  "format": 24,
+  "library": {
+    "dimension-type": 2.0,
+    "distribution-system": 4.0,
+    "family": 54.0,
+    "family-parameter": 339.0,
+    "family-type": 112.0,
+    "fill-pattern": 10.0,
+    "filled-region-type": 6.0,
+    "line-pattern": 6.0,
+    "line-style": 7.0,
+    "material": 17.0,
+    "phase": 2.0,
+    "phase-filter": 5.0,
+    "text-type": 3.0,
+    "type:beam": 3.0,
+    "type:cable": 3.0,
+    "type:cabletray": 3.0,
+    "type:ceiling": 2.0,
+    "type:column": 2.0,
+    "type:conduit": 4.0,
+    "type:door": 2.0,
+    "type:downconductor": 3.0,
+    "type:duct": 3.0,
+    "type:floor": 1.0,
+    "type:footing": 2.0,
+    "type:groundconductor": 2.0,
+    "type:pipe": 4.0,
+    "type:railing": 1.0,
+    "type:roof": 1.0,
+    "type:stripfooting": 1.0,
+    "type:structuralcolumn": 3.0,
+    "type:wall": 3.0,
+    "type:window": 2.0,
+    "type:wire": 3.0,
+    "view-template": 3.0,
+    "voltage": 7.0,
+    "wire-type": 4.0
+  },
+  "made_by": "the engine at the baseline",
+  "mesh": {
+    "component": {
+      "area": 3.541,
+      "elements": 26.0,
+      "hi": {
+        "0": -3.71,
+        "1": 0.06,
+        "2": 0.705
+      },
+      "lo": {
+        "0": -20.267,
+        "1": -0.008,
+        "2": -20.194
+      }
+    }
+  },
+  "on_opening": {}
+}

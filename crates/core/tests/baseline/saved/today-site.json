@@ -1,0 +1,227 @@
+{
+  "counts": {
+    "component": 15.0,
+    "floor": 2.0,
+    "level": 3.0,
+    "mass": 1.0,
+    "projectbasepoint": 1.0,
+    "propertyline": 2.0,
+    "ramp": 1.0,
+    "section": 1.0,
+    "site": 2.0,
+    "structuralcolumn": 1.0,
+    "subdivision": 6.0,
+    "surveypoint": 1.0,
+    "toposolid": 2.0,
+    "wall": 4.0
+  },
+  "figures": {
+    "floor": {
+      "area_m2": 920.0,
+      "volume_m3": 184.0
+    },
+    "mass": {
+      "area_m2": 54.0,
+      "gross_floor_area_m2": 162.0,
+      "volume_m3": 534.6
+    },
+    "propertyline": {
+      "area_m2": 3159.91,
+      "buildable_area_m2": 2617.67
+    },
+    "ramp": {
+      "length": 15500.0
+    },
+    "section": {
+      "length": 89000.0
+    },
+    "site": {
+      "area_m2": 1559.0
+    },
+    "subdivision": {
+      "area_m2": 962.34
+    },
+    "toposolid": {
+      "area_m2": 10300.94,
+      "cut_m3": 62.878,
+      "fill_m3": 0.0,
+      "net_m3": 62.878,
+      "volume_m3": 15300.0
+    },
+    "wall": {
+      "area_m2": 360.0,
+      "length": 120000.0,
+      "volume_m3": 108.0
+    }
+  },
+  "format": 27,
+  "library": {
+    "dimension-type": 2.0,
+    "distribution-system": 4.0,
+    "family": 39.0,
+    "family-parameter": 139.0,
+    "family-type": 95.0,
+    "fill-pattern": 10.0,
+    "filled-region-type": 6.0,
+    "line-pattern": 6.0,
+    "line-style": 7.0,
+    "material": 25.0,
+    "parameter": 1.0,
+    "phase": 2.0,
+    "phase-filter": 5.0,
+    "text-type": 3.0,
+    "type:beam": 3.0,
+    "type:cable": 3.0,
+    "type:cabletray": 3.0,
+    "type:ceiling": 2.0,
+    "type:column": 2.0,
+    "type:conduit": 4.0,
+    "type:door": 2.0,
+    "type:downconductor": 3.0,
+    "type:duct": 3.0,
+    "type:floor": 6.0,
+    "type:footing": 2.0,
+    "type:groundconductor": 2.0,
+    "type:pipe": 4.0,
+    "type:railing": 1.0,
+    "type:roof": 1.0,
+    "type:stripfooting": 1.0,
+    "type:structuralcolumn": 3.0,
+    "type:wall": 3.0,
+    "type:window": 2.0,
+    "type:wire": 3.0,
+    "view-template": 3.0,
+    "voltage": 7.0,
+    "wire-type": 4.0
+  },
+  "made_by": "the engine at the baseline",
+  "mesh": {
+    "component": {
+      "area": 672.819,
+      "elements": 15.0,
+      "hi": {
+        "0": 52.5,
+        "1": 5.512,
+        "2": -9.0
+      },
+      "lo": {
+        "0": 3.869,
+        "1": -3.0,
+        "2": -78.4
+      }
+    },
+    "floor": {
+      "area": 1872.8,
+      "elements": 2.0,
+      "hi": {
+        "0": 40.0,
+        "1": -3.0,
+        "2": -24.0
+      },
+      "lo": {
+        "0": 0.0,
+        "1": -4.0,
+        "2": -80.0
+      }
+    },
+    "mass": {
+      "area": 523.8,
+      "elements": 1.0,
+      "hi": {
+        "0": 52.0,
+        "1": 6.9,
+        "2": -24.0
+      },
+      "lo": {
+        "0": 34.0,
+        "1": -3.0,
+        "2": -27.0
+      }
+    },
+    "ramp": {
+      "area": 235.082,
+      "elements": 1.0,
+      "hi": {
+        "0": 1.5,
+        "1": -0.0,
+        "2": -67.25
+      },
+      "lo": {
+        "0": -14.0,
+        "1": -3.0,
+        "2": -72.75
+      }
+    },
+    "site": {
+      "area": 3127.28,
+      "elements": 2.0,
+      "hi": {
+        "0": 115.0,
+        "1": -2.96,
+        "2": -61.0
+      },
+      "lo": {
+        "0": 1.0,
+        "1": -3.0,
+        "2": -125.0
+      }
+    },
+    "structuralcolumn": {
+      "area": 3.78,
+      "elements": 1.0,
+      "hi": {
+        "0": 16.15,
+        "1": 0.0,
+        "2": -69.85
+      },
+      "lo": {
+        "0": 15.85,
+        "1": -3.0,
+        "2": -70.15
+      }
+    },
+    "subdivision": {
+      "area": 1977.479,
+      "elements": 6.0,
+      "hi": {
+        "0": 70.886,
+        "1": -1.706,
+        "2": -3.0
+      },
+      "lo": {
+        "0": -8.0,
+        "1": -2.96,
+        "2": -45.0
+      }
+    },
+    "toposolid": {
+      "area": 49329.62,
+      "elements": 2.0,
+      "hi": {
+        "0": 75.0,
+        "1": -1.5,
+        "2": 10.0
+      },
+      "lo": {
+        "0": -10.0,
+        "1": -5.5,
+        "2": -50.0
+      }
+    },
+    "wall": {
+      "area": 2966.641,
+      "elements": 4.0,
+      "hi": {
+        "0": 40.15,
+        "1": 0.0,
+        "2": -59.85
+      },
+      "lo": {
+        "0": -0.15,
+        "1": -3.0,
+        "2": -80.15
+      }
+    }
+  },
+  "on_opening": {}
+}

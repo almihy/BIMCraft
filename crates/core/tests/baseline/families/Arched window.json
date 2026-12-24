@@ -1,0 +1,240 @@
+{
+  "category": "window",
+  "dimensions": [
+    {
+      "guid": "0a911e43-2584-439b-8d3c-4e7b81ba5bd0",
+      "id": 998293,
+      "locked": true,
+      "refs": [
+        "Pane",
+        "Outside"
+      ],
+      "value": 70.0
+    },
+    {
+      "guid": "61baebf6-8a66-4f33-970c-f171df292ecc",
+      "id": 998292,
+      "label": "Width",
+      "refs": [
+        "Jamb",
+        "Other jamb"
+      ]
+    },
+    {
+      "eq": true,
+      "guid": "b5d13c8a-1882-4a0f-a6c6-28acfa9528a7",
+      "id": 998291,
+      "refs": [
+        "Jamb",
+        "Mid",
+        "Other jamb"
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            "Height - 825"
+          ],
+          "edge": 2,
+          "through": [
+            0.0,
+            "Height"
+          ]
+        }
+      ],
+      "from": "ref(Inside)",
+      "guid": "92304c53-788e-45b8-8f49-83ad2613f06e",
+      "holes": [
+        [
+          [
+            "ref(Jamb) + 50",
+            50.0
+          ],
+          [
+            "ref(Other jamb) - 50",
+            50.0
+          ],
+          [
+            "ref(Other jamb) - 50",
+            "Height - 250"
+          ],
+          [
+            "ref(Jamb) + 50",
+            "Height - 300"
+          ]
+        ]
+      ],
+      "id": 998303,
+      "material": "Timber",
+      "plane": "xz",
+      "profile": [
+        [
+          "ref(Jamb)",
+          0.0
+        ],
+        [
+          "ref(Other jamb)",
+          0.0
+        ],
+        [
+          "ref(Other jamb)",
+          "Height - 200"
+        ],
+        [
+          "ref(Jamb)",
+          "Height - 200"
+        ]
+      ],
+      "to": "ref(Pane)"
+    },
+    {
+      "from": "ref(Pane) - 24",
+      "guid": "69eb266e-b172-47a6-875c-463d0debd809",
+      "id": 998302,
+      "material": "Glass",
+      "plane": "xz",
+      "profile": [
+        [
+          "ref(Jamb) + 50",
+          50.0
+        ],
+        [
+          "ref(Other jamb) - 50",
+          50.0
+        ],
+        [
+          "ref(Other jamb) - 50",
+          "Height - 250"
+        ],
+        [
+          "ref(Jamb) + 50",
+          "Height - 300"
+        ]
+      ],
+      "to": "ref(Pane)"
+    },
+    {
+      "from": -30.0,
+      "guid": "860326f9-22d7-4d76-a64b-108448512320",
+      "id": 998301,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Jamb) - 60",
+          "ref(Outside)"
+        ],
+        [
+          "ref(Other jamb) + 20",
+          "ref(Outside)"
+        ],
+        [
+          "ref(Other jamb) + 20",
+          "ref(Outside) + 40"
+        ],
+        [
+          "ref(Jamb) - 60",
+          "ref(Outside) + 60"
+        ]
+      ],
+      "show": {
+        "coarse": false,
+        "plan": false
+      },
+      "to": 0.0
+    }
+  ],
+  "host": "wall",
+  "name": "Arched window",
+  "operation": "fixed",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 1000
+    },
+    {
+      "kind": "length",
+      "name": "Height",
+      "value": 1300
+    },
+    {
+      "kind": "length",
+      "name": "Sill Height",
+      "value": 850
+    }
+  ],
+  "references": [
+    {
+      "at": "Wall Thickness / 2",
+      "axis": "y",
+      "guid": "116d7909-7196-4329-9883-212fa431a5bb",
+      "id": 998299,
+      "is_reference": "host_ext",
+      "name": "Outside"
+    },
+    {
+      "at": "-Wall Thickness / 2",
+      "axis": "y",
+      "guid": "44aff5f6-03f3-402e-beaa-8b1eeeac2e4b",
+      "id": 998298,
+      "is_reference": "host_int",
+      "name": "Inside"
+    },
+    {
+      "at": 30.0,
+      "axis": "y",
+      "guid": "6b9b86b1-6c3f-4291-89b8-a78dd3f1cc1d",
+      "id": 998297,
+      "name": "Pane"
+    },
+    {
+      "at": -500.0,
+      "axis": "x",
+      "guid": "87e62f54-b6ed-4ed1-8dd3-f4d83c089c3a",
+      "id": 998296,
+      "name": "Jamb"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "3daef5b9-8dc0-43de-9d6b-c27f9dd164af",
+      "id": 998295,
+      "name": "Mid",
+      "origin": true
+    },
+    {
+      "at": 500.0,
+      "axis": "x",
+      "guid": "3253fbcf-1dbb-4dd0-8e6d-d7a1c5ef3724",
+      "id": 998294,
+      "name": "Other jamb"
+    }
+  ],
+  "symbols": [
+    {
+      "guid": "800f161e-c4e7-4404-88d5-211e1659a4fe",
+      "id": 998300,
+      "line": [
+        [
+          "ref(Jamb)",
+          "ref(Pane)"
+        ],
+        [
+          "ref(Other jamb)",
+          "ref(Pane)"
+        ]
+      ]
+    }
+  ],
+  "types": {
+    "Narrow": {},
+    "Wide": {
+      "Sill Height": 600,
+      "Width": 1600
+    }
+  }
+}

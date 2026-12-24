@@ -1,0 +1,48 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "087af012-ebb0-4d7e-b606-b8f8762bfc41",
+      "id": 999428,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          300.0,
+          0.0
+        ],
+        [
+          300.0,
+          120.0
+        ],
+        [
+          0.0,
+          200.0
+        ]
+      ],
+      "to": 40.0
+    }
+  ],
+  "name": "Odd nested type",
+  "nested": [
+    {
+      "at": [
+        0.0,
+        400.0,
+        0.0
+      ],
+      "family": "Odd renamed part",
+      "guid": "39adc729-5c78-49e7-8f84-432fb5010432",
+      "id": 999427,
+      "type": "Old"
+    }
+  ],
+  "parameters": [],
+  "types": {
+    "A": {}
+  }
+}

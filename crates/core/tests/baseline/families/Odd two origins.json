@@ -1,0 +1,95 @@
+{
+  "category": "generic",
+  "dimensions": [
+    {
+      "guid": "b3460b15-6e11-4600-8ce6-24dfed99634e",
+      "id": 999369,
+      "label": "Width",
+      "refs": [
+        "Third origin",
+        "Right"
+      ]
+    }
+  ],
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "de65210b-d063-4a90-ab52-0764e5d2c37c",
+      "id": 999375,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          0.0
+        ],
+        [
+          "ref(Right)",
+          100.0
+        ],
+        [
+          "ref(Left)",
+          160.0
+        ]
+      ],
+      "to": 50.0
+    }
+  ],
+  "name": "Odd two origins",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 300
+    }
+  ],
+  "references": [
+    {
+      "at": -150.0,
+      "axis": "x",
+      "guid": "7c327fba-54af-420d-9b91-af4396a4370b",
+      "id": 999374,
+      "name": "Left"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "9f6639b7-f9e0-478f-a9a3-7e14d4f26ae9",
+      "id": 999373,
+      "name": "Mid",
+      "origin": true
+    },
+    {
+      "at": 190.0,
+      "axis": "x",
+      "guid": "c966f222-149a-4730-9811-4d08b584c29e",
+      "id": 999372,
+      "name": "Right"
+    },
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "7ff71a7a-6249-457e-9435-6ba486197b1f",
+      "id": 999371,
+      "name": "Second origin",
+      "origin": true
+    },
+    {
+      "at": 25.0,
+      "axis": "x",
+      "guid": "3a8812ca-45a9-46f1-af92-a561d48f38dc",
+      "id": 999370,
+      "name": "Third origin",
+      "origin": true
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Width": 500
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "e29b1523-ad00-425b-984c-e4c52202daa0",
+      "id": 998430,
+      "material": "Metal",
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Reach",
+          0.0
+        ],
+        [
+          "Reach",
+          15.0
+        ],
+        [
+          15.0,
+          40.0
+        ],
+        [
+          0.0,
+          40.0
+        ]
+      ],
+      "to": 12.0
+    },
+    {
+      "from": 0.0,
+      "guid": "79253d3d-f524-4c55-9fc2-80322c535042",
+      "id": 998429,
+      "material": "Metal",
+      "plane": "yz",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          40.0,
+          0.0
+        ],
+        [
+          25.0,
+          "-Drop"
+        ],
+        [
+          0.0,
+          "-Drop"
+        ]
+      ],
+      "to": 10.0
+    },
+    {
+      "from": 12.0,
+      "guid": "6f30bef7-a7c0-4e27-9ce5-bc12bfaf7ab7",
+      "id": 998428,
+      "plane": "xy",
+      "profile": [
+        [
+          "Half",
+          0.0
+        ],
+        [
+          "Half + 20",
+          0.0
+        ],
+        [
+          "Half",
+          12.0
+        ]
+      ],
+      "to": 40.0,
+      "visible": "Lip shown"
+    }
+  ],
+  "name": "Bracket",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Reach",
+      "value": 120
+    },
+    {
+      "instance": true,
+      "kind": "length",
+      "name": "Drop",
+      "value": 80
+    },
+    {
+      "formula": "Reach / 2",
+      "kind": "length",
+      "name": "Half",
+      "value": null
+    },
+    {
+      "kind": "yesno",
+      "name": "Lip shown",
+      "value": true
+    }
+  ],
+  "symbols": [
+    {
+      "guid": "134405f2-dcba-41d4-95ad-c824b0048ce9",
+      "id": 998427,
+      "line": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Reach",
+          0.0
+        ],
+        [
+          0.0,
+          40.0
+        ]
+      ]
+    },
+    {
+      "guid": "29e086c7-9f82-448a-9878-eb18a5339684",
+      "id": 998426,
+      "line": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Reach",
+          "-Drop"
+        ]
+      ],
+      "view": "front"
+    },
+    {
+      "guid": "c250c164-07eb-4868-aedb-31ad287019fe",
+      "id": 998425,
+      "line": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          40.0,
+          "-Drop"
+        ]
+      ],
+      "view": "side"
+    }
+  ],
+  "types": {
+    "Long": {
+      "Reach": 200
+    },
+    "Short": {}
+  }
+}

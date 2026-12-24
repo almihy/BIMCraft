@@ -1,0 +1,241 @@
+{
+  "category": "door",
+  "cut": {
+    "height": "Height + Frame",
+    "width": "Width + 2 * Frame"
+  },
+  "flips": {
+    "facing": false
+  },
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "fb44faf7-ef81-43af-851b-fcf0ccf5e529",
+      "id": 998318,
+      "material": "Timber",
+      "plane": "xy",
+      "profile": [
+        [
+          "-Width / 2 - Frame",
+          "-Wall Thickness / 2"
+        ],
+        [
+          "-Width / 2",
+          "-Wall Thickness / 2"
+        ],
+        [
+          "-Width / 2",
+          "Wall Thickness / 2"
+        ],
+        [
+          "-Width / 2 - Frame",
+          "Wall Thickness / 2 + 10"
+        ]
+      ],
+      "to": "Height + Frame"
+    },
+    {
+      "from": 0.0,
+      "guid": "006cf9ba-ef07-47c5-ab61-dc2a08edd08e",
+      "id": 998317,
+      "material": "Timber",
+      "plane": "xy",
+      "profile": [
+        [
+          "Width / 2",
+          "-Wall Thickness / 2"
+        ],
+        [
+          "Width / 2 + Frame",
+          "-Wall Thickness / 2"
+        ],
+        [
+          "Width / 2 + Frame",
+          "Wall Thickness / 2"
+        ],
+        [
+          "Width / 2",
+          "Wall Thickness / 2"
+        ]
+      ],
+      "to": "Height + Frame"
+    },
+    {
+      "from": "-Width / 2",
+      "guid": "40673d98-ca63-49e4-95ba-581c6a418fce",
+      "id": 998316,
+      "material": "Timber",
+      "plane": "yz",
+      "profile": [
+        [
+          "-Wall Thickness / 2",
+          "Height"
+        ],
+        [
+          "Wall Thickness / 2",
+          "Height"
+        ],
+        [
+          "Wall Thickness / 2 + 10",
+          "Height + Frame"
+        ],
+        [
+          "-Wall Thickness / 2",
+          "Height + Frame"
+        ]
+      ],
+      "to": "Width / 2"
+    },
+    {
+      "from": "Wall Thickness / 2 - 50",
+      "guid": "1f666f60-6c8d-4e84-9050-9acac9010dce",
+      "id": 998315,
+      "material": "Timber",
+      "plane": "xz",
+      "profile": [
+        [
+          "-Width / 2",
+          0.0
+        ],
+        [
+          "Width / 2",
+          0.0
+        ],
+        [
+          "Width / 2",
+          "Height"
+        ],
+        [
+          "-Width / 2",
+          "Height"
+        ]
+      ],
+      "to": "Wall Thickness / 2 - 10"
+    },
+    {
+      "from": "Wall Thickness / 2 - 60",
+      "guid": "0c8ec560-3253-4e46-bee4-ad6c0b96853b",
+      "id": 998314,
+      "plane": "xz",
+      "profile": [
+        [
+          "Width / 2 - 200",
+          1400.0
+        ],
+        [
+          "Width / 2 - 80",
+          1400.0
+        ],
+        [
+          "Width / 2 - 80",
+          1900.0
+        ],
+        [
+          "Width / 2 - 200",
+          1800.0
+        ]
+      ],
+      "to": "Wall Thickness / 2",
+      "void": true
+    }
+  ],
+  "host": "wall",
+  "name": "Lopsided door",
+  "nested": [
+    {
+      "at": [
+        "Width / 2 - 70",
+        "Wall Thickness / 2 - 50",
+        1000.0
+      ],
+      "family": "Bracket",
+      "guid": "2c3aa6c9-40d4-4b21-8e5c-f8fb49d43383",
+      "id": 998310,
+      "params": {
+        "Drop": 20.0,
+        "Reach": 110.0
+      },
+      "rotation": 180.0,
+      "type": "Short"
+    }
+  ],
+  "operation": "swing",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 900
+    },
+    {
+      "kind": "length",
+      "name": "Height",
+      "value": 2100
+    },
+    {
+      "kind": "length",
+      "name": "Frame",
+      "value": 45
+    },
+    {
+      "instance": true,
+      "kind": "angle",
+      "name": "Swing",
+      "value": 90
+    }
+  ],
+  "symbols": [
+    {
+      "guid": "c62f8fec-597d-4673-98e8-4ebcdc3ee43c",
+      "id": 998313,
+      "line": [
+        [
+          "-Width / 2",
+          "Wall Thickness / 2"
+        ],
+        [
+          "-Width / 2",
+          "Wall Thickness / 2 + Width"
+        ]
+      ]
+    },
+    {
+      "arc": {
+        "centre": [
+          "-Width / 2",
+          "Wall Thickness / 2"
+        ],
+        "from": 0.0,
+        "radius": "Width",
+        "to": "Swing"
+      },
+      "guid": "6c6e32ee-2780-40bc-b4b3-9412148c1e21",
+      "id": 998312
+    },
+    {
+      "guid": "1ba3c1c7-6c73-411c-ab12-fe1efcdedb0f",
+      "id": 998311,
+      "line": [
+        [
+          "Width / 2",
+          0.0
+        ],
+        [
+          "-Width / 2",
+          "Height / 2"
+        ],
+        [
+          "Width / 2",
+          "Height"
+        ]
+      ],
+      "view": "front"
+    }
+  ],
+  "types": {
+    "1000": {
+      "Height": 2200,
+      "Width": 1000
+    },
+    "900": {}
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "9a2a7c25-2f9f-42b1-8bd3-681e65d30414",
+      "id": 999442,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Reach",
+          0.0
+        ],
+        [
+          "Reach",
+          "Half"
+        ],
+        [
+          0.0,
+          80.0
+        ]
+      ],
+      "to": 20.0
+    }
+  ],
+  "name": "Odd part",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Reach",
+      "value": 100
+    },
+    {
+      "formula": "Reach / 2",
+      "kind": "length",
+      "name": "Half",
+      "value": null
+    }
+  ],
+  "types": {
+    "Old": {},
+    "Other": {
+      "Reach": 160
+    }
+  }
+}

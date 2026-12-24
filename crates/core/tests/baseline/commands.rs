@@ -1,7 +1,7 @@
 //! Every command by its id, with its label, shortcuts and parameters (`commands.json`).
 use std::collections::BTreeMap;
 
-use bimcraft_core::commands::ALL;
+use bimcraft_core::engine::commands;
 use serde_json::{Value, json};
 
 use crate::scene::{blessing, dir};
@@ -9,7 +9,7 @@ use crate::scene::{blessing, dir};
 #[test]
 fn the_commands_and_their_parameters_are_those_recorded() {
     let now: BTreeMap<&str, Value> =
-        ALL.iter().map(|c| (c.id, json!({"label": c.label, "aliases": c.aliases, "params": c.params, "undoable": c.undoable}))).collect();
+        commands().iter().map(|c| (c.id, json!({"label": c.label, "aliases": c.aliases, "params": c.params, "undoable": c.undoable}))).collect();
     let file = dir().join("commands.json");
     if blessing() {
         std::fs::write(&file, serde_json::to_string_pretty(&now).unwrap() + "\n").unwrap();

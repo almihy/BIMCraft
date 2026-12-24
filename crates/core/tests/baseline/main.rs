@@ -9,6 +9,8 @@ mod commands;
 #[cfg(test)]
 mod coverage;
 #[cfg(test)]
+mod families;
+#[cfg(test)]
 mod measure;
 #[cfg(test)]
 mod pictures;

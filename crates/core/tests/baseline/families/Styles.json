@@ -1,0 +1,438 @@
+{
+  "category": "furniture",
+  "cut_in_views": true,
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "83156005-ba2a-44dc-a504-95c7c636763a",
+      "id": 998342,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Width",
+          0.0
+        ],
+        [
+          "Width",
+          300.0
+        ],
+        [
+          0.0,
+          400.0
+        ]
+      ],
+      "subcategory": "Body",
+      "to": 700.0
+    },
+    {
+      "from": 700.0,
+      "guid": "e4915dc6-af05-40e0-b075-e214e259d230",
+      "id": 998341,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          100.0,
+          0.0
+        ],
+        [
+          100.0,
+          60.0
+        ],
+        [
+          0.0,
+          60.0
+        ]
+      ],
+      "show": {
+        "coarse": false
+      },
+      "to": 740.0
+    },
+    {
+      "from": 700.0,
+      "guid": "bb0657e6-435a-4ef3-8ce6-59a000acf5d8",
+      "id": 998340,
+      "plane": "xy",
+      "profile": [
+        [
+          200.0,
+          0.0
+        ],
+        [
+          320.0,
+          0.0
+        ],
+        [
+          320.0,
+          60.0
+        ],
+        [
+          200.0,
+          60.0
+        ]
+      ],
+      "show": {
+        "coarse": false,
+        "medium": false,
+        "plan": false
+      },
+      "subcategory": "Overhead",
+      "to": 740.0
+    },
+    {
+      "from": 700.0,
+      "guid": "a6afda6d-71ad-4f87-b239-442a3e2fb8f2",
+      "id": 998339,
+      "plane": "xy",
+      "profile": [
+        [
+          400.0,
+          0.0
+        ],
+        [
+          500.0,
+          0.0
+        ],
+        [
+          500.0,
+          60.0
+        ],
+        [
+          400.0,
+          60.0
+        ]
+      ],
+      "show": {
+        "front": false
+      },
+      "to": 760.0
+    },
+    {
+      "from": 700.0,
+      "guid": "42ec77b2-05e0-4f70-a191-9825cb3a0b9a",
+      "id": 998338,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          100.0
+        ],
+        [
+          90.0,
+          100.0
+        ],
+        [
+          90.0,
+          190.0
+        ],
+        [
+          0.0,
+          190.0
+        ]
+      ],
+      "show": {
+        "fine": false,
+        "side": false
+      },
+      "to": 750.0
+    },
+    {
+      "from": 700.0,
+      "guid": "acc4b7b9-fc8f-4083-80cb-10b342bdbe04",
+      "id": 998337,
+      "plane": "xy",
+      "profile": [
+        [
+          200.0,
+          100.0
+        ],
+        [
+          290.0,
+          100.0
+        ],
+        [
+          290.0,
+          220.0
+        ],
+        [
+          200.0,
+          220.0
+        ]
+      ],
+      "show": {
+        "plan_top": false
+      },
+      "to": 750.0
+    },
+    {
+      "from": 700.0,
+      "guid": "31f3c5f1-900b-4a83-afc3-2654c7fe2e16",
+      "id": 998336,
+      "plane": "xy",
+      "profile": [
+        [
+          400.0,
+          100.0
+        ],
+        [
+          450.0,
+          100.0
+        ],
+        [
+          450.0,
+          220.0
+        ],
+        [
+          400.0,
+          220.0
+        ]
+      ],
+      "show": {
+        "plan_cut": false
+      },
+      "to": 750.0
+    },
+    {
+      "from": 700.0,
+      "guid": "12f05282-03cb-449a-80e6-4cc709901e6a",
+      "id": 998335,
+      "plane": "xy",
+      "profile": [
+        [
+          500.0,
+          100.0
+        ],
+        [
+          550.0,
+          100.0
+        ],
+        [
+          550.0,
+          220.0
+        ],
+        [
+          500.0,
+          220.0
+        ]
+      ],
+      "to": 750.0,
+      "visible": "Shown"
+    }
+  ],
+  "line_patterns": {
+    "Short dash": [
+      {
+        "dash": 3.0
+      },
+      {
+        "space": 1.5
+      }
+    ]
+  },
+  "name": "Styles",
+  "parameters": [
+    {
+      "kind": "length",
+      "name": "Width",
+      "value": 600
+    },
+    {
+      "kind": "yesno",
+      "name": "Shown",
+      "value": true
+    },
+    {
+      "kind": "text",
+      "name": "Code",
+      "value": "F-01"
+    }
+  ],
+  "subcategories": [
+    {
+      "color": [
+        200,
+        30,
+        30
+      ],
+      "cut": 5,
+      "material": "Timber",
+      "name": "Body",
+      "projection": 3
+    },
+    {
+      "name": "Swing",
+      "pattern": "Short dash",
+      "projection": 1
+    },
+    {
+      "name": "Overhead"
+    }
+  ],
+  "symbols": [
+    {
+      "guid": "1ecfd712-e6d4-43dc-b22b-7ef14940a4e8",
+      "id": 998334,
+      "line": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Width",
+          400.0
+        ],
+        [
+          50.0,
+          350.0
+        ]
+      ],
+      "subcategory": "Swing"
+    },
+    {
+      "arc": {
+        "centre": [
+          0.0,
+          0.0
+        ],
+        "from": 10.0,
+        "radius": "Width / 2",
+        "to": -80.0
+      },
+      "guid": "05700dea-ece3-44c7-8619-dd6b608a4158",
+      "id": 998333,
+      "show": {}
+    },
+    {
+      "arc": {
+        "centre": [
+          "Width",
+          0.0
+        ],
+        "end": [
+          "Width - 150",
+          0.0
+        ],
+        "from": 0.0,
+        "radius": 5.0,
+        "start": [
+          "Width",
+          120.0
+        ],
+        "to": 10.0
+      },
+      "guid": "da276b9b-fb74-436f-863a-07f9a601f03a",
+      "id": 998332,
+      "show": {
+        "coarse": false,
+        "medium": false
+      }
+    },
+    {
+      "arc": {
+        "centre": [
+          300.0,
+          200.0
+        ],
+        "from": 0.0,
+        "radius": 50.0,
+        "to": 360.0
+      },
+      "guid": "fca017f2-10e6-4d35-819a-8e5063cc39af",
+      "id": 998331,
+      "show": {
+        "fine": false,
+        "medium": false
+      }
+    },
+    {
+      "dot": {
+        "centre": [
+          120.0,
+          80.0
+        ],
+        "radius": 15.0
+      },
+      "guid": "c6866955-e3f0-4e53-985f-76969100022e",
+      "id": 998330,
+      "subcategory": "Overhead"
+    },
+    {
+      "guid": "61f0762c-50d4-47f6-a1e2-1116ea11f6af",
+      "id": 998329,
+      "text": {
+        "align": "right",
+        "at": [
+          40.0,
+          260.0
+        ],
+        "height": 50.0,
+        "value": "{Code}: {Width}"
+      },
+      "visible": "Shown"
+    },
+    {
+      "guid": "a8b64616-a18f-44b4-81f9-6b4a921dd307",
+      "id": 998328,
+      "line": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          "Width",
+          700.0
+        ]
+      ],
+      "subcategory": "Swing",
+      "view": "front"
+    },
+    {
+      "guid": "36b8e0e4-45f6-4545-9471-c8c8427bfa6b",
+      "id": 998327,
+      "line": [
+        [
+          400.0,
+          0.0
+        ],
+        [
+          0.0,
+          700.0
+        ]
+      ],
+      "show": {
+        "medium": false
+      },
+      "view": "side"
+    },
+    {
+      "arc": {
+        "centre": [
+          0.0,
+          350.0
+        ],
+        "from": 0.0,
+        "radius": 100.0,
+        "to": 60.0
+      },
+      "guid": "ddbc429a-a14a-4ac7-a5c7-9e506ba69ed1",
+      "id": 998326,
+      "view": "side"
+    }
+  ],
+  "types": {
+    "A": {},
+    "B": {
+      "Code": "F-02",
+      "Shown": false,
+      "Width": 900
+    }
+  }
+}

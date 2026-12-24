@@ -45,7 +45,7 @@ pub fn of(m: &Model) -> Figures {
             }
         }
     }
-    if let Ok(e) = gltf::export(&bimcraft_core::link::seen(m)) {
+    if let Ok(e) = gltf::export(&bimcraft_core::link::seen(&s.model)) {
         mesh(&e.bytes, &mut out);
     }
     out

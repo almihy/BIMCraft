@@ -1,0 +1,762 @@
+{
+  "category": "furniture",
+  "dimensions": [
+    {
+      "guid": "17441e81-9539-4f76-afa0-774b07d4afde",
+      "id": 998446,
+      "label": "Width",
+      "refs": [
+        "Left",
+        "Right"
+      ]
+    },
+    {
+      "eq": true,
+      "guid": "e4e828fe-90d9-4393-a2ff-3a0d5546d97a",
+      "id": 998445,
+      "refs": [
+        "Left",
+        "Centre",
+        "Right"
+      ]
+    },
+    {
+      "guid": "6a916531-3ed3-40d6-8de6-880dfa031f2e",
+      "id": 998444,
+      "locked": true,
+      "refs": [
+        "Left",
+        "Rail"
+      ],
+      "value": 45.0
+    },
+    {
+      "guid": "9618e084-4621-4aad-845e-38e9d28c58dd",
+      "id": 998443,
+      "label": "Depth",
+      "refs": [
+        "Back",
+        "Front"
+      ],
+      "sense": [
+        -1
+      ]
+    },
+    {
+      "eq": true,
+      "guid": "82b74c08-ed6d-481a-89cb-9442286e6056",
+      "id": 998442,
+      "refs": [
+        "Front",
+        "Middle",
+        "Back"
+      ]
+    },
+    {
+      "guid": "1931fb9e-a900-4eb9-8c01-54ff8b07a406",
+      "id": 998441,
+      "label": "Height",
+      "refs": [
+        "Floor",
+        "Top"
+      ]
+    },
+    {
+      "eq": true,
+      "guid": "5fd6194c-e5fe-40d5-a4a0-f3afc20a1608",
+      "id": 998440,
+      "refs": [
+        "Floor",
+        "Shelf",
+        "Top"
+      ]
+    },
+    {
+      "guid": "beec6686-f855-4540-b119-bd848535fea9",
+      "id": 998439,
+      "locked": true,
+      "refs": [
+        "Under",
+        "Top"
+      ],
+      "value": 40.0
+    },
+    {
+      "guid": "325adb13-0522-428b-b3c8-330af16d5d1c",
+      "id": 998438,
+      "refs": [
+        "Middle",
+        "Lip"
+      ],
+      "value": 240.0
+    }
+  ],
+  "forms": [
+    {
+      "from": "ref(Under)",
+      "guid": "9b603a7c-6495-4c26-876b-c3ff6fd142de",
+      "id": 998476,
+      "material": "Finish",
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Left)",
+          "ref(Front)"
+        ],
+        [
+          "ref(Right)",
+          "ref(Front)"
+        ],
+        [
+          "ref(Right)",
+          "ref(Back)"
+        ],
+        [
+          "ref(Left) + 80",
+          "ref(Back)"
+        ],
+        [
+          "ref(Left)",
+          "ref(Back) - 60"
+        ]
+      ],
+      "to": "ref(Top)"
+    },
+    {
+      "from": "ref(Front)",
+      "guid": "14a23833-6b32-4233-9feb-84f6530b2bbb",
+      "id": 998475,
+      "material": "Finish",
+      "plane": "xz",
+      "profile": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Rail)",
+          0.0
+        ],
+        [
+          "ref(Rail)",
+          "ref(Under)"
+        ],
+        [
+          "ref(Left) + 10",
+          "ref(Under)"
+        ]
+      ],
+      "to": "ref(Front) + Edge"
+    },
+    {
+      "from": "ref(Right) - 18",
+      "guid": "59f412a3-ec30-4487-b97d-76acec3da960",
+      "id": 998474,
+      "material": "Finish",
+      "plane": "yz",
+      "profile": [
+        [
+          "ref(Front)",
+          0.0
+        ],
+        [
+          "ref(Back)",
+          0.0
+        ],
+        [
+          "ref(Back) - Edge",
+          "ref(Under)"
+        ],
+        [
+          "ref(Front)",
+          "ref(Under)"
+        ]
+      ],
+      "to": "ref(Right)"
+    },
+    {
+      "from": "ref(Shelf)",
+      "guid": "1ac02eca-4270-4388-885f-332e0ee5e3ce",
+      "id": 998473,
+      "plane": "xy",
+      "profile": [
+        [
+          "ref(Rail)",
+          "ref(Lip)"
+        ],
+        [
+          "ref(Right) - 18",
+          "ref(Lip)"
+        ],
+        [
+          "ref(Right) - 18",
+          0.0
+        ],
+        [
+          "ref(Rail)",
+          "Depth / 4"
+        ]
+      ],
+      "to": "ref(Shelf) + 18",
+      "visible": "Shelf shown"
+    },
+    {
+      "from": "ref(Back) + 10",
+      "guid": "06cc3d27-6512-43b9-9538-bc12fb2600fe",
+      "id": 998472,
+      "material": "Metal",
+      "plane": "xz",
+      "profile": [
+        [
+          "-Width / 4",
+          100.0
+        ],
+        [
+          "Width / 4",
+          100.0
+        ],
+        [
+          "Width / 4",
+          160.0
+        ],
+        [
+          "-Width / 4",
+          180.0
+        ]
+      ],
+      "to": "ref(Back) + 90",
+      "top": [
+        [
+          "-Width / 8",
+          110.0
+        ],
+        [
+          "Width / 6",
+          110.0
+        ],
+        [
+          "Width / 6",
+          150.0
+        ],
+        [
+          "-Width / 8",
+          140.0
+        ]
+      ]
+    },
+    {
+      "at": "Depth",
+      "axis": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "from": 10.0,
+      "guid": "5878420a-0071-460f-aa51-485c770f3a58",
+      "id": 998471,
+      "material": "Metal",
+      "plane": "xz",
+      "profile": [
+        [
+          "Width / 10",
+          0.0
+        ],
+        [
+          "Width / 10 + Edge",
+          0.0
+        ],
+        [
+          "Width / 10 + Edge",
+          30.0
+        ],
+        [
+          "Width / 10",
+          60.0
+        ]
+      ],
+      "to": "Tilt"
+    },
+    {
+      "from": 0.0,
+      "guid": "e94f3c1b-c8df-4121-8da5-442f29d1833e",
+      "id": 998470,
+      "material": "Metal",
+      "path": [
+        [
+          "-Width / 2",
+          "Depth",
+          400.0
+        ],
+        [
+          "Width / 2",
+          "Depth",
+          400.0
+        ],
+        [
+          "Width / 2",
+          "Depth * 2",
+          400.0
+        ]
+      ],
+      "plane": "xy",
+      "section": [
+        [
+          "-Width / 2",
+          "Depth - 5",
+          400.0
+        ],
+        [
+          "-Width / 2",
+          "Depth + 15",
+          400.0
+        ],
+        [
+          "-Width / 2",
+          "Depth + 15",
+          404.0
+        ],
+        [
+          "-Width / 2",
+          "Depth + 3",
+          410.0
+        ],
+        [
+          "-Width / 2",
+          "Depth - 5",
+          410.0
+        ]
+      ],
+      "to": 0.0
+    },
+    {
+      "from": 0.0,
+      "guid": "5b3823e9-9418-4a79-9ca0-54d5d93aaabe",
+      "id": 998469,
+      "material": "Metal",
+      "path": [
+        [
+          "-Width / 2",
+          "Depth",
+          500.0
+        ],
+        [
+          "Width / 2",
+          "Depth",
+          500.0
+        ]
+      ],
+      "plane": "xy",
+      "section": [
+        [
+          "-Width / 2",
+          "Depth - 5",
+          500.0
+        ],
+        [
+          "-Width / 2",
+          "Depth + 15",
+          500.0
+        ],
+        [
+          "-Width / 2",
+          "Depth + 3",
+          510.0
+        ]
+      ],
+      "section_end": [
+        [
+          "Width / 2",
+          "Depth - 10",
+          500.0
+        ],
+        [
+          "Width / 2",
+          "Depth + 30",
+          500.0
+        ],
+        [
+          "Width / 2",
+          "Depth + 6",
+          540.0
+        ]
+      ],
+      "to": 0.0
+    },
+    {
+      "arcs": [
+        {
+          "centre": [
+            0.0,
+            375.0
+          ],
+          "edge": 2,
+          "through": [
+            0.0,
+            1200.0
+          ]
+        }
+      ],
+      "from": "-Depth / 2",
+      "guid": "73972d31-168b-480c-8384-c121cabd4d47",
+      "id": 998468,
+      "plane": "xz",
+      "profile": [
+        [
+          "-Width / 2",
+          800.0
+        ],
+        [
+          "Width / 2",
+          800.0
+        ],
+        [
+          "Width / 2",
+          1000.0
+        ],
+        [
+          "-Width / 2",
+          1000.0
+        ]
+      ],
+      "to": "-Depth / 2 + 30"
+    },
+    {
+      "arcs": [
+        {
+          "centre": [
+            "Depth / 2",
+            900.0
+          ],
+          "edge": 1
+        }
+      ],
+      "from": "-Width / 2 - 100",
+      "guid": "957b9a44-09a0-4032-81c4-9069b3217bfa",
+      "id": 998467,
+      "plane": "yz",
+      "profile": [
+        [
+          "-Depth / 2",
+          800.0
+        ],
+        [
+          "Depth / 2",
+          800.0
+        ],
+        [
+          "Depth / 2",
+          1000.0
+        ],
+        [
+          "-Depth / 2",
+          1040.0
+        ]
+      ],
+      "to": "-Width / 2 - 60"
+    },
+    {
+      "circle": {
+        "centre": [
+          "Width * Ratio / 2",
+          0.0
+        ],
+        "radius": "Edge"
+      },
+      "from": -5.0,
+      "guid": "1c8b5cff-0e4e-45f4-bcc9-735a0cdd28e1",
+      "id": 998466,
+      "plane": "xy",
+      "to": "ref(Top) + 5",
+      "void": true
+    },
+    {
+      "circle": {
+        "centre": [
+          "-Width * Ratio / 2",
+          "Depth / 8"
+        ],
+        "radius": "Edge / 2"
+      },
+      "from": "ref(Top)",
+      "guid": "e6285582-3682-4702-a67a-bbee7c22dfe0",
+      "id": 998465,
+      "material": "Metal",
+      "plane": "xy",
+      "to": "ref(Top) + 25",
+      "visible": "Wide"
+    }
+  ],
+  "name": "Parametric",
+  "parameters": [
+    {
+      "group": "Dimensions",
+      "kind": "length",
+      "name": "Width",
+      "value": 600
+    },
+    {
+      "kind": "length",
+      "name": "Depth",
+      "unit": "mm",
+      "value": 400
+    },
+    {
+      "instance": true,
+      "kind": "length",
+      "name": "Height",
+      "value": 700
+    },
+    {
+      "formula": "Width / 20 + 10",
+      "kind": "length",
+      "name": "Edge",
+      "value": null
+    },
+    {
+      "kind": "angle",
+      "name": "Tilt",
+      "value": 200
+    },
+    {
+      "kind": "number",
+      "name": "Ratio",
+      "value": 0.5
+    },
+    {
+      "kind": "yesno",
+      "name": "Shelf shown",
+      "value": true
+    },
+    {
+      "formula": "Width > 700",
+      "kind": "yesno",
+      "name": "Wide",
+      "value": null
+    },
+    {
+      "kind": "material",
+      "name": "Finish",
+      "value": "Timber"
+    },
+    {
+      "kind": "text",
+      "name": "Note",
+      "value": "As drawn"
+    }
+  ],
+  "references": [
+    {
+      "at": 0.0,
+      "axis": "x",
+      "guid": "8f06e2f0-f153-4103-8600-8fba6e40802d",
+      "id": 998458,
+      "is_reference": "center_lr",
+      "name": "Centre",
+      "origin": true
+    },
+    {
+      "at": -300.0,
+      "axis": "x",
+      "guid": "fc7461a7-dfae-4082-89b2-6c4a7f421f64",
+      "id": 998457,
+      "is_reference": "left",
+      "name": "Left"
+    },
+    {
+      "at": 300.0,
+      "axis": "x",
+      "guid": "68fe3ff9-cd3f-48ee-b0f6-ea4b52f2762c",
+      "id": 998456,
+      "is_reference": "right",
+      "name": "Right"
+    },
+    {
+      "at": -255.0,
+      "axis": "x",
+      "guid": "bb915f12-94e0-4605-9d4c-e34678ae34eb",
+      "id": 998455,
+      "is_reference": "weak",
+      "name": "Rail"
+    },
+    {
+      "at": 0.0,
+      "axis": "y",
+      "guid": "5f59bf9d-bb2f-440c-b4a1-6fc763757fb7",
+      "id": 998454,
+      "name": "Middle",
+      "origin": true
+    },
+    {
+      "at": -200.0,
+      "axis": "y",
+      "guid": "605a647d-0917-4f1b-9b98-387d96646fb1",
+      "id": 998453,
+      "is_reference": "front",
+      "name": "Front"
+    },
+    {
+      "at": 200.0,
+      "axis": "y",
+      "guid": "108fe639-dcea-4e25-94ae-617f79d5f3b1",
+      "id": 998452,
+      "is_reference": "back",
+      "name": "Back"
+    },
+    {
+      "at": "-Depth / 2 - Edge",
+      "axis": "y",
+      "guid": "2bf546cc-5c5f-40cc-90ec-c491fef68798",
+      "id": 998451,
+      "is_reference": "not",
+      "name": "Lip"
+    },
+    {
+      "at": 0.0,
+      "axis": "z",
+      "guid": "3e975e92-a835-4065-ae1d-55889eee094e",
+      "id": 998450,
+      "name": "Floor",
+      "origin": true
+    },
+    {
+      "at": 700.0,
+      "axis": "z",
+      "guid": "1284eeb2-974d-4aa5-812a-afac58c6779c",
+      "id": 998449,
+      "is_reference": "strong",
+      "name": "Top"
+    },
+    {
+      "at": 350.0,
+      "axis": "z",
+      "guid": "9eac2285-85d8-47b9-81cc-f5c8faad005b",
+      "id": 998448,
+      "name": "Shelf"
+    },
+    {
+      "at": 660.0,
+      "axis": "z",
+      "guid": "70566432-95e6-45df-9909-362a6a891435",
+      "id": 998447,
+      "name": "Under"
+    }
+  ],
+  "symbols": [
+    {
+      "guid": "ca371004-9cd1-455f-8473-9c80b79cdf24",
+      "id": 998464,
+      "line": [
+        [
+          "ref(Left)",
+          "ref(Front)"
+        ],
+        [
+          "ref(Right)",
+          "ref(Front)"
+        ],
+        [
+          "ref(Centre)",
+          "ref(Lip)"
+        ]
+      ]
+    },
+    {
+      "arc": {
+        "centre": [
+          "ref(Left)",
+          "ref(Back)"
+        ],
+        "from": 0.0,
+        "radius": "Width / 3",
+        "to": 75.0
+      },
+      "guid": "e70358cb-8acf-4ebc-b905-30b3fdeac239",
+      "id": 998463
+    },
+    {
+      "arc": {
+        "centre": [
+          "ref(Right)",
+          0.0
+        ],
+        "end": [
+          "ref(Right) + Depth / 3",
+          0.0
+        ],
+        "from": 90.0,
+        "radius": 1.0,
+        "start": [
+          "ref(Right)",
+          "Depth / 3"
+        ],
+        "to": 0.0
+      },
+      "guid": "8abef2d5-63be-4cf5-8bb1-d6d9c174eb12",
+      "id": 998462
+    },
+    {
+      "guid": "f92936d8-adb2-4f59-9c8e-e4967a2a6862",
+      "id": 998461,
+      "line": [
+        [
+          "ref(Left)",
+          0.0
+        ],
+        [
+          "ref(Rail)",
+          "ref(Top)"
+        ]
+      ],
+      "view": "front"
+    },
+    {
+      "guid": "51331dcd-377c-40e7-998c-d92e3ff747b5",
+      "id": 998460,
+      "line": [
+        [
+          "ref(Front)",
+          0.0
+        ],
+        [
+          "ref(Back)",
+          "ref(Shelf)"
+        ]
+      ],
+      "view": "side"
+    },
+    {
+      "guid": "4e0153d3-3861-48bd-8ca4-cbca7c000448",
+      "id": 998459,
+      "text": {
+        "align": "center",
+        "at": [
+          0.0,
+          "-Depth / 4"
+        ],
+        "height": 60.0,
+        "value": "{Width} x {Depth} {Note}"
+      }
+    }
+  ],
+  "types": {
+    "Large": {
+      "Depth": 650,
+      "Finish": "Metal",
+      "Note": "Large",
+      "Ratio": 0.8,
+      "Shelf shown": false,
+      "Width": 1200
+    },
+    "Middle": {
+      "Depth": 450,
+      "Tilt": 120,
+      "Width": 800
+    },
+    "Small": {}
+  }
+}

@@ -1,0 +1,310 @@
+{
+  "counts": {
+    "ceiling": 2.0,
+    "column": 5.0,
+    "curtaingrid": 2.0,
+    "curtainpanel": 42.0,
+    "dimension": 1.0,
+    "door": 5.0,
+    "floor": 9.0,
+    "grid": 3.0,
+    "level": 3.0,
+    "mass": 3.0,
+    "mullion": 72.0,
+    "projectbasepoint": 1.0,
+    "railing": 5.0,
+    "ramp": 3.0,
+    "roof": 7.0,
+    "room": 4.0,
+    "roomseparator": 1.0,
+    "shaft": 1.0,
+    "stair": 2.0,
+    "surveypoint": 1.0,
+    "tag": 8.0,
+    "wall": 29.0,
+    "wallopening": 1.0,
+    "window": 4.0
+  },
+  "figures": {
+    "ceiling": {
+      "area_m2": 37.71,
+      "volume_m3": 0.643
+    },
+    "curtainpanel": {
+      "area_m2": 77.26,
+      "volume_m3": 2.067
+    },
+    "floor": {
+      "area_m2": 435.08,
+      "volume_m3": 89.059
+    },
+    "mass": {
+      "area_m2": 120.0,
+      "gross_floor_area_m2": 241.16,
+      "volume_m3": 766.53
+    },
+    "mullion": {
+      "length": 96030.0,
+      "volume_m3": 0.646
+    },
+    "ramp": {
+      "length": 27535.81
+    },
+    "roof": {
+      "area_m2": 328.95,
+      "surface_area_m2": 363.14,
+      "volume_m3": 94.933
+    },
+    "room": {
+      "area_m2": 82.53,
+      "volume_m3": 233.21
+    },
+    "roomseparator": {
+      "length": 7000.0
+    },
+    "shaft": {
+      "area_m2": 1.0
+    },
+    "stair": {
+      "length": 8800.0
+    },
+    "wall": {
+      "area_m2": 552.68,
+      "length": 186738.416,
+      "volume_m3": 146.596
+    },
+    "wallopening": {
+      "area_m2": 1.8
+    }
+  },
+  "library": {
+    "design-option": 2.0,
+    "dimension-type": 2.0,
+    "distribution-system": 4.0,
+    "family": 35.0,
+    "family-parameter": 129.0,
+    "family-type": 83.0,
+    "fill-pattern": 12.0,
+    "filled-region-type": 6.0,
+    "line-pattern": 6.0,
+    "line-style": 7.0,
+    "material": 20.0,
+    "option-set": 1.0,
+    "parameter": 5.0,
+    "phase": 3.0,
+    "phase-filter": 6.0,
+    "picture": 1.0,
+    "text-type": 3.0,
+    "type:beam": 3.0,
+    "type:cable": 3.0,
+    "type:cabletray": 3.0,
+    "type:ceiling": 3.0,
+    "type:column": 4.0,
+    "type:conduit": 4.0,
+    "type:curtainpanel": 4.0,
+    "type:door": 3.0,
+    "type:downconductor": 3.0,
+    "type:duct": 3.0,
+    "type:floor": 3.0,
+    "type:footing": 2.0,
+    "type:groundconductor": 2.0,
+    "type:mullion": 6.0,
+    "type:pipe": 4.0,
+    "type:railing": 2.0,
+    "type:roof": 2.0,
+    "type:stripfooting": 1.0,
+    "type:structuralcolumn": 3.0,
+    "type:wall": 9.0,
+    "type:window": 3.0,
+    "type:wire": 3.0,
+    "view-template": 3.0,
+    "voltage": 7.0,
+    "wire-type": 4.0
+  },
+  "made_by": "the engine at the baseline",
+  "mesh": {
+    "ceiling": {
+      "area": 76.973,
+      "elements": 2.0,
+      "hi": {
+        "0": 11.0,
+        "1": 2.62,
+        "2": -0.198
+      },
+      "lo": {
+        "0": 0.198,
+        "1": 2.55,
+        "2": -8.0
+      }
+    },
+    "column": {
+      "area": 21.723,
+      "elements": 5.0,
+      "hi": {
+        "0": 9.55,
+        "1": 6.2,
+        "2": -6.323
+      },
+      "lo": {
+        "0": 2.8,
+        "1": -0.1,
+        "2": -7.7
+      }
+    },
+    "curtainpanel": {
+      "area": 156.048,
+      "elements": 41.0,
+      "hi": {
+        "0": 27.0,
+        "1": 4.0,
+        "2": -15.988
+      },
+      "lo": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": -20.025
+      }
+    },
+    "door": {
+      "area": 25.384,
+      "elements": 5.0,
+      "hi": {
+        "0": 16.25,
+        "1": 2.15,
+        "2": 0.023
+      },
+      "lo": {
+        "0": 1.9,
+        "1": 0.0,
+        "2": -16.075
+      }
+    },
+    "floor": {
+      "area": 2065.037,
+      "elements": 9.0,
+      "hi": {
+        "0": 68.0,
+        "1": 6.2,
+        "2": 0.0
+      },
+      "lo": {
+        "0": 0.0,
+        "1": -0.21,
+        "2": -9.0
+      }
+    },
+    "mass": {
+      "area": 716.515,
+      "elements": 3.0,
+      "hi": {
+        "0": 68.0,
+        "1": 9.0,
+        "2": 0.0
+      },
+      "lo": {
+        "0": 40.0,
+        "1": 0.0,
+        "2": -6.5
+      }
+    },
+    "mullion": {
+      "area": 35.477,
+      "elements": 72.0,
+      "hi": {
+        "0": 18.0,
+        "1": 4.0,
+        "2": -15.925
+      },
+      "lo": {
+        "0": 0.0,
+        "1": 0.0,
+        "2": -16.075
+      }
+    },
+    "railing": {
+      "area": 32.486,
+      "elements": 5.0,
+      "hi": {
+        "0": 16.025,
+        "1": 4.1,
+        "2": 4.0
+      },
+      "lo": {
+        "0": -7.925,
+        "1": 0.0,
+        "2": -8.965
+      }
+    },
+    "ramp": {
+      "area": 228.536,
+      "elements": 3.0,
+      "hi": {
+        "0": -5.35,
+        "1": 1.5,
+        "2": 1.75
+      },
+      "lo": {
+        "0": -20.0,
+        "1": 0.0,
+        "2": -15.333
+      }
+    },
+    "roof": {
+      "area": 1354.894,
+      "elements": 7.0,
+      "hi": {
+        "0": 68.0,
+        "1": 8.762,
+        "2": 0.0
+      },
+      "lo": {
+        "0": 0.0,
+        "1": 3.04,
+        "2": -13.0
+      }
+    },
+    "stair": {
+      "area": 164.939,
+      "elements": 2.0,
+      "hi": {
+        "0": 33.34,
+        "1": 2.928,
+        "2": -5.66
+      },
+      "lo": {
+        "0": 8.75,
+        "1": 0.0,
+        "2": -11.8
+      }
+    },
+    "wall": {
+      "area": 4160.788,
+      "elements": 24.0,
+      "hi": {
+        "0": 75.0,
+        "1": 8.029,
+        "2": 0.198
+      },
+      "lo": {
+        "0": -0.198,
+        "1": 0.0,
+        "2": -20.198
+      }
+    },
+    "window": {
+      "area": 16.013,
+      "elements": 4.0,
+      "hi": {
+        "0": 34.55,
+        "1": 8.456,
+        "2": -0.675
+      },
+      "lo": {
+        "0": -0.025,
+        "1": 0.7,
+        "2": -9.045
+      }
+    }
+  },
+  "on_opening": {}
+}

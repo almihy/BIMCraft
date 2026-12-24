@@ -1,0 +1,147 @@
+{
+  "category": "generic",
+  "forms": [
+    {
+      "from": 0.0,
+      "guid": "22e1a2ff-4c68-48df-8b7c-5df9aab7a541",
+      "id": 999329,
+      "plane": "xy",
+      "profile": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          300.0,
+          0.0
+        ],
+        [
+          300.0,
+          120.0
+        ],
+        [
+          0.0,
+          200.0
+        ]
+      ],
+      "to": 40.0
+    }
+  ],
+  "name": "Odd many triangles",
+  "nested": [
+    {
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "900e9c3f-261b-49cb-955f-8d19f0068a00",
+      "id": 999328,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        3000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "d1b11c85-0252-4629-aec0-f3d128c4ff44",
+      "id": 999327,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        6000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "4e3aab7f-afb2-48f6-af9c-eee717fb9410",
+      "id": 999326,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        9000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "50c78cda-8459-4fba-9433-8dfe92ac0ac4",
+      "id": 999325,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        12000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "1d6fdbbc-5393-468e-bb04-a773d9694c2d",
+      "id": 999324,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        15000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "2a16359d-1b15-4d92-b557-475cc5f4f0e7",
+      "id": 999323,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        18000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "8febe62f-aa7a-45f1-b5ac-507e8ea7f376",
+      "id": 999322,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        21000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "8817b8f7-291a-4667-99bb-e1f4be6c7f33",
+      "id": 999321,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        24000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "d40b0b24-36d0-40c4-acd9-ef223bdca547",
+      "id": 999320,
+      "type": "A"
+    },
+    {
+      "at": [
+        0.0,
+        0.0,
+        27000.0
+      ],
+      "family": "Odd many triangles part",
+      "guid": "ca278d61-3ae8-47e5-a9c1-a56ffdb95aba",
+      "id": 999319,
+      "type": "A"
+    }
+  ],
+  "parameters": [],
+  "types": {
+    "A": {}
+  }
+}

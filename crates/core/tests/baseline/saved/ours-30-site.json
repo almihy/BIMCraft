@@ -1,249 +1,250 @@
 {
- "format": 27,
- "made_by": {
-  "fork": "almihy/BIMCraft",
-  "commit": "699e02f8190be42efc9229a4c81afd4ac8a5e161",
-  "reads_up_to": 30
- },
- "refused": [
-  "~ s1 = site: site: a lane is made with `road (or sub_division)` now, as Revit makes it",
-  "~ s2 = site: site: a lane is made with `road (or sub_division)` now, as Revit makes it",
-  "~ s3 = site: site: a landscape is made with `sub_division` now, as Revit makes it",
-  "~ s4 = site: site: a tree is made with `planting` now, as Revit makes it",
-  "~ s5 = site: site: a pitch is made with `sub_division` now, as Revit makes it",
-  "~ s6 = site: site: a bike rack is made with `site_component (family Bike Rack)` now, as Revit makes it",
-  "~ s7 = site: site: a water is made with `sub_division` now, as Revit makes it",
-  "~ s8 = site: site: a hedge is made with `planting (family Hedge)` now, as Revit makes it",
-  "~ s9 = site: site: a parking band is made with `car_park, or parking_component` now, as Revit makes it",
-  "~ s10 = site: site: a paving is made with `sub_division` now, as Revit makes it",
-  "~ s12 = site: site: a parking stall is made with `parking_component` now, as Revit makes it",
-  "~ s13 = site: site: a terrace is made with `sub_division` now, as Revit makes it",
-  "~ s14 = site: site: a stream is made with `sub_division` now, as Revit makes it",
-  "~ s15 = site: site: a playground is made with `sub_division` now, as Revit makes it",
-  "~ s16 = site: site: a play area is made with `site_component (family Play Equipment)` now, as Revit makes it",
-  "~ s17 = site: site: a ramp is made with `ramp (its `path`)` now, as Revit makes it"
- ],
- "left_out_by_its_own": [],
- "counts": {
-  "component": 15,
-  "floor": 2,
-  "level": 3,
-  "mass": 1,
-  "projectbasepoint": 1,
-  "propertyline": 2,
-  "ramp": 1,
-  "section": 1,
-  "site": 2,
-  "structuralcolumn": 1,
-  "subdivision": 6,
-  "surveypoint": 1,
-  "toposolid": 2,
-  "wall": 4
- },
- "library": {
-  "dimension-type": 2,
-  "distribution-system": 4,
-  "family": 39,
-  "family-parameter": 139,
-  "family-type": 95,
-  "fill-pattern": 10,
-  "filled-region-type": 6,
-  "line-pattern": 6,
-  "line-style": 7,
-  "material": 25,
-  "parameter": 1,
-  "phase": 2,
-  "phase-filter": 5,
-  "text-type": 3,
-  "type:beam": 3,
-  "type:cable": 3,
-  "type:cabletray": 3,
-  "type:ceiling": 2,
-  "type:column": 2,
-  "type:conduit": 4,
-  "type:door": 2,
-  "type:downconductor": 3,
-  "type:duct": 3,
-  "type:floor": 6,
-  "type:footing": 2,
-  "type:groundconductor": 2,
-  "type:pipe": 4,
-  "type:railing": 1,
-  "type:roof": 1,
-  "type:stripfooting": 1,
-  "type:structuralcolumn": 3,
-  "type:wall": 3,
-  "type:window": 2,
-  "type:wire": 3,
-  "view-template": 3,
-  "voltage": 7,
-  "wire-type": 4
- },
- "figures": {
-  "floor": {
-   "area_m2": 920,
-   "volume_m3": 184
+  "counts": {
+    "component": 15,
+    "floor": 2,
+    "level": 3,
+    "mass": 1,
+    "projectbasepoint": 1,
+    "propertyline": 2,
+    "ramp": 1,
+    "section": 1,
+    "site": 2,
+    "structuralcolumn": 1,
+    "subdivision": 6,
+    "surveypoint": 1,
+    "toposolid": 2,
+    "wall": 4
   },
-  "mass": {
-   "area_m2": 54,
-   "gross_floor_area_m2": 162,
-   "volume_m3": 534.6
+  "figures": {
+    "floor": {
+      "area_m2": 920,
+      "volume_m3": 184
+    },
+    "mass": {
+      "area_m2": 54,
+      "gross_floor_area_m2": 162,
+      "volume_m3": 534.6
+    },
+    "propertyline": {
+      "area_m2": 3159.91,
+      "buildable_area_m2": 2617.67
+    },
+    "ramp": {
+      "length": 15500
+    },
+    "section": {
+      "length": 89000
+    },
+    "site": {
+      "area_m2": 1559
+    },
+    "subdivision": {
+      "area_m2": 962.34
+    },
+    "toposolid": {
+      "area_m2": 10300.94,
+      "cut_m3": 62.878,
+      "fill_m3": 0,
+      "net_m3": 62.878,
+      "volume_m3": 15300
+    },
+    "wall": {
+      "area_m2": 360,
+      "length": 120000,
+      "volume_m3": 108
+    }
   },
-  "propertyline": {
-   "area_m2": 3159.91,
-   "buildable_area_m2": 2617.67
+  "format": 27,
+  "left_out_by_its_own": [],
+  "library": {
+    "dimension-type": 2,
+    "distribution-system": 4,
+    "family": 39,
+    "family-parameter": 139,
+    "family-type": 95,
+    "fill-pattern": 10,
+    "filled-region-type": 6,
+    "line-pattern": 6,
+    "line-style": 7,
+    "material": 25,
+    "parameter": 1,
+    "phase": 2,
+    "phase-filter": 5,
+    "text-type": 3,
+    "type:beam": 3,
+    "type:cable": 3,
+    "type:cabletray": 3,
+    "type:ceiling": 2,
+    "type:column": 2,
+    "type:conduit": 4,
+    "type:door": 2,
+    "type:downconductor": 3,
+    "type:duct": 3,
+    "type:floor": 6,
+    "type:footing": 2,
+    "type:groundconductor": 2,
+    "type:pipe": 4,
+    "type:railing": 1,
+    "type:roof": 1,
+    "type:stripfooting": 1,
+    "type:structuralcolumn": 3,
+    "type:wall": 3,
+    "type:window": 2,
+    "type:wire": 3,
+    "view-template": 3,
+    "voltage": 7,
+    "wire-type": 4
   },
-  "ramp": {
-   "length": 15500
+  "made_by": {
+    "commit": "699e02f8190be42efc9229a4c81afd4ac8a5e161",
+    "fork": "almihy/BIMCraft",
+    "reads_up_to": 30
   },
-  "section": {
-   "length": 89000
+  "mesh": {
+    "component": {
+      "area": 672.819,
+      "elements": 15,
+      "hi": [
+        52.5,
+        5.512,
+        -9
+      ],
+      "lo": [
+        3.869,
+        -3,
+        -78.4
+      ]
+    },
+    "floor": {
+      "area": 1872.8,
+      "elements": 2,
+      "hi": [
+        40,
+        -3,
+        -24
+      ],
+      "lo": [
+        0,
+        -4,
+        -80
+      ]
+    },
+    "mass": {
+      "area": 523.8,
+      "elements": 1,
+      "hi": [
+        52,
+        6.9,
+        -24
+      ],
+      "lo": [
+        34,
+        -3,
+        -27
+      ]
+    },
+    "ramp": {
+      "area": 235.082,
+      "elements": 1,
+      "hi": [
+        1.5,
+        0,
+        -67.25
+      ],
+      "lo": [
+        -14,
+        -3,
+        -72.75
+      ]
+    },
+    "site": {
+      "area": 3127.28,
+      "elements": 2,
+      "hi": [
+        115,
+        -2.96,
+        -61
+      ],
+      "lo": [
+        1,
+        -3,
+        -125
+      ]
+    },
+    "structuralcolumn": {
+      "area": 3.78,
+      "elements": 1,
+      "hi": [
+        16.15,
+        0,
+        -69.85
+      ],
+      "lo": [
+        15.85,
+        -3,
+        -70.15
+      ]
+    },
+    "subdivision": {
+      "area": 1977.479,
+      "elements": 6,
+      "hi": [
+        70.886,
+        -1.706,
+        -3
+      ],
+      "lo": [
+        -8,
+        -2.96,
+        -45
+      ]
+    },
+    "toposolid": {
+      "area": 49329.62,
+      "elements": 2,
+      "hi": [
+        75,
+        -1.5,
+        10
+      ],
+      "lo": [
+        -10,
+        -5.5,
+        -50
+      ]
+    },
+    "wall": {
+      "area": 2966.641,
+      "elements": 4,
+      "hi": [
+        40.15,
+        0,
+        -59.85
+      ],
+      "lo": [
+        -0.15,
+        -3,
+        -80.15
+      ]
+    }
   },
-  "site": {
-   "area_m2": 1559
-  },
-  "subdivision": {
-   "area_m2": 962.34
-  },
-  "toposolid": {
-   "area_m2": 10300.94,
-   "volume_m3": 15300,
-   "cut_m3": 62.878,
-   "fill_m3": 0,
-   "net_m3": 62.878
-  },
-  "wall": {
-   "area_m2": 360,
-   "length": 120000,
-   "volume_m3": 108
-  }
- },
- "mesh": {
-  "toposolid": {
-   "elements": 2,
-   "area": 49329.62,
-   "lo": [
-    -10,
-    -5.5,
-    -50
-   ],
-   "hi": [
-    75,
-    -1.5,
-    10
-   ]
-  },
-  "floor": {
-   "elements": 2,
-   "area": 1872.8,
-   "lo": [
-    0,
-    -4,
-    -80
-   ],
-   "hi": [
-    40,
-    -3,
-    -24
-   ]
-  },
-  "subdivision": {
-   "elements": 6,
-   "area": 1977.479,
-   "lo": [
-    -8,
-    -2.96,
-    -45
-   ],
-   "hi": [
-    70.886,
-    -1.706,
-    -3
-   ]
-  },
-  "component": {
-   "elements": 15,
-   "area": 672.819,
-   "lo": [
-    3.869,
-    -3,
-    -78.4
-   ],
-   "hi": [
-    52.5,
-    5.512,
-    -9
-   ]
-  },
-  "wall": {
-   "elements": 4,
-   "area": 2966.641,
-   "lo": [
-    -0.15,
-    -3,
-    -80.15
-   ],
-   "hi": [
-    40.15,
-    0,
-    -59.85
-   ]
-  },
-  "structuralcolumn": {
-   "elements": 1,
-   "area": 3.78,
-   "lo": [
-    15.85,
-    -3,
-    -70.15
-   ],
-   "hi": [
-    16.15,
-    0,
-    -69.85
-   ]
-  },
-  "ramp": {
-   "elements": 1,
-   "area": 235.082,
-   "lo": [
-    -14,
-    -3,
-    -72.75
-   ],
-   "hi": [
-    1.5,
-    0,
-    -67.25
-   ]
-  },
-  "site": {
-   "elements": 2,
-   "area": 3127.28,
-   "lo": [
-    1,
-    -3,
-    -125
-   ],
-   "hi": [
-    115,
-    -2.96,
-    -61
-   ]
-  },
-  "mass": {
-   "elements": 1,
-   "area": 523.8,
-   "lo": [
-    34,
-    -3,
-    -27
-   ],
-   "hi": [
-    52,
-    6.9,
-    -24
-   ]
-  }
- }
+  "on_opening": {},
+  "refused": [
+    "~ s1 = site: site: a lane is made with `road (or sub_division)` now, as Revit makes it",
+    "~ s2 = site: site: a lane is made with `road (or sub_division)` now, as Revit makes it",
+    "~ s3 = site: site: a landscape is made with `sub_division` now, as Revit makes it",
+    "~ s4 = site: site: a tree is made with `planting` now, as Revit makes it",
+    "~ s5 = site: site: a pitch is made with `sub_division` now, as Revit makes it",
+    "~ s6 = site: site: a bike rack is made with `site_component (family Bike Rack)` now, as Revit makes it",
+    "~ s7 = site: site: a water is made with `sub_division` now, as Revit makes it",
+    "~ s8 = site: site: a hedge is made with `planting (family Hedge)` now, as Revit makes it",
+    "~ s9 = site: site: a parking band is made with `car_park, or parking_component` now, as Revit makes it",
+    "~ s10 = site: site: a paving is made with `sub_division` now, as Revit makes it",
+    "~ s12 = site: site: a parking stall is made with `parking_component` now, as Revit makes it",
+    "~ s13 = site: site: a terrace is made with `sub_division` now, as Revit makes it",
+    "~ s14 = site: site: a stream is made with `sub_division` now, as Revit makes it",
+    "~ s15 = site: site: a playground is made with `sub_division` now, as Revit makes it",
+    "~ s16 = site: site: a play area is made with `site_component (family Play Equipment)` now, as Revit makes it",
+    "~ s17 = site: site: a ramp is made with `ramp (its `path`)` now, as Revit makes it"
+  ]
 }
