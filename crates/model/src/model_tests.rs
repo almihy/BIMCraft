@@ -219,7 +219,8 @@ fn new_elements_default_to_the_types_a_new_model_starts_with() {
     assert_eq!(m.type_names("doors"), ["Single 800 x 2100", "Single 900 x 2100"], "any case, singular or plural");
     m.types.wall.remove("Generic - 200mm");
     assert_eq!(m.default_type("wall"), Some("Exterior - 300mm"), "else the first by name");
-    assert_eq!(m.default_type("room"), None, "rooms have no types");
+    assert_eq!(m.default_type("room"), Some("Standard"), "the one room type, with no floor or ceiling");
+    assert_eq!(m.default_type("level"), None, "levels have no types");
 }
 
 #[test]
@@ -228,4 +229,46 @@ fn insert_never_reuses_an_id_from_a_stale_counter() {
     m.next_id = 1;
     let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
     assert_eq!(id, 100_002, "past the levels, and never under six digits");
+}
+
+#[test]
+fn a_stair_by_its_runs_is_held_to_the_rules_by_its_narrowest_run_and_its_shallowest_going() {
+    let mut m = Model::new("t");
+    let generic = crate::codes::generic().stairs.clone();
+    m.stair_rules = Some(crate::codes::StairRules { width_min: 800.0, going_min: 260.0, going_max: 400.0, ..generic });
+    let st: Stair = serde_json::from_value(serde_json::json!({
+        "level": m.guid(100000), "height": 1400, "start": [0, 0], "angle": 0, "width": 1000, "riser": 175, "tread": 280,
+        "flights": [{"start": [0, 0], "end": [840, 0], "width": 1000, "risers": 4},
+            {"start": [1840, 0], "end": [2590, 0], "width": 700, "risers": 4}],
+    }))
+    .unwrap();
+    let findings = crate::codes::stair_findings(&m, &st);
+    let of = |rule: &str| findings.iter().find(|f| f.rule == rule).map(|f| f.value);
+    assert_eq!((of("width_min"), of("going_min")), (Some(700.0), Some(250.0)), "{findings:?}");
+    assert!(crate::codes::solve(&m, &st, Default::default()).is_empty(), "it is as it was drawn");
+}
+
+#[test]
+fn the_two_points_follow_a_phase_and_an_option_renamed_or_gone() {
+    use crate::phasing::{self, CREATED, OPTION, OptionSet};
+    let mut m = Model::new("t");
+    m.phases.push("Fit-out".into());
+    m.coordinates.base_params.insert(CREATED.into(), "Fit-out".into());
+    assert!(phasing::holds_phase(&m, None, "Fit-out"));
+    m.phases.pop();
+    m.phases.push("Handover".into());
+    phasing::move_phase(&mut m, "Fit-out", Some("Handover"));
+    assert_eq!(m.coordinates.base_params[CREATED], "Handover");
+    assert!(!phasing::holds_phase(&m, None, "Fit-out"));
+
+    m.option_sets.insert("Roof".into(), OptionSet { options: vec!["A".into(), "B".into()], primary: "A".into() });
+    m.coordinates.survey_params.insert(OPTION.into(), "Roof: B".into());
+    phasing::rename_option(&mut m, "Roof", "B", "C");
+    assert_eq!(m.coordinates.survey_params[OPTION], "Roof: C");
+    phasing::rename_set(&mut m, "Roof", "Top");
+    assert_eq!(m.coordinates.survey_params[OPTION], "Top: C");
+    phasing::forget_option(&mut m, "Top", "A");
+    assert_eq!(m.coordinates.survey_params[OPTION], "Top: C", "another option's");
+    phasing::forget_set(&mut m, "Top");
+    assert!(m.coordinates.survey_params.is_empty());
 }

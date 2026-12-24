@@ -638,15 +638,20 @@ pub fn stair_findings(m: &Model, st: &Stair) -> Vec<Finding> {
         return out;
     }
     // One drawn by hand is measured as drawn: its shallowest tread on the line through its risers' middles, and its
-    // narrowest riser.
+    // narrowest riser. One by component by its runs: the shallowest going of them, and the narrowest.
     let drawn = !st.sketch.is_empty();
     let going = if drawn {
         st.sketch.windows(2).map(|w| w.first().zip(w.get(1)).map_or(0.0, |(a, b)| a.mid().dist(b.mid()))).fold(f64::INFINITY, f64::min)
     } else {
-        st.tread
+        // To the hundredth, as it is said: a run's ends are points, and their distance is not held to the last digit.
+        (st.flights.iter().filter(|r| r.risers > 1).map(|r| mm(r.start.dist(r.end) / f64::from(r.risers - 1))))
+            .reduce(f64::min)
+            .unwrap_or(st.tread)
     };
     let width = if drawn {
         st.sketch.iter().map(|s| s.riser[0].dist(s.riser[1])).fold(f64::INFINITY, f64::min)
+    } else if !st.flights.is_empty() {
+        st.flights.iter().map(|r| r.width).fold(f64::INFINITY, f64::min)
     } else {
         // Its narrowest run.
         st.landings.iter().filter(|l| l.width > 0.0).map(|l| l.width).fold(st.width, f64::min)
@@ -889,6 +894,12 @@ pub fn stair_findings(m: &Model, st: &Stair) -> Vec<Finding> {
             });
         }
     }
+    // What gives a flight too long its landing.
+    let split = if st.flights.is_empty() {
+        "give it a landing (`landings`: \"auto\" places them)"
+    } else {
+        "make it two of the stair's `flights`, a landing between them"
+    };
     for (i, run) in stairs::stair(m, st).runs.iter().enumerate() {
         let rise = run.z.1 - run.z.0;
         if rise > rules.flight_rise_max + EPS {
@@ -897,7 +908,7 @@ pub fn stair_findings(m: &Model, st: &Stair) -> Vec<Finding> {
                 value: mm(rise),
                 limit: rules.flight_rise_max,
                 message: format!(
-                    "flight {} rises {} mm, and a landing is due every {} mm at most: give it a landing (`landings`: \"auto\" places them)",
+                    "flight {} rises {} mm, and a landing is due every {} mm at most: {split}",
                     i + 1,
                     mm(rise),
                     rules.flight_rise_max
@@ -909,7 +920,7 @@ pub fn stair_findings(m: &Model, st: &Stair) -> Vec<Finding> {
                 value: f64::from(run.risers),
                 limit: f64::from(rules.flight_risers_max),
                 message: format!(
-                    "flight {} has {} risers, and a landing is due after {} at most: give it a landing (`landings`: \"auto\" places them)",
+                    "flight {} has {} risers, and a landing is due after {} at most: {split}",
                     i + 1,
                     run.risers,
                     rules.flight_risers_max
@@ -1055,8 +1066,8 @@ pub fn solve(m: &Model, st: &Stair, locks: Locks) -> Vec<Proposal> {
     let held = limits(m, st);
     let rules = &held.rules;
     let (n0, each0, _) = m.flight(st);
-    // One drawn by hand is as it was drawn: there is nothing to count again.
-    if n0 == 0 || !st.sketch.is_empty() {
+    // One drawn by hand, or by its runs, is as it was drawn: there is nothing to count again.
+    if n0 == 0 || !st.sketch.is_empty() || !st.flights.is_empty() {
         return Vec::new();
     }
     let rise = f64::from(n0) * each0;
