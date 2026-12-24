@@ -61,7 +61,7 @@ two lengths; `in_line`) join as the third would the one wall: the two stand squa
 part to the third's layers. Still as before: arc walls, other meetings of three or more walls, and walls within about 12
 degrees of parallel, which mitre.
 
-A wall type is Revit's basic wall type (file format 29, `WALL_FORMAT`; written only when a type needs it). Its layers are Edit
+A wall type is Revit's basic wall type (a file from before it is told by a `format` under `WALL_FORMAT`, 29). Its layers are Edit
 Assembly's rows, each a `Function` with Revit's priority (`Function::priority`: Structure 1, Substrate 2, Thermal/Air Layer 3,
 Finish 1 `finish` 4, Finish 2 `finish2` 5, Membrane Layer none), a material, a thickness, `wraps` (outside the core) and
 `structural` (the one layer whose material is the type's Structural Material, `WallType::structural_material`) and, when it is

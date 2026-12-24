@@ -105,7 +105,7 @@ project holds any more is let go, and every drawing a project holds is found how
 again (the project opened again, its undo history put back, a change from another copy) shares the drawing, its grid and its level of detail; and the walk of a
 project file for keys this build doesn't know (`lenient::unknown`) reads no drawing. The project holds the DWG itself
 (`CadFile::dwg`, deflated and in base64; `Cad::is_dwg`) and reads it again when it opens, so a
-project written with one is format 28 (`DWG_FORMAT`); a project from before holds the DXF it was given, and reads as it did.
+file under `DWG_FORMAT` (28) holds the DXF it was given instead, and reads as it did.
 Tests make their DWG with CADCraft's writer (`dwg::sample`), since Autodesk's are never committed;
 `apps/bimcraft-cli/tests/dwg.rs` drives the worker.
 
@@ -310,8 +310,8 @@ and decoded again only when first drawn. `MAX_TYPES` images and `MAX_HELD` (256 
 holds: in base64, with the rest of the project, within the longest text a browser holds, which a project saved there is. A
 file's image is checked as it opens (its size, resolution and stated scale), and one that says what no image is refuses the
 file with what is wrong. An image stays when nothing places it, as Revit's does, until Manage Images deletes it. A project
-with no images is written as format 19, so a build from before images opens it; one with images is format 20 (as is one
-whose doors keep their From and To Room against their swing: [families](families.md)).
+with no images says the same format as one with them: every file is written as format 91 (`lineage` "arqiflow":
+`convert::lineage`).
 
 An `Element::Image` (`ImageInstance`, category `image`, Revit's Raster Images) places one in one view, as annotation is: a
 plan (and its dependent views; a level's ceiling plan shares its plan's annotation), a section, an elevation or a sheet, in
@@ -382,11 +382,8 @@ no lines (a scan) is its picture, as before. `render::images` draws a drawn page
 the layers the image hides everywhere (`ImageInstance::hidden`) and those its view hides (`Graphics::pdf_layers`, by the
 image's name, a library reference of kind `image`; `Look::hidden_pdf_layers`), as its view draws it
 (`Graphics::pdf_imports`). The canvas keeps a drawing's triangles on the card even with pictures in it, each picture drawn
-by egui in its place between them (`retained.rs`). A project with a drawn page, or a view or template that hides a page's
-layers or says how an import draws, is written as format 21; one with images but none, 20. A template that controls `imports`
-but holds none of that (every new one) doesn't force 21 by itself: written older, it leaves the group out of its `controls`,
-which a build of 20 can't name, unless the drawings' layers it hides, or those of a view following it, would then show
-differently (`Model::written_format`).
+by egui in its place between them (`retained.rs`). No setting here changes the format a project is written as, which is always 91,
+and every file holds all of a template's `controls`.
 
 Commands: `import_pdf` lists the page's `layers`; those the file has off come in hidden in the view it is placed in, unticked
 in its Imported Categories (on the instance, hidden wherever it shows, where that view has no graphics of its own);

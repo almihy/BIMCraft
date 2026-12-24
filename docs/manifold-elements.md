@@ -1,7 +1,7 @@
-# One closed solid per element: `view3d::element_solids`
+# One closed solid per element: `solids::element_solids`
 
-Step 3 of `docs/superpowers/plans/2026-11-14-manifold-core.md` (in Arqiflow). Code: `crates/model/src/view3d/element_solids.rs`,
-with `layered_indexed` in `view3d.rs`, the cache in `Scene` (`view3d/update.rs`), `Solid3::volume_on_curves` in
+Step 3 of `docs/superpowers/plans/2026-11-14-manifold-core.md` (in Arqiflow). Code: `crates/model/src/solids/element_solids.rs`,
+with `layered_indexed` in `crates/model/src/solids.rs`, the cache in `Scene` (`crates/render/src/view3d/update.rs`), `Solid3::volume_on_curves` in
 `crates/geom/src/solid/curved.rs`, the readers in `crates/model/src/quantities.rs`, and the tests in
 `crates/core/src/element_solids_tests.rs` and `crates/geom/src/solid/tests.rs`. It builds on `docs/manifold-solid.md`.
 
@@ -12,7 +12,7 @@ second reading of the same pieces, for sections (step 4) and for quantities (her
 ## The API
 
 ```rust
-// bimcraft_model::view3d (re-exported by bimcraft-core)
+// bimcraft_model::solids (re-exported by bimcraft-core)
 pub fn element_solids(m: &Model, id: Id) -> ElementSolids;
 pub fn element_solids_in(m: &Model, id: Id, index: Option<&walls::Index>, c: &mut Components) -> ElementSolids; // many elements
 pub fn wall_volume(m: &Model, id: Id, openings: bool) -> Option<f64>;       // with its doors and windows cut out, or without
@@ -24,9 +24,10 @@ pub struct ElementSolids {
 }
 impl ElementSolids {
     fn volume(&self) -> f64; fn layer(&self, u16) -> Option<&Solid3>; fn is_whole(&self) -> bool;
-    fn drawn_layers(&self, drawn: &dyn Fn(Vis) -> bool) -> Vec<(u16, Solid3)>; // what a view draws, for a section to cut
+    fn drawn_layers(&self, drawn: &dyn Fn(u32) -> bool) -> Vec<(u16, Solid3)>; // what a view draws, for a section to cut
+    fn drawn_parts(&self, drawn: &dyn Fn(u32, u8) -> bool) -> Vec<(u16, Solid3)>; // the same, asked of the part too
 }
-pub struct ShownSolid { pub layer: u16, pub vis: Vis, pub solid: Solid3 }
+pub struct ShownSolid { pub layer: u16, pub vis: u32, pub part: u8, pub solid: Solid3 }
 pub struct OpenPiece { pub layer: u16, pub why: SolidError, pub piece: Solid /* as the scene holds it */ }
 
 // the cache, on the scene
@@ -63,10 +64,10 @@ A prism becomes `Solid3::prism` (its ring between its bottom and top planes, eit
 ### Visibility Settings: `shown`
 
 A family's form says which views draw it (Revit's Family Element Visibility Settings: the detail levels, and a view along the
-family's front or back, left or right; `Vis`, carried by the piece). The picture beyond a section already honours that
+family's front or back, left or right; `vis: u32`, packed by `family::visibility::packed`, carried by the piece). The picture beyond a section already honours that
 (`Look::draws`). The layer solids unite every piece of a layer whatever it says, which is what a quantity wants, so where any
 piece of an element is drawn in some views only, `build` keeps the layers again by the way they are shown: one `ShownSolid` per
-layer and `Vis` (a layer drawn one way throughout is its own solid again, no second union). `ElementSolids::drawn_layers` gives
+layer, `vis` and part (a layer drawn one way throughout is its own solid again, no second union). `ElementSolids::drawn_layers` gives
 what a view draws, the pieces it draws united, for a section to cut; it is the layers themselves for every element whose pieces
 are drawn everywhere, which is every element but a family's. The engine's door families draw their handles at Medium and Fine
 only, a Coarse section through one does not cut it.

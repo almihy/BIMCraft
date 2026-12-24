@@ -1,8 +1,8 @@
 # Parameters
 
 Manage > Project Parameters is the one place for everything about parameters: project and shared parameters in one table,
-their categories, new parameters for families in bulk, transfer between families, dictionaries, import and export. The core is `crates/core/src/parameters.rs` and
-`parameters/table.rs`; the window is `crates/ui-egui/src/parameters.rs`. Values on elements, schedules and tags: [schedules](schedules.md).
+their categories, new parameters for families in bulk, transfer between families, dictionaries, import and export. The types and tables are `crates/model/src/parameters.rs` and
+`parameters/table.rs`, the commands `crates/core/src/commands/parameters.rs`; the window is `crates/ui-egui/src/parameters.rs`. Values on elements, schedules and tags: [schedules](schedules.md).
 
 ## Identity
 
@@ -51,7 +51,7 @@ says `same` (remembered in `same_as`), `separate` (comes in as `name 2`, keeping
 takes them off only with `replace_categories`, since that loses values. A change of kind that would strand values is a conflict.
 `scopes` picks instance or type by the file's name, over what the file says; where neither says, a parameter here keeps its own and a new one
 is an instance's, so a table with no such column changes nothing. A change of scope is a `modify` whose notes say what happens to the values.
-Names are made nameable as an IFC import's are (`import::parameter_name`), and the row says so.
+Names are made nameable as an IFC import's are (`parameter_name`, in the model's `parameters.rs`), and the row says so.
 
 Categories are matched by our names, then Revit's (`match_category`, `OST_` names too). `map` settles the rest and is kept in
 `Model::parameter_map`, so it is asked once. Revit categories with no category here land on `component`, all components: `broad`
@@ -105,7 +105,8 @@ its forms' formulas, and two names would split the column. An integer, an area a
 
 ## Project Information
 
-As Revit's: an element of its own (`Element::ProjectInfo`, category `project`, `project_info.rs`), one in a project at most, with an id and a
+As Revit's: an element of its own (`Element::ProjectInfo`, category `project`, `crates/model/src/project_info.rs`; the `project_info`
+command is in `crates/core/src/commands/project_info.rs`), one in a project at most, with an id and a
 GUID. The first `project_info` that sets something makes it; a read makes nothing and costs no undo step. It holds the fields title blocks
 and IFC name a project by (`FIELDS`: number, client, address, status, issue date, author, organization and its description, building), all
 text and one line but the address, and the values of the project parameters for `project` (a category like any other: a rename, a kind
