@@ -293,7 +293,7 @@ mod tests {
     }
 
     /// The text of saved project `file`.
-    fn text(file: &str) -> String {
+    pub(super) fn text(file: &str) -> String {
         let mut out = String::new();
         GzDecoder::new(std::fs::File::open(saved().join(file)).unwrap()).read_to_string(&mut out).unwrap();
         out
@@ -508,6 +508,39 @@ mod tests {
         // BIMCraft's own said so itself.
         settle(&mut m, &Origin { line: Line::Upstream, format: 20, ours_from: 18, up_from: 20 }, Said::default());
         assert!(follows(&m, own));
+    }
+
+    #[test]
+    fn two_copies_converted_apart_agree() {
+        let mut files: Vec<String> = std::fs::read_dir(saved())
+            .unwrap()
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.starts_with("ours-") && n.ends_with(".bimcraft.gz"))
+            .collect();
+        files.sort();
+        for of in ["ours-18-site", "ours-18-documents", "ours-18-building"] {
+            assert!(files.contains(&format!("{of}.bimcraft.gz")), "{of}");
+        }
+        // A conversion is known by its thread, so each kind of project has one of its own.
+        std::thread::scope(|s| {
+            for kind in ["building", "documents", "services", "site"] {
+                let of: Vec<&String> = files.iter().filter(|f| f.contains(kind)).collect();
+                assert!(!of.is_empty(), "{kind}");
+                s.spawn(move || {
+                    for file in of {
+                        let text = text(file);
+                        let copy = || Model::read(&text).unwrap().0.to_json().unwrap();
+                        let (one, other) = (copy(), copy());
+                        let at = one.bytes().zip(other.bytes()).position(|(a, b)| a != b).unwrap_or(one.len().min(other.len()));
+                        let near = |s: &str| {
+                            let part = &s.as_bytes()[at.saturating_sub(200)..(at + 100).min(s.len())];
+                            String::from_utf8_lossy(part).into_owned()
+                        };
+                        assert!(one == other, "{file}: {} in one, {} in the other", near(&one), near(&other));
+                    }
+                });
+            }
+        });
     }
 
     #[test]

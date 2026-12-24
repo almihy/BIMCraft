@@ -633,6 +633,9 @@ pub fn run(m: &Model, park: Id) -> Option<Laid> {
                 mirrored,
                 moves_with_nearby: false,
                 params,
+                adaptive: None,
+                host: None,
+                panel: None,
             };
             let placed = placed_of(m.language, &c);
             c.params.insert(PLACED.into(), json!(placed));
@@ -911,12 +914,17 @@ pub fn apply(m: &mut Model, updates: Vec<Update>) {
                 for id in remove {
                     m.elements.remove(id);
                 }
-                for (id, e) in put {
-                    match id {
-                        Some(id) => {
+                // What a conversion lays has GUIDs of the car park's, the same in every copy of the project.
+                let seed = crate::convert::converting().then(|| m.guid(park));
+                for (n, (id, e)) in (0u64..).zip(put) {
+                    match (id, seed) {
+                        (Some(id), _) => {
                             m.elements.insert(id, e);
                         }
-                        None => {
+                        (None, Some(seed)) => {
+                            m.insert_from(seed, n, e);
+                        }
+                        (None, None) => {
                             m.insert(e);
                         }
                     }
@@ -954,7 +962,7 @@ pub fn run_now(m: &mut Model, park: Id) -> Option<Value> {
 }
 
 /// Every car park laid out again (a file from before, read).
-pub fn run_all(m: &mut Model) {
+pub(crate) fn run_all(m: &mut Model) {
     let parks: Vec<Id> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::Site(s) if s.kind == "car_park")).map(|(id, _)| *id).collect();
     for park in parks {
@@ -969,9 +977,8 @@ pub const CONVERTED: &[(&str, &str)] =
 
 /// The masterplan's ramps, parking stalls and parking bands of a file from before (format 26 or older) made what Revit
 /// has (docs/parking-ramps-plan.md): each ramp an `Element::Ramp` along its path from its foot, each stall and each of a
-/// band's bays a Parking Space, a band's aisle a drive aisle on the ground; then every car park laid out again, its bays
-/// the person took out kept out. Whether the project's families changed (a family loaded, a type made).
-pub fn convert(m: &mut Model) -> bool {
+/// band's bays a Parking Space, a band's aisle a drive aisle on the ground. The car parks are laid out after it ([`run_all`]).
+pub fn convert(m: &mut Model) {
     let olds: Vec<(Id, Guid, crate::masterplan::Site)> = m
         .elements
         .with_guids()
@@ -980,7 +987,6 @@ pub fn convert(m: &mut Model) -> bool {
             _ => None,
         })
         .collect();
-    let families = m.families.clone();
     for (id, guid, s) in olds {
         let made: Vec<Element> = match s.kind.as_str() {
             "ramp" => ramp_of(m, &s).into_iter().collect(),
@@ -988,17 +994,15 @@ pub fn convert(m: &mut Model) -> bool {
             _ => band_of(m, &s),
         };
         m.elements.remove(id);
-        for (k, e) in made.into_iter().enumerate() {
+        for (k, e) in (0u64..).zip(made) {
             // The first takes the old element's id and GUID, so what pointed at it points at it still.
             if k == 0 {
                 let _ = m.elements.insert_as(id, guid, e);
             } else {
-                m.insert(e);
+                m.insert_from(guid, k, e);
             }
         }
     }
-    run_all(m);
-    m.families != families
 }
 
 fn path_of(s: &crate::masterplan::Site) -> Vec<[f64; 3]> {
@@ -1117,6 +1121,9 @@ fn bay_element(
         mirrored,
         moves_with_nearby: false,
         params,
+        adaptive: None,
+        host: None,
+        panel: None,
     }))
 }
 
