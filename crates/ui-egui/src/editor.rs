@@ -2490,15 +2490,18 @@ mod tests {
         use bimcraft_core::family::constraints::Edit;
         let mut f = held();
         f.dimensions.clear();
-        f.planes.swap(0, 1);
-        f.planes[1].place = Some(Expr::Formula("ref(Face) + 350".into()));
+        let at = |name: &str| f.planes.iter().position(|p| p.name == name).unwrap();
+        // The plane that reads the other after it, as it is placed.
+        let (side, face) = (at("Face"), at("Side"));
+        f.planes.swap(side, face);
+        f.planes[side].place = Some(Expr::Formula("ref(Face) + 350".into()));
         let mut ed = FamilyEditor::of("Held", &f);
         let at = |ed: &FamilyEditor, i: usize, to: f64| Edit::Plane(ed.planes[i].guid, to * ed.planes[i].frame().z.iter().sum::<f64>());
         // Told in the dimensions' order, the plane that reads the other first.
-        let edits = vec![at(&ed, 1, 500.0), at(&ed, 0, 150.0)];
+        let edits = vec![at(&ed, side, 500.0), at(&ed, face, 150.0)];
         ed.apply_edits(edits);
-        assert_eq!(ed.planes[1].place, Some(Expr::Formula("ref(Face) + 350".into())));
-        assert!((ed.planes[0].start[1] - 150.0).abs() < 1e-6 && (ed.planes[1].start[0] - 500.0).abs() < 1e-6);
+        assert_eq!(ed.planes[side].place, Some(Expr::Formula("ref(Face) + 350".into())));
+        assert!((ed.planes[face].start[1] - 150.0).abs() < 1e-6 && (ed.planes[side].start[0] - 500.0).abs() < 1e-6);
     }
 
     #[test]

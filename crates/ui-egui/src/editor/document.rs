@@ -936,13 +936,16 @@ impl BimApp {
     /// family that isn't adaptive, the family and its forms and symbols.
     pub(crate) fn family_properties(&mut self, ui: &mut Ui) {
         let Some(mut ed) = self.take_family() else { return };
-        // A reference plane's name typed in a field that went away meanwhile (another thing selected): the formulas reading the
-        // plane by its name follow.
-        if !ui.ctx().text_edit_focused()
-            && let Some((g, was)) = ui.data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)))
-            && let Some(now) = ed.planes.iter().find(|p| p.guid == g).map(|p| p.name.clone()).filter(|now| *now != was)
+        // A reference plane's name typed in a field that went away meanwhile: the formulas reading the plane by its name follow, in
+        // the very frame another thing is selected, so the name and the formulas are one step to undo.
+        let naming = ui.data(|d| d.get_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)));
+        if let Some((g, was)) = naming
+            && (!ui.ctx().text_edit_focused() || ed.selected_plane() != Some(g))
         {
-            ed.plane_renamed(&was, &now);
+            ui.data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)));
+            if let Some(now) = ed.planes.iter().find(|p| p.guid == g).map(|p| p.name.clone()).filter(|now| *now != was) {
+                ed.plane_renamed(&was, &now);
+            }
         }
         // A form being sketched: what it will be.
         if ed.sketching() {
@@ -985,8 +988,8 @@ impl BimApp {
                                 d.get_temp_mut_or_insert_with(UiId::new(PLANE_NAMING), || (g, before.clone()));
                             });
                         }
-                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo. Another plane
-                        // clicked in the view meanwhile has this field now: the note is of the one before, and waits for the next frame.
+                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo. Only a note of
+                        // this plane is taken: another one clicked meanwhile has this field now.
                         if r.lost_focus() {
                             typed = ui.data_mut(|d| {
                                 let id = UiId::new(PLANE_NAMING);
