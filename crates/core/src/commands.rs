@@ -11520,13 +11520,18 @@ fn flip(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{what} {id} isn't a wall, a door, a window or a stair")));
     }
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
-    let flipped: BTreeMap<Id, Stair> = all
-        .iter()
-        .filter_map(|id| match m.elements.get(*id) {
-            Some(Element::Stair(st)) => Some((*id, stairs::flipped(m, st)?)),
-            _ => None,
-        })
-        .collect();
+    let mut flipped: BTreeMap<Id, Stair> = BTreeMap::new();
+    for id in &all {
+        if let Some(Element::Stair(st)) = m.elements.get(*id)
+            && let Some(turned) = stairs::flipped(m, st)
+        {
+            // A stair by its runs turns round only when its runs do.
+            if !st.flights.is_empty() && turned.flights == st.flights {
+                return Err(bad(c, format!("stair {id} is drawn by its `runs`, which don't turn round: draw them from its top instead")));
+            }
+            flipped.insert(*id, turned);
+        }
+    }
     let ids: Vec<Id> = all.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
     let openings: Vec<Id> = all.iter().copied().filter(opening).collect();
     let m = s.model_mut();
@@ -24884,7 +24889,7 @@ mod walls_views_tests {
     fn a_viewport_given_a_scale_keeps_it() {
         let mut s = Session::new();
         run(&mut s, "sheet", json!({}));
-        run(&mut s, "place", json!({"sheet": "A101", "view": 100000, "scale": 50}));
+        run(&mut s, "place", json!({"sheet": "A101", "view": 100000, "scale": 50, "at": [200, 150]}));
         run(&mut s, "scale", json!({"view": 100000, "scale": 100}));
         let placed = s.model.elements.values().find_map(|e| match e {
             Element::Viewport(v) => Some((v.scale, v.follow_scale)),
