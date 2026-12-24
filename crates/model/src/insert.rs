@@ -6,22 +6,27 @@
 //! library they use comes as they do: a type, a material, a family this project has by GUID is its own, whatever it's
 //! called here; one it has only by name is this project's; one it hasn't comes in, with its GUID. A project parameter is
 //! the exception: what a parameter means is in its values, so one of a name taken here by another GUID comes in apart, as
-//! `name 2`, unless `same_parameters` says it's the same; and only the parameters what comes in uses come along.
+//! `name 2`, unless `same_parameters` says it's the same; and only the parameters what comes in uses come along. A project
+//! has its information once: where this one has its own, the other's stays behind.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::graphics;
 use crate::ids::LINKED;
-use crate::library::{Entry, Kind};
+use crate::library::{Entry, Kind, stable_guid};
 use crate::model::{Element, Guid, Id, Model};
 use crate::phasing;
+
+/// What the GUID of a project's information is worked out from, with the project's `uid` ([`Model::set_info`]).
+const INFO: &str = "projectinfo";
 
 /// What an insert made.
 #[derive(Debug, Default, PartialEq)]
 pub struct Inserted {
     /// Each element brought in: its id in the other project, and its id here.
     pub ids: BTreeMap<Id, Id>,
-    /// The elements here that are copies, with a GUID of their own, because this project had theirs.
+    /// The elements here that are copies, with a GUID of their own, because this project had theirs; and the project's
+    /// information, which has the GUID this project gives it.
     pub copies: Vec<Id>,
     /// The types, families, materials, pictures and parameters brought in, each with its GUID, as `what: name`.
     pub library: Vec<String>,
@@ -48,9 +53,20 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     if linked {
         to.next_id = to.next_id.max(LINKED);
     }
-    let asked: Vec<Id> = if ids.is_empty() { from.elements.keys().copied().collect() } else { ids.to_vec() };
+    let mut asked: Vec<Id> = if ids.is_empty() { from.elements.keys().copied().collect() } else { ids.to_vec() };
     if let Some(missing) = asked.iter().find(|id| !from.elements.contains_key(**id)) {
         return Err(format!("the other project has no element {missing}"));
+    }
+    let mut out = Inserted::default();
+    // The project's information is one in a project, and says whose it is: this project's own stays, and a link brings none.
+    if linked || to.project_info().is_some() {
+        asked.retain(|id| {
+            let theirs = matches!(from.elements.get(*id), Some(Element::ProjectInfo(_)));
+            if theirs && !linked {
+                out.left_out.push(format!("element {id}: this project has information of its own"));
+            }
+            !theirs
+        });
     }
     // A level this project has by name stands in for the other's, when the other's isn't asked for.
     let levels_here: HashMap<&str, Guid> = to.levels().into_iter().map(|(id, l)| (l.name.as_str(), to.guid(id))).collect();
@@ -74,7 +90,6 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             todo.push(rid);
         }
     }
-    let mut out = Inserted::default();
     // An element whose GUID this project has is a copy: a GUID of its own.
     for &id in &take {
         let Some(g) = from.elements.guid(id) else { continue };
@@ -84,6 +99,9 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
                 fresh = to.elements.fresh();
             }
             instead.insert(g, fresh);
+        } else if matches!(from.elements.get(id), Some(Element::ProjectInfo(_))) {
+            // Under the GUID this project's information has, whoever sets it: two copies edited together then have one.
+            instead.insert(g, stable_guid(to.uid, None, INFO));
         }
     }
     let mut renames = bring_library(to, from, &take, &mut out)?;
@@ -448,14 +466,10 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str) -> boo
             "structuralcolumn" => one(&mut t.structural_column, Some(&f.structural_column), name),
             "footing" => one(&mut t.footing, Some(&f.footing), name),
             "railing" => one(&mut t.railing, Some(&f.railing), name),
-<<<<<<< HEAD
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
-||||||| 445c3dcfb
-=======
             "room" => one(&mut t.room, Some(&f.room), name),
             "stair" => one(&mut t.stair, Some(&f.stair), name),
->>>>>>> bim-par-upstream-moved-s1b
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
         Kind::Material => one(&mut to.materials, Some(&from.materials), name),
