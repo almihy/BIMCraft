@@ -898,7 +898,7 @@ other_files(
         "Base Point",
         &[],
         "{which?: survey|project, at?: [x,y], elevation?, east?, north?, height?, angle?, clipped?} Revit's Survey Point and Project \
-         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; not in plan while it is pinned): the survey point clipped takes the shared \
+         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; a pin holds it against `move` and the like, not against this): the survey point clipped takes the shared \
          coordinates with it, unclipped it moves alone and reads where it is; the project base point moves alone. `east`, \
          `north`, `height` (mm): the survey point's shared coordinates; on the project base point, the project relocated on the \
          survey so it reads them (Specify Coordinates at a Point). `angle` (the project base point's Angle to True North, \
