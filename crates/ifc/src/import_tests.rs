@@ -430,6 +430,40 @@ fn holes_in_a_roof_come_in_as_its_openings_or_as_the_shafts_through_it() {
 }
 
 #[test]
+fn a_property_of_a_name_the_model_keeps_is_left_out_and_the_file_opens() {
+    // On a wall's type, and on a site whose footprint is a property line, in a set of its own and in the list BIMCraft writes.
+    let more = r#"#90=IFCPROPERTYSINGLEVALUE('Paint',$,IFCLABEL('White'),$);
+#91=IFCPROPERTYSINGLEVALUE('source',$,IFCLABEL('Library'),$);
+#92=IFCPROPERTYSINGLEVALUE('Supplier',$,IFCLABEL('Acme'),$);
+#93=IFCPROPERTYSET('s1',$,'Theirs',$,(#90,#91,#92));
+#94=IFCWALLTYPE('t',$,'Type',$,$,(#93),$,$,$,.STANDARD.);
+#95=IFCRELDEFINESBYTYPE('r1',$,$,$,(#19),#94);
+#100=IFCCARTESIANPOINT((0.,0.));
+#101=IFCCARTESIANPOINT((9000.,0.));
+#102=IFCCARTESIANPOINT((9000.,9000.));
+#103=IFCPOLYLINE((#100,#101,#102,#100));
+#104=IFCSHAPEREPRESENTATION($,'FootPrint','Curve2D',(#103));
+#105=IFCPRODUCTDEFINITIONSHAPE($,$,(#104));
+#106=IFCSITE('si',$,'Site',$,$,#62,#105,$,.ELEMENT.,$,$,$,$,$);
+#107=IFCPROPERTYSINGLEVALUE('Phase Created',$,IFCLABEL('Existing'),$);
+#108=IFCPROPERTYSINGLEVALUE('Plot',$,IFCREAL(7.),$);
+#109=IFCPROPERTYSET('s2',$,'Phasing',$,(#107,#108));
+#110=IFCRELDEFINESBYPROPERTIES('r2',$,$,$,(#106),#109);
+#111=IFCPROPERTYLISTVALUE('Params',$,(IFCTEXT('{"Mass Floor":"x","Owner":"City","Plot":"7A"}')),$);
+#112=IFCPROPERTYSET('s3',$,'BIMCraft_PropertyLines',$,(#111));
+#113=IFCRELDEFINESBYPROPERTIES('r3',$,$,$,(#106),#112);"#;
+    let file = meshes("0.,0.,0.").replace("ENDSEC;END", &format!("{more}\nENDSEC;END"));
+    let i = ifc(file.as_bytes(), "x").unwrap();
+    i.model.check().unwrap();
+    let held = |cat: &str| only(&i.model, cat).first().and_then(|e| e.params()).cloned().unwrap_or_default();
+    assert_eq!(serde_json::json!(held("wall")), serde_json::json!({"Supplier": "Acme"}));
+    assert_eq!(serde_json::json!(held("propertyline")), serde_json::json!({"Owner": "City", "Plot": 7.0}));
+    let said = |names: &str| i.skipped.iter().filter(|s| s.starts_with(names)).count();
+    assert_eq!(said("Mass Floor, Paint, Phase Created, source: "), 1, "{:?}", i.skipped);
+    assert_eq!(said("Plot on property lines: "), 1, "{:?}", i.skipped);
+}
+
+#[test]
 fn from_step_names_elements_as_ifc_does() {
     // A file's text, and the file already parsed with the seed of that text, make one model:
     // the text may be freed once it is parsed.

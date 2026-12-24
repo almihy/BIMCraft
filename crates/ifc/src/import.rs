@@ -4402,9 +4402,22 @@ pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<I
     // The set each parameter's values came in, by category (none: the project's own): a category's values of a name come in
     // one set, the first; the others' are left out, said in `elsewhere`.
     let (mut came_in, mut elsewhere) = (HashMap::<(String, String), Option<String>>::new(), BTreeSet::new());
+    // The names BIMCraft keeps something of its own under (a phase, a paint, where a thing came from): `Model::check` lets no
+    // parameter have one.
+    let mut kept = BTreeSet::new();
     // Puts `value` as `name` on the elements the products `on` made, as `how` says; false once a project can hold no more values.
     let mut put =
         |m: &mut Model, skipped: &mut Vec<String>, on: &[u64], name: &str, kind: ParameterKind, value: &serde_json::Value, how: &How| {
+            if phasing::reserved(name)
+                || crate::massing::reserved(name)
+                || bimcraft_model::paint::reserved(name)
+                || bimcraft_model::ground::reserved(name)
+            {
+                if on.iter().any(|x| elements_from.contains_key(x)) {
+                    kept.insert(name.to_string());
+                }
+                return true;
+            }
             for id in on.iter().filter_map(|x| elements_from.get(x)).flatten() {
                 let Some(el) = m.elements.get(id) else { continue };
                 let cat = el.category();
@@ -4614,6 +4627,7 @@ pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<I
     // parameters come in here, each of the kind the file's sets gave the parameter, else of the value's own; its phases and
     // design option with the other elements', below.
     let mut plot_phases: Vec<(u64, &str, String)> = Vec::new();
+    let mut unfit = BTreeSet::new();
     'plots: for (item, json) in plot_held {
         budget.check()?;
         let Ok(held) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(json) else {
@@ -4626,6 +4640,10 @@ pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<I
                 continue;
             }
             let known = m.parameters.get(name);
+            if known.is_some_and(|p| !p.holds(value)) {
+                unfit.insert(name.clone());
+                continue;
+            }
             let kind = match (known, value) {
                 (Some(p), _) => p.kind,
                 (None, serde_json::Value::String(_)) => ParameterKind::Text,
@@ -4663,6 +4681,14 @@ pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<I
     if !elsewhere.is_empty() {
         let names: Vec<&str> = elsewhere.iter().map(String::as_str).collect();
         skipped.push(format!("{}: their values of that name came in another set first", names.join(", ")));
+    }
+    if !kept.is_empty() {
+        let names: Vec<&str> = kept.iter().map(String::as_str).collect();
+        skipped.push(format!("{}: BIMCraft keeps something of its own under that name, so it is no project parameter", names.join(", ")));
+    }
+    if !unfit.is_empty() {
+        let names: Vec<&str> = unfit.iter().map(String::as_str).collect();
+        skipped.push(format!("{} on property lines: the project's parameter of that name can't hold their value", names.join(", ")));
     }
     if !clash.is_empty() {
         let names: Vec<&str> = clash.iter().map(String::as_str).collect();
