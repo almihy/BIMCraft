@@ -227,7 +227,6 @@ const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
 /// The room a component stands in (`room_number`, `room_name` in its JSON), as Revit's Room: Number and Room: Name.
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
 const ROOM_NAME: Own = (msg!("Room Name"), Kind::Text, From::Key("room_name"));
-<<<<<<< HEAD
 const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
 /// The rooms a door or window is between (`from_room`, `to_room` in its JSON), as Revit's From Room and To Room fields.
 const FROM_ROOM_NUMBER: Own = (msg!("From Room: Number"), Kind::Text, From::Of("from_room", "number"));
@@ -277,15 +276,11 @@ fn identity(cat: &str) -> &'static [Own] {
         || crate::model::RUN_CATEGORIES.contains(&cat);
     if typed { IDENTITY } else { &[] }
 }
-||||||| 445c3dcfb
-const VOLUME: Own = (msg!("Volume"), Kind::Number, From::Key("volume_m3"));
-=======
-const VOLUME: Own = (msg!("Volume"), Kind::Number, From::Key("volume_m3"));
+
 /// Where it stands in the active location's shared coordinates: its point, at its base.
 const SHARED_EAST: Own = (msg!("Shared East"), Kind::Length, From::Key("shared_east"));
 const SHARED_NORTH: Own = (msg!("Shared North"), Kind::Length, From::Key("shared_north"));
 const SHARED_ELEVATION: Own = (msg!("Shared Elevation"), Kind::Length, From::Key("shared_elevation"));
->>>>>>> bim-par-upstream-moved-s1b
 
 /// A multi-category schedule's category: a row for each element of the categories it lists (`Schedule::categories`),
 /// or of every built one (`built`) where it lists none.
@@ -319,7 +314,6 @@ const SHARED: (&str, usize, &[Own]) = (
 /// Each category's own fields, and how many of them, from the first, its schedule shows unless it
 /// chooses.
 const OWN: &[(&str, usize, &[Own])] = &[
-    ("propertyline", 4, &[NAME, LEVEL, AREA, (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")), COUNT]),
     (
         "room",
         5,
@@ -589,29 +583,6 @@ const OWN: &[(&str, usize, &[Own])] = &[
             DESIGN_OPTION,
         ],
     ),
-<<<<<<< HEAD
-    ("component", 4, &[FAMILY, TYPE, LEVEL, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION, ROOM_NUMBER, ROOM_NAME]),
-    // Revit's Parking Schedule: the parking spaces (components of the Parking category), by their mark, type and level.
-    (
-        "parking",
-        6,
-        &[
-            MARK,
-            TYPE,
-            LEVEL,
-            WIDTH,
-            DEPTH,
-            (msg!("Angle"), Kind::Number, From::Key("stall_angle")),
-            COUNT,
-            FAMILY,
-            PHASE_CREATED,
-            PHASE_DEMOLISHED,
-            DESIGN_OPTION,
-        ],
-    ),
-||||||| 445c3dcfb
-    ("component", 4, &[FAMILY, TYPE, LEVEL, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION, ROOM_NUMBER, ROOM_NAME]),
-=======
     (
         "circuit",
         6,
@@ -657,7 +628,24 @@ const OWN: &[(&str, usize, &[Own])] = &[
             SHARED_ELEVATION,
         ],
     ),
->>>>>>> bim-par-upstream-moved-s1b
+    // Revit's Parking Schedule: the parking spaces (components of the Parking category), by their mark, type and level.
+    (
+        "parking",
+        6,
+        &[
+            MARK,
+            TYPE,
+            LEVEL,
+            WIDTH,
+            DEPTH,
+            (msg!("Angle"), Kind::Number, From::Key("stall_angle")),
+            COUNT,
+            FAMILY,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+        ],
+    ),
     (
         "stair",
         7,
@@ -747,8 +735,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[("Mass", Kind::Text, From::Key("mass")), LEVEL, AREA, ("Perimeter", Kind::Length, From::Metres("perimeter_m")), VOLUME, COUNT],
     ),
-<<<<<<< HEAD
-    ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation")), NAME, COUNT]),
+    ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
     // The masterplan (masterplan.rs): each site element by its kind and use, its area and its phase; a car park's stalls.
     (
         "site",
@@ -806,12 +793,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
         ],
     ),
-||||||| 445c3dcfb
-    ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation")), NAME, COUNT]),
-=======
-    ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
     ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
->>>>>>> bim-par-upstream-moved-s1b
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by
@@ -840,16 +822,10 @@ pub fn all_categories() -> Vec<&'static str> {
     categories().into_iter().chain(MORE.iter().map(|(c, _, _)| *c)).collect()
 }
 
-/// The categories a multi-category schedule lists where it names none: what's built, not rooms, levels, masses
-/// and sheets.
+/// The categories a multi-category schedule lists where it names none: what's built, not rooms, levels, masses,
+/// property lines and sheets.
 pub fn built() -> Vec<&'static str> {
-<<<<<<< HEAD
-    categories().into_iter().filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "propertyline")).collect()
-||||||| 445c3dcfb
-    categories().into_iter().filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor")).collect()
-=======
     categories().into_iter().filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "propertyline" | "sheet")).collect()
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The categories multi-category schedule `sc` lists, as elements name theirs.
@@ -928,13 +904,7 @@ fn fields_with(m: &Model, cat: &str, identity_data: bool) -> Vec<(String, Kind)>
                     family::Kind::Number | family::Kind::Angle | family::Kind::Integer | family::Kind::Volume => Kind::Number,
                     family::Kind::Area => Kind::Area,
                     family::Kind::YesNo => Kind::YesNo,
-<<<<<<< HEAD
-                    family::Kind::Material | family::Kind::Text => Kind::Text,
-||||||| 445c3dcfb
-                    family::Kind::Material => Kind::Text,
-=======
                     family::Kind::Material | family::Kind::Text | family::Kind::Url | family::Kind::FamilyType => Kind::Text,
->>>>>>> bim-par-upstream-moved-s1b
                 },
             );
         }
@@ -1344,7 +1314,14 @@ impl Row<'_> {
                 _ => v,
             };
         }
-<<<<<<< HEAD
+        if let Some(p) = m.parameters.get(name).filter(|p| p.categories.iter().any(|c| c == cat)) {
+            return match crate::parameters::value_of(m, self.e, name, p) {
+                Some(v) => v.clone(),
+                // Unset, a yes or no is no, as the palette shows it.
+                None if p.kind == ParameterKind::YesNo => Value::Bool(false),
+                None => Value::Null,
+            };
+        }
         // Its type's identity data, read from the element's JSON.
         if let Some((_, _, from)) = identity(cat).iter().find(|(n, _, _)| *n == name) {
             return match *from {
@@ -1356,18 +1333,6 @@ impl Row<'_> {
                 _ => Value::Null,
             };
         }
-||||||| 445c3dcfb
-=======
-        let cat = self.cat;
-        if let Some(p) = m.parameters.get(name).filter(|p| p.categories.iter().any(|c| c == cat)) {
-            return match crate::parameters::value_of(m, self.e, name, p) {
-                Some(v) => v.clone(),
-                // Unset, a yes or no is no, as the palette shows it.
-                None if p.kind == ParameterKind::YesNo => Value::Bool(false),
-                None => Value::Null,
-            };
-        }
->>>>>>> bim-par-upstream-moved-s1b
         Value::Null
     }
 
@@ -1730,3 +1695,116 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
 #[cfg(test)]
 #[path = "schedule_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod saved_tests {
+    use std::io::Read;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// The site's categories: how many columns a schedule of each shows unless it chooses, and every field it had.
+    const SITE: [(&str, usize, &[&str]); 4] = [
+        (
+            "site",
+            6,
+            &[
+                "Id",
+                "Kind",
+                "Use",
+                "Name",
+                "Level",
+                "Area",
+                "Phase",
+                "Stalls",
+                "Source",
+                "Count",
+                "Phase Created",
+                "Phase Demolished",
+                "Design Option",
+            ],
+        ),
+        ("propertyline", 4, &["Id", "Name", "Level", "Area", "Perimeter", "Count"]),
+        (
+            "toposolid",
+            5,
+            &[
+                "Id",
+                "Type",
+                "Level",
+                "Area",
+                "Thickness",
+                "Volume",
+                "Cut",
+                "Fill",
+                "Net Cut/Fill",
+                "Count",
+                "Phase Created",
+                "Phase Demolished",
+            ],
+        ),
+        (
+            "subdivision",
+            5,
+            &["Id", "Type", "Name", "Role", "Level", "Host", "Area", "Height Offset", "Count", "Phase Created", "Phase Demolished"],
+        ),
+    ];
+
+    #[test]
+    fn a_saved_schedule_of_each_site_category_with_every_field_opens() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/baseline/saved/ours-33-site.bimcraft.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(file).unwrap()).read_to_string(&mut text).unwrap();
+        let mut v: Value = serde_json::from_str(&text).unwrap();
+        let mut id = v["next_id"].as_u64().unwrap();
+        for (of, _, names) in SITE {
+            let every: Vec<Value> = names.iter().map(|n| json!({"name": n})).collect();
+            let all =
+                json!({"category": "schedule", "guid": crate::ids::Guid::new(), "name": format!("Every {of}"), "of": of, "fields": every});
+            let plain = json!({"category": "schedule", "guid": crate::ids::Guid::new(), "name": format!("Plain {of}"), "of": of});
+            for e in [all, plain] {
+                v["elements"][id.to_string()] = e;
+                id += 1;
+            }
+        }
+        v["next_id"] = json!(id);
+        let m = Model::from_json(&v.to_string()).unwrap();
+        m.check().unwrap();
+        for (of, shown, names) in SITE {
+            for (name, columns) in [(format!("Every {of}"), names), (format!("Plain {of}"), &names[..shown])] {
+                let Some(Element::Schedule(sc)) = named(&m, &name).and_then(|id| m.elements.get(id)) else { panic!("{name} is gone") };
+                let t = table(&m, sc).unwrap();
+                assert_eq!(t.columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), columns, "{name}");
+                assert!(!t.rows.is_empty(), "{name} lists the {of}s there are");
+            }
+        }
+    }
+
+    #[test]
+    fn a_schedule_of_every_category_lists_no_sheets_and_no_property_lines() {
+        let built = built();
+        assert!(!built.contains(&"sheet") && !built.contains(&"propertyline"), "{built:?}");
+        assert!(built.contains(&"wall") && built.contains(&"site"), "{built:?}");
+        let mut categories = categories();
+        let n = categories.len();
+        categories.sort_unstable();
+        categories.dedup();
+        assert_eq!(categories.len(), n, "each category is there once");
+    }
+
+    #[test]
+    fn a_project_parameter_takes_the_place_of_the_identity_data_of_its_name() {
+        let mut m = Model::new("P");
+        let p = crate::model::ProjectParameter { categories: vec!["wall".into()], ..Default::default() };
+        m.parameters.insert("Description".into(), p);
+        let level = m.levels().first().map(|(id, _)| m.guid(*id)).unwrap();
+        let ty = m.types.wall.keys().next().cloned().unwrap();
+        let wall = json!({
+            "category": "wall", "type": ty, "level": level, "start": [0, 0], "end": [4000, 0], "height": 3000,
+            "params": {"Description": "Party wall"},
+        });
+        let id = m.insert(serde_json::from_value(wall).unwrap());
+        assert_eq!(field_text(&m, id, "Description").as_deref(), Some("Party wall"));
+    }
+}
