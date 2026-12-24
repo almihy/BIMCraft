@@ -134,7 +134,7 @@ pub struct Settings {
     pub agents_listen: bool,
     pub agents_port: u16,
     pub agents_edit: bool,
-    /// Co-Work: the name the others see, where a host listens, whether it is visible on the network, whether guests may edit.
+    /// Co-Work's part of the file: nothing while it is left out (`cowork_off.rs`).
     pub cowork: crate::cowork::Prefs,
 }
 
