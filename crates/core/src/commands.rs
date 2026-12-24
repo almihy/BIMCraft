@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
+use crate::coordinates::{Move, Point};
 use crate::engine::{Command, Files, Run, Session};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
@@ -19278,17 +19279,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     _ => flag(c, p, "round")?,
                 },
             };
-<<<<<<< HEAD
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
-            let t = ColumnType { width, depth, round, identity };
-||||||| 445c3dcfb
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
-            let t = ColumnType { width, depth, round };
-=======
             let depth = if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
-            let t = ColumnType { width, depth, round, profile };
->>>>>>> bim-par-upstream-moved-s1b
+            let t = ColumnType { width, depth, round, identity, profile };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -19306,22 +19299,12 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     _ => flag(c, p, "round")?,
                 },
             };
-<<<<<<< HEAD
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material, identity };
-||||||| 445c3dcfb
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material };
-=======
             let depth = if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
             // A section from the catalogue is steel unless it says.
             let steel_by_default = matches!(section, Steel::Catalogue(..)).then(|| steel_material(&m.language, &m.materials));
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material, profile };
->>>>>>> bim-par-upstream-moved-s1b
+            let t = crate::model::RunType { width, depth, round, material, identity, profile };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -19482,14 +19465,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
-<<<<<<< HEAD
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, \
+                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
                      curtainpanel (a curtain panel type) or mullion (a mullion type); a curtain wall type is a wall type with `curtain`"
-||||||| 445c3dcfb
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof or railing"
-=======
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing or room"
->>>>>>> bim-par-upstream-moved-s1b
                 ),
             ));
         }
@@ -19757,7 +19734,6 @@ fn layered(
     }
 }
 
-<<<<<<< HEAD
 /// The Wall Joins tool: the kind, order and display of the join of two wall ends, kept with the model.
 fn wall_join(s: &mut Session, p: &Value) -> R {
     use crate::model::{JoinDisplay, JoinKind, WallJoin};
@@ -19975,63 +19951,6 @@ fn tee_join(s: &mut Session, p: &Value, a: Id, b: Id) -> R {
     }))
 }
 
-||||||| 445c3dcfb
-=======
-/// The fields that put an element where it is, which `modify` does not change on a pinned element: the desktop's
-/// temporary dimensions, level and shape grips and sketch boundaries all go through it. A new placing field goes here.
-const PLACED_BY: &[&str] = &[
-    "start",
-    "end",
-    "at",
-    "point",
-    "offset",
-    "elevation",
-    "extent",
-    "location",
-    "arc",
-    "angle",
-    "mirrored",
-    "host",
-    "refs",
-    "arrow",
-    "gables",
-    "slope",
-    "boundary",
-    "sketch",
-    "crop",
-    "region",
-    "view",
-    "sheet",
-    "work_plane",
-    "section_box",
-    "pattern_origin",
-    "pattern_angle",
-    "join",
-    "attach_top",
-    "attach_base",
-    "base_offset",
-    "top_offset",
-    "limit_offset",
-    "upper_limit",
-    "flip_facing",
-    "flip_hand",
-    "level",
-    "top_level",
-    "view_range",
-    "graphics",
-    "scale",
-    "detail",
-    "style",
-    "visual_style",
-    "depth",
-    "curve",
-    "path",
-    "leader",
-    "justification",
-    "extrusion",
-    "parent",
-];
-
 /// What a floor or a ceiling that follows a room has from the room: `modify` leaves them alone.
 const FOLLOWED: [&str; 6] = ["boundary", "openings", "sketch", "offset", "level", "type"];
 
@@ -20100,11 +20019,112 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
     )
 }
 
->>>>>>> bim-par-upstream-moved-s1b
+/// The Survey Point or the Project Base Point where `v` says it, with its library entry's id: by that id, which its row
+/// shows, or by its name, which is what the entry's GUID reaches a command as (`Session::execute`). The Internal Origin is
+/// never changed.
+fn point_named(m: &Model, v: &Value) -> Option<(Point, Id)> {
+    [Point::Base, Point::Survey]
+        .into_iter()
+        .filter_map(|point| Some((point, point.id(m)?)))
+        .find(|(point, id)| v.as_u64() == Some(*id) || v.as_str() == Some(point.name()))
+}
+
+/// The elements `modify`'s `id` or `ids` name, and the two points among them ([`point_named`]), which are no elements.
+fn modify_targets(c: &str, m: &Model, p: &Value) -> Result<(Vec<Id>, Vec<(Point, Id)>), String> {
+    let asked: Vec<&Value> = match (p.get("ids"), p.get("id")) {
+        (Some(Value::Array(a)), _) if a.len() <= MAX_POINTS => a.iter().collect(),
+        (v, Some(one)) if absent(v) => vec![one],
+        _ => Vec::new(),
+    };
+    let mut points: Vec<(Point, Id)> = Vec::new();
+    let mut others = Vec::new();
+    for v in asked {
+        match point_named(m, v) {
+            Some(found) if points.contains(&found) => {}
+            Some(found) => points.push(found),
+            None => others.push(v),
+        }
+    }
+    // With no point among them, `p` is read as any command's.
+    let ids = if points.is_empty() { ids_param(c, m, p)? } else { ids_param(c, m, &json!({"ids": others}))? };
+    Ok((ids, points))
+}
+
+/// What `modify` sets of the two points, under `base_point`'s names, and their values of the project's parameters.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PointFields {
+    at: P2,
+    elevation: f64,
+    east: f64,
+    north: f64,
+    height: f64,
+    angle: f64,
+    clipped: bool,
+    params: BTreeMap<String, Value>,
+}
+
+/// `modify` of the Survey Point or the Project Base Point, library entry `id`. The Survey Point moved keeps the shared
+/// coordinates it reads, the shared system going with it, clipped or not; `east`, `north` and `height` are what it reads. The
+/// base point's `angle` is the angle to true north, turned about the Survey Point. Pinned, neither is moved in plan. What a
+/// point has no use for (the Survey Point's `angle`; the base point's shared coordinates and clip) is taken and sets nothing.
+fn modify_point(c: &str, m: &mut Model, point: Point, id: Id, fields: &Map<String, Value>) -> Result<(), String> {
+    let co = &m.coordinates;
+    let survey = point == Point::Survey;
+    let (params, pinned) = if survey { (&co.survey_params, co.survey_pinned) } else { (&co.base_params, co.base_pinned) };
+    if pinned && fields.contains_key("at") {
+        return Err(format!("{c}: Can't move pinned element. Pinned: {id}. Run `unpin` with `ids: [{id}]` first."));
+    }
+    let [x, y, z] = point.at(co);
+    let [east, north, height] = if survey { m.site().to_shared(co.survey) } else { [0.0; 3] };
+    let angle = if survey { 0.0 } else { m.site().rotation };
+    let was =
+        PointFields { at: P2(x, y), elevation: z, east, north, height, angle, clipped: !survey || co.clipped, params: params.clone() };
+    let mut v = serde_json::to_value(&was).map_err(|e| bad(c, e))?;
+    let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+    for (k, val) in fields {
+        match k.as_str() {
+            "id" | "ids" => {}
+            "category" if val.as_str() == Some(point.subcategory()) => {}
+            "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
+            _ => merge(obj.entry(k.clone()).or_insert(Value::Null), val),
+        }
+    }
+    let now: PointFields = serde_json::from_value(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+    let to = [now.at.0, now.at.1, now.elevation];
+    if survey {
+        if to != m.coordinates.survey {
+            m.move_survey(to, Move::System);
+        }
+        if [now.east, now.north, now.height] != [east, north, height] {
+            let mut g = m.site().clone();
+            g.specify(to, [now.east, now.north, now.height]);
+            m.set_site(g);
+        }
+        m.coordinates.clipped = now.clipped;
+        m.coordinates.survey_params = now.params;
+    } else {
+        if now.angle != angle {
+            let mut g = m.site().clone();
+            let reads = g.to_shared(m.coordinates.survey);
+            g.rotation = now.angle;
+            g.specify(m.coordinates.survey, reads);
+            m.set_site(g);
+        }
+        m.coordinates.base = to;
+        m.coordinates.base_params = now.params;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "modify_point_tests.rs"]
+mod modify_point_tests;
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
-    let ids = ids_param(c, &s.model, p)?;
+    let (ids, points) = modify_targets(c, &s.model, p)?;
     // A starter curtain wall type is made when a wall is first given it, as when one is first drawn with it.
     if let Some(Value::String(n)) = fields.get("type")
         && !s.model.types.wall.contains_key(n)
@@ -20143,14 +20163,6 @@ fn modify(s: &mut Session, p: &Value) -> R {
         ids.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| e.category() == "stripfooting")).collect();
     let mut following: Vec<(Id, Element)> = Vec::new();
     for &id in &ids {
-        if m.is_pinned(id)
-            && let Some(k) = fields.keys().find(|k| PLACED_BY.contains(&k.as_str()))
-        {
-            return Err(bad(
-                c,
-                format!("{} {id} is pinned: `unpin` it first to change `{k}`", m.elements.get(id).map_or("element", Element::category)),
-            ));
-        }
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         // A room's floor and ceiling are its room's: `room_finish` lets one go or makes it again, and one that follows a
         // room is where and what the room's type says.
@@ -20308,13 +20320,17 @@ fn modify(s: &mut Session, p: &Value) -> R {
     for (id, e) in edited {
         m.elements.insert(id, e);
     }
+    for &(point, id) in &points {
+        modify_point(c, m, point, id, fields)?;
+    }
     let mut dropped = json!({});
     if made_curtain {
         with_inserts_dropped(s, &mut dropped)?;
     }
-    let mut said = match (p.get("ids"), ids.as_slice()) {
+    let changed: Vec<Id> = ids.iter().copied().chain(points.iter().map(|(_, id)| *id)).collect();
+    let mut said = match (p.get("ids"), changed.as_slice()) {
         (None, [one]) => element_json(&s.model, *one),
-        _ => json!({"modified": ids}),
+        _ => json!({"modified": changed}),
     };
     if let (Some(o), Some(d)) = (said.as_object_mut(), dropped.as_object_mut()) {
         o.append(d);
@@ -20334,7 +20350,7 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         E::Floor(_) | E::Toposolid(_) => &["boundary", "sketch", "pattern_origin"],
         E::Ceiling(_) | E::Shaft(_) | E::Mass(_) => &["boundary", "sketch"],
         E::SubDivision(_) => &["boundary", "openings", "sketch", "host"],
-        E::SurveyPoint(_) | E::ProjectBasePoint(_) => &["at"],
+        E::RefPlane(_) => &["start", "end", "up"],
         // What its wall's grid gives a panel or a mullion, and, pinned (the type's), its type: as Revit's, which changes a
         // panel's or a mullion's type only once it is unpinned.
         E::CurtainPanel(_) => &["span", "host", "key", "type"],
@@ -20372,6 +20388,7 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         E::Site(_) => &["outline", "layout"],
         E::PropertyLine(_) => &["points"],
         E::Sheet(_) | E::Schedule(_) | E::View3D(_) | E::PlanView(_) => &[],
+        E::Circuit(_) | E::PanelSchedule(_) | E::ProjectInfo(_) => &[],
     }
 }
 
@@ -20399,29 +20416,6 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
     Ok(json!({"modified": matched, "skipped": skipped}))
 }
 
-fn pin(s: &mut Session, p: &Value) -> R {
-    let c = "pin";
-    let ids = ids_param(c, &s.model, p)?;
-    let added: Vec<Guid> = ids.iter().filter(|id| !s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
-    if !added.is_empty() {
-        s.model_mut().pinned.extend(added);
-    }
-    Ok(json!({"pinned": ids}))
-}
-
-fn unpin(s: &mut Session, p: &Value) -> R {
-    let c = "unpin";
-    let ids = ids_param(c, &s.model, p)?;
-    let removed: Vec<Guid> = ids.iter().filter(|id| s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
-    if !removed.is_empty() {
-        let m = s.model_mut();
-        for g in removed {
-            m.pinned.remove(&g);
-        }
-    }
-    Ok(json!({"unpinned": ids}))
-}
-
 /// `patch` merged into `into`, as JSON Merge Patch (RFC 7386) does: objects merge key by key, a
 /// null removes its key, anything else replaces what was there.
 fn merge(into: &mut Value, patch: &Value) {
@@ -20444,518 +20438,6 @@ fn merge(into: &mut Value, patch: &Value) {
     }
 }
 
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-pub(crate) fn micron(p: P2) -> P2 {
-    // `+ 0.0`: no `-0` in files.
-    P2((p.0 * 1e3).round() / 1e3 + 0.0, (p.1 * 1e3).round() / 1e3 + 0.0)
-}
-
-/// How a command takes elements: through `map`, a translation, a turn or a mirror. A translation
-/// slides a door or window on its own along its wall by `slide`; a mirror flips the way doors and
-/// windows face, as a mirror image does.
-pub(crate) struct Motion<'a> {
-    pub(crate) map: &'a dyn Fn(P2) -> P2,
-    pub(crate) slide: Option<P2>,
-    pub(crate) mirror: bool,
-}
-
-/// The element taken by `mo`. Levels have no place in plan; a door or window on its own goes
-/// only along its wall, by a translation, else only with its wall.
-pub(crate) fn transformed(c: &str, m: &Model, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-    transform(c, m, e, id, mo, with)
-}
-
-/// Element `e`, element `id` of `m` or a detail group's member, taken by `mo`, as [`transformed`].
-pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let f = mo.map;
-    let within = |g: Guid| m.elements.id(g).is_some_and(|i| with.contains(&i));
-    let category = e.category();
-    // Its sketch goes with it, line for line.
-    if let Some(lines) = e.sketch_mut() {
-        lines.iter_mut().for_each(|l| *l = l.map(f));
-    }
-    match &mut e {
-        Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
-        Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PlanView(_) => {
-            return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
-        }
-        // A camera view has a place in plan: its mark. The camera goes as a whole (the plan point of its eye and its
-        // target, each keeping its height), so moving, copying, turning or mirroring it keeps it looking the same way.
-        Element::View3D(v) => match v.camera {
-            Some(cam) => {
-                let lift = |p: [f64; 3]| {
-                    let q = f(P2(p[0], p[1]));
-                    [q.0, q.1, p[2]]
-                };
-                v.camera = Some(crate::model::ViewCamera { eye: lift(cam.eye), target: lift(cam.target) });
-            }
-            None => return Err(bad(c, format!("view3d {id} has no place in plan; move its viewport on its sheet"))),
-        },
-        Element::CadImport(ci) => {
-            if mo.mirror {
-                return Err(bad(
-                    c,
-                    format!("CAD import {id} can't be mirrored; mirror it in the program that made the drawing, or turn it"),
-                ));
-            }
-            (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
-        }
-        Element::PointCloud(pc) => {
-            if mo.mirror {
-                return Err(bad(c, format!("point cloud {id} can't be mirrored: a scan is what was measured; move it or turn it")));
-            }
-            (pc.at, pc.angle) = turned(f, pc.at, pc.angle);
-        }
-        Element::Text(n) => {
-            let (at, angle) = turned(f, n.at, n.angle);
-            // A mirrored note still reads the right way round.
-            (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
-        }
-        Element::Spot(sp) => sp.at = f(sp.at),
-        Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
-        // Its sketch went with it, above; its pattern goes too.
-        Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
-        // Its members go with it; a mirror image is its type's, flipped.
-        Element::DetailGroup(g) => {
-            (g.at, g.angle) = turned(f, g.at, g.angle);
-            g.mirrored ^= mo.mirror;
-        }
-        Element::RepeatingDetail(r) => {
-            (r.start, r.end) = (f(r.start), f(r.end));
-            r.mirrored ^= mo.mirror;
-        }
-        // A link is moved and turned as a whole; its file stays as it is.
-        Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
-        Element::Viewport(v) => v.at = f(v.at),
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
-        // A run keeps its heights at its ends; its section is the same either way round.
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
-        // A mirror image is the family's, flipped.
-        Element::Component(cp) => {
-            (cp.at, cp.angle) = turned(f, cp.at, cp.angle);
-            cp.mirrored ^= mo.mirror;
-        }
-        // A mirror image turns the other way at its landings.
-        Element::Stair(Stair { start, angle, landings, .. }) | Element::Ramp(Ramp { start, angle, landings, .. }) => {
-            (*start, *angle) = turned(f, *start, *angle);
-            if mo.mirror {
-                landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-            }
-        }
-        Element::Railing(rl) => match rl.host {
-            // Its stair's or ramp's, mirrored, its sides swap.
-            Some(h) if within(h) => {
-                if mo.mirror {
-                    rl.side = rl.side.map(other_side);
-                }
-            }
-            Some(_) => return Err(bad(c, format!("railing {id} goes only with its stair or ramp; select that too"))),
-            None => rl.path.iter_mut().for_each(|q| *q = f(*q)),
-        },
-        // Its edges keep their numbers, its gables with them; a mirror image sweeps the other way.
-        Element::Roof(r) => {
-            r.boundary.iter_mut().chain(r.courtyards.iter_mut().flatten()).chain(r.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A flat one's shape goes with it, each point at its height.
-            r.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            r.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-            if let Some(x) = &mut r.extrusion {
-                x.line = x.line.map(&f);
-                if mo.mirror {
-                    (x.from, x.to) = (-x.to, -x.from);
-                }
-            }
-        }
-        // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
-        Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
-        Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
-        Element::Rebar(rb) => {
-            for q in &mut rb.path {
-                let moved = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (moved.0, moved.1);
-            }
-        }
-        Element::Floor(fl) => {
-            fl.boundary.iter_mut().chain(fl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; floors keep theirs counter-clockwise.
-            if mo.mirror {
-                fl.boundary.reverse();
-            }
-            fl.arrow = fl.arrow.map(|a| a.map(f));
-            (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
-            // Its shape's points and lines go with it, each at its height.
-            fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            fl.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-        }
-        Element::Ceiling(cl) => {
-            cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            if mo.mirror {
-                cl.boundary.reverse();
-            }
-        }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
-            }
-        }
-        // Its top outline goes the same way, twin for twin.
-        Element::Mass(Mass { boundary, top, .. }) => {
-            for ring in std::iter::once(boundary).chain(top.as_mut()) {
-                ring.iter_mut().for_each(|q| *q = f(*q));
-                if mo.mirror {
-                    ring.reverse();
-                }
-            }
-        }
-        // A frozen room's boundary goes with it.
-        Element::Room(r) => {
-            r.point = f(r.point);
-            if let Some(k) = &mut r.kept {
-                k.map(f);
-            }
-        }
-        Element::Door(o) | Element::Window(o) if !within(o.host) => match (mo.slide, m.wall(o.host)) {
-            (Some(by), Some(w)) => o.offset += by.dot((w.end - w.start).unit()),
-            _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
-        },
-        Element::Door(_) | Element::Window(_) => {}
-        Element::Dimension(d) => d.at = f(d.at),
-        // In plan, its points and edges; their heights stay.
-        Element::Dimension3D(d) => {
-            let flat = |q: &mut [f64; 3]| {
-                let P2(x, y) = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (x, y);
-            };
-            flat(&mut d.at);
-            for r in &mut d.refs {
-                flat(&mut r.at);
-                if let Some(e) = &mut r.edge {
-                    e.iter_mut().for_each(flat);
-                }
-            }
-        }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
-        Element::Section(v) | Element::Elevation(v) => {
-            (v.start, v.end) = (f(v.start), f(v.end));
-            // A mirror image of it looks the mirrored way round: to the left of its line again.
-            if mo.mirror {
-                std::mem::swap(&mut v.start, &mut v.end);
-            }
-        }
-    }
-    Ok(e)
-}
-
-fn other_side(s: Side) -> Side {
-    match s {
-        Side::Left => Side::Right,
-        Side::Right => Side::Left,
-    }
-}
-
-/// Where `f` takes a point and the way `angle` degrees points from it.
-fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
-    let (a, b) = (f(at), f(at + heading(angle) * 1000.0));
-    (a, degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees()))
-}
-
-=======
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-pub(crate) fn micron(p: P2) -> P2 {
-    // `+ 0.0`: no `-0` in files.
-    P2((p.0 * 1e3).round() / 1e3 + 0.0, (p.1 * 1e3).round() / 1e3 + 0.0)
-}
-
-/// How a command takes elements: through `map`, a translation, a turn or a mirror. A translation
-/// slides a door or window on its own along its wall by `slide`; a mirror flips the way doors and
-/// windows face, as a mirror image does.
-pub(crate) struct Motion<'a> {
-    pub(crate) map: &'a dyn Fn(P2) -> P2,
-    pub(crate) slide: Option<P2>,
-    pub(crate) mirror: bool,
-}
-
-/// The element taken by `mo`. Levels have no place in plan; a door or window on its own goes
-/// only along its wall, by a translation, else only with its wall.
-pub(crate) fn transformed(c: &str, m: &Model, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-    transform(c, m, e, id, mo, with)
-}
-
-/// Element `e`, element `id` of `m` or a detail group's member, taken by `mo`, as [`transformed`].
-pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let f = mo.map;
-    let within = |g: Guid| m.elements.id(g).is_some_and(|i| with.contains(&i));
-    let category = e.category();
-    // Its sketch goes with it, line for line.
-    if let Some(lines) = e.sketch_mut() {
-        lines.iter_mut().for_each(|l| *l = l.map(f));
-    }
-    match &mut e {
-        Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
-        Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::PlanView(_) => {
-            return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
-        }
-        Element::ProjectInfo(_) => {
-            return Err(bad(c, format!("{id} is the project's information, which has no place in plan; a project has one")));
-        }
-        // A camera view has a place in plan: its mark. The camera goes as a whole (the plan point of its eye and its
-        // target, each keeping its height), so moving, copying, turning or mirroring it keeps it looking the same way.
-        Element::View3D(v) => match v.camera {
-            Some(cam) => {
-                let lift = |p: [f64; 3]| {
-                    let q = f(P2(p[0], p[1]));
-                    [q.0, q.1, p[2]]
-                };
-                v.camera = Some(crate::model::ViewCamera { eye: lift(cam.eye), target: lift(cam.target) });
-            }
-            None => return Err(bad(c, format!("view3d {id} has no place in plan; move its viewport on its sheet"))),
-        },
-        Element::CadImport(ci) => {
-            if mo.mirror {
-                return Err(bad(
-                    c,
-                    format!("CAD import {id} can't be mirrored; mirror it in the program that made the drawing, or turn it"),
-                ));
-            }
-            (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
-        }
-        Element::PointCloud(pc) => {
-            if mo.mirror {
-                return Err(bad(c, format!("point cloud {id} can't be mirrored: a scan is what was measured; move it or turn it")));
-            }
-            (pc.at, pc.angle) = turned(f, pc.at, pc.angle);
-        }
-        Element::Text(n) => {
-            let (at, angle) = turned(f, n.at, n.angle);
-            // A mirrored note still reads the right way round.
-            (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
-        }
-        Element::Spot(sp) => {
-            sp.at = f(sp.at);
-            sp.end = sp.end.map(f);
-        }
-        Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
-        // Its sketch went with it, above; its pattern goes too.
-        Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
-        // Its members go with it; a mirror image is its type's, flipped.
-        Element::DetailGroup(g) => {
-            (g.at, g.angle) = turned(f, g.at, g.angle);
-            g.mirrored ^= mo.mirror;
-        }
-        Element::RepeatingDetail(r) => {
-            (r.start, r.end) = (f(r.start), f(r.end));
-            r.mirrored ^= mo.mirror;
-        }
-        // A link is moved and turned as a whole; its file stays as it is.
-        // Placed by base points or shared coordinates, where it stands is worked out, never moved by hand.
-        Element::Link(l) if !l.by.is_default() => {
-            return Err(bad(
-                c,
-                format!(
-                    "link `{}` stands by {}, worked out each time: `modify` it with `by: manual` (and `at`, `angle`) to place it by hand",
-                    l.name,
-                    if l.by == crate::link::By::Shared { "shared coordinates" } else { "base points" }
-                ),
-            ));
-        }
-        Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
-        Element::Viewport(v) => v.at = f(v.at),
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
-        // A run keeps its heights at its ends; its section is the same either way round.
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
-        // A mirror image is the family's, flipped.
-        Element::Component(cp) => {
-            (cp.at, cp.angle) = turned(f, cp.at, cp.angle);
-            cp.mirrored ^= mo.mirror;
-        }
-        // A mirror image turns the other way at its landings.
-        Element::Stair(st) => {
-            (st.start, st.angle) = turned(f, st.start, st.angle);
-            // One drawn along a path goes with it, point by point; a mirror image's arcs and corners turn the other way.
-            for seg in &mut st.path {
-                seg.to = f(seg.to);
-                if mo.mirror {
-                    seg.arc = -seg.arc + 0.0;
-                }
-            }
-            // One drawn by hand goes with it, riser by riser.
-            for step in &mut st.sketch {
-                step.riser = [f(step.riser[0]), f(step.riser[1])];
-                step.outline = step.outline.iter().map(|q| f(*q)).collect();
-                if mo.mirror {
-                    step.riser.swap(0, 1);
-                }
-            }
-            // And stands to the other side of its line.
-            if mo.mirror {
-                st.landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-                st.offset = -st.offset + 0.0;
-                st.line = match st.line {
-                    crate::model::StairLine::Left => crate::model::StairLine::Right,
-                    crate::model::StairLine::Right => crate::model::StairLine::Left,
-                    line => line,
-                };
-            }
-        }
-        Element::Ramp(Ramp { start, angle, landings, .. }) => {
-            (*start, *angle) = turned(f, *start, *angle);
-            if mo.mirror {
-                landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-            }
-        }
-        Element::Railing(rl) => match rl.host {
-            // Its stair's or ramp's, mirrored, its sides swap.
-            Some(h) if within(h) => {
-                if mo.mirror {
-                    rl.side = rl.side.map(other_side);
-                }
-            }
-            Some(_) => return Err(bad(c, format!("railing {id} goes only with its stair or ramp; select that too"))),
-            None => rl.path.iter_mut().for_each(|q| *q = f(*q)),
-        },
-        // Its edges keep their numbers, its gables with them; a mirror image sweeps the other way.
-        Element::Roof(r) => {
-            r.boundary.iter_mut().chain(r.courtyards.iter_mut().flatten()).chain(r.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A flat one's shape goes with it, each point at its height.
-            r.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            r.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-            if let Some(x) = &mut r.extrusion {
-                x.line = x.line.map(&f);
-                if mo.mirror {
-                    (x.from, x.to) = (-x.to, -x.from);
-                }
-            }
-        }
-        // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
-        Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
-        // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
-        Element::RefPlane(rp) => {
-            let lift = |p: [f64; 3]| {
-                let q = f(P2(p[0], p[1]));
-                [q.0, q.1, p[2]]
-            };
-            // A direction, taken a long way out so the micron a point is kept to costs it nothing.
-            const FAR: f64 = 1e6;
-            let o = f(P2(0.0, 0.0));
-            let up = f(P2(rp.up[0] * FAR, rp.up[1] * FAR));
-            rp.up = [(up.0 - o.0) / FAR, (up.1 - o.1) / FAR, rp.up[2]];
-            (rp.start, rp.end) = (lift(rp.start), lift(rp.end));
-        }
-        Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
-        Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
-        Element::Rebar(rb) => {
-            for q in &mut rb.path {
-                let moved = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (moved.0, moved.1);
-            }
-        }
-        Element::Floor(fl) => {
-            fl.boundary.iter_mut().chain(fl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; floors keep theirs counter-clockwise.
-            if mo.mirror {
-                fl.boundary.reverse();
-            }
-            fl.arrow = fl.arrow.map(|a| a.map(f));
-            (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
-            // Its shape's points and lines go with it, each at its height.
-            fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            fl.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-        }
-        Element::Ceiling(cl) => {
-            cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            if mo.mirror {
-                cl.boundary.reverse();
-            }
-        }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
-            }
-        }
-        // Its top outline goes the same way, twin for twin.
-        Element::Mass(Mass { boundary, top, .. }) => {
-            for ring in std::iter::once(boundary).chain(top.as_mut()) {
-                ring.iter_mut().for_each(|q| *q = f(*q));
-                if mo.mirror {
-                    ring.reverse();
-                }
-            }
-        }
-        // A frozen room's boundary goes with it.
-        Element::Room(r) => {
-            r.point = f(r.point);
-            if let Some(k) = &mut r.kept {
-                k.map(f);
-            }
-        }
-        Element::Door(o) | Element::Window(o) if !within(o.host) => match (mo.slide, m.wall(o.host)) {
-            (Some(by), Some(w)) => o.offset += by.dot((w.end - w.start).unit()),
-            _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
-        },
-        Element::Door(_) | Element::Window(_) => {}
-        Element::Dimension(d) => d.at = f(d.at),
-        // In plan, its points and edges; their heights stay.
-        Element::Dimension3D(d) => {
-            let flat = |q: &mut [f64; 3]| {
-                let P2(x, y) = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (x, y);
-            };
-            flat(&mut d.at);
-            for r in &mut d.refs {
-                flat(&mut r.at);
-                if let Some(e) = &mut r.edge {
-                    e.iter_mut().for_each(flat);
-                }
-            }
-        }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
-        // A circuit has no place: it follows its board and its devices.
-        Element::Circuit(_) => {}
-        Element::Section(v) | Element::Elevation(v) => {
-            (v.start, v.end, v.mark) = (f(v.start), f(v.end), v.mark.map(|q| micron(f(q))));
-            // A mirror image of it looks the mirrored way round: to the left of its line again.
-            if mo.mirror {
-                std::mem::swap(&mut v.start, &mut v.end);
-            }
-            // The line an elevation looks at goes with it when it is carried along with other things; taken on its own
-            // (or with other marks), the line stays and it looks at it from where it comes to stand.
-            let marks = |id: &Id| matches!(m.elements.get(*id), Some(Element::Section(_) | Element::Elevation(_)));
-            if !with.iter().all(marks) {
-                v.reference = v.reference.map(|[a, b]| [micron(f(a)), micron(f(b))]);
-            }
-            crate::elevation::settle(v);
-        }
-    }
-    Ok(e)
-}
-
-fn other_side(s: Side) -> Side {
-    match s {
-        Side::Left => Side::Right,
-        Side::Right => Side::Left,
-    }
-}
-
-/// Where `f` takes a point and the way `angle` degrees points from it.
-fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
-    let (a, b) = (f(at), f(at + heading(angle) * 1000.0));
-    (a, degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees()))
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 /// Where `mo` takes the heads of the tags among `ids`.
 fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
     ids.iter()
@@ -21059,32 +20541,14 @@ fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
         .collect()
 }
 
-/// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
-/// element is calls this before it touches the model.
-fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
-    let mut pinned: Vec<Id> = ids.iter().copied().filter(|id| m.is_pinned(*id)).collect();
-    pinned.sort_unstable();
-    pinned.dedup();
-    let name = |id: Id| format!("{} {id}", m.elements.get(id).map_or("element", Element::category));
-    match pinned.as_slice() {
-        [] => Ok(()),
-        [one] => Err(bad(c, format!("{} is pinned: `unpin` it first to {verb} it", name(*one)))),
-        many => Err(bad(
-            c,
-            format!("{} are pinned: `unpin` them first to {verb} them", many.iter().map(|id| name(*id)).collect::<Vec<_>>().join(", ")),
-        )),
-    }
-}
+/// How far from a component the wall it moves with may be (Revit's Moves With Nearby Elements), mm.
+const NEARBY: f64 = 3000.0;
 
 /// Take elements by `mo`, keeping walls joined: walls joined to a taken wall stretch to stay
 /// joined, and doors and windows in walls that changed keep their place or go with their wall.
 /// With `end` (`Some(true)` the start, `Some(false)` the end), only that end of one wall or one run goes.
-/// How far from a component the wall it moves with may be (Revit's Moves With Nearby Elements), mm.
-const NEARBY: f64 = 3000.0;
-
 fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>) -> Result<(), String> {
-    // A toposolid taken takes its sub-divisions with it, as Revit's; and the survey point unclipped, or the project base
-    // point, moves alone, its shared coordinates following (`motion::transform`).
+    // A toposolid taken takes its sub-divisions with it, as Revit's.
     let with_parts = with_subdivisions(&s.model, ids);
     let ids = with_parts.as_slice();
     // A curtain wall's panel or mullion on its own is not moved, pinned by its wall or freed.
@@ -21125,7 +20589,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     if end != Some(false) {
         blocked.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    pin::refuse_pinned(c, m, &pin::held_alone(m, &blocked), pin::Held::Move)?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -21354,7 +20818,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         }
         if n != *w {
             if m.is_pinned(id) {
-                return refuse_pinned(c, m, &[id], "move");
+                return pin::refuse_pinned(c, m, &[id], pin::Held::Move);
             }
             walls.insert(id, n);
         }
@@ -21384,7 +20848,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             None => crate::glue::mapped(&before, f),
         };
         if m.is_pinned(fid) && before != after {
-            return refuse_pinned(c, m, &[fid], "move");
+            return pin::refuse_pinned(c, m, &[fid], pin::Held::Move);
         }
         taken.insert(fid, (before.clone(), after.clone()));
         glued.push((fid, before, after));
@@ -21488,7 +20952,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
             if n != *r {
                 if m.is_pinned(id) {
-                    return refuse_pinned(c, m, &[id], "move");
+                    return pin::refuse_pinned(c, m, &[id], pin::Held::Move);
                 }
                 if let Some(moved_run) = Element::of_run(category, n) {
                     others.push((id, moved_run));
