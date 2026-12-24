@@ -100,15 +100,41 @@ fn a_merged_file_takes_the_fast_road() {
 #[test]
 fn converting_twice_changes_nothing() {
     let files = saved("ours-");
-    assert!(!files.is_empty());
-    for file in files {
-        let once = Model::read(&text(&file)).unwrap_or_else(|e| panic!("{file}: {e}")).0.to_json().unwrap();
-        let (again, left_out) = Model::read(&once).unwrap_or_else(|e| panic!("{file}, converted: {e}"));
-        assert!(left_out.is_empty(), "{file}: {left_out:?}");
-        let twice = again.to_json().unwrap();
-        // Where they part, not two whole projects.
-        let at = once.bytes().zip(twice.bytes()).position(|(a, b)| a != b).unwrap_or(once.len().min(twice.len()));
-        let near = |t: &str| String::from_utf8_lossy(&t.as_bytes()[at.saturating_sub(80)..(at + 80).min(t.len())]).into_owned();
-        assert!(once == twice, "{file}, at {at}:\n{}\n{}", near(&once), near(&twice));
-    }
+    // A conversion is known by its thread, so each kind of project has one of its own.
+    let kinds = ["building", "documents", "services", "site"];
+    assert!(files.iter().all(|f| kinds.iter().any(|k| f.contains(k))), "{files:?}");
+    std::thread::scope(|s| {
+        for kind in kinds {
+            let of: Vec<&String> = files.iter().filter(|f| f.contains(kind)).collect();
+            assert!(!of.is_empty(), "{kind}");
+            s.spawn(move || of.into_iter().for_each(|file| converts_once(file)));
+        }
+    });
+}
+
+/// Project `file`, read and written, is the same text read and written again.
+fn converts_once(file: &str) {
+    let once = Model::read(&text(file)).unwrap_or_else(|e| panic!("{file}: {e}")).0.to_json().unwrap();
+    let (again, left_out) = Model::read(&once).unwrap_or_else(|e| panic!("{file}, converted: {e}"));
+    assert!(left_out.is_empty(), "{file}: {left_out:?}");
+    let twice = again.to_json().unwrap();
+    // Where they part, not two whole projects.
+    let at = once.bytes().zip(twice.bytes()).position(|(a, b)| a != b).unwrap_or(once.len().min(twice.len()));
+    let near = |t: &str| String::from_utf8_lossy(&t.as_bytes()[at.saturating_sub(80)..(at + 80).min(t.len())]).into_owned();
+    assert!(once == twice, "{file}, at {at}:\n{}\n{}", near(&once), near(&twice));
+}
+
+#[test]
+fn a_project_whose_title_block_says_more_than_the_information_holds_opens() {
+    let mut v: Value = serde_json::from_str(&text("ours-33-documents.bimcraft.gz")).unwrap();
+    let client = "x".repeat(300);
+    v["title_values"]["CLIENT"] = json!(client);
+    let author = json!({"key": "AUTHOR", "scope": "sheet", "default": "A. Person\nB. Person"});
+    v["title_blocks"]["Fixture title"]["fields"].as_array_mut().unwrap().push(author);
+    let (m, left_out) = Model::read(&v.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert_eq!(m.check(), Ok(()));
+    // The sheet drawn with it letters the whole client, and the author in one line.
+    let said = crate::titleblock::values(&m, 100_074, "");
+    assert_eq!((said["CLIENT"].as_str(), said["AUTHOR"].as_str()), (client.as_str(), "A. Person B. Person"));
 }

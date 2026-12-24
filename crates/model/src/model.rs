@@ -6151,7 +6151,8 @@ impl Model {
         }
         m.refresh_shared();
         if old {
-            convert::settle(&mut m, origin, said);
+            // What it has to say (a second survey point let go, a family not kept as it was) has no place in a reply yet.
+            let _notes = convert::settle(&mut m, origin, said);
             m.sync_library_stable();
         }
         // A family's dimension measuring to something it hasn't is left out, as what this version can't read is: a file is
@@ -6183,6 +6184,7 @@ impl Model {
         }
         m.renamed_clashing_parameters();
         m.renamed_clashing_calculated_fields();
+        m.renamed_clashing_schedules();
         m.sync_library_stable();
         (m.format, m.lineage, m.upstream) = (convert::MERGED_FORMAT, convert::LINEAGE.into(), FORMAT);
         (m, left_out)
@@ -6330,54 +6332,9 @@ impl Model {
         // The project parameters' kinds and settings and `.bimparams` dictionaries (FORMAT 20, with the rooms) need nothing of
         // a file of 19, which holds none of them. The project's information does: a title value under one of its keys
         // (CLIENT, PROJECT_NUMBER, …) moves onto it, and a title block's field of such a key, which every title block has
-        // now, goes, its project default kept on the information where that says nothing.
+        // now, goes, its project default kept on the information where that says nothing, and each sheet letters what it did.
         if self.format < 20 {
-            let keys: Vec<String> = self.title_values.keys().filter(|k| crate::project_info::field_of_key(k).is_some()).cloned().collect();
-            for key in keys {
-                if let (Some(v), Some(field)) = (self.title_values.remove(&key), crate::project_info::field_of_key(&key))
-                    && !v.trim().is_empty()
-                {
-                    self.set_info(field, v);
-                }
-            }
-            let mut defaults = Vec::new();
-            // A sheet field's default, by its title block: each sheet drawn with that says it, where it gives no value of its own.
-            let mut on_sheets: Vec<(String, String, String)> = Vec::new();
-            for (name, tb) in self.title_blocks.iter_mut() {
-                tb.fields.retain(|f| match crate::project_info::field_of_key(&f.key) {
-                    Some(field) => {
-                        if !f.default.trim().is_empty() {
-                            match f.scope {
-                                crate::titleblock::Scope::Project => defaults.push((field, f.default.clone())),
-                                crate::titleblock::Scope::Sheet => {
-                                    on_sheets.push((name.clone(), f.key.trim().to_ascii_uppercase(), f.default.clone()));
-                                }
-                            }
-                        }
-                        false
-                    }
-                    None => true,
-                });
-            }
-            for (field, v) in defaults {
-                if self.project_info().and_then(|(_, i)| i.get(field)).unwrap_or("").is_empty() {
-                    self.set_info(field, v);
-                }
-            }
-            for (name, key, default) in on_sheets {
-                // A sheet of a file names its title block by its GUID, or by its name in one from before the library.
-                let guid = self.library.guid(&crate::library::Kind::TitleBlock, &name).map(|g| g.to_string());
-                for e in self.elements.values_mut() {
-                    if let Element::Sheet(sh) = e
-                        && (sh.title_block == name || guid.as_ref() == Some(&sh.title_block))
-                    {
-                        let value = sh.fields.entry(key.clone()).or_default();
-                        if value.is_empty() {
-                            value.clone_from(&default);
-                        }
-                    }
-                }
-            }
+            self.information_from_title_blocks();
         }
         self.format = FORMAT;
     }
