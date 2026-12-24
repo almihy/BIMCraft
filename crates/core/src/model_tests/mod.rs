@@ -1,13 +1,22 @@
 //! Tests of the model's modules that drive the Session, moved up out of `bimcraft-model` with it.
 
+mod adaptive;
+mod adaptive_edit;
+mod adaptive_host;
+mod adaptive_placement;
+mod adaptive_plane;
+mod adaptive_revit;
 mod alignment_why_tests;
 mod background_grid;
+mod bimc;
+pub(crate) mod codes;
 mod component_geometry;
 mod constraints;
 mod crosscheck;
 mod curtain_render;
 mod derived;
 mod dims3d;
+mod family_views;
 mod fills;
 mod gltf;
 mod graphics;
@@ -23,6 +32,7 @@ mod library;
 mod lines;
 mod lines_pattern_tests;
 mod link;
+mod memory;
 mod model;
 mod pat;
 mod pdf;
@@ -41,6 +51,7 @@ mod styles;
 mod symbol_set_tests;
 mod triad;
 mod view3d;
+mod view3d_caps;
 mod view3d_fragments;
 mod view3d_gpu;
 mod view3d_update;

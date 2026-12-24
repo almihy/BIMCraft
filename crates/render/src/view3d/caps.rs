@@ -19,7 +19,8 @@ use crate::walls::Axis;
 const KEPT: usize = 12;
 
 /// A solid the box may cut, with what it needs to be filled: its layer, the box round it, and the way its courses run in plan.
-struct Piece {
+#[doc(hidden)]
+pub struct Piece {
     solid: Solid,
     layer: Option<usize>,
     lo: P3,
@@ -33,7 +34,8 @@ type Cuts = Arc<Vec<(usize, Vec<P2>)>>;
 /// What a model's caps are cut from: the solids a section cuts (not a mass, which a section outlines, nor a component's form,
 /// which it shows whole), in their layers, and the cuts already made.
 pub struct CapSource {
-    pieces: Vec<Piece>,
+    #[doc(hidden)]
+    pub pieces: Vec<Piece>,
     faces: Mutex<Vec<((usize, u64), Cuts)>>,
 }
 
@@ -177,7 +179,8 @@ impl CapSource {
     }
 
     /// What the face square to `axis` at `at` cuts: made once, kept while it is among the last faces asked for.
-    fn face(&self, axis: usize, at: f64) -> Cuts {
+    #[doc(hidden)]
+    pub fn face(&self, axis: usize, at: f64) -> Cuts {
         let key = (axis, at.to_bits());
         if let Ok(faces) = self.faces.lock()
             && let Some((_, cuts)) = faces.iter().find(|(k, _)| *k == key)

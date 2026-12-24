@@ -1,8 +1,5 @@
 //! Modelling an adaptive family as in Revit's family editor, and moving an instance's adaptive point in the project.
 use super::*;
-use crate::engine::Session;
-use crate::model::Element;
-use serde_json::json;
 
 /// A view straight down at 1 px a mm, as a test's camera: x right, y up the picture, nearer the higher.
 fn plan(p: P3) -> Option<(f64, f64, f64)> {
@@ -132,34 +129,4 @@ fn deleting_a_point_deletes_what_depends_on_it_and_closes_up_the_numbers() {
     assert_eq!(numbers, [1, 2, 3], "adaptive point 1 went: 2, 3 and 4 close up");
     d.check().unwrap();
     assert_eq!(d.next_number(), 4);
-}
-
-#[test]
-fn an_instances_adaptive_point_moves_to_where_its_grip_is_dragged_in_one_undo_step() {
-    let mut s = Session::new();
-    let (d, ..) = drawn();
-    s.execute("family", &json!({"name":"Drawn panel","types":{"A":{}},"adaptive":d})).unwrap();
-    let id =
-        s.execute("component", &json!({"family":"Drawn panel","at":[100,200],"angle":30,"offset":500})).unwrap()["id"].as_u64().unwrap();
-    let points = |s: &Session| {
-        let Some(Element::Component(c)) = s.model.elements.get(id) else { panic!() };
-        s.model.adaptive_points(c)
-    };
-    let before = points(&s);
-    assert_eq!(before.len(), 4);
-    s.execute("adaptive_move", &json!({"id": id, "number": 3, "to": [5000, 0, 700]})).unwrap();
-    let after = points(&s);
-    for ((n, a), (_, b)) in before.iter().zip(&after) {
-        if *n == 3 {
-            near(b.origin, [5000., 0., 700.]);
-            near(b.z, a.z);
-        } else {
-            near(b.origin, a.origin);
-        }
-    }
-    s.execute("undo", &json!({})).unwrap();
-    assert_eq!(points(&s), before);
-    assert!(s.execute("adaptive_move", &json!({"id": id, "number": 9, "to": [0, 0, 0]})).is_err());
-    assert!(s.execute("adaptive_move", &json!({"id": id, "number": 1, "to": [0, 0]})).is_err());
-    assert!(s.execute("adaptive_move", &json!({"id": id, "number": 1, "to": [1e12, 0, 0]})).is_err());
 }
