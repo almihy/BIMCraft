@@ -351,3 +351,119 @@ fn a_file_of_ours_merged_over_a_family_turns_cutting_off_and_leaves_its_referenc
     run(&mut s, "family", json!({"name": "Table", "references": null}));
     assert!(s.model.families["Table"].planes.iter().all(|q| q.datum()));
 }
+
+const LEFT: &str = "11111111-1111-4111-8111-000000000001";
+const RIGHT: &str = "11111111-1111-4111-8111-000000000002";
+const SIDE: &str = "11111111-1111-4111-8111-000000000003";
+
+/// A plane across x, `x` along it, as `ref_planes` takes it.
+fn across_x(guid: &str, name: &str, x: f64) -> Value {
+    json!({"guid": guid, "name": name, "start": [x, -1000, 0], "end": [x, 1000, 0], "up": [0, 0, 1]})
+}
+
+/// `Block`, in today's words, its planes placed in order: `Left` and `Right`, `Width` apart by a dimension from the right one to
+/// the left one that says no `sense`; `Side`, 40 past `Left`; a form as high as they are apart.
+fn block(s: &mut Session) {
+    let mut side = across_x(SIDE, "Side", -410.0);
+    side["place"] = json!("ref(Left) + 40");
+    run(
+        s,
+        "family",
+        json!({"name": "Block", "category": "generic", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 900}],
+               "ref_planes": [across_x(LEFT, "Left", -450.0), across_x(RIGHT, "Right", 450.0), side], "planes_in_order": true,
+               "dimensions": [{"refs": [{"plane": RIGHT}, {"plane": LEFT}], "at": [0, -200, 0], "label": "Width"}],
+               "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": "ref(Right) - ref(Left)"}]}),
+    );
+}
+
+#[test]
+fn a_new_dimension_that_says_no_sense_measures_the_way_its_planes_are_drawn() {
+    let mut s = Session::new();
+    block(&mut s);
+    let senses = |s: &Session, name: &str| s.model.families[name].dimensions.iter().map(|d| d.sense.clone()).collect::<Vec<_>>();
+    assert_eq!(senses(&s, "Block"), [Some(vec![-1])]);
+    assert!((built(&s.model.families["Block"], "A").2[2] - 900.0).abs() < 0.01);
+    // One added between planes named by their ids, either way; one that says its sense, or that it has none, is as it says.
+    let id = |s: &Session, name: &str| s.model.families["Block"].planes.iter().find(|q| q.name == name).unwrap().id;
+    let (left, right) = (id(&s, "Left"), id(&s, "Right"));
+    for (refs, said, want) in [
+        ([right, left], None, Some(vec![-1])),
+        ([left, right], None, None),
+        ([left, right], Some(json!([1])), Some(vec![1])),
+        ([right, left], Some(Value::Null), None),
+    ] {
+        let mut d = json!({"refs": [{"plane": refs[0]}, {"plane": refs[1]}], "at": [0, -300, 0]});
+        if let Some(said) = said {
+            d["sense"] = said;
+        }
+        run(&mut s, "family", json!({"name": "Block", "dimension": d}));
+        assert_eq!(senses(&s, "Block").pop(), Some(want), "{d}");
+    }
+    // Turned round, it measures the other way.
+    let first = s.model.families["Block"].dimensions[0].guid;
+    run(&mut s, "family", json!({"name": "Block", "dimension": {"guid": first, "refs": [{"plane": LEFT}, {"plane": RIGHT}]}}));
+    assert_eq!(senses(&s, "Block")[0], None);
+}
+
+#[test]
+fn a_dimension_in_our_words_or_there_already_keeps_that_it_says_no_sense() {
+    let mut s = Session::new();
+    // From the right one to the left one, said toward +: drawn the other way round.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Old", "category": "generic", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 600}],
+               "references": [{"name": "Left", "axis": "x", "at": 0}, {"name": "Right", "axis": "x", "at": 600}],
+               "dimensions": [{"refs": ["Right", "Left"], "label": "Width"}],
+               "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": 10}]}),
+    );
+    let only = |s: &Session| s.model.families["Old"].dimensions[0].clone();
+    let d = only(&s);
+    assert_eq!((&d.sense, s.model.families["Old"].sense_between(&d.refs)), (&None, Some(vec![-1])));
+    // Its line moved, then all of them sent back as they are read.
+    run(&mut s, "family", json!({"name": "Old", "dimension": {"guid": d.guid, "at": [0, -500, 0]}}));
+    assert_eq!((only(&s).sense, only(&s).at), (None, [0.0, -500.0, 0.0]));
+    let list = serde_json::to_value(&s.model.families["Old"].dimensions).unwrap();
+    run(&mut s, "family", json!({"name": "Old", "dimensions": list}));
+    assert_eq!(only(&s).sense, None);
+}
+
+#[test]
+fn a_plane_called_otherwise_is_followed_by_the_formulas_that_read_it() {
+    let mut s = Session::new();
+    block(&mut s);
+    let to = |s: &Session| s.model.families["Block"].forms[0].to.clone();
+    let place = |s: &Session| s.model.families["Block"].planes.iter().find(|q| q.name == "Side").unwrap().place.clone();
+    let formula = |f: &str| Expr::Formula(f.into());
+    run(&mut s, "family", json!({"name": "Block", "ref_plane": {"guid": LEFT, "name": "West"}}));
+    assert_eq!((to(&s), place(&s)), (formula("ref(Right) - ref(West)"), Some(formula("ref(West) + 40"))));
+    // The two change names with each other. What is sent with that says the names they have after it, and stays so; what the
+    // family held follows.
+    let mut side = across_x(SIDE, "Side", -410.0);
+    side["place"] = json!("ref(Right) + 40");
+    let planes = json!([across_x(LEFT, "Right", -450.0), across_x(RIGHT, "West", 450.0), side]);
+    run(&mut s, "family", json!({"name": "Block", "ref_planes": planes}));
+    assert_eq!((to(&s), place(&s)), (formula("ref(West) - ref(Right)"), Some(formula("ref(Right) + 40"))));
+    // A formula sent with a plane's name of before, which none has now, follows too.
+    let form = s.model.families["Block"].forms[0].guid;
+    let sent = json!({"guid": form, "to": "ref(West) - ref(Right) + 0"});
+    run(&mut s, "family", json!({"name": "Block", "ref_plane": {"guid": LEFT, "name": "Left"}, "form": sent}));
+    assert_eq!((to(&s), place(&s)), (formula("ref(West) - ref(Left) + 0"), Some(formula("ref(Left) + 40"))));
+    assert!((built(&s.model.families["Block"], "A").2[2] - 900.0).abs() < 0.01);
+}
+
+#[test]
+fn a_plane_a_formula_reads_stays_until_the_formula_is_changed() {
+    let mut s = Session::new();
+    block(&mut s);
+    let before = s.model.families["Block"].clone();
+    let e = s.execute("family", &json!({"name": "Block", "delete_ref_plane": [LEFT]})).unwrap_err();
+    assert!(e.contains("`Left`") && e.contains("form 1") && e.contains("ref(Left)"), "{e}");
+    assert_eq!(s.model.families["Block"], before);
+    // The form no longer reads it, and the plane it places goes with it, whichever is said first.
+    let form = json!({"guid": before.forms[0].guid, "to": 100});
+    run(&mut s, "family", json!({"name": "Block", "form": form, "delete_ref_plane": [LEFT, SIDE]}));
+    let f = &s.model.families["Block"];
+    let own: Vec<&str> = f.planes.iter().filter(|q| !q.datum()).map(|q| q.name.as_str()).collect();
+    assert_eq!((own, f.dimensions.len()), (vec!["Right"], 0));
+}

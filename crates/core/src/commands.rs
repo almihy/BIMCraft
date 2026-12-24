@@ -3229,10 +3229,15 @@ other_files(
          without being wrong, each with a `rule`, a `severity`, a `message` saying what to change, and the `elements` \
          it is about (ids, and `guids`). Rules: `openings_overlap` (doors or windows that overlap in a wall), \
          `opening_past_wall` (wider than the wall's run or past its end), `opening_outside_height` (a sill under the \
-         wall's base or at or over its top), `walls_overlap`, `identical_instances` (the same element twice in one \
+         wall's base or at or over its top), `stair_top_under_foot` (a stair by its runs whose top is at or under its \
+         foot), `walls_overlap`, `identical_instances` (the same element twice in one \
          place), `wall_off_axis` (a wall or grid less than a degree off an axis), `room_not_enclosed`, \
          `room_redundant`, `device_no_connector`, `duplicate_type_mark` (types of one category sharing a Type Mark; its \
-         `elements` are empty, the types' library GUIDs are its `guids`). The project is never refused for these: every command that makes \
+         `elements` are empty, the types' library GUIDs are its `guids`), `property_line_crosses` (a property line whose \
+         boundary crosses itself or lies along itself), `family_fault` (a family with a fault that a change to it would be \
+         refused for; its `elements` are empty, the family's library GUID is its `guids`), `component_off_face` (a component \
+         its host's face no longer reaches), `circuit_no_devices` (a circuit with none, a spare: a note), `circuit_over_wire` \
+         (a circuit's breaker rated over what its hot wire carries). The project is never refused for these: every command that makes \
          one returns it in its result as `new_warnings`. Filter by `rule`, `severity` or an `element` (id or GUID) it \
          is about.",
         review_warnings,
@@ -11635,7 +11640,10 @@ fn wall_opening(s: &mut Session, p: &Value) -> R {
     let h = id_opt(c, p, "wall")?.ok_or_else(|| bad(c, "`wall` is required: the wall to cut"))?;
     let w = m.wall(h).ok_or_else(|| bad(c, format!("{h} is not a wall")))?;
     if crate::curtain::is_curtain(m, w) {
-        return Err(bad(c, format!("wall {h} is a curtain wall, which has no body to cut: remove a panel's glass with an empty panel type instead")));
+        return Err(bad(
+            c,
+            format!("wall {h} is a curtain wall, which has no body to cut: remove a panel's glass with an empty panel type instead"),
+        ));
     }
     let offset = match (num(c, p, "offset")?, point_opt(c, p, "at")?) {
         (Some(o), _) => o,
@@ -11647,10 +11655,25 @@ fn wall_opening(s: &mut Session, p: &Value) -> R {
     let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
     let length = Axis::of(w).length();
     if offset + width / 2.0 <= 0.0 || offset - width / 2.0 >= length {
-        return Err(bad(c, format!("from {} to {} mm along wall {h} is past its ends (it is {} mm long)", offset - width / 2.0, offset + width / 2.0, length.round())));
+        return Err(bad(
+            c,
+            format!(
+                "from {} to {} mm along wall {h} is past its ends (it is {} mm long)",
+                offset - width / 2.0,
+                offset + width / 2.0,
+                length.round()
+            ),
+        ));
     }
     let host = m.guid(h);
-    let id = s.model_mut().insert(Element::WallOpening(crate::model::WallOpening { host, offset, width, base_offset, height, params: Default::default() }));
+    let id = s.model_mut().insert(Element::WallOpening(crate::model::WallOpening {
+        host,
+        offset,
+        width,
+        base_offset,
+        height,
+        params: Default::default(),
+    }));
     Ok(json!({"id": id, "host": h, "offset": offset}))
 }
 
@@ -13495,11 +13518,17 @@ fn landings_param(c: &str, p: &Value) -> Result<Vec<Landing>, String> {
 /// when no `runs` is given.
 fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::StairRun>, Vec<Vec<P2>>), String> {
     let Some(given) = p.get("runs").filter(|v| !absent(Some(v))) else { return Ok((Vec::new(), Vec::new())) };
-    let a = given.as_array().filter(|a| (1..=100).contains(&a.len())).ok_or_else(|| bad(c, "`runs` is a list of 1 to 100 runs [{start, end, width?, risers}, …]"))?;
+    let a = given
+        .as_array()
+        .filter(|a| (1..=100).contains(&a.len()))
+        .ok_or_else(|| bad(c, "`runs` is a list of 1 to 100 runs [{start, end, width?, risers}, …]"))?;
     let mut runs = Vec::new();
     for (k, r) in a.iter().enumerate() {
         let at = |key: &str| r.get(key).and_then(point).ok_or_else(|| bad(c, format!("`runs` {k}: `{key}` [x, y] is required")));
-        let risers = r.get("risers").and_then(Value::as_u64).filter(|n| (1..=200).contains(n))
+        let risers = r
+            .get("risers")
+            .and_then(Value::as_u64)
+            .filter(|n| (1..=200).contains(n))
             .ok_or_else(|| bad(c, format!("`runs` {k}: `risers`, 1 to 200, is required")))?;
         let w = match r.get("width") {
             v if absent(v) => width,
@@ -13516,8 +13545,15 @@ fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::Stair
         v if absent(v) => {}
         Some(Value::Array(ls)) => {
             for (k, l) in ls.iter().enumerate() {
-                let ring = l.get("outline").and_then(Value::as_array).ok_or_else(|| bad(c, format!("`landings` {k}: a stair by its runs takes each landing as {{outline: [[x, y], …]}}")))?;
-                sketched.push(ring.iter().map(|q| point(q).ok_or_else(|| bad(c, format!("`landings` {k}: {q} is not a point [x, y] in mm")))).collect::<Result<Vec<_>, _>>()?);
+                let ring = l
+                    .get("outline")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| bad(c, format!("`landings` {k}: a stair by its runs takes each landing as {{outline: [[x, y], …]}}")))?;
+                sketched.push(
+                    ring.iter()
+                        .map(|q| point(q).ok_or_else(|| bad(c, format!("`landings` {k}: {q} is not a point [x, y] in mm"))))
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
             }
         }
         Some(_) => return Err(bad(c, "`landings` is a list [{outline}, …]")),
@@ -16089,12 +16125,17 @@ fn is_part(n: &Value) -> bool {
     n.get("family").is_some_and(Value::is_string)
 }
 
+/// Whether dimension `d` is between references by their names, as our families' were.
+fn between_names(d: &Value) -> bool {
+    d.get("refs").and_then(Value::as_array).is_some_and(|r| r.iter().any(Value::is_string))
+}
+
 /// Whether a family typed into a command holds a word only our families had: then all of it is read as one of ours.
 fn our_words(fields: &Map<String, Value>) -> bool {
     // Said to be none, `null`, is said too.
     ["references", "embedded"].iter().any(|k| fields.contains_key(*k))
         || fields.get("source").is_some_and(Value::is_object)
-        || items(fields, "dimensions").any(|d| d.get("refs").and_then(Value::as_array).is_some_and(|r| r.iter().any(Value::is_string)))
+        || items(fields, "dimensions").any(between_names)
         || items(fields, "nested").any(is_part)
         || items(fields, "forms").any(|x| says(x, &OUR_FORM_WORDS) || top_of_corners(x) || x.get("cuts").is_some_and(Value::is_array))
         || items(fields, "symbols").any(|y| says(y, &["show", "types", "snapshot", "subcategory"]))
@@ -16172,12 +16213,7 @@ fn places(f: &crate::family::Family, key: &str) -> Vec<(Id, Guid)> {
 
 /// `fields`, family `name` as a file holds it, in a family's shape of today ([`todays_shape`]), and what reading it said. Loaded over
 /// `was`, the family of the name where it goes, each of its parts keeps the id and the GUID of the one at its place there.
-fn file_shape(
-    c: &str,
-    fields: &mut Map<String, Value>,
-    name: &str,
-    was: Option<&crate::family::Family>,
-) -> Result<Vec<String>, String> {
+fn file_shape(c: &str, fields: &mut Map<String, Value>, name: &str, was: Option<&crate::family::Family>) -> Result<Vec<String>, String> {
     // Always there in a family of today, whose parts are kept as it is loaded.
     if fields.contains_key("planes") {
         return Ok(todays_shape(fields, name));
@@ -16703,6 +16739,8 @@ struct Load {
     held: bool,
     /// What reading it said: what was lost, what can't hold.
     said: Vec<String>,
+    /// Whether its dimensions were typed between references by their names, our words: one that says no `sense` measures toward +.
+    by_names: bool,
     /// The line patterns it brought that can't be held, which it says of itself (`editable.untranslated`).
     not_held: Vec<String>,
     /// The answers to "Shared Family Already Loaded" (`shared_nested`), and the caller's `shared`.
@@ -16781,12 +16819,14 @@ fn family(s: &mut Session, p: &Value) -> R {
         // Typed into the command.
         (None, None) => {
             let mut said = None;
+            let mut by_names = false;
             if let Value::Object(typed_in) = &mut p {
+                by_names = items(typed_in, "dimensions").any(between_names);
                 said = typed(c, &s.model, typed_in)?;
             }
             // What came in our words, or with Revit's definition, is held as our files are: what they let by, it does.
             let held = said.is_some() || p.get("revit").is_some_and(|v| !v.is_null());
-            return family_change(s, p, Load { keep, held, said: said.unwrap_or_default(), answers, choices, ..Load::default() });
+            return family_change(s, p, Load { keep, held, said: said.unwrap_or_default(), by_names, answers, choices, ..Load::default() });
         }
     };
     // The type the person picked to place, which the reply gives back: Load Family starts placing it.
@@ -17038,10 +17078,58 @@ fn still_unsolved(f: &crate::family::Family) -> Option<String> {
     })
 }
 
+/// `planes`, family `family`'s, as `p` gives them: its own replaced whole (`ref_planes`; the datums, pinned, stay first and as
+/// they are), or one patched by its id or GUID (`ref_plane`).
+fn given_planes(c: &str, family: &str, planes: &mut Vec<crate::family::RefPlane>, p: &Value, patches: &mut Patches) -> Result<(), String> {
+    if let Some(v) = p.get("ref_planes").filter(|v| !v.is_null()) {
+        let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`ref_planes`: {e}")))?;
+        let mut own = Vec::new();
+        for plane in given {
+            if !plane.datum() {
+                own.push(plane);
+            } else if !plane.as_datum() {
+                return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
+            }
+        }
+        crate::library::keep_parts(planes.get_mut(3..).unwrap_or_default(), &mut own);
+        patches.planes_replaced = own.len();
+        planes.truncate(3);
+        planes.extend(own);
+    }
+    if let Some(v) = p.get("ref_plane").filter(|v| !v.is_null()) {
+        not_datum(c, v.get("guid").or_else(|| v.get("id")))?;
+        patches.planes_patched.push(patch_part(c, family, planes.get_mut(3..).unwrap_or_default(), v, "ref_plane")?);
+    }
+    Ok(())
+}
+
+/// Whether two parts of a family with these ids and GUIDs are one: by their GUIDs, or by the id where one has no GUID.
+fn same_part(a: (Id, Guid), b: (Id, Guid)) -> bool {
+    if a.1.is_nil() || b.1.is_nil() { !crate::ids::unset(&a.0) && a.0 == b.0 } else { a.1 == b.1 }
+}
+
+/// The planes of `f` called as those of `now` that they are, and every formula of `f` that reads where one is saying that name.
+fn call_planes(f: &mut crate::family::Family, now: &[crate::family::RefPlane]) {
+    let was = f.planes.clone();
+    for q in f.planes.iter_mut().filter(|q| !q.datum()) {
+        if let Some(n) = now.iter().find(|n| same_part((q.id, q.guid), (n.id, n.guid))) {
+            q.name.clone_from(&n.name);
+        }
+    }
+    f.planes_renamed(&was);
+}
+
+/// The formulas given with a change that still say a plane by its name of before, one of `were`, saying its name of now, where no
+/// plane has the old one any longer.
+fn follow_planes(f: &mut crate::family::Family, were: &[crate::family::RefPlane]) {
+    let gone: Vec<crate::family::RefPlane> = were.iter().filter(|w| !f.planes.iter().any(|q| q.name == w.name)).cloned().collect();
+    f.planes_renamed(&gone);
+}
+
 /// A family changed, made, read or taken away, `p` in the command's own words ([`family`]).
 fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     let c = "family";
-    let Load { loading, keep, held, said, mut not_held, answers, choices, asks, brought: shared_brought, beside } = load;
+    let Load { loading, keep, held, said, by_names, mut not_held, answers, choices, asks, brought: shared_brought, beside } = load;
     // The family to read, change or delete; without a name, the project's families are listed.
     let name = string(c, &p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     // Saved to a file a family of the project's is: the file `path` loads it back from.
@@ -17215,6 +17303,14 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
+    // What the family holds says its planes by the names this change gives them, before anything given is put in: that says the
+    // names they have after it, and stays as it is said.
+    let planes_were = f.planes.clone();
+    if ["ref_planes", "ref_plane"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+        let mut now = f.planes.clone();
+        given_planes(c, &name, &mut now, &p, &mut Patches::default())?;
+        call_planes(&mut f, &now);
+    }
     if let Some(v) = p.get("category").filter(|v| !v.is_null()) {
         f.category = serde_json::from_value(v.clone()).map_err(|e| field("category", e))?;
     }
@@ -17254,25 +17350,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     }
     // Its reference planes and lines, before the forms that may be drawn on them: whole lists replaced (the datums, pinned,
     // stay first and as they are) or one patched by its id or GUID.
-    if let Some(v) = p.get("ref_planes").filter(|v| !v.is_null()) {
-        let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| field("ref_planes", e))?;
-        let mut own = Vec::new();
-        for plane in given {
-            if !plane.datum() {
-                own.push(plane);
-            } else if !plane.as_datum() {
-                return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
-            }
-        }
-        crate::library::keep_parts(f.planes.get_mut(3..).unwrap_or_default(), &mut own);
-        patches.planes_replaced = own.len();
-        f.planes.truncate(3);
-        f.planes.extend(own);
-    }
-    if let Some(v) = p.get("ref_plane").filter(|v| !v.is_null()) {
-        not_datum(c, v.get("guid").or_else(|| v.get("id")))?;
-        patches.planes_patched.push(patch_part(c, &name, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane")?);
-    }
+    given_planes(c, &name, &mut f.planes, &p, &mut patches)?;
     if let Some(v) = p.get("ref_lines").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::RefLine> = serde_json::from_value(v.clone()).map_err(|e| field("ref_lines", e))?;
         crate::library::keep_parts(&mut f.lines, &mut lines);
@@ -17341,18 +17419,50 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
         }
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.
+    let dimensions_were = f.dimensions.clone();
+    // Those given with no `sense`, by their places.
+    let mut unsaid: Vec<usize> = Vec::new();
     if let Some(v) = p.get("dimensions").filter(|v| !v.is_null()) {
         let mut dims: Vec<crate::family::FamilyDimension> = serde_json::from_value(v.clone()).map_err(|e| field("dimensions", e))?;
         crate::library::keep_parts(&mut f.dimensions, &mut dims);
         patches.dimensions_replaced = dims.len();
         f.dimensions = dims;
+        if !by_names {
+            let given = v.as_array().into_iter().flatten().enumerate();
+            unsaid.extend(given.filter(|(_, d)| d.get("sense").is_none()).map(|(i, _)| i));
+        }
     }
     if let Some(v) = p.get("dimension").filter(|v| !v.is_null()) {
-        if v.get("id").is_none() && v.get("guid").is_none() {
+        let at = if v.get("id").is_none() && v.get("guid").is_none() {
             let d: crate::family::FamilyDimension = serde_json::from_value(v.clone()).map_err(|e| field("dimension", e))?;
             f.dimensions.push(d);
+            f.dimensions.len() - 1
         } else {
+            let key = v.get("id").filter(|v| !v.is_null()).or_else(|| v.get("guid")).unwrap_or(&Value::Null);
+            let at = part_at(c, &mut f.dimensions, key, "dimension", &name)?;
             patches.dimensions_patched.push(patch_part(c, &name, &mut f.dimensions, v, "dimension")?);
+            at
+        };
+        unsaid.retain(|i| *i != at);
+        if v.get("sense").is_none() {
+            unsaid.push(at);
+        }
+    }
+    // One that says no `sense` measures the way its planes are drawn. A file's says it where it isn't toward +, and one that was
+    // there between the same references stays as it was.
+    if !loading && !unsaid.is_empty() {
+        // Its references given by id are the planes they name.
+        f.resolve_hosts();
+        for i in unsaid {
+            let Some(d) = f.dimensions.get(i) else { continue };
+            let there = dimensions_were.iter().find(|w| same_part((w.id, w.guid), (d.id, d.guid)));
+            if there.is_some_and(|w| w.refs == d.refs && w.sense == d.sense) {
+                continue;
+            }
+            let sense = f.sense_between(&d.refs);
+            if let Some(d) = f.dimensions.get_mut(i) {
+                d.sense = sense;
+            }
         }
     }
     match p.get("delete_dimension") {
@@ -17371,8 +17481,31 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     }
     // Its nested families and instances, before the planes go, so one command can move an instance off a plane first.
     nested_edits(c, &name, &mut f, &s.files.given, &p, &mut patches)?;
-    // A plane or a line taken away, refused while a form or a line is drawn on it; after the forms, so one command can move
-    // them off it first.
+    // Its connectors and its opening (`null` takes it away) hold formulas too: given before the planes go, so one command can take
+    // a plane out of them first.
+    if let Some(v) = p.get("connectors").filter(|v| !v.is_null()) {
+        let mut connectors: Vec<crate::family::Connector> = serde_json::from_value(v.clone()).map_err(|e| field("connectors", e))?;
+        crate::library::keep_parts(&mut f.connectors, &mut connectors);
+        f.connectors = connectors;
+    }
+    match p.get("cut") {
+        None => {}
+        Some(Value::Null) => f.cut = None,
+        Some(v) => f.cut = Some(serde_json::from_value(v.clone()).map_err(|e| field("cut", e))?),
+    }
+    if !loading {
+        follow_planes(&mut f, &planes_were);
+    }
+    // A plane or a line taken away, refused while a form or a line is drawn on it or a formula reads where the plane is; after the
+    // forms, so one command can move them off it first. What places the planes that go together goes with them.
+    for v in p.get("delete_ref_plane").and_then(Value::as_array).into_iter().flatten() {
+        let own = f.planes.get_mut(3..).unwrap_or_default();
+        if let Ok(at) = part_at(c, own, v, "ref_plane", &name)
+            && let Some(q) = own.get_mut(at)
+        {
+            q.place = None;
+        }
+    }
     for (key, planes) in [("delete_ref_line", false), ("delete_ref_plane", true)] {
         match p.get(key) {
             None | Some(Value::Null) => {}
@@ -17381,6 +17514,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
                     let gone = if planes {
                         not_datum(c, Some(v))?;
                         let at = part_at(c, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane", &name)? + 3;
+                        f.plane_unread(f.planes[at].guid).map_err(|e| bad(c, e))?;
                         let gone = f.planes.remove(at).guid;
                         // The dimensions measuring to it lose it, as Revit's do.
                         patches.dimensions_dropped += f.forget_reference(gone);
@@ -17467,11 +17601,6 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
             Some(other) => return Err(bad(c, format!("`invalid_dimensions` is \"delete\", not `{other}`"))),
         }
     }
-    if let Some(v) = p.get("connectors").filter(|v| !v.is_null()) {
-        let mut connectors: Vec<crate::family::Connector> = serde_json::from_value(v.clone()).map_err(|e| field("connectors", e))?;
-        crate::library::keep_parts(&mut f.connectors, &mut connectors);
-        f.connectors = connectors;
-    }
     if let Some(op) = string(c, &p, "operation")? {
         f.operation = operation(c, &op)?;
     }
@@ -17529,7 +17658,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     for t in &gone {
         f.forget_type(t);
     }
-    // Where it came from, what hosts it, its subcategories, its opening and its flip controls: `null` takes one away.
+    // Where it came from, what hosts it, its subcategories and its flip controls: `null` takes one away.
     match p.get("provenance") {
         None => {}
         Some(Value::Null) => f.provenance = None,
@@ -17541,11 +17670,6 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     if let Some(v) = p.get("subcategories") {
         f.subcategories =
             if v.is_null() { Vec::new() } else { serde_json::from_value(v.clone()).map_err(|e| field("subcategories", e))? };
-    }
-    match p.get("cut") {
-        None => {}
-        Some(Value::Null) => f.cut = None,
-        Some(v) => f.cut = Some(serde_json::from_value(v.clone()).map_err(|e| field("cut", e))?),
     }
     if let Some(v) = p.get("flips") {
         f.flips = if v.is_null() { Default::default() } else { serde_json::from_value(v.clone()).map_err(|e| field("flips", e))? };
@@ -17789,6 +17913,8 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
                 let mut w = w.clone();
                 w.dimensions.retain(|d| f.dimensions.iter().any(|n| n.guid == d.guid));
                 w.unsolved.clone_from(&f.unsolved);
+                // A fault says a plane by its name.
+                call_planes(&mut w, &f.planes);
                 w.faults(&has)
             }
             None => Vec::new(),
