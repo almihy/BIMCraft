@@ -21,33 +21,15 @@ use crate::language::Language;
 use crate::library::Kind as LibKind;
 use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
-<<<<<<< HEAD
 use crate::masterplan;
-||||||| 445c3dcfb
-=======
 use crate::memory;
->>>>>>> bim-par-upstream-moved-s1b
 use crate::model::{
     CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DimKind, Dimension, Dimension3D,
-<<<<<<< HEAD
-    Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, Id, Key, Landing, Layer, Level, Line, Location, MAX_COORD,
-    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
-    Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3, Reference,
-    Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, TREAD,
-    Tag, Unbound, View3D, Viewport, Wall, WallType, paper,
-||||||| 445c3dcfb
-    Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, Id, Key, Landing, Layer, Level, Line, Location, MAX_COORD,
-    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
-    Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3, Reference,
-    Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, TREAD,
-    Tag, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
-=======
     Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, Level, Line, Location,
     MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind,
-    Pattern, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, RAMP_SLOPE, RAMP_WIDTH, Railing, RailingType, Ramp, Rebar,
-    Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side,
-    Spot, Stair, TOL, Tag, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
->>>>>>> bim-par-upstream-moved-s1b
+    Pattern, Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3,
+    Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot,
+    Stair, TOL, TREAD, Tag, Unbound, View3D, Viewport, Wall, WallType, paper,
 };
 use crate::paint;
 use crate::phasing;
@@ -59,7 +41,9 @@ use crate::walls::{self, Axis, stacked};
 use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
-mod work_plane; mod parameters; mod project_info;
+mod parameters;
+mod project_info;
+mod work_plane;
 
 type R = Result<Value, String>;
 
@@ -206,31 +190,19 @@ other_files(
         "link",
         "Link Model",
         &["LK"],
-<<<<<<< HEAD
-        "{path | text, name?, at?: [x, y], angle?: degrees} another project (.bimcraft or .ifc) shown in this one as a reference that \
-||||||| 445c3dcfb
-        "{path, name?, at?: [x, y], angle?: degrees} another project (.bimcraft or .ifc) shown in this one as a reference that \
-=======
-        "{path, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
+        "{path | text, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
          shown in this one as a reference that \
->>>>>>> bim-par-upstream-moved-s1b
          can't be edited, as Revit's Link Revit: its walls, floors, roofs, columns, stairs and the rest of what it builds are \
          drawn in the plans, sections and 3D views, halftone, and snapped to; nothing of it is selected, scheduled, checked or \
          exported. It stands with its origin at `at` (default [0, 0]) turned `angle` about it; its levels stand at their own \
          elevations, on this project's levels at the same height. `path` is read now and again by `reload`, and kept as given: \
-<<<<<<< HEAD
-         a relative one is relative to this project's file. `name` defaults to the file's. Or `text`, a .bimcraft project's own \
-         text, for a front end that keeps its projects with no files (Arqiflow's site): it is read once and kept by no file, \
-         `reload` and `open` can't read it again, and linked again under the same `name` it takes the place of that link from \
-         text (`replaced`). Returns `id`, `name`, `elements`",
-||||||| 445c3dcfb
-         a relative one is relative to this project's file. `name` defaults to the file's. Returns `id`, `name`, `elements`",
-=======
          a relative one is relative to this project's file. `name` defaults to the file's. `by: base` puts its Project Base Point \
          on this project's (turned `angle` about it, and raised to it); `by: shared` stands it where its shared coordinates say \
          (its active location, or `location`), by this project's active location: worked out each time it is drawn, never \
-         written into its file. Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
->>>>>>> bim-par-upstream-moved-s1b
+         written into its file. Or `text`, a .bimcraft project's own \
+         text, for a front end that keeps its projects with no files (Arqiflow's site): it is read once and kept by no file, \
+         `reload` and `open` can't read it again, and linked again under the same `name` it takes the place of that link from \
+         text (`replaced`). Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
         link_model,
         Files::Read,
     )
@@ -586,25 +558,15 @@ other_files(
         "door",
         ui_msg!("Door"),
         &["DR"],
-<<<<<<< HEAD
         "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, toward?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; `toward` [x,y]: the door swings to the side of the wall that point is \
+         or in `wall` centred `offset` mm from its start; without `level`, prefer the lowest level at or above elevation 0 \
+         whose plan cuts a wall there, then the highest below 0; `toward` [x,y]: the door swings to the side of the wall that point is \
          on (the desktop sends the cursor), and `flip_facing` then flips it from there; without it, it swings to the wall's \
          left (start to end), `flip_facing` to its right, hinged on the jamb toward the wall's start, `flip_hand` its end \
          (`elements` says back its `to_room`, the room it swings into as it is placed, kept through its flips as Revit's, \
          `swings_into`, its `hinge` and `swing`); with `family`, a door family's `type` (its first by default), \
-         which sizes the opening and draws the door; it may rise past a low wall's top, as Revit lets it",
-||||||| 445c3dcfb
-        "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; with `family`, a door family's `type` (its first by default), \
-         which sizes the opening and draws the door; it may rise past a low wall's top, as Revit lets it",
-=======
-        "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; without `level`, prefer the lowest level at or above elevation 0 \
-         whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it",
->>>>>>> bim-par-upstream-moved-s1b
         door,
     )
     .menu("Architecture > Door"),
@@ -1073,23 +1035,11 @@ other_files(
         "room",
         ui_msg!("Room"),
         &["RM"],
-<<<<<<< HEAD
-        "{point: [x,y], level?, name?, number?, occupancy?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls \
+        "{point: [x,y], level?, type?, name?, number?, occupancy?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls \
          and the room separation lines around the point (walls the level's `computation_height` cuts; separation lines \
          whatever their height). `occupancy` is Revit's Occupancy, what the room is used for (bedroom, office, kitchen; also \
          `modify {id, occupancy}`): what reads a room's use reads it, and its name only when it is empty. Placed where nothing encloses it, or in a space another room has (two rooms of a phase can't share one; the first \
          keeps it, and a room of a later phase in the space of one demolished before it has it, as Revit's), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
-||||||| 445c3dcfb
-        "{point: [x,y], level?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
-         room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
-         height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
-         keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
-=======
-        "{point: [x,y], level?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
-         room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
-         height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
-         keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
->>>>>>> bim-par-upstream-moved-s1b
          `base_offset` mm over its level (0) up to `limit_offset` mm over its upper limit `top_level` (null: Not Bounded, \
          over its own level). Unless given, 300 mm under the level above (`top_level` that level, `limit_offset` -300), or \
          with none above, not bounded and 2500 mm tall. `elements` gives its `unbounded_height` and `volume_m3`, its area \
@@ -1100,18 +1050,6 @@ other_files(
         room,
     )
     .menu("Architecture > Room"),
-    edit(
-        "property_line",
-        ui_msg!("Property Line"),
-        &[],
-        "{points: [[x,y],…], name?, level?} a named closed property boundary (mm), on the lowest level unless given. \
-         A repeated closing point is accepted. The outline must be simple, without crossings, spikes or repeated corners. \
-         Plans draw a dash-dot boundary with its name and area. `elements` gives area_m2, perimeter_m and segments \
-         (length in mm, bearing in survey quadrants, azimuth clockwise from north: the map's, turned by the georeference's \
-         `rotation`; without one, the project's +y). Schedules list name, area and perimeter. \
-         IFC writes closed curves in the site's FootPrint. Returns id, name, area_m2",
-        property_line,
-    ),
     edit(
         "room_separator",
         "Room Separator",
@@ -1453,21 +1391,6 @@ other_files(
         "stair",
         ui_msg!("Stair"),
         &[],
-<<<<<<< HEAD
-        "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?}, …], \
-         railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
-         as many risers as keep each at most `riser` mm (180), treads `tread` deep (280), `width` wide (1000). One straight \
-         run, as long as that makes it; or with landings (each as deep as the stair is wide) after `at` risers, the next run \
-         going on as `turn` says: 0 straight on, 90 or -90 turned left or right, 180 or -180 back beside it, to its left or right. \
-         Or, as Revit's stair by component, `runs` [{start, end, width?, risers}, …] (then no `start`): each straight run          drawn from the middle of its first riser to the middle of its last, `width` wide (the stair's), with `risers` risers,          in the order they climb, the rise shared out evenly over all of them, its treads its length over one riser fewer          (`tread` says the stair's); and `landings` [{outline: [[x,y], …]}, …], each sketched in plan, at the top of the run          before it: two runs side by side with a landing across their ends, a well between them, are a stair with two          flights. With `railings`, a railing down each side too",
-||||||| 445c3dcfb
-        "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?}, …], \
-         railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
-         as many risers as keep each at most `riser` mm (180), treads `tread` deep (280), `width` wide (1000). One straight \
-         run, as long as that makes it; or with landings (each as deep as the stair is wide) after `at` risers, the next run \
-         going on as `turn` says: 0 straight on, 90 or -90 turned left or right, 180 or -180 back beside it, to its left or right. \
-         With `railings`, a railing down each side too",
-=======
         "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?, winders?, balance?, length?, width?}, …], \
          line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
          as many risers as keep each at most `riser` mm, treads `tread` deep (the project's building code's, 180 and 280 with \
@@ -1515,8 +1438,7 @@ other_files(
          `multistorey`: with a `top_level` several levels up, it is the stair of its first storey and stands again on each \
          level on the way, each storey with the risers its own height asks and the landings after the same share of them; \
          `stair_check` says how far the storeys' risers differ. \
-         With `railings`, a railing down each side too",
->>>>>>> bim-par-upstream-moved-s1b
+         Or, as Revit's stair by component, `runs` [{start, end, width?, risers}, …] (then no `start`): each straight run          drawn from the middle of its first riser to the middle of its last, `width` wide (the stair's), with `risers` risers,          in the order they climb, the rise shared out evenly over all of them, its treads its length over one riser fewer          (`tread` says the stair's); and `landings` [{outline: [[x,y], …]}, …], each sketched in plan, at the top of the run          before it: two runs side by side with a landing across their ends, a well between them, are a stair with two          flights. With `railings`, a railing down each side too",
         stair,
     )
     .menu("Architecture > Stair"),
@@ -1590,20 +1512,12 @@ other_files(
          horizontal (its lines must run square to it); angular: the angle between two references that meet, on the side \
          of `at`; radial: a round column's, curved wall's, circle's or arc's radius, toward `at`; diameter: the same \
          across, through its centre; arc_length: how long a curved wall's centre line or face, or an arc, is along it \
-<<<<<<< HEAD
-         (all of it, or with two point refs after it, between them), its line an arc through `at`. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), `corecentre`, `coreleft` or `coreright` (its core's centre line, exterior face or interior face: the core runs \
-         from its first structure layer to its last, and a wall with no core of its own refuses these), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-||||||| 445c3dcfb
-         (all of it, or with two point refs after it, between them), its line an arc through `at`. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-=======
          (all of it, or with two point refs after it, between them), its line an arc through `at`. With `id`, it edits that \
          dimension instead: `refs` replaces them (two at least, no duplicates; its locks and segment texts follow the pairs \
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
          `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
->>>>>>> bim-par-upstream-moved-s1b
+         start-to-end direction), `corecentre`, `coreleft` or `coreright` (its core's centre line, exterior face or interior face: the core runs \
+         from its first structure layer to its last, and a wall with no core of its own refuses these), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
          south), or its start or end cap (west or east); a round column has only its two centre lines (radial: its edge); \
@@ -1908,27 +1822,14 @@ other_files(
         "detail",
         "Detail Level",
         &[],
-<<<<<<< HEAD
-        "{view, detail?: coarse | medium | fine, wall_joins?: all | same-type} how much a plan, a section, an elevation or a 3D view (`{3D}` or by name) \
-         draws: coarse, one poché and openings as their gaps (a door of the project's own type still its leaf and swing, as \
-         Revit's); medium, compound layers with the lines between them and an opening's leaf, swing and glass; fine (the \
-         default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols that say which detail \
-         levels draw them (`show`) are drawn at those, in every kind of view. `wall_joins` is Revit's Wall Join Display, for \
-         coarse detail: `all` (the default) shows no line where walls join, `same-type` shows one between walls of two types. \
-         Without `detail` it only says what the view has",
-||||||| 445c3dcfb
-        "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
-         glass; fine (the default), the layers' patterns and a floor's surface pattern too. Without `detail` it only says what \
-         the view has",
-=======
-        "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
+        "{view, detail?: coarse | medium | fine, wall_joins?: all | same-type} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
+         poché and openings as their gaps (a door of the project's own type still its leaf and swing, as Revit's); medium, compound layers with the lines between them and an opening's leaf, swing and \
          glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols with \
          Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every view. A 3D view (`{3D}` \
          for the default one, made when its level first changes) has a detail level too, which only those settings read. \
+         `wall_joins` is Revit's Wall Join Display, for \
+         coarse detail: `all` (the default) shows no line where walls join, `same-type` shows one between walls of two types. \
          Without `detail` it only says what the view has",
->>>>>>> bim-par-upstream-moved-s1b
         view_detail,
     ),
     edit(
@@ -1965,18 +1866,9 @@ other_files(
         "type",
         "Edit Type",
         &[],
-<<<<<<< HEAD
-        "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation?, thickness? | width?, depth?, round?, \
-         material? | height?, spacing?, type_mark?, description?, manufacturer?, model?, fire_rating?, cost?, keynote?, assembly_code?, url?, type_comments?} creates the type, or changes it everywhere it's used. A column's, a structural column's or \
-||||||| 445c3dcfb
-        "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material? | height?, spacing?} creates the type, or changes it everywhere it's used. A column's, a structural column's or \
-=======
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius? | height?, spacing? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?} creates the type, or changes it everywhere it's used. \
+         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation?, thickness? | width?, depth?, round?, \
+         material?, profile?, shape?, web?, flange?, radius? | height?, spacing? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?, type_mark?, description?, manufacturer?, model?, fire_rating?, cost?, keynote?, assembly_code?, url?, type_comments?} creates the type, or changes it everywhere it's used. \
          A room type may name a `floor` type and a `ceiling` type (null, none; a new project's Standard has neither): each of its \
          rooms then has a floor (its top `floor_offset` mm over the room's level, 0) and a ceiling (its underside \
          `ceiling_offset` mm over it, 2600) of its own, made when the room is bounded and kept along its boundary at the walls' \
@@ -1984,10 +1876,14 @@ other_files(
          as they are until it is enclosed again, and a frozen room's stay as it was frozen. At the centre lines that is a second \
          boundary found for each level a command changes. See `room_finish`. A room type's `colour` ([red, green, blue], or null \
          for none) fills its rooms on plans and styles their spaces in IFC. A column's, a structural column's or \
->>>>>>> bim-par-upstream-moved-s1b
          a footing's type is a `width` by `depth`, or `round` (`width` across); a run's (a beam's, a pipe's, a cable tray's…) too, \
-<<<<<<< HEAD
-         made of a `material` of the library. A door type's `thickness` is its leaf's, as Revit's door Thickness (none, or `null` to clear it, 50 mm as Revit's \
+         made of a `material` of the library. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
+         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
+         `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
+         a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
+         removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
+         Catalogue beams default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
+         assumes steel at 7850 kg/m³). A door type's `thickness` is its leaf's, as Revit's door Thickness (none, or `null` to clear it, 50 mm as Revit's \
          Single-Flush), which plans draw the leaf as and 3D views and IFC build; a window type has none. A wall type may have `layers` [{function?: structure|\
          substrate|thermal|finish|finish2|membrane, material?, thickness, wraps?, structural?, priority?}, …] from its exterior side in, as \
          the rows of Revit's Edit Assembly (functions Structure [1], Substrate [2], Thermal/Air Layer [3], Finish 1 [4] `finish`, \
@@ -2001,21 +1897,6 @@ other_files(
          Structural Material. A wall type's `function` is interior|exterior|foundation|retaining|soffit|core-shaft (exterior \
          unless given); `coarse_fill` (a fill pattern's name, see `fill_pattern`; null for none) and `coarse_color` [r, g, b] \
          are what a plan of coarse detail fills it with. Each is kept when not given. A ceiling type may \
-||||||| 445c3dcfb
-         made of a `material` of the library. A wall type may have `layers` [{function?: structure|\
-         substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
-         its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
-=======
-         made of a `material` of the library. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
-         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
-         `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
-         a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
-         removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
-         Catalogue beams default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
-         assumes steel at 7850 kg/m³). A wall type may have `layers` [{function?: structure|\
-         substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
-         its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
->>>>>>> bim-par-upstream-moved-s1b
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
          rail over what it runs along) and `spacing` (its balusters' centres, 0 for none). Floor, roof and ceiling types may \
          have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). Any type also has \
@@ -2151,7 +2032,7 @@ other_files(
         "Parameter List",
         "{} every project parameter with its id, GUID, whether it is shared (from a dictionary), its settings and what uses it \
          (values, schedules, view filters, tags, calculated fields); the dictionaries in use and the category mapping kept",
-        crate::parameters::list,
+        parameters::list,
     ),
     edit(
         "parameter_batch",
@@ -2161,7 +2042,7 @@ other_files(
          prefix?, suffix?, find?, replace?}], dry_run?: true} several changes to project parameters, all or none and one undo step. \
          A duplicate is a parameter of its own, with its own GUID; its values don't come with it. `dry_run` says what would be done \
          and changes nothing",
-        crate::parameters::batch,
+        parameters::batch,
     ),
     edit_files(
         "parameter_import",
@@ -2177,7 +2058,7 @@ other_files(
          with the project; `broad` lists those that land on a wider category (all components). `categories` is for rows that name none, \
          as a shared parameter file's. A file adds categories unless `replace_categories`. A conflict stops the import unless \
          `skip_conflicts`. No element's values come from the file",
-        crate::parameters::import,
+        parameters::import,
         Files::Read,
     ),
     other_files(
@@ -2185,7 +2066,7 @@ other_files(
         "Export Parameters",
         "{path, names?: [..], definitions?: [..], name?, version?} the project's parameters, those named, or the `definitions` given, to a .xlsx or .csv table or a .bimparams \
          dictionary (with its `name` and `version`). Definitions only, not values. Revit's shared parameter .txt is read, not written",
-        crate::parameters::export,
+        parameters::export,
         Files::Write,
     ),
     other_files(
@@ -2197,7 +2078,7 @@ other_files(
          gets a GUID; another GUID under a name the file has stops it unless `skip_conflicts`. `merge` takes in other files of any kind \
          `parameter_import` reads. A change counts up its `revision` and dates it `changed`. `version` is a label of the team's own. \
          Answers what the file now holds",
-        crate::parameters::dictionary,
+        parameters::dictionary,
         Files::Write,
     ),
     edit_files(
@@ -2207,7 +2088,7 @@ other_files(
         "{path} or {name, remove: true}: a dictionary's file loaded in the project, which remembers it and saves it as part of the \
          project; several can be. Nothing comes into the project until `parameter_import`. A dictionary moved is found by its GUID, and \
          takes its new path; another dictionary of a name already loaded is refused. `remove` is refused while a parameter comes from it",
-        crate::parameters::dictionary_mount,
+        parameters::dictionary_mount,
         // The dictionary's file, read when `path` names it; `remove` reads none.
         Files::Conditional,
     ),
@@ -2218,7 +2099,7 @@ other_files(
         "{from, into, overwrite?: true} parameter `from`'s values, and the schedules, filters, tags and formulas that name it, moved to \
          `into`, of the same kind; `from` goes, and files holding its GUID mean `into` from then on. Elements holding both with different \
          values stop it unless `overwrite` takes `from`'s",
-        crate::parameters::merge,
+        parameters::merge,
     ),
     edit(
         "parameter_purge",
@@ -2226,7 +2107,7 @@ other_files(
         &[],
         "{dry_run?: true} takes out the project parameters nothing uses (no value, schedule, view filter, tag or calculated field); \
          answers the names",
-        crate::parameters::purge,
+        parameters::purge,
     ),
     edit(
         "family_parameter_transfer",
@@ -2234,7 +2115,7 @@ other_files(
         &[],
         "{from, to: [families], names: [..], prefix?, suffix?, find?, replace?} a family's parameters copied to other families, with the \
          parameters their formulas read, optionally renamed. A name a family has already is skipped and listed",
-        crate::parameters::family_transfer,
+        parameters::family_transfer,
     ),
     edit(
         "family_parameter_add",
@@ -2244,7 +2125,7 @@ other_files(
          definition?: GUID}]} new parameters added to each family, all or none. A type parameter's `value` is every type's until a type \
          sets its own. `definition` ties it to a dictionary's or a project parameter's GUID, so a family's and the project's are one \
          parameter. A name a family has already is skipped and listed",
-        crate::parameters::family_add,
+        parameters::family_add,
     ),
     edit(
         "type_parameter",
@@ -2253,7 +2134,7 @@ other_files(
         "{category, type, values?: {parameter: value | null}, copy_to?: type} or {family, type, ...}: a type's values of the project's \
          type parameters (scope `type`), which every element of the type reads; null takes one away. `copy_to` gives another type of \
          the same category the values this one has. With neither, answers the values it has",
-        crate::parameters::type_parameter,
+        parameters::type_parameter,
     ),
     edit(
         "project_info",
@@ -2265,7 +2146,7 @@ other_files(
          parameters for category `project` (null takes one away), as `modify` does on its element. With nothing, answers what it holds: \
          {id (none until something is set), name, the fields, params}. Sheets' title blocks show the number, client, status and issue \
          date; IFC writes the status as the project's phase, the building's name and address, and the rest in property sets",
-        crate::project_info::project_info,
+        project_info::project_info,
     )
     .menu("Manage > Project Information"),
     edit_files(
@@ -2273,17 +2154,6 @@ other_files(
         "Load Family",
         &[],
         "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window, parameters?: [{name, kind?: length|number|\
-<<<<<<< HEAD
-         angle|yesno|material|text, instance?, value?, formula?, unit?, group?}], types?: {type: {parameter: value}}, forms?: [{plane?: xy|xz|yz, \
-         profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, \
-         void?, show?: {coarse?, medium?, fine?, plan?, front?, side?, plan_top?, plan_cut?}, types?: [type, …], outline?: [[x, y], …], subcategory?}], \
-         symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, \
-         view?: plan|front|side, show?: {coarse?, medium?, fine?}, types?: [type, …], subcategory?}], form?: {id | guid, …a \
-||||||| 445c3dcfb
-         angle|yesno|material, instance?, value?, formula?}], types?: {type: {parameter: value}}, forms?: [{plane?: xy|xz|yz, \
-         profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, \
-         void?}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?}], form?: {id | guid, …a \
-=======
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -2296,7 +2166,6 @@ other_files(
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
->>>>>>> bim-par-upstream-moved-s1b
          form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
@@ -2315,19 +2184,6 @@ other_files(
          opened from IFC remembers: `IFCPLATE`, `CURTAIN_PANEL`; one IFC4 lacks goes out as a proxy that names it), \
          connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
          domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
-<<<<<<< HEAD
-         voltage?, load_va?, power_factor?, classification?}], source?: {library?, version?, app?, category?, file?}, host?: \
-         level|wall|floor|ceiling|roof|face|none, subcategories?: [{name, color?: [r, g, b], material?}], cut?: {width, height}, \
-         flips?: {hand?, facing?}, materials?: {name: {color: [r, g, b], transparency?}}, like?: {new type: type}, rename?, \
-         references?: [{name, axis: x|y|z, at, is_reference?, origin?}], dimensions?: [{refs: [name, …], label?, locked?, eq?, \
-         value?, sense?, kind?}], nested?: [{family, type, at: [x, y, z], rotation?, mirrored?, params?: {name: value}, visible?, \
-         types?, show?}], catalog?: {columns, rows}, revit?: <Revit's definition, as Arqiflow's exporter writes it>, \
-         delete?: true, dry_run?, path?, keep_values?, rebuild?: true|[type, …], save?} a family of \
-         the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .json file at `path` (a \
-||||||| 445c3dcfb
-         voltage?, load_va?, power_factor?, classification?}], rename?, delete?: true, dry_run?, path?, save?} a family of \
-         the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .json file at `path` (a \
-=======
          voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
          shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
@@ -2340,9 +2196,18 @@ other_files(
          a reply's `options` has them all), rename?, delete?: true, dry_run?, path?, definition?, save?, overwrite?: no|version|version_and_values, \
          shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
          delete_nested?: [names], nested_instances?: [...], nested_instance?: {id | guid?, family, type, host?, at?: [x, y], offset?, \
-         angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs]} a family of \
+         angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs], \
+         source?: {library?, version?, app?, category?, file?}, host?: level|wall|floor|ceiling|roof|face|none, \
+         subcategories?: [{name, color?: [r, g, b], material?}], cut?: {width, height}, flips?: {hand?, facing?}, \
+         materials?: {name: {color: [r, g, b], transparency?}}, like?: {new type: type}, \
+         references?: [{name, axis: x|y|z, at, is_reference?, origin?}], catalog?: {columns, rows}, \
+         revit?: <Revit's definition, as Arqiflow's exporter writes it>, keep_values?, rebuild?: true|[type, …], \
+         and the shorthands: a parameter's unit?; a form's show?: {coarse?, medium?, fine?, plan?, front?, side?, plan_top?, plan_cut?}, \
+         types?: [type, …], outline?: [[x, y], …] and subcategory?; a symbol's view?: plan|front|side, show?, types? and subcategory?; \
+         dimensions?: [{refs: [name, …], label?, locked?, eq?, value?, sense?, kind?}] and nested?: [{family, type, at: [x, y, z], \
+         rotation?, mirrored?, params?: {name: value}, visible?, types?, show?}], each told from the family's own by what is in it} \
+         a family of \
          the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .bimf file (or the .json of earlier versions) at `path` (a \
->>>>>>> bim-par-upstream-moved-s1b
          family as `inspect` shows it, with its `name`). Without `name` it lists the project's families, each its category and \
          how many types, forms and symbols it has; with only a `name` it reads one — its definition, each of its types' \
          parameter values worked out, and `warnings` — and changes nothing: no undo step, no file. `dry_run` reads a change the \
@@ -2389,19 +2254,12 @@ other_files(
          `invalid_dimensions` is `delete` (a reload's Delete Dimension(s)); a file opened leaves it out. `solve` reads, for a \
          type, where its planes, forms' ends and sketches' lines go and each dimension's lengths, and changes nothing. Every reply carries `warnings`: what's \
          worth knowing and doesn't stop the change (a void cutting no solid, a form outside the opening or thicker than its \
-<<<<<<< HEAD
          wall, a door's or window's plan with no symbols, a door's leaf drawn shut in plan beside its swing). A form's `show` is \
          Revit's Visibility Settings, each true unless it says false: the detail levels that draw it, whether plans draw it \
          (`plan`; `plan_cut` where the cut plane passes through it), and views along its y (`front`) or x (`side`); none, \
          every one. A door's leaf, shut in its opening, takes `show: {plan: false}`, and its plan draws it open with symbols, \
          as Revit's door families do: a `line` round the panel, square to the wall from its hinge on the face it swings to, as \
-         long as the leaf and as thick, and the `arc` its free edge sweeps, both `show: {}` so every detail level draws them. Its forms are profiles drawn in its own axes (x along a component's \
-         angle, y to its left, z up from its base) and swept: `xy` up from `from` to `to`, `xz` along y, `yz` along x. With an \
-||||||| 445c3dcfb
-         wall, a door's or window's plan with no symbols). Its forms are profiles drawn in its own axes (x along a component's \
-         angle, y to its left, z up from its base) and swept: `xy` up from `from` to `to`, `xz` along y, `yz` along x. With an \
-=======
-         wall, a door's or window's plan with no symbols). `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
+         long as the leaf and as thick, and the `arc` its free edge sweeps, both `show: {}` so every detail level draws them. `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
          `version` (replace the definition, retaining compatible values) or `version_and_values` (also use incoming values). \
          Omitted: legacy merge. Project-only types and instance overrides stay; incoming formulas replace the old ones. \
          Nested families (T6a): `nest` loads a family (a file or a definition) into this one, carried whole inside it; one it \
@@ -2435,7 +2293,6 @@ other_files(
          dimension may set instead), within `min` and `max` if given (a value past them is refused, naming them). What is drawn \
          on a pivoted line or plane, nested instances too, turns with it. Give a new plane or line a `guid` of your own to host forms on it in the same command; a plane or line a \
          form or line is drawn on can't be deleted, and the datums can't be moved, changed or deleted. With an \
->>>>>>> bim-par-upstream-moved-s1b
          `axis`, a line in that plane, the profile is turned about it instead, `from` to `to` degrees (up to 360, right-handed \
          from the axis' first point toward its second; it can't cross the axis): a pipe, a bowl, a lamp shade. A form's profile is its \
          `sketch`, as Revit's Create Extrusion draws it: lines (`start` to `end`), arcs (`turn` degrees counter-clockwise from \
@@ -2571,19 +2428,12 @@ other_files(
         "flip",
         "Flip",
         &[],
-<<<<<<< HEAD
-        "{ids: [wall | door | window,…], hand?, facing?, step?} turns walls round about their location lines, as Revit's flip arrows \
+        "{ids: [wall | stair | door | window,…], hand?, facing?, step?} turns walls round about their location lines, as Revit's flip arrows \
          do: their exterior sides go to the other side, their doors and windows stay where they are. A door or window in `ids` \
          is flipped on its own: `hand` puts its hinge on the other jamb, `facing` its swing (a window's face) to the wall's \
-         other side; with neither given, its facing flips (`facing: false` leaves it). `hand` and `facing` apply to the doors and windows listed, not to a wall's. `step: true` is Revit's Space: each door listed takes one step through its four ways          (facing, hand, facing back, hand back) from its own state, and each window as a door; not with `hand` or `facing`.          A door's or window's From Room and To Room stay as they were, as Revit's: `flip_from_to_room` swaps them",
-||||||| 445c3dcfb
-        "{ids: [wall,…]} turns walls round about their location lines, as Revit's flip arrows do: their exterior sides go to the \
-         other side, their doors and windows stay where they are",
-=======
-        "{ids: [wall | stair,…]} turns walls round about their location lines, as Revit's flip arrows do: their exterior sides go to the \
-         other side, their doors and windows stay where they are. A stair climbs the other way: from where its top was, down the \
+         other side; with neither given, its facing flips (`facing: false` leaves it). `hand` and `facing` apply to the doors and windows listed, not to a wall's. `step: true` is Revit's Space: each door listed takes one step through its four ways          (facing, hand, facing back, hand back) from its own state, and each window as a door; not with `hand` or `facing`.          A door's or window's From Room and To Room stay as they were, as Revit's: `flip_from_to_room` swaps them. \
+         A stair climbs the other way: from where its top was, down the \
          same runs, landings and winders, to where its foot was",
->>>>>>> bim-par-upstream-moved-s1b
         flip,
     ),
     edit(
@@ -2613,22 +2463,6 @@ other_files(
         "{from: id, ids: [id,…]} gives the elements in `ids` the type of `from` (and, for components, its family), as Revit's Match \
          Properties does; only elements of `from`'s category take it, the rest come back in `skipped`. Returns {modified, skipped}",
         match_properties,
-    ),
-    edit(
-        "pin",
-        ui_msg!("Pin"),
-        &["PN"],
-        "{ids: [id,…]} pins elements where they are: `move`, `rotate`, `mirror`, `align`, `delete`, `flip`, `split`, \
-         `corner`, `trim_extend`, `fillet`, `offset` with `copy` false and the detail line tools refuse them until `unpin`. \
-         A pinned element is marked `pinned` in `elements` and kept in the file. Returns {pinned: [ids]}",
-        pin,
-    ),
-    edit(
-        "unpin",
-        ui_msg!("Unpin"),
-        &["UP"],
-        "{ids: [id,…]} unpins elements that `pin` pinned, so they can be moved, drawn or deleted again; returns {unpinned: [ids]}",
-        unpin,
     ),
     edit(
         "align",
@@ -2695,7 +2529,6 @@ other_files(
         "move",
         ui_msg!("Move"),
         &["MV"],
-<<<<<<< HEAD
         "{ids: [id,…], by: [dx, dy], end?: start|end, joined?: false, node?: [x, y], disjoin?: true} moves elements in plan; \
          walls joined to a moved wall \
          stretch to stay joined, and doors and windows slide along their walls. With `disjoin` (the Move tool's Disjoin) the \
@@ -2703,21 +2536,13 @@ other_files(
          they land. With `end`, only that end of one wall, one run or one grid \
          moves, and the walls joined there follow it; with `joined: false` a wall's end moves alone, as Revit's Drag Wall End \
          does: what was joined there stays and leaves the join. With `node`, the ends at that point of every wall in `ids` move \
-         together, and the walls not in `ids` stay. A pinned element is not moved (Revit's \"Can't move pinned element.\"): `unpin` it first",
-||||||| 445c3dcfb
-        "{ids: [id,…], by: [dx, dy], end?: start|end} moves elements in plan; walls joined to a moved wall stretch to stay \
-         joined, and doors and windows slide along their walls. With `end`, only that end of one wall or one run moves",
-=======
-        "{ids: [id,…], by: [dx, dy], end?: start|end} moves elements in plan; walls joined to a moved wall stretch to stay \
-         joined, and doors and windows slide along their walls. With `end`, only that end of one wall or one run moves. One \
+         together, and the walls not in `ids` stay. A pinned element is not moved (Revit's \"Can't move pinned element.\"): `unpin` it first. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
->>>>>>> bim-par-upstream-moved-s1b
         move_elements,
     ),
     edit(
-<<<<<<< HEAD
         "pin",
         ui_msg!("Pin"),
         &["PN"],
@@ -2790,8 +2615,6 @@ other_files(
         pin::unpin,
     ),
     edit(
-||||||| 445c3dcfb
-=======
         "wall_length",
         ui_msg!("Wall Length"),
         &[],
@@ -2801,7 +2624,6 @@ other_files(
         wall_length,
     ),
     edit(
->>>>>>> bim-par-upstream-moved-s1b
         "copy",
         msg!("Copy"),
         &["CO"],
@@ -2956,22 +2778,14 @@ other_files(
         "delete",
         "Delete",
         &["DE"],
-<<<<<<< HEAD
-        "{ids: [id,…]} a pinned element is refused (\"Pinned objects were not deleted. To delete them, unpin them before using \
+        "{ids: [id,…], keep_finishes?} a pinned element is refused (\"Pinned objects were not deleted. To delete them, unpin them before using \
          Delete.\"; the error names them): `unpin` it or leave it out. Deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
          spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted. A curtain wall takes its \
          panels, mullions and grid lines (all in `deleted`). A mullion deleted stays gone from its wall (`mullion` puts one back); \
          one its wall's type placed is pinned, so `unpin` it first. A curtain panel is not deleted, as in Revit: change its type \
          to an empty one, or join it to its neighbour with `add_remove_segments`. A curtain grid line drawn by hand goes, and \
-         the panels either side join",
-||||||| 445c3dcfb
-        "{ids: [id,…]} deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
-         spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted",
-=======
-        "{ids: [id,…], keep_finishes?} deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
-         spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted. A room takes the floor and \
+         the panels either side join. A room takes the floor and \
          the ceiling connected to it (see `room_finish`), unless `keep_finishes`: then they stay, as ordinary ones",
->>>>>>> bim-par-upstream-moved-s1b
         delete,
     ),
     edit(
@@ -3228,20 +3042,12 @@ other_files(
          (`projection`) and where a view cuts it (`cut`), in every plan and section; a view's Visibility/Graphics overrides \
          them. A category given keeps the pen it isn't given. The rest of an element's lines keep their own: a compound \
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
-<<<<<<< HEAD
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). `subcategories` sets what a family's \
          subcategory (the rows under their category, as `door/Frame/Mullion`) draws in: its line weights (1 to 16; null, its \
          category's), colour, line pattern (one of the project's) and material (one of the project's); each it isn't given \
          stays, null takes it back to none, and `reset` leaves them. Without any, it says each model category's, `own` \
-         whether the project has set it apart, and `subcategories`, each with its own settings (none where it has none)",
-||||||| 445c3dcfb
-         seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
-         category's, `own` whether the project has set it apart",
-=======
-         seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
-         category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
+         whether the project has set it apart, and `subcategories`, each with its own settings (none where it has none). A door's and a window's subcategory `dooropening` and \
          `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own",
->>>>>>> bim-par-upstream-moved-s1b
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -4015,25 +3821,312 @@ other_files(
     other(
         "elements",
         ui_msg!("Elements"),
-<<<<<<< HEAD
-        "{category?, level?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
-         never changed), fields and derived values (length, height, area_m2…); what an element points at (its level, host, \
-         view…) it holds by GUID. A door or window has `from_room` and `to_room`, as Revit's From Room and To Room: the room          on each side of its wall ({id, guid, number, name}; null outside every room, or a room not in the project's last          phase), on the sides its `to_room_side` (left or right of its wall, start to end) says. They are set as it is          placed (a door's To Room the room it swings into; a window's the one it faces, its exterior, as Revit's, so a window          faced out has its room as `from_room`) and keep to their sides through `flip`, as Revit's; `flip_from_to_room`          swaps them. A door also has `swings_into` (the room it opens into now, whatever its From and To Room say), `swing`          (left or right: the side of its wall, looking from the wall's start to its end, it swings to), `hinge` ([x, y]: its          hinged jamb on the face it swings to, as plans draw it; a double door's toward the wall's start, a sliding or          folding one's the jamb it slides or folds toward) and, of a project's own type, its leaf's `thickness`. Check          these after placing a door with `flip_facing` and `flip_hand`. Wherever a command takes an element, its id or its          GUID will do",
-||||||| 445c3dcfb
-        "{category?, level?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
-         never changed), fields and derived values (length, height, area_m2…); what an element points at (its level, host, \
-         view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do",
-=======
         "{category?, level?, field?, value?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
-         view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
+         view…) it holds by GUID. A door or window has `from_room` and `to_room`, as Revit's From Room and To Room: the room on each side of its wall ({id, guid, number, name}; null outside every room, or a room not in the project's last          phase), on the sides its `to_room_side` (left or right of its wall, start to end) says. They are set as it is          placed (a door's To Room the room it swings into; a window's the one it faces, its exterior, as Revit's, so a window          faced out has its room as `from_room`) and keep to their sides through `flip`, as Revit's; `flip_from_to_room`          swaps them. A door also has `swings_into` (the room it opens into now, whatever its From and To Room say), `swing`          (left or right: the side of its wall, looking from the wall's start to its end, it swings to), `hinge` ([x, y]: its          hinged jamb on the face it swings to, as plans draw it; a double door's toward the wall's start, a sliding or          folding one's the jamb it slides or folds toward) and, of a project's own type, its leaf's `thickness`. Check          these after placing a door with `flip_facing` and `flip_hand`. Wherever a command takes an element, its id or its          GUID will do. `field` is one its category's \
          schedule has (`Type`, `Mark`, a project parameter), and `value` what it holds: text in any case, a number (mm, m² for \
          an area), yes or no, or `\"\"` for text holding none; without `value`, those holding one (a yes or no reads no when unset)",
->>>>>>> bim-par-upstream-moved-s1b
         elements,
     ),
 ];
+
+#[cfg(test)]
+mod command_list_tests {
+    use serde_json::json;
+
+    use super::ALL;
+    use crate::engine::Session;
+
+    #[test]
+    fn every_command_listed_is_answered() {
+        for c in ALL {
+            // The two samples are many storeys when none are said; one says as much here.
+            let params = if matches!(c.id, "tower" | "highrise") { json!({"storeys": 1}) } else { json!({}) };
+            let answer = Session::new().execute(c.id, &params);
+            assert!(!answer.as_ref().is_err_and(|e| e.starts_with("unknown command")), "{}: {answer:?}", c.id);
+        }
+    }
+
+    #[test]
+    fn the_commands_are_these() {
+        const NAMES: [&str; 270] = [
+            "adaptive_capture",
+            "adaptive_evaluate",
+            "adaptive_move",
+            "adaptive_place",
+            "add_point",
+            "add_remove_segments",
+            "add_split_line",
+            "align",
+            "arrange",
+            "array",
+            "autosave",
+            "base_point",
+            "bath_volumes",
+            "beam",
+            "building_code",
+            "building_code_export",
+            "building_code_import",
+            "building_demand",
+            "cable_tray",
+            "cabling",
+            "cad_layers",
+            "cad_outlines",
+            "cad_query",
+            "cad_read",
+            "camera",
+            "car_park",
+            "car_park_run",
+            "ceiling",
+            "circuit",
+            "column",
+            "compare_crosscheck",
+            "component",
+            "conduit",
+            "conduit_fill",
+            "convert_coordinates",
+            "convert_spline",
+            "coordinates",
+            "copy",
+            "copy_to_clipboard",
+            "corner",
+            "create_group",
+            "crop",
+            "curtain_door",
+            "curtain_grid",
+            "delete",
+            "delete_type",
+            "demand",
+            "demand_factors",
+            "detail",
+            "detail_group",
+            "detail_line",
+            "dictionary",
+            "dictionary_mount",
+            "dimension",
+            "dimension_3d",
+            "dimension_constraint",
+            "dimension_segment",
+            "dimension_text",
+            "dimension_text_move",
+            "dimension_type",
+            "dimension_value",
+            "distribution_system",
+            "door",
+            "dormer",
+            "down_conductor",
+            "dps_check",
+            "dr_check",
+            "drain_size",
+            "duct",
+            "duplicate_view",
+            "edit_boundary",
+            "edit_shape",
+            "edit_work_plane",
+            "elements",
+            "elevation",
+            "excavate",
+            "explode",
+            "export",
+            "export_crosscheck",
+            "export_fill_patterns",
+            "export_formats",
+            "falls",
+            "family",
+            "family_library",
+            "family_parameter_add",
+            "family_parameter_transfer",
+            "favorite",
+            "fill_pattern",
+            "filled_region",
+            "filled_region_type",
+            "fillet",
+            "filter",
+            "filter_selection",
+            "flip",
+            "flip_from_to_room",
+            "floor",
+            "floor_by_face",
+            "footing",
+            "georeference",
+            "graded_region",
+            "graphic_display_options",
+            "graphics",
+            "grid",
+            "ground_conductor",
+            "group_type",
+            "highrise",
+            "hydrant_size",
+            "ids_of",
+            "import_cad",
+            "import_fill_patterns",
+            "import_image",
+            "import_mesh",
+            "import_pdf",
+            "insert",
+            "inspect",
+            "join_polyline",
+            "language",
+            "level",
+            "library",
+            "line_pattern",
+            "line_style",
+            "line_weights",
+            "linework",
+            "link",
+            "load_points",
+            "location",
+            "make_fill_pattern",
+            "manage_images",
+            "mass",
+            "mass_floors",
+            "match_properties",
+            "material",
+            "measure",
+            "mirror",
+            "modify",
+            "move",
+            "mullion",
+            "network",
+            "new",
+            "object_styles",
+            "offset",
+            "open",
+            "option",
+            "paint",
+            "panel",
+            "panel_schedule",
+            "parameter",
+            "parameter_batch",
+            "parameter_export",
+            "parameter_import",
+            "parameter_list",
+            "parameter_merge",
+            "parameter_purge",
+            "parking_component",
+            "paste",
+            "pdf_pages",
+            "perspective",
+            "phase",
+            "phase_filter",
+            "pin",
+            "pipe",
+            "place",
+            "planting",
+            "point_cloud",
+            "print_set",
+            "project_info",
+            "property_line",
+            "property_line_edit",
+            "property_line_table",
+            "publish",
+            "publish_set",
+            "purge",
+            "railing",
+            "ramp",
+            "rebar",
+            "recover",
+            "redo",
+            "reference_plane",
+            "reinforce",
+            "reinforcement_preset",
+            "reload",
+            "reload_cad",
+            "remove_excavation",
+            "remove_point",
+            "rename_type",
+            "render",
+            "repeating_detail",
+            "reservoir_size",
+            "reset_shape",
+            "road",
+            "roof",
+            "roof_by_face",
+            "room",
+            "room_area",
+            "room_finish",
+            "room_separator",
+            "rotate",
+            "rotate_project_north",
+            "save",
+            "scale",
+            "scale_elements",
+            "schedule",
+            "section",
+            "section_box",
+            "select_by_id",
+            "shaft",
+            "shared_parameters",
+            "sheet",
+            "show_mass",
+            "site",
+            "site_component",
+            "site_edit",
+            "site_figures",
+            "site_kinds",
+            "sketch",
+            "specify_coordinates",
+            "split",
+            "spot",
+            "spot_coordinate",
+            "spot_coordinate_type",
+            "spot_slope",
+            "stair",
+            "stair_check",
+            "stair_display",
+            "stair_opening",
+            "stair_sketch",
+            "stair_solve",
+            "stair_storeys",
+            "standard",
+            "storm_size",
+            "strip_footing",
+            "structural_column",
+            "sub_division",
+            "symbol_set",
+            "tag",
+            "template",
+            "temporary_dimension_settings",
+            "temporary_dimensions",
+            "text",
+            "text_type",
+            "timber_framing",
+            "title_block",
+            "title_values",
+            "toposolid",
+            "tower",
+            "trim_extend",
+            "type",
+            "type_parameter",
+            "undo",
+            "ungroup",
+            "units",
+            "unpin",
+            "update_by_face",
+            "vent_size",
+            "vertex",
+            "view_orientation",
+            "visual_style",
+            "voltage",
+            "wall",
+            "wall_by_face",
+            "wall_chain",
+            "wall_join",
+            "wall_length",
+            "wall_opening",
+            "warnings",
+            "water_size",
+            "window",
+            "wire",
+            "wire_type",
+            "work_plane",
+        ];
+        let mut listed: Vec<&str> = ALL.iter().map(|c| c.id).collect();
+        listed.sort_unstable();
+        assert_eq!(listed, NAMES);
+    }
+}
 
 // ---------- parameters ----------
 
