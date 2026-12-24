@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
+    use bimcraft_core::geom::P2;
     use bimcraft_core::render::{Drawing, Prim, View, draw};
     use serde_json::{Value, json};
 
@@ -38,22 +39,25 @@ mod tests {
     /// The lines a drawing has along the two faces of a wall 200 thick on y = 0, as [`faces`] gives them: all of them, or
     /// `owner`'s alone. Long enough to be no end of a leaf.
     fn along_faces(d: &Drawing, owner: Option<u64>) -> Vec<(f64, f64, f64)> {
-        let view = d.view;
-        let mut faces = Vec::new();
+        lines(d, owner)
+            .into_iter()
+            .filter(|(a, b)| (a.1.abs() - 100.0).abs() < 1.0 && (a.1 - b.1).abs() < 1.0 && (a.0 - b.0).abs() > 200.0)
+            .map(|(a, b)| (a.1.signum(), a.0.min(b.0), a.0.max(b.0)))
+            .collect()
+    }
+
+    /// Every straight stretch of a drawing's lines, from and to in the model: all of them, or `owner`'s alone.
+    fn lines(d: &Drawing, owner: Option<u64>) -> Vec<(P2, P2)> {
+        let mut out = Vec::new();
         for (p, by) in d.prims.iter().zip(&d.owners) {
             let Prim::Line { pts, closed, .. } = p else { continue };
             if owner.is_some() && *by != owner {
                 continue;
             }
             let back = pts.last().zip(pts.first()).filter(|_| *closed).map(|(a, b)| (*a, *b));
-            for (a, b) in pts.windows(2).map(|w| (w[0], w[1])).chain(back) {
-                let (a, b) = (view.mm(a), view.mm(b));
-                if (a.1.abs() - 100.0).abs() < 1.0 && (a.1 - b.1).abs() < 1.0 && (a.0 - b.0).abs() > 200.0 {
-                    faces.push((a.1.signum(), a.0.min(b.0), a.0.max(b.0)));
-                }
-            }
+            out.extend(pts.windows(2).map(|w| (w[0], w[1])).chain(back).map(|(a, b)| (d.view.mm(a), d.view.mm(b))));
         }
-        faces
+        out
     }
 
     /// A void 100 wider than the door's Width, as tall as the door, between `from` and `to` across the wall.
@@ -124,6 +128,64 @@ mod tests {
             assert!(on.iter().all(|f| f.2 < 1870.0 || f.1 > 2130.0), "no line across the hole: {f:?}");
             assert!(on.iter().any(|f| (f.2 - 1858.6).abs() < 5.0) && on.iter().any(|f| (f.1 - 2141.4).abs() < 5.0), "up to it: {f:?}");
         }
+    }
+
+    #[test]
+    fn a_void_through_a_curved_wall_draws_its_jambs_and_no_line_along_the_faces() {
+        let mut s = Session::new();
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Deep", "category": "window", "types": {"A": {}},
+            "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}],
+            "forms": [
+                {"void": true, "plane": "xz", "profile": [[-500, 0], [500, 0], [500, 1500], [-500, 1500]], "from": -300, "to": 300},
+                {"profile": [[-100, -20], [100, -20], [100, 20], [-100, 20]], "from": 0, "to": "Height"}
+            ]}),
+        );
+        // An arc of radius 6000 about (3000, 5196): its middle is at (3000, -804).
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "arc": 60, "height": 3000}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "window", json!({"at": [3000, -804], "family": "Deep", "type": "A", "sill": 900}));
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: -400.0, width: 800, height: 400 };
+        let all = lines(&draw(&s.model, level, view), Some(wall));
+        // The arc itself is drawn in stretches of about 220.
+        let across = |(a, b): &(P2, P2)| a.dist(*b) > 300.0 && ((*a + *b) * 0.5).dist(P2(3000.0, -804.0)) < 480.0;
+        assert!(!all.iter().any(across), "no line across the hole: {all:?}");
+        for x in [2500.0, 3500.0] {
+            let jamb = |(a, b): &(P2, P2)| (a.0 - x).abs() < 1.0 && (b.0 - x).abs() < 1.0 && (a.dist(*b) - 200.7).abs() < 1.0;
+            assert!(all.iter().any(jamb), "the jamb at {x}: {all:?}");
+        }
+    }
+
+    #[test]
+    fn a_sill_below_the_cut_shows_only_where_the_wall_does_not_hide_it() {
+        let mut s = Session::new();
+        // A window 1200 wide with a sill board 1400 wide, from the wall's middle to 50 past its face.
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Boarded", "category": "window", "types": {"A": {}},
+            "parameters": [{"name": "Width", "value": 1200}, {"name": "Height", "value": 1500}],
+            "forms": [
+                {"profile": [[-600, -20], [600, -20], [600, 20], [-600, 20]], "from": 30, "to": "Height"},
+                {"profile": [[-700, 0], [700, 0], [700, 150], [-700, 150]], "from": 0, "to": 30}
+            ]}),
+        );
+        run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}));
+        let made = run(&mut s, "window", json!({"at": [2000, 0], "family": "Boarded", "type": "A", "sill": 900}));
+        let window = made["id"].as_u64().unwrap();
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 0.0, width: 600, height: 300 };
+        let all = lines(&draw(&s.model, level, view), Some(window));
+        let hidden = |(a, b): &(P2, P2)| {
+            let mid = (*a + *b) * 0.5;
+            mid.1.abs() < 99.0 && (mid.0 - 2000.0).abs() > 601.0
+        };
+        assert!(!all.iter().any(hidden), "none of it inside the wall: {all:?}");
+        let front = all.iter().filter(|(a, b)| (a.1.abs() - 150.0).abs() < 1.0 && (b.1.abs() - 150.0).abs() < 1.0);
+        let front: f64 = front.map(|(a, b)| a.dist(*b)).sum();
+        assert!((front - 1400.0).abs() < 2.0, "its front edge, whole: {front}, {all:?}");
     }
 
     #[test]

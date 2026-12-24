@@ -5274,6 +5274,34 @@ fn fit_by(extent: impl Fn(f64) -> [P2; 2], width: u32, height: u32, n: f64) -> V
     View { angle: 0.0, scale: fits_at, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width, height }
 }
 
+/// `ring` with a corner more wherever an edge of it crosses one of the lines `offs` mm to the left of `axis`, an arc, and
+/// halfway between where an edge crosses one twice: how far off an arc a point lies doesn't run evenly along an edge, so only
+/// from corner to corner of this is an edge on one side of each line. By a straight axis it is as it was.
+fn split_at_arcs(axis: &Axis, ring: Vec<P2>, offs: [f64; 2]) -> Vec<P2> {
+    let Some(centre) = axis.centre() else { return ring };
+    let mut out = Vec::with_capacity(ring.len() + 6);
+    for (a, b) in geom::ring_edges(&ring) {
+        out.push(a);
+        let (along, from) = (b - a, a - centre);
+        let (len2, dot) = (along.dot(along), from.dot(along));
+        let mut at: Vec<f64> = Vec::new();
+        for off in offs {
+            let r = axis.at(0.0, off).dist(centre);
+            let root = dot * dot - len2 * (from.dot(from) - r * r);
+            if len2 > 0.0 && root > 0.0 {
+                let (t0, t1) = ((-dot - root.sqrt()) / len2, (-dot + root.sqrt()) / len2);
+                at.extend([t0, t1].into_iter().filter(|t| 0.0 < *t && *t < 1.0));
+                if t0 > -1e-9 && t1 < 1.0 + 1e-9 {
+                    at.push((t0 + t1) / 2.0);
+                }
+            }
+        }
+        at.sort_by(f64::total_cmp);
+        out.extend(at.into_iter().map(|t| a + along * t));
+    }
+    out
+}
+
 /// Where the cut plane at height `cut` passes through `voids` in a wall along `axis` with faces `ext` and `int` off it: the
 /// wall cleared there, inside its faces and a straight wall's ends, so a void that reaches past the wall clears no more than
 /// the wall; its edges across the wall, the jambs, in the pen `jamb` gives and drawn by the wall it names, if any.
@@ -5281,7 +5309,14 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec
     let owner = d.owner;
     let off = |q: P2| axis.project(q).1;
     let ends = axis.arc().is_none().then(|| (axis.tangent(0.0), axis.length()));
+    // How near a face an edge's ends lie when it is the face's: an arc's are found less exactly.
+    let near = if axis.arc().is_some() { 0.01 } else { 1e-6 };
+    let on = |q: P2, face: f64| (off(q) - face).abs() < near;
+    // An edge along a face is the face's; one across the wall, from face to face, is a jamb (F10: a ring whose jambs
+    // ran straight from one face to the other lost them).
+    let face_of = |a: P2, b: P2| [ext, int].into_iter().find(|f| on(a, *f) && on(b, *f));
     for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
+        let ring = split_at_arcs(axis, ring, [ext, int]);
         let mut inside = geom::clip(&geom::clip(&ring, |q| ext - off(q)), |q| off(q) - int);
         if let Some((u, length)) = ends {
             let along = |q: P2| (q - axis.start).dot(u);
@@ -5290,16 +5325,21 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec
         if inside.len() < 3 {
             continue;
         }
-        d.fill(std::slice::from_ref(&inside), PAPER);
+        // Along a curved face the paper ends on the arc, as the face does.
+        let mut paper: Vec<P2> = Vec::with_capacity(inside.len());
+        for (a, b) in geom::ring_edges(&inside) {
+            paper.push(a);
+            if let Some(face) = face_of(a, b).filter(|_| axis.arc().is_some()) {
+                let run = axis.points(axis.project(a).0, axis.project(b).0, face);
+                paper.extend(run.iter().skip(1).take(run.len().saturating_sub(2)));
+            }
+        }
+        d.fill(&[paper], PAPER);
         if jamb.1.is_some() {
             d.own(jamb.1);
         }
-        // An edge along a face is the face's; one across the wall, from face to face, is a jamb (F10: a ring whose jambs
-        // ran straight from one face to the other lost them).
-        let on = |q: P2, face: f64| (off(q) - face).abs() < 1e-6;
         for (a, b) in geom::ring_edges(&inside) {
-            let along = (on(a, ext) && on(b, ext)) || (on(a, int) && on(b, int));
-            if !along {
+            if face_of(a, b).is_none() {
                 d.line(&[a, b], jamb.0, INK, false);
             }
         }
@@ -5459,6 +5499,7 @@ fn opening_gaps<'a>(
         let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
         let mut gaps = Vec::new();
         for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
+            let ring = split_at_arcs(&axis, ring, [ext - NEAR, int + NEAR]);
             for (face, inside) in [(ext, ext - NEAR), (int, int + NEAR)] {
                 for (g0, g1) in stretches_at(&axis, &ring, inside).into_iter().filter(|(g0, g1)| g1 - g0 > NEAR) {
                     let gap: Vec<P2> = axis.points(g0, g1, face - PAST).into_iter().chain(axis.points(g1, g0, face + PAST)).collect();
