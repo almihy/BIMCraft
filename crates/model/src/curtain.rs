@@ -1646,7 +1646,6 @@ pub fn reverse(grid: &mut WallGrid) {
     }
 }
 
-
 /// Where the curtain wall `cw` cuts the basic wall `host`, as Revit's Automatically Embed: its type embeds, it stands at
 /// heights the host has, and its line runs inside the host's body along the host's line (a straight one along a straight
 /// wall, a curved one round the same centre). The stretch along the host's location line it covers (mm from the host's

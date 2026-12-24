@@ -88,8 +88,8 @@ struct Entry {
 /// A query validates only its own element, up to two levels, and its used type's
 /// dimensions. Material colours do not invalidate boxes. Covers columns/footings,
 /// straight runs and supported component envelopes. Component bounds conservatively
-/// invalidate on any family-map edit without retaining its data. Unsupported
-/// categories/forms return [`Bounds::Unknown`].
+/// invalidate on any family-map edit without retaining its data; one on a host is
+/// never kept. Unsupported categories/forms return [`Bounds::Unknown`].
 pub struct BoundsCache {
     budget: usize,
     clock: u64,
@@ -148,6 +148,12 @@ impl BoundsCache {
     }
 
     pub fn get(&mut self, m: &Model, id: Id) -> Bounds {
+        // On a host, a component stands as its host does (a plane may tilt under it), which the key doesn't hold: its box is
+        // worked out each time.
+        if matches!(m.elements.get(id), Some(crate::model::Element::Component(c)) if c.host.is_some()) {
+            self.stats.built += 1;
+            return primitive(m, id);
+        }
         let key = Key::of(m, id);
         let component = matches!(m.elements.get(id), Some(crate::model::Element::Component(_)));
         // Avoid generation aliasing even on an exhausted usage counter.
@@ -224,14 +230,6 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
     }
     if let crate::model::Element::Component(c) = e {
         let Some(family) = m.families.get(&c.family) else { return Bounds::Unknown };
-<<<<<<< HEAD
-        let Some(bounds) = family.values(&c.type_name, &c.params).ok().and_then(|values| family.conservative_bounds(&c.type_name, &values))
-        else {
-            return Bounds::Unknown;
-||||||| 445c3dcfb
-        let Some(bounds) = family.values(&c.type_name, &c.params).ok().and_then(|values| family.conservative_bounds(&values)) else {
-            return Bounds::Unknown;
-=======
         let Ok(values) = family.values(&c.type_name, &c.params) else { return Bounds::Unknown };
         // An adaptive family's geometry is where its instance's points put it: the box of what it builds there.
         let local = match family.adaptive {
@@ -242,7 +240,6 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
                 }
             }),
             None => family.conservative_bounds(&values),
->>>>>>> bim-par-upstream-moved-s1b
         };
         let Some(bounds) = local else { return Bounds::Unknown };
         return place_component(m, c, bounds);
@@ -300,7 +297,9 @@ mod tests {
         let level = m.guid(100000);
         let id = 200000;
         for round in [false, true] {
-            m.types.column.insert("Probe".into(), ColumnType { width: 600.0, depth: 250.0, round, identity: Default::default(), profile: None });
+            m.types
+                .column
+                .insert("Probe".into(), ColumnType { width: 600.0, depth: 250.0, round, identity: Default::default(), profile: None });
             for angle in [0.0, 17.0, 90.0, -225.0] {
                 for at in [P2(0.0, 0.0), P2(1e9, -1e9)] {
                     m.elements.insert(

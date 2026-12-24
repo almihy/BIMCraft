@@ -19,36 +19,32 @@ pub struct Run {
     pub length: f64,
     pub z: (f64, f64),
     pub risers: u32,
-<<<<<<< HEAD
     pub across: (P2, P2),
     pub joined: bool,
-    /// Its own width, where it has one (a run of a stair by component); else the layout's.
-    pub width: Option<f64>,
-||||||| 445c3dcfb
-=======
     /// How wide it is.
     pub width: f64,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Run {
     /// A straight run with square ends.
-    pub fn new(start: P2, u: P2, length: f64, z: (f64, f64), risers: u32) -> Run {
-        Run { start, u, length, z, risers, across: (u.perp(), u.perp()), joined: false, width: None }
+    pub fn new(start: P2, u: P2, length: f64, z: (f64, f64), risers: u32, width: f64) -> Run {
+        Run { start, u, length, z, risers, width, across: (u.perp(), u.perp()), joined: false }
     }
 
     pub fn end(&self) -> P2 {
         self.start + self.u * self.length
     }
 
-<<<<<<< HEAD
-    /// Its outline, `width` wide (or its own width, where it has one), counter-clockwise: its sides, and its ends along
-    /// `across`.
-    pub fn ring(&self, width: f64) -> Vec<P2> {
-        let width = self.width.unwrap_or(width);
+    /// How deep each of its treads is: its length shared among them (a tread fewer than its risers).
+    pub fn going(&self) -> f64 {
+        if self.risers > 1 { self.length / f64::from(self.risers - 1) } else { 0.0 }
+    }
+
+    /// Its outline, counter-clockwise: its sides, and its ends along `across`.
+    pub fn ring(&self) -> Vec<P2> {
         let n = self.u.perp();
         // Along a cross line from the middle to where it meets the side `width / 2` from the middle.
-        let reach = |a: P2| a * (width / 2.0 / a.dot(n).max(0.2));
+        let reach = |a: P2| a * (self.width / 2.0 / a.dot(n).max(0.2));
         let (a, b) = (reach(self.across.0), reach(self.across.1));
         vec![self.start - a, self.end() - b, self.end() + b, self.start + a]
     }
@@ -56,22 +52,6 @@ impl Run {
     /// Its height `along` its length (0 at its start).
     pub fn z_at(&self, along: f64) -> f64 {
         if self.length <= 1e-9 { self.z.1 } else { self.z.0 + (self.z.1 - self.z.0) * (along / self.length).clamp(0.0, 1.0) }
-||||||| 445c3dcfb
-    /// Its outline, `width` wide, counter-clockwise.
-    pub fn ring(&self, width: f64) -> Vec<P2> {
-        let n = self.u.perp() * (width / 2.0);
-        vec![self.start - n, self.end() - n, self.end() + n, self.start + n]
-=======
-    /// How deep each of its treads is: its length shared among them (a tread fewer than its risers).
-    pub fn going(&self) -> f64 {
-        if self.risers > 1 { self.length / f64::from(self.risers - 1) } else { 0.0 }
-    }
-
-    /// Its outline, counter-clockwise.
-    pub fn ring(&self) -> Vec<P2> {
-        let n = self.u.perp() * (self.width / 2.0);
-        vec![self.start - n, self.end() - n, self.end() + n, self.start + n]
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -123,13 +103,7 @@ fn chain(start: P2, angle: f64, width: f64, runs: Vec<(f64, (f64, f64), u32)>, t
     // How wide the run being laid is: the stair's, until a landing gives the next a width of its own.
     let mut width = width;
     for (i, (length, z, risers)) in runs.into_iter().enumerate() {
-<<<<<<< HEAD
-        let run = Run::new(at, u, length, z, risers);
-||||||| 445c3dcfb
-        let run = Run { start: at, u, length, z, risers };
-=======
-        let run = Run { start: at, u, length, z, risers, width };
->>>>>>> bim-par-upstream-moved-s1b
+        let run = Run::new(at, u, length, z, risers, width);
         out.walk.extend([(run.start, z.0), (run.end(), z.1)]);
         out.runs.push(run);
         let Some(&Turn { turn, winders, length: deep, into, balance, width: next_width }) = turns.get(i) else { break };
@@ -382,62 +356,6 @@ fn ccw(ring: Vec<P2>) -> Vec<P2> {
     if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring }
 }
 
-<<<<<<< HEAD
-/// A stair's runs: its risers split at its landings, each run a tread shorter than its risers. A stair by component's are
-/// its runs as drawn, climbing one after the other, with its sketched landings at the top of the run before each.
-pub fn stair(m: &Model, st: &Stair) -> Layout {
-    let (n, each, _) = m.flight(st);
-    let base = m.elevation(st.level);
-    if !st.flights.is_empty() {
-        let mut out = Layout { runs: Vec::new(), pads: Vec::new(), walk: Vec::new(), width: st.width };
-        let mut up = 0u32;
-        for (k, r) in st.flights.iter().enumerate() {
-            let z = (base + f64::from(up) * each, base + f64::from(up + r.risers) * each);
-            up += r.risers;
-            let u = if r.start.dist(r.end) > 1e-9 { (r.end - r.start).unit() } else { heading(st.angle) };
-            let run = Run { width: Some(r.width), ..Run::new(r.start, u, r.start.dist(r.end), z, r.risers) };
-            out.walk.extend([(run.start, z.0), (run.end(), z.1)]);
-            out.runs.push(run);
-            if let Some(ring) = st.sketched.get(k) {
-                out.pads.push(Pad { ring: ccw(ring.clone()), z: z.1 });
-                if ring.len() >= 3 {
-                    let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len() as f64);
-                    out.walk.push((c, z.1));
-                }
-            }
-        }
-        return out;
-    }
-    let mut breaks: Vec<u32> = vec![0];
-    breaks.extend(st.landings.iter().map(|l| (l.at.max(0.0).min(f64::from(n))) as u32));
-    breaks.push(n);
-    let runs = breaks
-        .windows(2)
-        .filter_map(|w| match *w {
-            [a, b] => Some((
-                f64::from(b.saturating_sub(a).saturating_sub(1)) * st.tread,
-                (base + f64::from(a) * each, base + f64::from(b) * each),
-                b.saturating_sub(a),
-            )),
-            _ => None,
-||||||| 445c3dcfb
-/// A stair's runs: its risers split at its landings, each run a tread shorter than its risers.
-pub fn stair(m: &Model, st: &Stair) -> Layout {
-    let (n, each, _) = m.flight(st);
-    let base = m.elevation(st.level);
-    let mut breaks: Vec<u32> = vec![0];
-    breaks.extend(st.landings.iter().map(|l| (l.at.max(0.0).min(f64::from(n))) as u32));
-    breaks.push(n);
-    let runs = breaks
-        .windows(2)
-        .filter_map(|w| match *w {
-            [a, b] => Some((
-                f64::from(b.saturating_sub(a).saturating_sub(1)) * st.tread,
-                (base + f64::from(a) * each, base + f64::from(b) * each),
-                b.saturating_sub(a),
-            )),
-            _ => None,
-=======
 /// A segment of the middle line of a stair drawn along a path: from `a` to `b`, straight or round `arc`'s centre.
 #[derive(Clone, Copy, Debug)]
 struct Piece {
@@ -505,7 +423,6 @@ fn pieces(st: &Stair) -> Vec<Piece> {
                 let chord = (b - a).unit();
                 (rot(chord, -seg.arc / 2.0), rot(chord, seg.arc / 2.0))
             })
->>>>>>> bim-par-upstream-moved-s1b
         })
         .collect();
     let way = |i: usize| ways.get(i).copied().flatten();
@@ -880,7 +797,7 @@ fn pathed(st: &Stair, n: u32, each: f64, base: f64, goings: Goings) -> Layout {
         let top = z + f64::from(risers) * each;
         let end = match p.arc {
             None => {
-                let run = Run { start, u: p.dir(0.0), length: f64::from(risers.saturating_sub(1)) * going, z: (z, top), risers, width: w };
+                let run = Run::new(start, p.dir(0.0), f64::from(risers.saturating_sub(1)) * going, (z, top), risers, w);
                 if !out.runs.is_empty() {
                     out.turns.push(since);
                 }
@@ -948,6 +865,81 @@ fn pathed(st: &Stair, n: u32, each: f64, base: f64, goings: Goings) -> Layout {
     let z = base + f64::from(below) * each;
     flush(&mut out, &mut group, &mut since, z);
     out
+}
+
+/// A stair by component: its runs as drawn, each of its own width and number of risers, one after the other; and its
+/// sketched landings, each at the top of the run before it, the walk line through its middle.
+fn by_runs(st: &Stair, each: f64, base: f64) -> Layout {
+    let mut out = Layout {
+        runs: Vec::new(),
+        pads: Vec::new(),
+        walk: Vec::new(),
+        width: st.width,
+        winders: 0,
+        turns: Vec::new(),
+        nosings: Vec::new(),
+    };
+    let mut up = 0u32;
+    for (k, r) in st.flights.iter().enumerate() {
+        let top = up.saturating_add(r.risers);
+        let z = (base + f64::from(up) * each, base + f64::from(top) * each);
+        up = top;
+        let u = if r.start.dist(r.end) > 1e-9 { (r.end - r.start).unit() } else { heading(st.angle) };
+        let run = Run::new(r.start, u, r.start.dist(r.end), z, r.risers, r.width);
+        out.walk.extend([(run.start, z.0), (run.end(), z.1)]);
+        out.runs.push(run);
+        let landing = st.sketched.get(k);
+        if k + 1 < st.flights.len() {
+            out.turns.push(usize::from(landing.is_some()));
+        }
+        if let Some(ring) = landing {
+            out.pads.push(Pad { ring: ccw(ring.clone()), z: z.1, tread: false });
+            if ring.len() >= 3 {
+                let c = ring.iter().fold(P2(0.0, 0.0), |a, q| a + *q) * (1.0 / ring.len() as f64);
+                out.walk.push((c, z.1));
+            }
+        }
+    }
+    out
+}
+
+/// The runs of a stair by component as the steps of one drawn by hand: each run's risers evenly from its start to its end,
+/// the last one's outline the landing after it. None for a stair of no `flights`.
+pub fn steps_of(st: &Stair) -> Vec<crate::model::SketchStep> {
+    if st.flights.is_empty() {
+        return Vec::new();
+    }
+    // In plan alone: its heights are nothing here.
+    let l = laid(st, &[], 0, 1.0, 0.0, Goings::fixed(st.tread));
+    let mut out: Vec<crate::model::SketchStep> = Vec::new();
+    for (i, run) in l.runs.iter().enumerate() {
+        let half = run.u.perp() * (run.width / 2.0);
+        out.extend((0..run.risers).map(|k| {
+            let at = run.start + run.u * (f64::from(k) * run.going());
+            crate::model::SketchStep { riser: [at + half, at - half], outline: Vec::new() }
+        }));
+        if let (Some(last), Some(pad)) = (out.last_mut(), l.pads.get(i)) {
+            last.outline = pad.ring.clone();
+        }
+    }
+    out
+}
+
+/// Whether a stair by component is that alone: its `flights` and their `sketched` landings lay it out, so it has none of
+/// what lays out the other kinds.
+pub fn check(who: &str, st: &Stair) -> Result<(), String> {
+    let others = [
+        ("path", !st.path.is_empty()),
+        ("sketch", !st.sketch.is_empty()),
+        ("spiral", st.spiral.is_some()),
+        ("landings", !st.landings.is_empty()),
+    ];
+    match others.iter().find(|(_, given)| *given) {
+        Some((what, _)) if !st.flights.is_empty() => {
+            Err(format!("{who}: a stair by its runs has no `{what}`: its `flights`, and its `sketched` landings between them, lay it out"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// A stair drawn by hand: no runs, a tread after each riser but the last, each a riser above the one before: its own
@@ -1031,6 +1023,10 @@ pub fn as_sketch(m: &Model, st: &Stair) -> Option<Vec<crate::model::SketchStep>>
     use crate::model::SketchStep;
     if !st.sketch.is_empty() {
         return None;
+    }
+    if !st.flights.is_empty() {
+        let steps = steps_of(st);
+        return (steps.len() >= 2).then_some(steps);
     }
     // A spiral: each tread with the riser before it, the edge it shares with the tread below (the first, its edge at
     // the foot), and the last riser, the top tread's riser turned on by one tread.
@@ -1183,7 +1179,8 @@ fn spiral(st: &Stair, sp: crate::model::Spiral, n: u32, each: f64, base: f64) ->
     out
 }
 
-/// A stair's runs: its risers split at its landings, each run a tread shorter than its risers.
+/// A stair's runs: its risers split at its landings, each run a tread shorter than its risers. A stair by component's are
+/// its runs as drawn, climbing one after the other, with its sketched landings at the top of the run before each.
 pub fn stair(m: &Model, st: &Stair) -> Layout {
     let mut all = storeys(m, st).into_iter().map(|(_, l)| l);
     let Some(mut out) = all.next() else { return first(m, st) };
@@ -1360,6 +1357,9 @@ pub fn landing_edges(m: &Model, st: &Stair) -> Vec<(u32, i64, P2)> {
 }
 
 fn unmoved(st: &Stair, landings: &[crate::model::Landing], n: u32, each: f64, base: f64, goings: Goings) -> Layout {
+    if !st.flights.is_empty() {
+        return by_runs(st, each, base);
+    }
     if !st.path.is_empty() {
         return pathed(st, n, each, base, goings);
     }
@@ -1404,9 +1404,27 @@ fn unmoved(st: &Stair, landings: &[crate::model::Landing], n: u32, each: f64, ba
 }
 
 /// `st` climbing the other way: its first riser where its top was, its runs, landings and winders the same ones met in
-/// the other order, its top where its foot was. None for a stair with no run.
+/// the other order, its top where its foot was. None for a stair with no run, and for one by component with a landing
+/// after some of its runs alone, which can't be told from its other end.
 pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     let (n, _, _) = m.flight(st);
+    if !st.flights.is_empty() {
+        // Each run from where it ended to where it began, the landings between them as they are laid out.
+        let mut landings: Vec<Vec<P2>> = first(m, st).pads.into_iter().filter(|p| !p.tread).map(|p| p.ring).collect();
+        if !landings.is_empty() && landings.len() + 1 != st.flights.len() {
+            return None;
+        }
+        landings.reverse();
+        let mut out = st.clone();
+        out.flights = st.flights.iter().rev().map(|r| crate::model::StairRun { start: r.end, end: r.start, ..*r }).collect();
+        out.sketched = landings;
+        out.edges.clear();
+        let run = out.flights.first().copied()?;
+        let way = if run.start.dist(run.end) > 1e-9 { run.end - run.start } else { heading(st.angle) * -1.0 };
+        (out.start, out.width) = (run.start, run.width);
+        out.angle = (way.1.atan2(way.0).to_degrees() * 1e9).round() / 1e9;
+        return Some(out);
+    }
     if !st.path.is_empty() {
         // Its path the other way round: each segment back to where it came from, arcs turning the other way, the winders
         // of a corner on the flight that now comes after it.
@@ -1475,7 +1493,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         };
         out.start = top;
         let off = out.foot() - out.start;
-        out.start = crate::commands::micron(out.start - off);
+        out.start = geom::micron(out.start - off);
         return Some(out);
     }
     let last = l.runs.last()?;
@@ -1510,7 +1528,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     // Its line is where it was: `start` is put so the middle of the first riser is the old top's.
     out.start = last.end();
     let off = out.foot() - out.start;
-    out.start = crate::commands::micron(out.start - off);
+    out.start = geom::micron(out.start - off);
     // Its landings met the other way round: their edges as laid out.
     out.edges.clear();
     Some(out)
@@ -1539,6 +1557,10 @@ pub enum Grip {
 /// Where each of a stair's grips is, in plan.
 pub fn grips(m: &Model, st: &Stair) -> Vec<(Grip, P2)> {
     use crate::model::StairLine;
+    // One by component is laid out from its runs: no grip sets those, and it is dragged whole.
+    if !st.flights.is_empty() {
+        return Vec::new();
+    }
     // A stair drawn by hand: its first riser's middle moves it all, and every end of every riser is its own.
     if !st.sketch.is_empty() {
         let mut out = vec![(Grip::Foot, st.sketch.first().map_or(st.start, |s| s.mid()))];
@@ -1822,7 +1844,8 @@ fn along_path(r: &Ramp, base: f64, top: f64) -> Layout {
         points.extend(pts.iter().map(|q| (*q, i)));
     }
     points.dedup_by(|b, a| a.0.dist(b.0) < 1e-6);
-    let mut out = Layout { runs: Vec::new(), pads: Vec::new(), walk: Vec::new(), width: r.width };
+    let mut out =
+        Layout { runs: Vec::new(), pads: Vec::new(), walk: Vec::new(), width: r.width, winders: 0, turns: Vec::new(), nosings: Vec::new() };
     let mut z = base;
     for w in points.windows(2) {
         let [(a, _), (b, piece)] = [w[0], w[1]];
@@ -1836,7 +1859,7 @@ fn along_path(r: &Ramp, base: f64, top: f64) -> Layout {
             0.0
         };
         let u = (b - a).unit();
-        out.runs.push(Run::new(a, u, length, (z, z + up), 0));
+        out.runs.push(Run::new(a, u, length, (z, z + up), 0, r.width));
         z += up;
     }
     // The last run ends at the top exactly, whatever the sums came to.
@@ -2971,5 +2994,110 @@ mod tests {
         let on = chain(P2(0.0, 0.0), 90.0, 1000.0, runs, &[Turn::default()], 0.0);
         assert!(near(on.runs[1].start, P2(0.0, 2000.0)));
         assert_eq!(on.walk.len(), 4);
+    }
+
+    /// A project with a stair of two runs and the landing between them, turning back; `more` over its keys.
+    fn by_component(more: serde_json::Value) -> (Model, crate::model::Id) {
+        let mut m = Model::new("t");
+        let mut stair = serde_json::json!({"level": m.guid(100_000), "height": 1500, "start": [0, 0], "angle": 0, "width": 1000, "riser": 170,
+            "tread": 280, "flights": [{"start": [0, 0], "end": [840, 0], "width": 1000, "risers": 4},
+                {"start": [840, 1300], "end": [-360, 1300], "width": 1200, "risers": 5}],
+            "sketched": [[[840, -500], [1940, -500], [1940, 1900], [840, 1900]]]});
+        for (k, v) in more.as_object().unwrap() {
+            stair[k] = v.clone();
+        }
+        let guid = crate::model::Guid::from_u128(0x1000_0000_0000_4000_8000_0000_0003_0d41);
+        m.elements.insert_as(200_001, guid, Element::Stair(serde_json::from_value(stair).unwrap())).unwrap();
+        (m, 200_001)
+    }
+
+    fn stair_in(m: &Model, id: crate::model::Id) -> &Stair {
+        let Some(Element::Stair(st)) = m.elements.get(id) else { panic!("no stair") };
+        st
+    }
+
+    #[test]
+    fn a_stair_of_flights_draws_as_it_did() {
+        use serde_json::{Value, json};
+        // Every number within what the record was rounded to.
+        fn near(a: &Value, b: &Value) -> bool {
+            match (a, b) {
+                (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| near(p, q)),
+                (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| near(p, q))),
+                _ => a.as_f64().zip(b.as_f64()).is_some_and(|(p, q)| (p - q).abs() <= 1e-4),
+            }
+        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/baseline");
+        let record: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("figures-extra.json")).unwrap()).unwrap();
+        let file = std::fs::File::open(dir.join("saved/ours-32-building.bimcraft.gz")).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(file), &mut text).unwrap();
+        let (m, _) = Model::read(&text).unwrap();
+        let solids = crate::solids::solids(&m);
+        let at = |p: P2| [p.0, p.1];
+        let mut of_flights = 0;
+        for (guid, was) in record["stairs"]["ours-32-building"].as_object().unwrap() {
+            let id = m.elements.id(crate::model::Guid::parse(guid).unwrap()).unwrap();
+            let st = stair_in(&m, id);
+            of_flights += usize::from(!st.flights.is_empty());
+            let l = stair(&m, st);
+            let runs: Vec<Value> = (l.runs.iter())
+                .map(|r| json!({"start": at(r.start), "end": at(r.end()), "width": r.width, "z": [r.z.0, r.z.1], "risers": r.risers}))
+                .collect();
+            let pads: Vec<Value> =
+                l.pads.iter().map(|p| json!({"ring": p.ring.iter().map(|q| at(*q)).collect::<Vec<_>>(), "z": p.z})).collect();
+            let boxes: Vec<[f64; 6]> = (solids.iter().filter(|s| s.owner() == id))
+                .filter_map(|s| crate::solids::bounds(s.corners().into_iter()))
+                .map(|[a, b]| [a[0], a[1], a[2], b[0], b[1], b[2]])
+                .collect();
+            for (what, now) in [("runs", json!(runs)), ("pads", json!(pads)), ("boxes", json!(boxes))] {
+                assert!(near(&was[what], &now), "{guid}, {what}: {} then, {now} now", was[what]);
+            }
+        }
+        assert!(of_flights > 0, "a stair by component among them");
+    }
+
+    #[test]
+    fn flights_beside_a_path_are_refused() {
+        use serde_json::json;
+        let (m, _) = by_component(json!({}));
+        assert_eq!(m.check(), Ok(()));
+        for (what, value) in [
+            ("path", json!([{"to": [840, 0]}])),
+            ("sketch", json!([{"riser": [[0, 500], [0, -500]]}, {"riser": [[280, 500], [280, -500]]}])),
+            ("spiral", json!({"radius": 1500})),
+            ("landings", json!([{"at": 4}])),
+        ] {
+            let (m, _) = by_component(json!({what: value}));
+            let refused = m.check().unwrap_err();
+            assert!(refused.contains("by its runs") && refused.contains(&format!("`{what}`")), "{what}: {refused}");
+        }
+    }
+
+    #[test]
+    fn the_steps_of_flights_are_their_risers_and_the_landing_after_them() {
+        let (m, id) = by_component(serde_json::json!({}));
+        let st = stair_in(&m, id);
+        let steps = steps_of(st);
+        assert_eq!(steps.len(), 9);
+        let near = |a: [P2; 2], b: [P2; 2]| a[0].dist(b[0]) < 1e-9 && a[1].dist(b[1]) < 1e-9;
+        // Left end first, looking up the run.
+        assert!(near(steps[1].riser, [P2(280.0, 500.0), P2(280.0, -500.0)]), "{:?}", steps[1]);
+        assert!(near(steps[5].riser, [P2(540.0, 700.0), P2(540.0, 1900.0)]), "{:?}", steps[5]);
+        let with: Vec<usize> = (0..9).filter(|i| !steps[*i].outline.is_empty()).collect();
+        assert_eq!(with, [3], "the first run's last riser alone");
+        assert_eq!(steps[3].outline, st.sketched[0]);
+        assert_eq!(as_sketch(&m, st), Some(steps));
+    }
+
+    #[test]
+    fn a_stair_of_flights_climbs_the_other_way_and_back() {
+        let (m, id) = by_component(serde_json::json!({}));
+        let st = stair_in(&m, id);
+        let back = flipped(&m, st).unwrap();
+        assert_eq!((back.start, back.angle.abs(), back.width), (P2(-360.0, 1300.0), 0.0, 1200.0));
+        assert_eq!(back.flights.iter().map(|r| r.risers).collect::<Vec<_>>(), [5, 4]);
+        assert_eq!(back.sketched, st.sketched);
+        assert_eq!(flipped(&m, &back).unwrap(), *st);
     }
 }

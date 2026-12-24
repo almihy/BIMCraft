@@ -13,9 +13,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::family::{Frame, Piece};
+use crate::geom::v3::{P3, cross, dot, sub, unit as v3_unit};
 use crate::geom::{self, P2};
 use crate::model::{Component, Element, Guid, Id, MAX_COORD, MAX_TEXT, Model, TOL};
-use crate::view3d::{P3, cross, dot, sub, unit as view3d_unit};
 use crate::walls::{self, Axis};
 
 /// How far apart two numbers of a derived place may be and still be the same, mm.
@@ -402,7 +402,7 @@ impl Model {
             }
         };
         let plane = if face == FaceRole::Top { piece.2 } else { piece.1 };
-        let up = view3d_unit([-plane.g.0, -plane.g.1, 1.0]);
+        let up = v3_unit([-plane.g.0, -plane.g.1, 1.0]);
         let normal = if face == FaceRole::Top { up } else { up.map(|v| -v) };
         Some(HostAt { point: [q.0, q.1, plane.at(q)], normal, across: None, on })
     }
@@ -469,9 +469,9 @@ impl Model {
         match self.elements.get(id)? {
             Element::Wall(w) => {
                 let axis = Axis::of(w);
-                wall_side(view3d_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
+                wall_side(v3_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
             }
-            e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(v3_unit(normal)),
             _ => None,
         }
     }
@@ -584,7 +584,8 @@ impl Model {
     }
 
     /// Each component of `found` put in place.
-    pub(crate) fn settle(&mut self, found: Vec<(Id, Component)>) {
+    #[doc(hidden)]
+    pub fn settle(&mut self, found: Vec<(Id, Component)>) {
         for (id, c) in found {
             if let Some(Element::Component(old)) = self.elements.get_mut(id) {
                 *old = c;
@@ -594,7 +595,8 @@ impl Model {
 
     /// What [`Model::settle_hosts`] changes: each component, as it is to be. What a command changed is looked into, what
     /// points at it, and what a wall, a floor, a ceiling or a roof among those hosts (a level moved moves its walls' faces).
-    pub(crate) fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
+    #[doc(hidden)]
+    pub fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
         let lookup = self.lookup();
         let candidates: Vec<Id> = match before.map(|b| self.changed_since(b)) {
             Some(crate::ids::Changed::Ids(ids)) => {
