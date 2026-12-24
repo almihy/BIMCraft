@@ -2574,9 +2574,15 @@ impl BimApp {
             Tool::Round(DimKind::ArcLength, picked) => picked.first().and_then(|arc| {
                 d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::dims::arc_point(&model, arc, *id, view.mm(q), near).is_some())
             }),
-            // What an elevation would look at: a straight wall, a line, a slab's edge, the project's or a link's.
+            // What an elevation would turn to: a straight wall first, else a line or a slab's edge the pointer is near. In the
+            // middle of a slab there is none, and it looks at the building.
             Tool::Elevation => {
-                d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::elevation::reference(&model, *id, view.mm(q)).is_some())
+                let (at, reach) = (view.mm(q), f64::from(PICK) / view.scale);
+                let near = |id: &Id| {
+                    bimcraft_core::elevation::reference(&model, *id, at)
+                        .is_some_and(|(a, b)| model.wall(*id).is_some() || geom::dist_to_segment(at, a, b) <= reach)
+                };
+                d.pick_all(q, PICK).into_iter().filter(near).min_by_key(|id| model.wall(*id).is_none())
             }
             // What a spot elevation would read.
             Tool::Spot => model.spot_host(level, view.mm(q)),
@@ -3333,17 +3339,14 @@ impl BimApp {
                 self.run("room", p);
             }
             Tool::Level => {}
-            Tool::Elevation => match hovered {
-                Some(id) => {
-                    self.run("elevation", json!({"on": id, "at": point(round(v.mm(at)))}));
+            // Turned to the wall or the line it is clicked at; clicked away from any, to the building, from the side it is on.
+            Tool::Elevation => {
+                let mut p = json!({"at": point(round(v.mm(at)))});
+                if let Some(id) = hovered {
+                    p["on"] = json!(id);
                 }
-                None => {
-                    self.status = Status {
-                        text: t("Click a straight wall, a line or a slab's edge for the elevation to look at.").into(),
-                        error: false,
-                    }
-                }
-            },
+                self.run("elevation", p);
+            }
             Tool::Wall(_) if self.shape() == draw::Shape::Fillet => {
                 let picked = hovered.filter(|id| m.wall(*id).is_some());
                 self.fillet_pick(picked.map(draw::Picked::Element), v.mm(at));
@@ -6051,6 +6054,19 @@ impl BimApp {
                         mark: None,
                         graphics: Default::default(),
                     }));
+                } else if let Some(f) = m.facing_from(at)
+                    && let Some((start, end)) = m.elevation_line(f, Some(at))
+                {
+                    sketched(&Element::Elevation(Section {
+                        name: m.free_view_name(m.language.word(f.name()), false),
+                        start,
+                        end,
+                        depth: None,
+                        crop: None,
+                        reference: None,
+                        mark: None,
+                        graphics: Default::default(),
+                    }));
                 }
                 return;
             }
@@ -7072,6 +7088,38 @@ mod tests {
         let off = ends(app);
         assert!(off[0].dist(P2(-1340.0, -710.0)) < 1.0, "off, the pointer's own place: {off:?}");
         assert!(off[1].dist(P2(920.0, 2360.0)) < 0.01, "off, the nearest 10 mm: {off:?}");
+    }
+
+    #[test]
+    fn the_elevation_tool_places_a_mark_wherever_it_is_clicked() {
+        let mut h = app(concat!(
+            "wall {\"points\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], \"closed\": true}\n",
+            "floor {\"boundary\": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]]}"
+        ));
+        h.state_mut().tool = Tool::Elevation;
+        h.run();
+        // Beside the building; on its north wall, on the outer half; and inside, on the floor, away from its edges.
+        for at in [P2(4000.0, 9000.0), P2(6000.0, 6050.0), P2(4000.0, 2000.0)] {
+            let pos = h.state().screen(at);
+            h.hover_at(pos);
+            h.run();
+            for pressed in [true, false] {
+                h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            }
+            h.run();
+        }
+        let m = Arc::clone(&h.state().session.model);
+        let made: Vec<&Section> =
+            m.elements.iter().filter_map(|(_, e)| if let Element::Elevation(v) = e { Some(v) } else { None }).collect();
+        let [beside, wall, inside] = made.as_slice() else { panic!("a mark for each click: {made:?}") };
+        let middle = |v: &Section| (v.start + v.end) * 0.5;
+        let looks = |v: &Section, way: P2| v.looking().dist(way) < 1e-6;
+        assert!(beside.name == "North" && beside.reference.is_none() && looks(beside, P2(0.0, -1.0)), "{beside:?}");
+        assert!((middle(beside).1 - 9000.0).abs() < 60.0, "through the click: {beside:?}");
+        assert!(wall.reference.is_some() && looks(wall, P2(0.0, -1.0)), "turned to the wall: {wall:?}");
+        assert!((middle(wall).1 - 7500.0).abs() < 1.0, "1.5 m out from the wall: {wall:?}");
+        assert!(inside.name == "South" && inside.reference.is_none() && looks(inside, P2(0.0, 1.0)), "{inside:?}");
+        assert!((middle(inside).1 - 2000.0).abs() < 60.0, "through the click: {inside:?}");
     }
 
     /// Tab goes through a dimension's segments, where it has more than one, and on to the chain of the wall under it.
