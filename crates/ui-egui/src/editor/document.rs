@@ -985,11 +985,15 @@ impl BimApp {
                                 d.get_temp_mut_or_insert_with(UiId::new(PLANE_NAMING), || (g, before.clone()));
                             });
                         }
-                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo.
+                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo. Another plane
+                        // clicked in the view meanwhile has this field now: the note is of the one before, and waits for the next frame.
                         if r.lost_focus() {
-                            typed = ui
-                                .data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)))
-                                .map(|(_, was)| (was, p.name.clone()));
+                            typed = ui.data_mut(|d| {
+                                let id = UiId::new(PLANE_NAMING);
+                                let (_, was) = d.get_temp::<(bimcraft_core::ids::Guid, String)>(id).filter(|(of, _)| *of == g)?;
+                                d.remove_temp::<(bimcraft_core::ids::Guid, String)>(id);
+                                Some((was, p.name.clone()))
+                            });
                         }
                     }
                     ui.end_row();

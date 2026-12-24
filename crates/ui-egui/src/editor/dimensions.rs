@@ -732,8 +732,13 @@ impl FamilyEditor {
     /// Edits a drag or Align worked out, made to the draft: planes moved along their normals, extrusion ends given numbers, a
     /// label's parameter given its new value in the type previewed (an instance parameter's, its default).
     pub(crate) fn apply_edits(&mut self, mut edits: Vec<Edit>) {
-        // The parameters first: where a plane is told to stand is read with the values it will have.
-        edits.sort_by_key(|e| !matches!(e, Edit::Parameter(..)));
+        // The parameters first: where a plane is told to stand is read with the values it will have. Then the planes in the order
+        // they are placed in, as a place may read a plane before it; the rest as they came.
+        edits.sort_by_key(|e| match e {
+            Edit::Parameter(..) => (0, 0),
+            Edit::Plane(g, _) => (1, self.planes.iter().position(|p| p.guid == *g).unwrap_or_default()),
+            _ => (2, 0),
+        });
         let mut values = None;
         for e in edits {
             match e {

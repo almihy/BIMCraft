@@ -1053,14 +1053,20 @@ impl FamilyEditor {
     }
 }
 
-/// What is wrong with family `now` that was not with `was`, what it was before a change: a change is refused for these alone, so
-/// one with an old fault elsewhere can still be worked on. A fault names a dimension by its place in the list, so `was` is read
-/// without the dimensions the change took away; and as `now` is, told or not why they can't hold.
-pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
-    let any = |_: &str| true;
+/// Family `was` of before a change, to compare its faults with those of `now`: without the dimensions the change took away, as a
+/// fault names some of them only, by their places in the list; and as `now` is, told or not why they can't hold.
+fn comparable(was: &Family, now: &Family) -> Family {
     let mut was = was.clone();
     was.dimensions.retain(|d| d.guid.is_nil() || now.dimensions.iter().any(|n| n.guid == d.guid));
     was.unsolved.clone_from(&now.unsolved);
+    was
+}
+
+/// What is wrong with family `now` that was not with `was`, what it was before a change: a change is refused for these alone, so
+/// one with an old fault elsewhere can still be worked on.
+pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
+    let any = |_: &str| true;
+    let was = comparable(was, now);
     let mut old = was.faults(&any);
     let mut new: Vec<String> = now
         .faults(&any)
@@ -1089,13 +1095,14 @@ pub(crate) fn unheld_before(
     params: &BTreeMap<String, Value>,
     e: &bimcraft_core::family::constraints::Unsat,
 ) -> bool {
+    let was = comparable(was, now);
     let Ok(values) = was.values(name, params) else { return false };
     let Err(before) = was.solve(&values) else { return false };
     if e.dims.is_empty() {
         return before.message == e.message;
     }
     let named = |f: &Family, dims: &[usize]| dims.iter().filter_map(|i| f.dimensions.get(*i).map(|d| d.guid)).collect::<Vec<_>>();
-    let before = named(was, &before.dims);
+    let before = named(&was, &before.dims);
     named(now, &e.dims).iter().all(|g| before.contains(g))
 }
 
@@ -2370,6 +2377,18 @@ mod tests {
         other.sketch.as_mut().unwrap().unlocked = vec![gone];
         other.finish_form_sketch(units).unwrap();
         assert!(other.sketch.is_none() && other.dimensions.len() == 2);
+        // Three that contradict, the first taken off: the third is named only now, and could not hold before either.
+        let mut f = contradictory();
+        f.planes_in_order = false;
+        let mut third = f.dimensions[1].clone();
+        third.guid = gone;
+        third.locked[0].length = 700.0;
+        f.dimensions.push(third);
+        let mut other = FamilyEditor::of("Old", &f);
+        other.edit_form_sketch(0).unwrap();
+        other.sketch.as_mut().unwrap().unlocked = vec![f.dimensions[0].guid];
+        other.finish_form_sketch(units).unwrap();
+        assert!(other.sketch.is_none() && other.dimensions.len() == 2);
         // The lock of the other pair holds; a second one of them at another length can't, and is this Finish's own fault.
         let lock = |n: u32, length: f64| -> bimcraft_core::family::FamilyDimension {
             let g = |k: u32| json!({"plane": format!("6f1c2a3b-4d5e-4f60-8a72-00000000000{k}")});
@@ -2464,6 +2483,22 @@ mod tests {
         assert!((ed.planes[side].start[0] - 550.0).abs() < 1e-6 && (ed.planes[side].end[0] - 550.0).abs() < 1e-6);
         ed.apply_edits(vec![Edit::Plane(guid, 560.0 * way)]);
         assert_eq!(ed.planes[side].place, Some(Expr::Formula("(Width / 2) + 10".into())));
+    }
+
+    #[test]
+    fn a_plane_placed_by_another_keeps_its_place_when_both_move() {
+        use bimcraft_core::family::constraints::Edit;
+        let mut f = held();
+        f.dimensions.clear();
+        f.planes.swap(0, 1);
+        f.planes[1].place = Some(Expr::Formula("ref(Face) + 350".into()));
+        let mut ed = FamilyEditor::of("Held", &f);
+        let at = |ed: &FamilyEditor, i: usize, to: f64| Edit::Plane(ed.planes[i].guid, to * ed.planes[i].frame().z.iter().sum::<f64>());
+        // Told in the dimensions' order, the plane that reads the other first.
+        let edits = vec![at(&ed, 1, 500.0), at(&ed, 0, 150.0)];
+        ed.apply_edits(edits);
+        assert_eq!(ed.planes[1].place, Some(Expr::Formula("ref(Face) + 350".into())));
+        assert!((ed.planes[0].start[1] - 150.0).abs() < 1e-6 && (ed.planes[1].start[0] - 500.0).abs() < 1e-6);
     }
 
     #[test]
