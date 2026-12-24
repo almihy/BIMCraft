@@ -599,6 +599,7 @@ impl Model {
     /// The existing ground a graded region was copied from, as a toposolid (as what excavates it cuts it), the model it is
     /// in, and the move that takes its points into this model (a link's place and turn): none when it isn't there (deleted,
     /// or its link not loaded).
+    #[allow(clippy::type_complexity)]
     pub fn graded_source(&self, g: &GradedFrom) -> Option<(Floor, &Model, Box<dyn Fn(P2) -> P2>)> {
         match g.link {
             None => match self.elements.get(g.toposolid) {

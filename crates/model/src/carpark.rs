@@ -599,7 +599,7 @@ pub fn run(m: &Model, park: Id) -> Option<Laid> {
     let mut free: BTreeMap<String, Vec<Id>> = BTreeMap::new();
     for (id, placed) in &r.replace {
         // Where and how, but not its number: a bay that comes back where it was keeps its id.
-        let at: String = placed.rsplitn(2, ',').nth(1).unwrap_or(placed).to_string();
+        let at: String = placed.rsplit_once(',').map_or(placed.as_str(), |x| x.0).to_string();
         free.entry(at).or_default().push(*id);
     }
     let mut reused: BTreeSet<Id> = BTreeSet::new();
@@ -639,7 +639,7 @@ pub fn run(m: &Model, park: Id) -> Option<Laid> {
             };
             let placed = placed_of(m.language, &c);
             c.params.insert(PLACED.into(), json!(placed));
-            let at_key = placed.rsplitn(2, ',').nth(1).unwrap_or(&placed).to_string();
+            let at_key = placed.rsplit_once(',').map_or(placed.as_str(), |x| x.0).to_string();
             let id = free.get_mut(&at_key).and_then(Vec::pop);
             if let Some(id) = id {
                 reused.insert(id);
@@ -828,7 +828,7 @@ pub fn keep(m: &Model, before: &Model) -> Vec<Update> {
         }
         if let Some(Element::Component(c)) = before.elements.get(*id)
             && let Some(by) = by_of(&c.params)
-            && c.params.get(PLACED).is_some()
+            && c.params.contains_key(PLACED)
         {
             removed.entry(by.to_string()).or_default().push(c.at);
         }
@@ -1093,6 +1093,7 @@ fn bay_type(m: &mut Model, base: &str, w: f64, d: f64, a: f64) -> Option<(String
     Some((family, name))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bay_element(
     m: &mut Model,
     s: &crate::masterplan::Site,

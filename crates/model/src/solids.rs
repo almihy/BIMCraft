@@ -231,7 +231,6 @@ impl PreparedSolids {
     }
 
     #[doc(hidden)]
-
     pub fn painted(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = Solid> {
         let (owned, cached) = self.slices(range);
         owned.iter().cloned().chain(cached.iter().map(Prepared::painted))

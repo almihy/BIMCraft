@@ -133,6 +133,7 @@ impl Session {
 
 /// Keeps `text` waiting under `key` (which `what` names, if it is given up on), `tried` times offered again so far, unless the queue
 /// would hold too much: then it is named in `gave_up`. `bytes` is what the queues hold together, kept up to date.
+#[allow(clippy::too_many_arguments)]
 fn hold<K: Ord>(
     map: &mut BTreeMap<K, Wait>,
     key: K,

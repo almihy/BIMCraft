@@ -628,6 +628,8 @@ impl Canvas {
     }
 
     /// Shows view `level` with its middle at `cx`, `cy` and `scale` pixels a millimetre: following someone in Co-Work.
+    // Only the live-sharing window calls it, which this build leaves out (`cowork_off.rs`).
+    #[allow(dead_code)]
     pub(crate) fn set_view(&mut self, level: Id, cx: f64, cy: f64, scale: f64) {
         self.cams.insert(level, Camera { scale, cx, cy });
     }
