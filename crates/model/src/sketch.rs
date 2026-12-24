@@ -723,7 +723,7 @@ impl Model {
         };
         let mut nested = NestedEdits::new(self, before);
         for (id, e) in changed {
-            nested.check(&given, id, e)?;
+            nested.check(id, e)?;
             if let Element::PropertyLine(pl) = e {
                 self.check_property_edit(before, &given, id, pl, &mut work)?;
                 continue;
@@ -853,9 +853,9 @@ impl<'a> NestedEdits<'a> {
     }
 
     /// Refused where the nested parts of element `id`, `e`, don't build at its values and do at its type's own. One that builds
-    /// what it did before the command is let by; so is one whose nested parts didn't build before it, and a copy of such a one
-    /// among the elements the command was `given`.
-    fn check(&mut self, given: &[Id], id: Id, e: &'a Element) -> Result<(), String> {
+    /// what it did before the command is let by; so is one whose nested parts didn't build before it, and a new one that builds as
+    /// such a one does: a copy, whether it was named itself, came along with its wall or was pasted.
+    fn check(&mut self, id: Id, e: &'a Element) -> Result<(), String> {
         let (now, before) = (self.now, self.before);
         let Some(b) = Built::of(now, e) else { return Ok(()) };
         let Some(f) = now.families.get(b.family).filter(|f| !f.nested_instances.is_empty()) else { return Ok(()) };
@@ -883,15 +883,17 @@ impl<'a> NestedEdits<'a> {
         }
         let let_by = match was {
             Some(w) => Built::of(before, w).is_some_and(|w| self.broken(before, &w).is_some()),
-            None => given
+            None => before
+                .elements
                 .iter()
-                .filter_map(|g| Built::of(before, before.elements.get(*g)?))
-                .any(|w| w.same(&b, f) && self.broken(before, &w).is_some()),
+                .filter_map(|(_, w)| Built::of(before, w))
+                .find(|w| w.same(&b, f))
+                .is_some_and(|w| self.broken(before, &w).is_some()),
         };
         if let_by { Ok(()) } else { Err(format!("{} {id}: {why}", e.category())) }
     }
 
-    /// Why the family `b` builds in `m` doesn't build or draw with its nested parts, in any view; none where it does, has none, or
+    /// Why the family `b` builds in `m` doesn't build with its nested parts, or draw in plan; none where it does, has none, or
     /// its values don't work out.
     fn broken(&mut self, m: &'a Model, b: &Built<'a>) -> Option<String> {
         let f = m.families.get(b.family).filter(|f| !f.nested_instances.is_empty())?;
@@ -899,9 +901,7 @@ impl<'a> NestedEdits<'a> {
         let key = (std::ptr::eq(m, self.now), b.family, b.type_name, serde_json::to_string(&own).ok()?, b.wall.to_bits());
         let build = || {
             let values = f.values_in(b.type_name, b.params, b.wall).ok()?;
-            let views = [SymbolView::Plan, SymbolView::Front, SymbolView::Side];
-            let drawn = |_| views.into_iter().try_for_each(|view| f.marks_view(&values, view, None).map(|_| ()));
-            f.pieces(&values).and_then(drawn).err()
+            f.pieces(&values).and_then(|_| f.marks_view(&values, SymbolView::Plan, None).map(|_| ())).err()
         };
         self.built.entry(key).or_insert_with(build).clone()
     }

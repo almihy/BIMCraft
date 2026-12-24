@@ -16,6 +16,9 @@ use crate::model::{Element, Id, MAX_TEXT, Model};
 /// The project's category, what parameters for it name.
 pub const CATEGORY: &str = "project";
 
+/// What its GUID is worked out from, in every project the same way: whoever makes the information, it is the one element.
+pub(crate) const INFO: &str = "projectinfo";
+
 /// The longest an address is, in characters: a few lines.
 pub const MAX_ADDRESS: usize = 4 * MAX_TEXT;
 
@@ -137,7 +140,7 @@ impl Model {
         if let Some((id, _)) = self.project_info() {
             return id;
         }
-        let (id, guid) = (self.fresh_id(), stable_guid(self.uid, None, "projectinfo"));
+        let (id, guid) = (self.fresh_id(), stable_guid(self.uid, None, INFO));
         let e = Element::ProjectInfo(ProjectInfo::default());
         if self.elements.insert_as(id, guid, e.clone()).is_err() {
             // Another element has that GUID, as only a file made by hand could: one of its own, then.

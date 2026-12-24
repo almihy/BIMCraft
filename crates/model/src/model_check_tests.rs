@@ -181,7 +181,8 @@ fn values_a_nested_part_cannot_be_built_at_are_refused_to_a_command_and_held_in_
     let mut copied = held.clone();
     copied.insert(component(100.0));
     assert_eq!(copied.check_edits(&held, "copy", &json!({"ids": [id]})), Ok(()));
-    assert!(copied.check_edits(&held, "component", &json!({})).is_err(), "a new one is no copy");
+    // Copied along with a wall or pasted, no `ids` name it.
+    assert_eq!(copied.check_edits(&held, "paste", &json!({})), Ok(()));
 
     // Its family changed so that the shelf no longer fits this one: refused, but where it didn't before.
     let mut narrower = cabinet();
