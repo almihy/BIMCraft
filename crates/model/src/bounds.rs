@@ -89,8 +89,7 @@ struct Entry {
 /// dimensions. Material colours do not invalidate boxes. Covers columns/footings,
 /// straight runs and supported component envelopes. Component bounds conservatively
 /// invalidate on any family-map edit without retaining its data; one on a host is
-/// never kept. Unsupported
-/// categories/forms return [`Bounds::Unknown`].
+/// never kept. Unsupported categories/forms return [`Bounds::Unknown`].
 pub struct BoundsCache {
     budget: usize,
     clock: u64,
