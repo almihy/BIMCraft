@@ -31,29 +31,14 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::family::{
-<<<<<<< HEAD
-    Align as LabelAlign, Category, Circle, Connector, Curve, Cut, Expr, Family, Flips, Form, Host, IfcClass, Kind as Holds, Label, Levels,
-    Parameter, Plane, Show, Source, Subcategory, Symbol, SymbolView,
-||||||| 445c3dcfb
-    Align as LabelAlign, Category, Circle, Connector, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label, Parameter, Plane, Symbol,
-=======
     Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
     Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
->>>>>>> bim-par-upstream-moved-s1b
 };
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
-<<<<<<< HEAD
-    Align, CollapsingHeader, Color32, ColorImage, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
-||||||| 445c3dcfb
-    Align, CollapsingHeader, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
-=======
     Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke,
     StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
->>>>>>> bim-par-upstream-moved-s1b
 };
 use serde_json::{Value, json};
 
@@ -82,6 +67,41 @@ fn text_expr(s: &str) -> Expr {
         return Expr::Number(0.0);
     }
     s.parse::<f64>().ok().filter(|x| x.is_finite()).map_or_else(|| Expr::Formula(s.to_string()), Expr::Number)
+}
+
+/// What was typed over `was`: `was` itself while its text is as it was, so a number keeps the decimals its text leaves out.
+fn retyped(was: &Expr, typed: &str) -> Expr {
+    let now = text_expr(typed);
+    if expr_text(&now) == expr_text(was) { was.clone() } else { now }
+}
+
+/// The two of a point, each [`retyped`].
+fn retyped_point(was: &[Expr; 2], typed: &[String; 2]) -> [Expr; 2] {
+    [retyped(&was[0], &typed[0]), retyped(&was[1], &typed[1])]
+}
+
+/// A profile's corners as typed over `was`, each number that reads as it did staying as it was.
+fn retyped_profile(was: &[[Expr; 2]], typed: &str) -> Result<Vec<[Expr; 2]>, String> {
+    let mut now = text_profile(typed)?;
+    for (n, w) in now.iter_mut().flatten().zip(was.iter().flatten()) {
+        if expr_text(n) == expr_text(w) {
+            n.clone_from(w);
+        }
+    }
+    Ok(now)
+}
+
+/// The value `now` was read as, or `was` where that is the same number as typed.
+fn same_number(was: Option<&Value>, now: Value) -> Value {
+    match was {
+        Some(w) if w.as_f64().zip(now.as_f64()).is_some_and(|(a, b)| number_text(a) == number_text(b)) => w.clone(),
+        _ => now,
+    }
+}
+
+/// The ends of a form's axis, as typed; blank for one that has none.
+fn axis_text(f: &Form) -> [String; 4] {
+    f.axis().map_or_else(Default::default, |[a, b]| [expr_text(&a[0]), expr_text(&a[1]), expr_text(&b[0]), expr_text(&b[1])])
 }
 
 /// `s` cut at the commas that aren't inside parentheses: `max(1, 2), 3` is two.
@@ -130,7 +150,8 @@ enum Shape {
 /// A form as typed.
 #[derive(Clone, PartialEq)]
 struct FormText {
-    /// What it was: what the editor doesn't edit (a mesh's triangles) stays as it was.
+    /// What it was: what the editor doesn't edit (a mesh's triangles, its types, its Visibility Settings but by their dialog)
+    /// stays as it was.
     original: Form,
     shape: Shape,
     /// The plane it is drawn on, kept as it was unless a datum is picked.
@@ -144,15 +165,9 @@ struct FormText {
     material: String,
     visible: String,
     void: bool,
-<<<<<<< HEAD
-    /// Its Visibility Settings, as the family has them or the dialog set them; none, never said.
-    show: Option<Show>,
-||||||| 445c3dcfb
-=======
     /// Which form it is while the document is open, whatever its place in the list: what Temporary Hide/Isolate hides it by
     /// (`temp_hide.rs`). Given when it is made, never saved.
     tag: u64,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The last form's `tag`.
@@ -176,8 +191,7 @@ impl FormText {
             l.guid = bimcraft_core::ids::Guid::new();
         }
         let f = &f;
-        let axis =
-            f.axis().map_or_else(Default::default, |[a, b]| [expr_text(&a[0]), expr_text(&a[1]), expr_text(&b[0]), expr_text(&b[1])]);
+        let axis = axis_text(f);
         let round = f.circle();
         let circle =
             round.as_ref().map_or_else(Default::default, |c| [expr_text(&c.centre[0]), expr_text(&c.centre[1]), expr_text(&c.radius)]);
@@ -201,12 +215,7 @@ impl FormText {
             material: f.material.clone(),
             visible: f.visible.as_ref().map(expr_text).unwrap_or_default(),
             void: f.void,
-<<<<<<< HEAD
-            show: f.show,
-||||||| 445c3dcfb
-=======
             tag: TAGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -218,30 +227,25 @@ impl FormText {
         FormText { profile, to: "1000".into(), axis: ["0".into(), "0".into(), "0".into(), "1".into()], ..FormText::of(&Form::default()) }
     }
 
-    /// Whether what it's made of is kept as it came (a file's triangles, a blend's two profiles, a sweep's path): the editor
-    /// edits only its material, visibility and void.
+    /// Whether what it's made of is kept as it came (a file's triangles, a sweep along a path in space, Revit's own result): the
+    /// editor shows it, and edits only its material, visibility and void.
     fn mesh(&self) -> bool {
         let f = &self.original;
-        !f.mesh.is_empty() || !f.path.is_empty() || !f.top.is_empty()
+        !f.mesh.is_empty() || f.path3d.is_some() || f.snapshot
     }
 
     /// What it says it is, for its heading.
     fn describe(&self) -> String {
-<<<<<<< HEAD
-        let f = &self.original;
-||||||| 445c3dcfb
-=======
         use bimcraft_core::family::forms::FormKind;
->>>>>>> bim-par-upstream-moved-s1b
+        let f = &self.original;
         let what = match (self.mesh(), self.shape, self.revolve) {
-            _ if !f.path.is_empty() && !f.section_end.is_empty() => t("Swept Blend"),
-            _ if !f.path.is_empty() => t("Sweep"),
-            _ if !f.top.is_empty() => t("Blend"),
+            _ if f.path3d.as_ref().is_some_and(|p| !p.section_end.is_empty()) => t("Swept Blend"),
+            _ if f.path3d.is_some() => t("Sweep"),
             (true, _, _) if f.snapshot => t("As in Revit"),
             (true, _, _) => t("Mesh"),
-            _ if self.original.kind() == FormKind::Blend => t("Blend"),
-            _ if self.original.kind() == FormKind::Sweep => t("Sweep"),
-            _ if self.original.kind() == FormKind::SweptBlend => t("Swept Blend"),
+            _ if f.kind() == FormKind::Blend => t("Blend"),
+            _ if f.kind() == FormKind::Sweep => t("Sweep"),
+            _ if f.kind() == FormKind::SweptBlend => t("Swept Blend"),
             (_, Shape::Circle, true) => t("Revolved Circle"),
             (_, Shape::Circle, false) => t("Cylinder"),
             (_, Shape::Profile | Shape::Sketch, true) => t("Revolve"),
@@ -255,26 +259,36 @@ impl FormText {
         f.material = self.material.trim().to_string();
         f.visible = (!self.visible.trim().is_empty()).then(|| text_expr(&self.visible));
         f.void = self.void;
-        f.show = self.show;
         if self.mesh() {
             return Ok(f);
         }
-        (f.host, f.from, f.to) = (self.host, text_expr(&self.from), text_expr(&self.to));
-        // The typed corners or circle: the sketch's lines again, each keeping its id and GUID by place.
+        (f.host, f.from, f.to) = (self.host, retyped(&f.from, &self.from), retyped(&f.to, &self.to));
+        // The typed corners or circle: the sketch's lines again, each keeping its id and GUID by place; as they were, the
+        // sketch stays as it is.
         match self.shape {
-            Shape::Profile => f.set_corners(&text_profile(&self.profile)?),
+            Shape::Profile => {
+                let was = f.corners();
+                let now = retyped_profile(was.as_deref().unwrap_or_default(), &self.profile)?;
+                if was.as_ref() != Some(&now) {
+                    f.set_corners(&now);
+                }
+            }
             Shape::Circle => {
-                f.set_circle(&Circle {
-                    centre: [text_expr(&self.circle[0]), text_expr(&self.circle[1])],
-                    radius: text_expr(&self.circle[2]),
-                });
+                let was = f.circle();
+                let round = was.clone().unwrap_or_default();
+                let [x, y, r] = &self.circle;
+                let now =
+                    Circle { centre: [retyped(&round.centre[0], x), retyped(&round.centre[1], y)], radius: retyped(&round.radius, r) };
+                if was.as_ref() != Some(&now) {
+                    f.set_circle(&now);
+                }
             }
             Shape::Sketch => {}
         }
-        let a = &self.axis;
-        let axis = self.revolve.then(|| [[text_expr(&a[0]), text_expr(&a[1])], [text_expr(&a[2]), text_expr(&a[3])]]);
         // Unchanged, the axis line stays as it is (its formulas, where sketch mode put it).
-        if axis != f.axis() {
+        if self.revolve != f.revolves() || (self.revolve && self.axis != axis_text(&f)) {
+            let a = &self.axis;
+            let axis = self.revolve.then(|| [[text_expr(&a[0]), text_expr(&a[1])], [text_expr(&a[2]), text_expr(&a[3])]]);
             f.set_axis(axis.as_ref());
         }
         Ok(f)
@@ -284,16 +298,13 @@ impl FormText {
 /// A parameter as typed.
 #[derive(Clone, PartialEq)]
 struct ParamText {
-    /// What it was, whose group, shared GUID, reporting and `of` the editor keeps as they are.
+    /// What it was, whose group, unit, shared GUID, reporting and `of` the editor keeps as they are.
     original: Parameter,
     name: String,
     kind: Holds,
     instance: bool,
     value: String,
     formula: String,
-    /// Its display unit and its group, as the family has them: kept as they are.
-    unit: Option<String>,
-    group: Option<String>,
 }
 
 /// The name a parameter's kind goes by.
@@ -304,17 +315,12 @@ pub(crate) fn kind_name(k: Holds) -> &'static str {
         Holds::Angle => "Angle",
         Holds::YesNo => msg!("Yes/No"),
         Holds::Material => "Material",
-<<<<<<< HEAD
-        Holds::Text => "Text",
-||||||| 445c3dcfb
-=======
         Holds::Text => msg!("Text"),
         Holds::Integer => msg!("Integer"),
         Holds::Area => msg!("Area"),
         Holds::Volume => msg!("Volume"),
         Holds::Url => msg!("URL"),
         Holds::FamilyType => msg!("Family Type"),
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -350,13 +356,7 @@ fn text_value(kind: Holds, s: &str, who: &str) -> Result<Option<Value>, String> 
         return Ok(None);
     }
     Ok(Some(match kind {
-<<<<<<< HEAD
-        Holds::Material | Holds::Text => json!(s),
-||||||| 445c3dcfb
-        Holds::Material => json!(s),
-=======
         Holds::Material | Holds::Text | Holds::Url | Holds::FamilyType => json!(s),
->>>>>>> bim-par-upstream-moved-s1b
         Holds::YesNo => json!(matches!(s, "1" | "true" | "yes" | "Yes")),
         Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
             json!(s.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| tf("{}: `{}` isn't a number", &[who, s]))?)
@@ -373,42 +373,21 @@ impl ParamText {
             instance: p.instance,
             value: value_text(p.kind, &p.value),
             formula: p.formula.clone().unwrap_or_default(),
-            unit: p.unit.clone(),
-            group: p.group.clone(),
         }
     }
 
     fn parameter(&self) -> Result<Parameter, String> {
         let formula = Some(self.formula.trim().to_string()).filter(|f| !f.is_empty());
-        // A formula's parameter with nothing typed holds none of its own, as a family file may give it.
         let value = text_value(self.kind, &self.value, &self.name)?.unwrap_or(match self.kind {
-<<<<<<< HEAD
-            _ if formula.is_some() => Value::Null,
-            Holds::Material | Holds::Text => json!(""),
-||||||| 445c3dcfb
-            Holds::Material => json!(""),
-=======
+            // A formula's parameter with nothing typed holds none of its own, as a family file may give it.
+            _ if formula.is_some() && self.original.value != json!("") => Value::Null,
             Holds::Material | Holds::Text | Holds::Url => json!(""),
             Holds::FamilyType => Value::Null,
->>>>>>> bim-par-upstream-moved-s1b
             Holds::YesNo => json!(false),
             _ => json!(0.0),
         });
-<<<<<<< HEAD
-        Ok(Parameter {
-            name: self.name.trim().to_string(),
-            kind: self.kind,
-            instance: self.instance,
-            value,
-            formula,
-            unit: self.unit.clone(),
-            group: self.group.clone(),
-        })
-||||||| 445c3dcfb
-        let formula = Some(self.formula.trim().to_string()).filter(|f| !f.is_empty());
-        Ok(Parameter { name: self.name.trim().to_string(), kind: self.kind, instance: self.instance, value, formula })
-=======
-        let formula = Some(self.formula.trim().to_string()).filter(|f| !f.is_empty());
+        // A number as it was typed stays the family's own, to its last decimal.
+        let value = same_number(Some(&self.original.value), value);
         Ok(Parameter {
             name: self.name.trim().to_string(),
             kind: self.kind,
@@ -417,7 +396,6 @@ impl ParamText {
             formula,
             ..self.original.clone()
         })
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -434,63 +412,40 @@ pub(crate) enum Part {
 /// label's height.
 #[derive(Clone, PartialEq)]
 struct SymbolText {
-    /// Its id and GUID, which it keeps wherever it's moved to in the list.
-    ident: (bimcraft_core::model::Id, bimcraft_core::model::Guid),
-    /// The view it is drawn in, its types and its subcategory: kept as they are.
-    view: SymbolView,
-    types: Vec<String>,
-    subcategory: Option<String>,
+    /// What it was: its id and GUID, which it keeps wherever it's moved to in the list, and what the editor doesn't edit (the
+    /// view it is drawn in, its types, an arc's ends where it follows them) stay as they were.
+    original: Symbol,
     part: Part,
     line: String,
     centre: [String; 2],
     radius: String,
     from: String,
     to: String,
-    /// An arc's ends where it follows them (Revit's arc is its centre and two ends), as typed; the dialog carries them as they
-    /// are, so editing an arc never drops them.
-    start: Option<[String; 2]>,
-    end: Option<[String; 2]>,
     value: String,
     align: LabelAlign,
     visible: String,
-<<<<<<< HEAD
-    /// The detail levels it is drawn at, as the family has them or the dialog set them; none, never said.
-    show: Option<Levels>,
-||||||| 445c3dcfb
-=======
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
     visibility: Option<bimcraft_core::family::Visibility>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl SymbolText {
     fn blank(part: Part) -> SymbolText {
         let s = |x: &str| x.to_string();
         let base = SymbolText {
-            ident: Default::default(),
-            view: SymbolView::Plan,
-            types: Vec::new(),
-            subcategory: None,
+            original: Symbol::default(),
             part,
             line: String::new(),
             centre: Default::default(),
             radius: String::new(),
             from: String::new(),
             to: String::new(),
-            start: None,
-            end: None,
             value: String::new(),
             align: LabelAlign::Left,
             visible: String::new(),
-<<<<<<< HEAD
-            show: None,
-||||||| 445c3dcfb
-=======
             subcategory: String::new(),
             visibility: None,
->>>>>>> bim-par-upstream-moved-s1b
         };
         match part {
             Part::Line => SymbolText { line: s("0, 0\n0, 900"), ..base },
@@ -503,8 +458,7 @@ impl SymbolText {
     fn of(y: &Symbol) -> SymbolText {
         let ex = |e: &Expr| expr_text(e);
         let mut t = SymbolText::blank(Part::Line);
-        t.ident = (y.id, y.guid);
-        (t.view, t.show, t.types, t.subcategory) = (y.view, y.show, y.types.clone(), y.subcategory.clone());
+        t.original = y.clone();
         t.line = profile_text(&y.line);
         t.visible = y.visible.as_ref().map(expr_text).unwrap_or_default();
         t.subcategory = y.subcategory.clone().unwrap_or_default();
@@ -512,8 +466,6 @@ impl SymbolText {
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
-            let point = |p: &[Expr; 2]| [ex(&p[0]), ex(&p[1])];
-            (t.start, t.end) = (c.start.as_ref().map(point), c.end.as_ref().map(point));
         } else if let Some(l) = &y.text {
             (t.part, t.centre, t.radius, t.value, t.align) =
                 (Part::Text, [ex(&l.at[0]), ex(&l.at[1])], ex(&l.height), l.value.clone(), l.align);
@@ -525,43 +477,45 @@ impl SymbolText {
 
     fn symbol(&self) -> Result<Symbol, String> {
         let visible = (!self.visible.trim().is_empty()).then(|| text_expr(&self.visible));
-        let (id, guid) = self.ident;
-        let centre = [text_expr(&self.centre[0]), text_expr(&self.centre[1])];
-<<<<<<< HEAD
-        let base = Symbol {
-            visible,
-            id,
-            guid,
-            view: self.view,
-            show: self.show,
-            types: self.types.clone(),
-            subcategory: self.subcategory.clone(),
-            ..Symbol::default()
-        };
-||||||| 445c3dcfb
-        let base = Symbol { visible, id, guid, ..Symbol::default() };
-=======
+        let was = &self.original;
         let subcategory = (!self.subcategory.trim().is_empty()).then(|| self.subcategory.clone());
-        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, ..Symbol::default() };
->>>>>>> bim-par-upstream-moved-s1b
+        let base =
+            Symbol { visible, subcategory, visibility: self.visibility, line: Vec::new(), arc: None, text: None, dot: None, ..was.clone() };
         Ok(match self.part {
-            Part::Arc => Symbol {
-                arc: Some(Curve {
-                    centre,
-                    radius: text_expr(&self.radius),
-                    from: text_expr(&self.from),
-                    to: text_expr(&self.to),
-                    start: self.start.as_ref().map(|p| [text_expr(&p[0]), text_expr(&p[1])]),
-                    end: self.end.as_ref().map(|p| [text_expr(&p[0]), text_expr(&p[1])]),
-                }),
-                ..base
-            },
-            Part::Text => Symbol {
-                text: Some(Label { at: centre, height: text_expr(&self.radius), value: self.value.clone(), align: self.align }),
-                ..base
-            },
-            Part::Dot => Symbol { dot: Some(Circle { centre, radius: text_expr(&self.radius) }), ..base },
-            Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
+            Part::Arc => {
+                // An arc that follows its ends keeps them (Revit's arc is its centre and two ends).
+                let c = was.arc.clone().unwrap_or_default();
+                Symbol {
+                    arc: Some(Curve {
+                        centre: retyped_point(&c.centre, &self.centre),
+                        radius: retyped(&c.radius, &self.radius),
+                        from: retyped(&c.from, &self.from),
+                        to: retyped(&c.to, &self.to),
+                        ..c
+                    }),
+                    ..base
+                }
+            }
+            Part::Text => {
+                let (at, height) = was.text.as_ref().map(|l| (l.at.clone(), l.height.clone())).unwrap_or_default();
+                Symbol {
+                    text: Some(Label {
+                        at: retyped_point(&at, &self.centre),
+                        height: retyped(&height, &self.radius),
+                        value: self.value.clone(),
+                        align: self.align,
+                    }),
+                    ..base
+                }
+            }
+            Part::Dot => {
+                let c = was.dot.clone().unwrap_or_default();
+                Symbol {
+                    dot: Some(Circle { centre: retyped_point(&c.centre, &self.centre), radius: retyped(&c.radius, &self.radius) }),
+                    ..base
+                }
+            }
+            Part::Line => Symbol { line: retyped_profile(&was.line, &self.line)?, ..base },
         })
     }
 }
@@ -627,23 +581,10 @@ pub(crate) struct FamilyEditor {
     ifc: Option<IfcClass>,
     /// How a door's or a window's leaves open; none, not said.
     operation: Option<Operation>,
-<<<<<<< HEAD
-    /// Each type's identity data (Type Mark…), as the family has it: Type Properties sets it, and the editor keeps it as it is.
-    identity: BTreeMap<String, bimcraft_core::type_data::TypeIdentity>,
-    /// Where it came from (shown, never edited), what hosts it, its subcategories, its opening and its flip controls: kept as
-    /// the family has them.
-    source: Option<Source>,
-    host: Host,
-    subcategories: Vec<Subcategory>,
-    cut: Option<Cut>,
-    flips: Flips,
-    /// What keeps a family from Revit parametric (its references, dimensions, nested parts, type catalog and check), as the
-    /// family has it: the References tab shows it, and the editor keeps it.
+    /// The family as it was opened, less what the editor holds itself: what it has no field for (each type's identity data and
+    /// check, where it came from, what hosts it, its subcategories, its opening, its flip controls) goes back as it came. Its
+    /// types' values are here too, as the family has them.
     kept: Family,
-    tab: Tab,
-||||||| 445c3dcfb
-    tab: Tab,
-=======
     /// Its options (Family Category and Parameters, Properties' Other group), as the document edits them (`options.rs`).
     options: options::OptionsText,
     /// The plan symbol selected (from the Project Browser's Symbols, or made by the Detail panel), whose Properties show.
@@ -654,7 +595,6 @@ pub(crate) struct FamilyEditor {
     pub(crate) connector_hover: Option<usize>,
     /// What Family Types keeps while it is open: its search, the groups folded, the row selected, its own dialogs.
     types_dialog: types_dialog::TypesDialog,
->>>>>>> bim-par-upstream-moved-s1b
     /// The type shown in Types and on the preview.
     picked: usize,
     /// {3D}: the project's 3D view's camera, navigation and painters, and the family staged for it (`lit3d.rs`).
@@ -662,61 +602,6 @@ pub(crate) struct FamilyEditor {
     pub(crate) scene3d: Option<lit3d::FamilyScene>,
     /// Why the family can't be tried or made: shown under the preview.
     problem: Option<String>,
-<<<<<<< HEAD
-    /// The Family Element Visibility Settings dialog, while it's open over the editor.
-    settings: Option<Settings>,
-}
-
-/// Which of the family's elements the Visibility Settings dialog sets: a form or a symbol, by its place in its list.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Which {
-    Form(usize),
-    Symbol(usize),
-}
-
-/// The Family Element Visibility Settings dialog, as Revit's: the views and detail levels that draw a form, or the detail
-/// levels that draw a symbol.
-struct Settings {
-    of: Which,
-    /// As ticked.
-    show: Show,
-    /// As it opened: unchanged, a form or a symbol that never said keeps saying nothing.
-    was: Show,
-}
-
-impl Settings {
-    fn of(ed: &FamilyEditor, of: Which) -> Option<Settings> {
-        let show = match of {
-            Which::Form(i) => Show::in_view(ed.forms.get(i)?.show),
-            Which::Symbol(i) => {
-                let l = Levels::of(ed.symbols.get(i)?.show);
-                Show { coarse: l.coarse, medium: l.medium, fine: l.fine, ..Show::default() }
-            }
-        };
-        Some(Settings { of, show, was: show })
-    }
-
-    /// What was ticked, set on its form or symbol; untouched, it stays as it was.
-    fn apply(&self, ed: &mut FamilyEditor) {
-        if self.show == self.was {
-            return;
-        }
-        let s = self.show;
-        match self.of {
-            Which::Form(i) => {
-                if let Some(f) = ed.forms.get_mut(i) {
-                    f.show = Some(s);
-                }
-            }
-            Which::Symbol(i) => {
-                if let Some(y) = ed.symbols.get_mut(i) {
-                    y.show = Some(Levels { coarse: s.coarse, medium: s.medium, fine: s.fine });
-                }
-            }
-        }
-    }
-||||||| 445c3dcfb
-=======
     /// The document's own state: its history, its preview's size, an association being made.
     document: document::State,
     /// The family document's ribbon tab, and the one it goes back to when the contextual tab goes.
@@ -747,7 +632,6 @@ impl Settings {
     pub(crate) into_host: bool,
     /// Edit Family asked for on this nested family, done after the frame.
     pub(crate) open_nested: Option<String>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -768,16 +652,6 @@ pub(crate) enum DocTab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DocDialog {
     Types,
-<<<<<<< HEAD
-    Forms,
-    Symbols,
-    Connectors,
-    References,
-||||||| 445c3dcfb
-    Forms,
-    Symbols,
-    Connectors,
-=======
     Category,
 }
 
@@ -806,7 +680,6 @@ pub(crate) struct Asked {
     /// The document's own Undo and Redo, done when the frame ends.
     pub(crate) undo: bool,
     pub(crate) redo: bool,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl FamilyEditor {
@@ -843,45 +716,28 @@ impl FamilyEditor {
             kind: f.kind.clone(),
             ifc: f.ifc.clone(),
             operation: f.operation,
-<<<<<<< HEAD
-            identity: f.identity.clone(),
-            source: f.source.clone(),
-            host: f.host,
-            subcategories: f.subcategories.clone(),
-            cut: f.cut.clone(),
-            flips: f.flips,
             kept: Family {
-                references: f.references.clone(),
-                dimensions: f.dimensions.clone(),
-                nested: f.nested.clone(),
-                embedded: f.embedded.clone(),
-                catalog: f.catalog.clone(),
-                check: f.check.clone(),
-                editable: f.editable.clone(),
-                rpc: f.rpc,
-                cuts_measured: f.cuts_measured,
-                cut_in_views: f.cut_in_views,
-                line_patterns: f.line_patterns.clone(),
-                ..Family::default()
+                parameters: Vec::new(),
+                forms: Vec::new(),
+                symbols: Vec::new(),
+                connectors: Vec::new(),
+                adaptive: None,
+                planes: Vec::new(),
+                lines: Vec::new(),
+                dimensions: Vec::new(),
+                nested: Vec::new(),
+                nested_instances: Vec::new(),
+                ..f.clone()
             },
-            tab: Tab::Parameters,
-||||||| 445c3dcfb
-            tab: Tab::Parameters,
-=======
             options: options::OptionsText::of(f),
             symbol: None,
             connector: None,
             connector_hover: None,
             types_dialog: Default::default(),
->>>>>>> bim-par-upstream-moved-s1b
             picked: 0,
             orbit: crate::orbit::Orbit::named("family-preview"),
             scene3d: None,
             problem: None,
-<<<<<<< HEAD
-            settings: None,
-||||||| 445c3dcfb
-=======
             document: Default::default(),
             doc_tab: DocTab::Create,
             doc_back: DocTab::Create,
@@ -898,7 +754,6 @@ impl FamilyEditor {
             placing: None,
             into_host: false,
             open_nested: None,
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -1020,7 +875,8 @@ impl FamilyEditor {
                 if let Some(kind) = own.get(param.as_str())
                     && let Some(v) = text_value(*kind, text, &format!("{name}: {param}"))?
                 {
-                    set.insert(param.clone(), v);
+                    let was = self.kept.types.get(name).and_then(|t| t.get(param));
+                    set.insert(param.clone(), same_number(was, v));
                 }
             }
             types.insert(name.clone(), set);
@@ -1028,16 +884,10 @@ impl FamilyEditor {
         let forms = self.forms.iter().map(FormText::form).collect::<Result<_, _>>()?;
         let symbols = self.symbols.iter().map(SymbolText::symbol).collect::<Result<_, _>>()?;
         let operation = self.operation.filter(|_| self.category.hosted());
-<<<<<<< HEAD
-        // Each type's identity data stays with the type, and goes with it.
-        let identity = self.identity.iter().filter(|(t, _)| types.contains_key(*t)).map(|(t, i)| (t.clone(), i.clone())).collect();
+        // Each type's identity data and its check stay with the type, and go with it.
+        let identity = self.kept.identity.iter().filter(|(t, _)| types.contains_key(*t)).map(|(t, i)| (t.clone(), i.clone())).collect();
         let check = self.kept.check.iter().filter(|(t, _)| types.contains_key(*t)).map(|(t, c)| (t.clone(), c.clone())).collect();
-        Ok(Family {
-||||||| 445c3dcfb
-        Ok(Family {
-=======
         let mut family = Family {
->>>>>>> bim-par-upstream-moved-s1b
             category: self.category,
             // A kind the category it now is has no row for goes with the change of category.
             kind: self.kind.clone().filter(|k| self.category.kinds().iter().any(|(n, _)| n == k)),
@@ -1048,29 +898,6 @@ impl FamilyEditor {
             forms,
             symbols,
             operation,
-<<<<<<< HEAD
-            connectors: self.connectors.clone(),
-            source: self.source.clone(),
-            host: self.host,
-            subcategories: self.subcategories.clone(),
-            cut: self.cut.clone(),
-            flips: self.flips,
-            references: self.kept.references.clone(),
-            dimensions: self.kept.dimensions.clone(),
-            nested: self.kept.nested.clone(),
-            embedded: self.kept.embedded.clone(),
-            catalog: self.kept.catalog.clone(),
-            check,
-            editable: self.kept.editable.clone(),
-            rpc: self.kept.rpc,
-            cuts_measured: self.kept.cuts_measured,
-            cut_in_views: self.kept.cut_in_views && cut_option(self.category),
-            line_patterns: self.kept.line_patterns.clone(),
-        })
-||||||| 445c3dcfb
-            connectors: self.connectors.clone(),
-        })
-=======
             connectors: self.connectors.iter().map(connectors::ConnectorText::connector).collect(),
             adaptive: self.adaptive.clone(),
             planes: self.planes.clone(),
@@ -1078,39 +905,73 @@ impl FamilyEditor {
             dimensions: self.dimensions.clone(),
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
-            ..Family::default()
+            check,
+            ..self.kept.clone()
         };
         self.options.apply(&mut family);
         Ok(family)
->>>>>>> bim-par-upstream-moved-s1b
     }
 
-    /// The lists of types its forms and symbols are of.
+    /// The lists of types its forms, symbols and nested instances are of.
     fn type_lists(&mut self) -> impl Iterator<Item = &mut Vec<String>> {
-        self.forms.iter_mut().map(|f| &mut f.original.types).chain(self.symbols.iter_mut().map(|y| &mut y.types))
+        let nested = self.nested_instances.iter_mut().map(|n| &mut n.types);
+        self.forms.iter_mut().map(|f| &mut f.original.types).chain(self.symbols.iter_mut().map(|y| &mut y.original.types)).chain(nested)
     }
 
-    /// Type `new` made like `old`: of each form and symbol `old` is of, as Duplicate makes it.
+    /// Type `new` made like `old`: of each form, symbol and nested instance `old` is of, as Duplicate makes it.
     fn type_like(&mut self, new: &str, old: &str) {
         for l in self.type_lists().filter(|l| l.iter().any(|t| t == old)) {
             l.push(new.to_string());
         }
-        // Its check, the nested parts it is of and the types they choose for it, as the project's family keeps them.
+        // The types its nested instances choose for it, its values and its check, as the project's family keeps them.
+        for n in &mut self.nested_instances {
+            if let Some(v) = n.type_in.get(old).cloned() {
+                n.type_in.entry(new.to_string()).or_insert(v);
+            }
+        }
+        if let Some(set) = self.kept.types.get(old).cloned() {
+            self.kept.types.insert(new.to_string(), set);
+        }
         self.kept.type_like(new, old);
     }
 
-    /// Type `old` renamed `new` in its forms' and symbols' lists of types.
+    /// Type `old` renamed `new` in the lists of types, and in what is kept by a type's name.
     fn type_renamed(&mut self, old: &str, new: &str) {
+        if old == new {
+            return;
+        }
         self.type_lists().flat_map(|l| l.iter_mut()).filter(|t| *t == old).for_each(|t| *t = new.to_string());
+        for n in &mut self.nested_instances {
+            if let Some(v) = n.type_in.remove(old) {
+                n.type_in.insert(new.to_string(), v);
+            }
+        }
+        if let Some(set) = self.kept.types.remove(old) {
+            self.kept.types.insert(new.to_string(), set);
+        }
+        if let Some(i) = self.kept.identity.remove(old) {
+            self.kept.identity.insert(new.to_string(), i);
+        }
         self.kept.rename_type(old, new);
     }
 
-    /// Type `gone` taken away: out of the lists, and what was of it alone with it.
+    /// Type `gone` taken away: out of the lists, and what was of it alone with it, as Delete takes it.
     fn type_gone(&mut self, gone: &str) {
         let alone = |l: &Vec<String>| !l.is_empty() && l.iter().all(|t| t == gone);
-        self.forms.retain(|f| !alone(&f.original.types));
-        self.symbols.retain(|y| !alone(&y.types));
+        let forms: Vec<usize> = (0..self.forms.len()).rev().filter(|i| alone(&self.forms[*i].original.types)).collect();
+        forms.into_iter().for_each(|i| self.remove_form(i));
+        let symbols: Vec<usize> = (0..self.symbols.len()).rev().filter(|i| alone(&self.symbols[*i].original.types)).collect();
+        symbols.into_iter().for_each(|i| self.remove_symbol(i));
+        if self.nested_instances.iter().any(|n| alone(&n.types)) {
+            self.nested_instances.retain(|n| !alone(&n.types));
+            self.nested_sel = None;
+        }
         self.type_lists().for_each(|l| l.retain(|t| t != gone));
+        self.nested_instances.iter_mut().for_each(|n| {
+            n.type_in.remove(gone);
+        });
+        self.kept.types.remove(gone);
+        self.kept.identity.remove(gone);
         self.kept.forget_type(gone);
     }
 
@@ -1166,17 +1027,9 @@ impl FamilyEditor {
             let m = s.model_mut();
             m.materials = base.materials.clone();
             m.images = base.images.clone();
-<<<<<<< HEAD
-            // The families its nested parts are of, and theirs.
-            for (n, other) in nested_of(base, family) {
-                m.families.insert(n.to_string(), other.clone());
-            }
-||||||| 445c3dcfb
-=======
             // What a ghosted form is made of.
             m.materials
                 .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
->>>>>>> bim-par-upstream-moved-s1b
             m.families.insert(name.to_string(), family.clone());
         }
         let place = |s: &mut Session, id: &str, p: Value| s.execute(id, &p).map(|_| ());
@@ -1196,91 +1049,6 @@ impl FamilyEditor {
     }
 }
 
-<<<<<<< HEAD
-    /// The preview, drawn again when what it shows or how it's looked at changes.
-    fn refresh(&mut self, ctx: &Context, base: &Model) {
-        let result = self.family().and_then(|f| {
-            let key = {
-                let mut h = DefaultHasher::new();
-                (
-                    serde_json::to_string(&f).unwrap_or_default(),
-                    self.picked,
-                    self.name.trim(),
-                    self.look.0.to_bits(),
-                    self.look.1.to_bits(),
-                )
-                    .hash(&mut h);
-                (base.materials.len(), base.images.len()).hash(&mut h);
-                // A project family its nested parts are of, changed, draws it again.
-                for (n, other) in nested_of(base, &f) {
-                    (n, serde_json::to_string(other).unwrap_or_default()).hash(&mut h);
-                }
-                h.finish()
-            };
-            if self.preview.as_ref().is_some_and(|(k, _)| *k == key) {
-                return Ok(None);
-            }
-            let model = self.scratch(base, &f)?;
-            let scene = Scene::new(&model);
-            let (w, h) = (360_u32, 300_u32);
-            let cam = scene.fit(self.look.0, self.look.1, w, h);
-            let image = scene.render(&cam, &[]);
-            let ground = Color32::from_rgb(pal().panel.r(), pal().panel.g(), pal().panel.b());
-            let pixels = image
-                .rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|p| if p[..3] == [255; 3] { ground } else { Color32::from_rgb(p[0], p[1], p[2]) })
-                .collect();
-            let picture = ColorImage { size: [w as usize, h as usize], pixels, source_size: Default::default() };
-            Ok(Some((key, ctx.load_texture("family-preview", picture, TextureOptions::LINEAR))))
-        });
-        match result {
-            Ok(Some(drawn)) => (self.preview, self.problem) = (Some(drawn), None),
-            Ok(None) => self.problem = None,
-            Err(e) => self.problem = Some(e),
-||||||| 445c3dcfb
-    /// The preview, drawn again when what it shows or how it's looked at changes.
-    fn refresh(&mut self, ctx: &Context, base: &Model) {
-        let result = self.family().and_then(|f| {
-            let key = {
-                let mut h = DefaultHasher::new();
-                (
-                    serde_json::to_string(&f).unwrap_or_default(),
-                    self.picked,
-                    self.name.trim(),
-                    self.look.0.to_bits(),
-                    self.look.1.to_bits(),
-                )
-                    .hash(&mut h);
-                (base.materials.len(), base.images.len()).hash(&mut h);
-                h.finish()
-            };
-            if self.preview.as_ref().is_some_and(|(k, _)| *k == key) {
-                return Ok(None);
-            }
-            let model = self.scratch(base, &f)?;
-            let scene = Scene::new(&model);
-            let (w, h) = (360_u32, 300_u32);
-            let cam = scene.fit(self.look.0, self.look.1, w, h);
-            let image = scene.render(&cam, &[]);
-            let ground = Color32::from_rgb(pal().panel.r(), pal().panel.g(), pal().panel.b());
-            let pixels = image
-                .rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|p| if p[..3] == [255; 3] { ground } else { Color32::from_rgb(p[0], p[1], p[2]) })
-                .collect();
-            let picture = ColorImage { size: [w as usize, h as usize], pixels, source_size: Default::default() };
-            Ok(Some((key, ctx.load_texture("family-preview", picture, TextureOptions::LINEAR))))
-        });
-        match result {
-            Ok(Some(drawn)) => (self.preview, self.problem) = (Some(drawn), None),
-            Ok(None) => self.problem = None,
-            Err(e) => self.problem = Some(e),
-=======
 /// The material the preview draws a ghosted form in: grey and see-through. The scratch project's own, never the family's.
 const GHOST: &str = "Preview Visibility ghost";
 
@@ -1301,27 +1069,9 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
             form.visibility = None;
             form.material = GHOST.into();
             any = true;
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     any.then_some(g)
-}
-
-/// The project's families `family`'s nested parts are of, and those theirs are of, each once: what its preview needs and
-/// what it is drawn again for when one changes. Those it holds itself it carries.
-fn nested_of<'m>(base: &'m Model, family: &Family) -> Vec<(&'m str, &'m Family)> {
-    let mut out: Vec<(&str, &Family)> = Vec::new();
-    let mut want: Vec<String> = family.nested.iter().map(|n| n.family.clone()).collect();
-    while let Some(n) = want.pop() {
-        if out.iter().any(|(m, _)| *m == n) || family.embedded.contains_key(&n) {
-            continue;
-        }
-        if let Some((name, other)) = base.families.get_key_value(&n) {
-            out.push((name.as_str(), other));
-            want.extend(other.nested.iter().map(|x| x.family.clone()));
-        }
-    }
-    out
 }
 
 /// The categories a family may be of, in the order they're offered.
@@ -3446,6 +3196,145 @@ mod tests {
         set.apply(&mut ed);
         assert_eq!(ed.symbols[last].show, Some(Levels { coarse: false, medium: true, fine: false }));
         assert!(Settings::of(&ed, Which::Form(99)).is_none());
+    }
+
+    /// A family with everything the editor has no field for, and numbers finer than it writes.
+    const HELD: &str = r#"{
+        "category": "furniture",
+        "ifc": {"class": "IFCFURNITURE"},
+        "parameters": [
+            {"name": "Width", "kind": "length", "value": 900.1234567891, "group": "dimensions"},
+            {"name": "Height", "kind": "length", "value": 1200},
+            {"name": "Glazed", "kind": "number", "formula": "Width * Height / 1000000", "unit": "m²"},
+            {"name": "Finish", "kind": "material", "value": ""}
+        ],
+        "types": {"A": {"Width": 1000.1234567891}, "B": {}},
+        "identity": {"A": {"type_mark": "F1", "cost": 120.5}},
+        "planes": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000001", "name": "Side", "start": [450, 500, 0], "end": [450, -500, 0],
+             "up": [0, 0, 1], "place": "Width / 2", "fixed": true, "is_reference": "Right"},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000002", "name": "Face", "start": [-500, 100, 0], "end": [500, 100, 0],
+             "up": [0, 0, 1], "reference": "host_exterior"}
+        ],
+        "lines": [{"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000003", "start": [0, 0, 0], "end": [500, 0, 0]}],
+        "dimensions": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000004", "at": [0, 0, 0], "label": "Width", "sense": [1],
+             "refs": [{"plane": "6f1c2a3b-4d5e-4f60-8a71-000000000001"}, {"plane": "6f1c2a3b-4d5e-4f60-8a71-000000000002"}]}
+        ],
+        "forms": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000010", "from": 0.1234567891, "to": "Height", "types": ["A"],
+             "subcategory": "Frame", "source": "17", "at": "Width / 4", "visibility": {"plan_top": false, "plan_cut": false},
+             "uncut_by": ["6f1c2a3b-4d5e-4f60-8a71-000000000013"],
+             "sketch": [
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000020", "start": [0, 0], "end": ["Width", 0], "centre": ["Width / 2", 0]},
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000021", "start": ["Width", 0], "end": [0, 0]}
+             ]},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000011", "subcategory": "Frame",
+             "path3d": {"path": [[0, 0, 0], [0, 0, "Height"]], "section": [[0, 0, 0], [50, 0, 0], [0, 50, 0]],
+                        "section_end": [[0, 0, 900], [60, 0, 900], [0, 60, 900]], "section_holes": [], "section_end_holes": [],
+                        "arcs": [{"ring": "section", "edge": 1, "centre": [0, 0, 0]}]}},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000012", "snapshot": true, "types": ["B"],
+             "mesh": [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]], "outline": [[0, 0], [1, 0], [0, 1.123456789]]},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000013", "void": true, "from": 0, "to": 100, "cuts": "forms", "revit_cuts": ["17"],
+             "sketch": [{"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000022", "centre": [0, 0], "radius": 33.3333333333}]},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000014", "from": 0, "to": 100, "pairing": "by_length",
+             "sketch": [
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000023", "start": [0, 0], "end": [66.6666666666, 0]},
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000024", "start": [66.6666666666, 0], "end": [0, 50]},
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000025", "start": [0, 50], "end": [0, 0]}
+             ],
+             "top": [{"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000026", "centre": [0, 0], "radius": 20}]},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000015", "from": 0, "to": 360,
+             "sketch": [
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000027", "centre": [100, 0], "radius": 10},
+                {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000028", "start": [0, 0], "end": [0, 33.3333333333], "axis": true}
+             ]}
+        ],
+        "symbols": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000030", "view": "front", "types": ["A"], "snapshot": true, "subcategory": "Frame",
+             "line": [[0, 0], [33.3333333333, "Height"]], "visibility": {"coarse": false}},
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000031",
+             "arc": {"centre": [0, 0], "radius": 33.3333333333, "from": 0, "to": 90, "start": [33.3333333333, 0], "end": [0, "Width"]}}
+        ],
+        "connectors": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000040", "kind": "pipe", "domain": "cold", "at": [0, 0, 100],
+             "direction": [0, 0, -1], "size": 15}
+        ],
+        "work_plane_based": true, "always_vertical": false, "default_elevation": 300.5, "cut_with_voids_when_loaded": true,
+        "shared": true, "room_calculation_point": [0, 0, "Height"], "cut_in_views": false,
+        "omniclass": {"number": "23.40.20.00", "title": "Furniture"},
+        "nested": [{"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000050", "name": "Handle", "family": {"types": {"Short": {}, "Long": {}}}}],
+        "nested_instances": [
+            {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000051", "family": "Handle", "type": "Short", "types": ["A"],
+             "type_in": {"A": "Long"}, "mirrored": true, "axes": [[0, 1, 0], [1, 0, 0], [0, 0, 1]], "scale": 1.5}
+        ],
+        "planes_in_order": true,
+        "unsolved": "its dimensions contradict each other",
+        "host": "floor",
+        "subcategories": [{"name": "Frame", "color": [10, 20, 30], "pattern": "Swing"}],
+        "cut": {"width": "Width", "height": "Height"},
+        "flips": {"facing": false},
+        "catalog": {"columns": [{"name": "Width", "kind": "length", "unit": "mm"}], "rows": {"A": {"Width": 1000.1234567891}}},
+        "check": {"A": {"matched": true, "wall": 200}},
+        "editable": {"ok": false, "reason": "a sweep it can't hold"},
+        "rpc": true,
+        "cuts_measured": true,
+        "line_patterns": {"Swing": [{"dash": 3}, {"space": 2}]}
+    }"#;
+
+    fn held() -> Family {
+        let mut f: Family = serde_json::from_str(HELD).unwrap();
+        f.provenance = serde_json::from_value(json!({"library": "Seating", "version": 2, "app": "Revit"})).unwrap();
+        f
+    }
+
+    #[test]
+    fn the_editor_gives_back_what_it_does_not_edit() {
+        let f = held();
+        let ed = FamilyEditor::of("Chair", &f);
+        let (was, now) = (serde_json::to_value(&f).unwrap(), serde_json::to_value(ed.family().unwrap()).unwrap());
+        for (k, v) in was.as_object().unwrap() {
+            assert_eq!(&now[k], v, "`{k}`");
+        }
+        assert_eq!(now, was);
+        // The command that makes it the project's says all of it: its planes, its lines and its options under names of their own.
+        let p = ed.command(&Model::new("x")).unwrap();
+        let options = &p["options"];
+        for (k, v) in was.as_object().unwrap() {
+            let said = match k.as_str() {
+                "planes" => &p["ref_planes"],
+                "lines" => &p["ref_lines"],
+                k if bimcraft_core::family::OPTION_KEYS.contains(&k) => &options[k],
+                k => &p[k],
+            };
+            assert_eq!(said, v, "`{k}`");
+        }
+        // A sweep in space and Revit's own result are shown, not drawn again; a sketch with an arc is a sketch.
+        let mesh: Vec<bool> = ed.forms.iter().map(FormText::mesh).collect();
+        assert_eq!(mesh, [false, true, true, false, false, false]);
+        assert!(ed.forms[0].shape == Shape::Sketch);
+        assert_eq!((ed.forms[1].describe(), ed.forms[2].describe()), ("Swept Blend".to_string(), "As in Revit".to_string()));
+    }
+
+    #[test]
+    fn what_is_typed_changes_that_alone() {
+        let f = held();
+        let mut ed = FamilyEditor::of("Chair", &f);
+        ed.forms[4].profile = ed.forms[4].profile.replace("0, 50", "0, 60");
+        ed.params[0].value = "950".into();
+        let now = ed.family().unwrap();
+        let corners = now.forms[4].corners().unwrap();
+        assert_eq!(corners[1][0], Expr::Number(66.6666666666), "the corner left as it was keeps its decimals");
+        assert_eq!(corners[2][1], Expr::Number(60.0));
+        assert_eq!((&now.forms[4].pairing, &now.forms[4].top), (&f.forms[4].pairing, &f.forms[4].top));
+        assert_eq!(now.parameters[0], Parameter { value: json!(950.0), ..f.parameters[0].clone() });
+        // A type renamed keeps its values, its identity data, its check and what is of it.
+        ed.types[0].0 = "C".into();
+        ed.type_renamed("A", "C");
+        let now = ed.family().unwrap();
+        assert_eq!((now.types.get("C"), now.identity.get("C")), (f.types.get("A"), f.identity.get("A")));
+        assert_eq!((now.check.get("C"), now.forms[0].types.as_slice()), (f.check.get("A"), ["C".to_string()].as_slice()));
+        assert_eq!(now.nested_instances[0].type_in.get("C").map(String::as_str), Some("Long"));
     }
 
     #[test]
