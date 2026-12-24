@@ -275,7 +275,7 @@ fn site_elements_go_out_to_ifc_as_geographic_civil_and_virtual_elements() {
     assert!(f.contains(".TERRAIN.)"), "the toposolid");
     assert!(f.contains("IFCGEOGRAPHICELEMENT(") && f.contains("'Grass: landscape/lawn'"), "the lawn");
     assert!(f.contains("IFCCIVILELEMENT(") && f.contains("'Paving'"), "the paving");
-    assert!(f.contains("'PropertyLine'"), "the property line");
+    assert!(f.contains("BIMCraft_PropertyLines"), "the property line");
 }
 
 #[test]

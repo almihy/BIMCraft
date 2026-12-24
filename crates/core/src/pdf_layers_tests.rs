@@ -300,7 +300,7 @@ fn reload_from_keeps_the_scale_hides_a_new_layer_the_file_has_off_leaves_nothing
     assert_eq!(g["pdf_imports"], json!({}), "no empty entry is left of the layer that's gone: {g}");
     assert_eq!(g["pdf_layers"], json!({"plan.pdf": ["Doors"]}), "the new layer the file has off comes in hidden: {g}");
     let v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], crate::model::PDF_FORMAT, "a drawn page needs the format that brought it");
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT, "a project is saved as the current format");
     // One undo puts it all back as it was: the page, its instance, the view's settings.
     run(&mut s, "undo", json!({}));
     assert_eq!(s.model.to_json().unwrap(), before, "undone whole");

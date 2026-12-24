@@ -387,7 +387,7 @@ fn cuts_is_a_voids_and_a_file_of_17_keeps_what_its_voids_cut() {
     assert_eq!(arched.forms[0].cuts, None, "the arch's void cut the wall before `cuts` too");
     assert_eq!(arched.host_voids(&arched.values("A", &Default::default()).unwrap()).unwrap().len(), 1);
     let saved: Value = serde_json::from_str(&t.model.to_json().unwrap()).unwrap();
-    assert_eq!(saved["format"], json!(crate::model::FORMAT));
+    assert_eq!(saved["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
 }
 
 /// A file of 17 goes through the Family Editor's step, its connectors untouched: its door's and window's voids pinned as
@@ -418,7 +418,7 @@ fn a_file_of_17_goes_through_the_family_editors_step_its_connectors_as_they_were
         f.as_object_mut().unwrap().remove("planes");
     }
     let m = crate::model::Model::from_json(&file.to_string()).unwrap();
-    assert_eq!(m.format, crate::model::FORMAT);
+    assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);
     assert_eq!(m.families["Framed"].forms[1].cuts, Some(crate::family::Cuts::Forms), "the step ran");
     assert!(m.families["Basin"].planes.iter().filter(|p| p.datum()).count() == 3, "its datums");
     assert_eq!(m.families["Basin"].connectors, connectors);

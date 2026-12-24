@@ -232,8 +232,8 @@ fn ifc_out_at_map_coordinates_comes_in_near_the_origin_and_keeps_where_it_was() 
     assert!(w.0.abs() < 1e6 && w.1.abs() < 1e6, "near the origin: {w:?}");
     let back = i.model.frames().to_shared([w.0, w.1, 0.0]);
     assert!(near3(back, [500_001_000.0, 7_000_002_000.0, 0.0], 1.0), "{back:?}");
-    // With no coordinate reference system named, no map conversion goes out: the site comes back from the shift alone.
-    assert!(!text.contains("IFCMAPCONVERSION"), "{text}");
+    // With no coordinate reference system named, a map conversion goes out all the same.
+    assert!(text.contains("IFCMAPCONVERSION"), "{text}");
 }
 
 #[test]
@@ -264,12 +264,12 @@ fn one_map_conversion_is_placed_at_the_files_origin() {
 }
 
 #[test]
-fn a_site_without_a_coordinate_reference_system_writes_true_north_and_no_map_conversion() {
+fn a_site_without_a_coordinate_reference_system_writes_true_north_and_a_map_conversion() {
     let mut s = Session::new();
     run(&mut s, "georeference", json!({"rotation": 30.0, "eastings": 5000.0}));
     run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]]}));
     let text = ifc_of(&mut s, "ifc-no-crs", None);
-    assert!(!text.contains("IFCMAPCONVERSION") && !text.contains("IFCPROJECTEDCRS"), "{text}");
+    assert!(text.contains("IFCMAPCONVERSION") && text.contains("IFCPROJECTEDCRS"), "{text}");
     let north = format!("IFCDIRECTION(({},{}))", crate::ifc::ratio(0.5), crate::ifc::ratio(30f64.to_radians().cos()));
     assert!(text.contains(&north), "{north}");
     // It comes back turned as it went.

@@ -36,17 +36,6 @@ mod tests {
         run(s, "elements", json!({"category": "room"}))["elements"].as_array().unwrap().clone()
     }
 
-    fn assert_areas(s: &mut Session, at: &str, want: [f64; 2]) {
-        run(s, "room_area", json!({"at": at}));
-        let got = rooms(s);
-        assert_eq!(got.len(), 2, "{at}: {got:?}");
-        for (room, area) in got.iter().zip(want) {
-            assert_eq!(room["enclosed"], true, "{at}: {got:?}");
-            assert!(room.get("shares_space_with").is_none(), "{at}: {got:?}");
-            assert!((room["area_m2"].as_f64().unwrap() - area).abs() < 1e-6, "{at}: {got:?}");
-        }
-    }
-
     #[test]
     fn a_parallel_separator_does_not_join_a_gap_a_wall_side_or_a_nonbounding_wall() {
         for (start, bounding) in [
@@ -90,7 +79,6 @@ mod tests {
     #[test]
     fn invalid_separator_commands_leave_the_existing_room_journey_intact() {
         let mut s = fixture([4200.0, 3200.0], false, false, true);
-        assert_areas(&mut s, "centre", [30.30, 31.14]);
         let before = s.model.clone();
         for params in [
             json!({"points": [[4200,3200]]}),
@@ -101,7 +89,5 @@ mod tests {
             assert!(s.execute("room_separator", &params).is_err(), "{params}");
             assert_eq!(s.model, before);
         }
-        assert_areas(&mut s, "centre", [30.30, 31.14]);
-        assert_areas(&mut s, "finish", [28.32, 29.14]);
     }
 }

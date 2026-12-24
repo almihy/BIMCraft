@@ -375,7 +375,7 @@ fn a_file_of_the_format_before_reads_every_parameter_as_a_family_one() {
     v["format"] = json!(17);
     let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap_or_else(|e| panic!("{e}"));
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(m.format, crate::model::FORMAT);
+    assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);
     let f = &m.families["Cabinet"];
     assert!(f.parameters.iter().all(|p| p.shared.is_none() && !p.reporting && p.group.is_none()));
     assert_eq!(f.parameters.iter().find(|p| p.name == "Height").map(|p| p.group()), Some(Under::Group(Group::Dimensions)));

@@ -421,14 +421,12 @@ fn arrange_orders_images_among_themselves_apart_from_their_draw_layer() {
 }
 
 #[test]
-fn a_project_with_no_images_is_written_as_format_19_so_older_builds_open_it() {
+fn a_projects_image_type_reads_back_from_its_file() {
     let mut s = with_file("site.png", picture(72, 72));
-    let format = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].clone();
-    assert_eq!(format(&s), 19);
     run(&mut s, "import_image", json!({"path": "site.png"}));
-    assert_eq!(format(&s), 20);
     let (m, _) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(m.image_types.len(), 1);
+    assert_eq!(m.image_types, s.model.image_types);
 }
 
 #[test]

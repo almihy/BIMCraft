@@ -101,7 +101,8 @@ fn a_property_comes_back_from_ifc_in_the_set_it_came_in_and_goes_out_in_it_again
     let wall = of_class(&again, "IFCWALL").remove(0);
     let door = of_class(&again, "IFCDOOR").remove(0);
     let (wall_sets, door_sets) = (sets_of(&again, &wall), sets_of(&again, &door));
-    assert_eq!(wall_sets.get("Pset_WallCommon"), Some(&vec!["FireRating".to_string()]), "{wall_sets:?}");
+    // A wall's own `IsExternal` is in that set too.
+    assert!(wall_sets.get("Pset_WallCommon").is_some_and(|s| s.contains(&"FireRating".to_string())), "{wall_sets:?}");
     assert_eq!(wall_sets.get("Acme_Product"), Some(&vec!["Supplier".to_string()]), "{wall_sets:?}");
     assert_eq!(door_sets.get("Pset_DoorCommon"), Some(&vec!["FireRating".to_string()]), "{door_sets:?}");
     assert!(!wall_sets.contains_key(crate::ifc::PARAMETERS), "{wall_sets:?}");

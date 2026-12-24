@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::engine::Session;
 use crate::family::sketch::{FormCurve, MAX_SKETCH};
 use crate::family::{Expr, Family};
-use crate::model::{FORMAT, Model};
+use crate::model::Model;
 use crate::view3d::{P3, cross, dot};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -133,7 +133,7 @@ fn file_of_17() -> String {
 fn a_file_of_17_reads_as_sketches_and_builds_the_same_triangles_and_ifc() {
     let (m, left_out) = Model::read(&file_of_17()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(m.format, FORMAT);
+    assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);
     let g = golden();
     for (k, v) in built(&m) {
         alike(&v, &g[&k], &k).unwrap_or_else(|e| panic!("{e}"));

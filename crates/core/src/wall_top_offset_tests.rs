@@ -133,7 +133,7 @@ fn a_walls_ifc_solid_is_as_tall_as_its_offset_top_and_the_offset_is_saved_only_w
         old["elements"].as_object().unwrap().iter().find(|(_, e)| e["guid"] == json!(s.model.guid(id).to_string())).unwrap().0.clone();
     old["elements"][&key].as_object_mut().unwrap().remove("top_offset");
     let (m, left_out) = crate::model::Model::read(&old.to_string()).unwrap();
-    assert!(left_out.is_empty() && m.format == crate::model::FORMAT, "{left_out:?}");
+    assert!(left_out.is_empty() && m.format == bimcraft_model::convert::MERGED_FORMAT, "{left_out:?}");
     let Some(Element::Wall(w)) = m.elements.get(id) else { panic!() };
     assert_eq!((w.top_offset, m.top_z(w)), (0.0, 3000.0));
 }

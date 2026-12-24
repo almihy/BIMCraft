@@ -100,8 +100,8 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
             Err(_) => (signature_keys(command.params), false),
         };
         let kinds = ["path", "save", "texture.path"];
-        // A stair's `path` is the line it is drawn along, not a file.
-        let takes = kinds.iter().find(|kind| paths.iter().any(|p| p == *kind)).filter(|_| command.id != "stair");
+        // A stair's, a road's and a ramp's `path` is the line it is drawn along, not a file.
+        let takes = kinds.iter().find(|kind| paths.iter().any(|p| p == *kind)).filter(|_| !["stair", "road", "ramp"].contains(&command.id));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -6725,7 +6725,7 @@ fn every_element_has_a_six_digit_id_and_a_guid_and_points_at_others_by_guid() {
     assert_eq!(s.model.levels()[0].0, 100_000, "the first id");
     assert!(s.model.elements.keys().all(|id| (100_000..1_000_000).contains(id)));
     let v = serde_json::to_value(&*s.model).unwrap();
-    assert_eq!(v["format"], crate::model::FORMAT);
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT);
     let wall = &v["elements"][walls[0].to_string()];
     assert_eq!(wall["level"], json!(s.model.guid(100_000).to_string()), "a wall holds its level's GUID");
     assert_eq!(wall["guid"], json!(s.model.guid(walls[0]).to_string()));
@@ -6758,7 +6758,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     let _ = std::fs::remove_file(&path);
     // The same elements under the same ids, each with a GUID of its own, pointing at each other by them.
     assert_eq!(t.model.elements.keys().collect::<Vec<_>>(), s.model.elements.keys().collect::<Vec<_>>());
-    assert_eq!(t.model.format, crate::model::FORMAT);
+    assert_eq!(t.model.format, bimcraft_model::convert::MERGED_FORMAT);
     assert_eq!(t.model.next_id, s.model.next_id);
     let Some(crate::model::Element::Wall(w)) = t.model.elements.get(walls[0]) else { panic!() };
     assert_eq!(w.level, t.model.guid(100_000));
@@ -6812,12 +6812,15 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0]}));
     let full = serde_json::to_value(&*s.model).unwrap();
     for v in [&empty, &full] {
-        assert_eq!(v["format"], FORMAT, "a project is saved as the current format");
+        assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT, "a project is saved as the current format");
         for old in 4..FORMAT {
             let mut was = v.clone();
             was["format"] = json!(old);
             let (m, left_out) = Model::read(&was.to_string()).unwrap();
-            assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, v["elements"].as_object().unwrap().len()));
+            assert_eq!(
+                (m.format, left_out.len(), m.elements.len()),
+                (bimcraft_model::convert::MERGED_FORMAT, 0, v["elements"].as_object().unwrap().len())
+            );
         }
     }
     assert!(full["elements"].as_object().unwrap().len() > 5);
@@ -6825,7 +6828,7 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     let mut dutch = Session::new();
     run(&mut dutch, "new", json!({"language": "nl"}));
     let v = serde_json::to_value(&*dutch.model).unwrap();
-    assert_eq!((v["format"].clone(), v["language"].clone()), (json!(FORMAT), json!("nl")));
+    assert_eq!((v["format"].clone(), v["language"].clone()), (json!(bimcraft_model::convert::MERGED_FORMAT), json!("nl")));
     // A newer file says what it is and what to do, even when nothing else in it is wrong.
     let mut newer = empty.clone();
     newer["format"] = json!(FORMAT + 1);
@@ -6841,12 +6844,12 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     let mut odd = full.clone();
     odd["something_new"] = json!(true);
     let (m, left_out) = Model::read(&odd.to_string()).unwrap();
-    assert_eq!((m.format, left_out), (FORMAT, vec!["/something_new".to_string()]));
+    assert_eq!((m.format, left_out), (bimcraft_model::convert::MERGED_FORMAT, vec!["/something_new".to_string()]));
 }
 
 #[test]
 fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_survives_a_reread() {
-    use crate::model::{Element, FORMAT, Model};
+    use crate::model::{Element, Model};
     let mut s = Session::new();
     house(&mut s);
     let mut v = serde_json::to_value(&*s.model).unwrap();
@@ -6858,7 +6861,7 @@ fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_
         }
     }
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len()), (FORMAT, 0), "{left_out:?}");
+    assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0), "{left_out:?}");
     let joining = m.elements.values().filter(|e| matches!(e, Element::Wall(_) | crate::model::run_arm!(_))).count();
     assert!(joining > 0, "the house has walls");
     assert!(
@@ -6885,7 +6888,7 @@ fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_
 
 #[test]
 fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_and_keeps_both() {
-    use crate::model::{FORMAT, Model};
+    use crate::model::Model;
     let mut s = Session::new();
     house(&mut s);
     run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0]}));
@@ -6896,13 +6899,16 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
     let mut file: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(5);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, m.clouds.len(), left_out.len(), m.elements.len()), (FORMAT, 1, 0, s.model.elements.len()));
+    assert_eq!(
+        (m.format, m.clouds.len(), left_out.len(), m.elements.len()),
+        (bimcraft_model::convert::MERGED_FORMAT, 1, 0, s.model.elements.len())
+    );
     // Written again, it says this build's format.
     assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // A file of 6 (detailing, no CAD drawings) opens as the current format likewise.
     file["format"] = json!(6);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, s.model.elements.len()));
+    assert_eq!((m.format, left_out.len(), m.elements.len()), (bimcraft_model::convert::MERGED_FORMAT, 0, s.model.elements.len()));
 }
 
 #[test]

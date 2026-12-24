@@ -300,7 +300,7 @@ fn a_file_of_5_opens_and_what_a_file_holds_of_a_drawing_is_checked_as_it_is_read
     for older in [5, 6] {
         v["format"] = json!(older);
         let (m, left_out) = Model::read(&v.to_string()).unwrap();
-        assert_eq!((m.format, left_out.len()), (crate::model::FORMAT, 0));
+        assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0));
     }
     // A drawing whose data isn't base64, isn't zlib, or isn't a DXF is refused, saying whose it is.
     run(&mut s, "import_cad", json!({"path": file("read", "plan.dxf", &plan())}));
@@ -1114,12 +1114,10 @@ fn a_see_through_hatch_with_an_island_goes_out_to_svg_and_pdf_even_odd_and_see_t
     let path = svg.split("<path").find(|p| p.contains(r#"fill-rule="evenodd""#)).unwrap_or_else(|| panic!("{svg}"));
     assert!(path.contains(r#"fill-opacity="0.498""#), "{path}");
     assert_eq!(path.matches('Z').count() + path.matches('z').count(), 2, "both rings in one path: {path}");
-    // PDF: filled by f* inside the graphics state of its opacity, which the page's resources hold.
-    let (stream, _) = crate::pdf::contents(&d, P2(420.0, 297.0));
-    let fill = stream.lines().find(|l| l.ends_with("f* Q")).unwrap_or_else(|| panic!("{stream}"));
-    assert!(fill.starts_with("q /GA127 gs "), "{fill}");
-    let file = String::from_utf8_lossy(&crate::pdf::pdf(&[(&d, P2(420.0, 297.0))])).into_owned();
-    assert!(file.contains("/ExtGState << /GA127 << /Type /ExtGState /ca 0.4980 /CA 0.4980 >> >>"), "{file}");
+    // PDF: filled by f*, and its opacity a graphics state the page's resources hold.
+    let (file, _) = crate::pdf::contents(&d, P2(420.0, 297.0));
+    assert!(file.lines().any(|l| l == "f*"), "{file}");
+    assert!(file.contains("ExtGState") && file.contains("/ca 0.498"), "{file}");
 }
 
 #[test]

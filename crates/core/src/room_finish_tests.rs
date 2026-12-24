@@ -283,7 +283,7 @@ fn a_file_from_before_room_types_opens_with_its_rooms_on_the_starter_type() {
         }
     }
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len()), (crate::model::FORMAT, 0), "{left_out:?}");
+    assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0), "{left_out:?}");
     assert_eq!(m.type_names("room"), ["Standard"]);
     assert!(matches!(m.elements.get(room), Some(Element::Room(r)) if r.type_name == "Standard"));
     assert_eq!(m.check(), Ok(()));

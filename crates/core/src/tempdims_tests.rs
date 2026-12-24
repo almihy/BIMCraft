@@ -324,7 +324,7 @@ fn the_settings_are_kept_in_the_project_and_read_back() {
     assert_eq!((r["walls"].as_str(), r["openings"].as_str()), (Some("core-faces"), Some("openings")));
     let saved = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(saved["temporary_dimensions"], json!({"walls": "core-faces", "openings": "openings"}));
-    assert_eq!(saved["format"], crate::model::FORMAT);
+    assert_eq!(saved["format"], bimcraft_model::convert::MERGED_FORMAT);
     let (back, left_out) = crate::model::Model::read(&saved.to_string()).unwrap();
     assert_eq!((back.temporary_dimensions, left_out.len()), (s.model.temporary_dimensions, 0));
     // One step to undo, and a mistake is refused and changes nothing.

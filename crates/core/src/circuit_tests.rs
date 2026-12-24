@@ -339,7 +339,7 @@ fn circuits_are_saved_by_guid_and_open_again_in_the_inspect_with_their_load() {
     let path = std::env::temp_dir().join(format!("bimcraft-circuit-{}.bimcraft", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(file["format"], json!(crate::model::FORMAT));
+    assert_eq!(file["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
     let mut t = Session::new();
     let r = run(&mut t, "open", json!({"path": path.to_str().unwrap()}));
     assert!(r["left_out"].as_array().is_none_or(Vec::is_empty), "nothing is left out: {r}");

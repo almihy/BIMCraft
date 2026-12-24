@@ -455,7 +455,7 @@ fn the_new_site_reads_back_from_a_file() {
     run(&mut s, "planting", json!({"at": [3000, 3000]}));
     run(&mut s, "property_line", json!({"points": [[0, 0], [9000, 0], [9000, 9000]], "edges": [{"setback": 1000}]}));
     let text = s.model.to_json().unwrap();
-    assert!(text.contains("\"format\": 26") || text.contains("\"format\":26"));
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.elements.len(), s.model.elements.len());

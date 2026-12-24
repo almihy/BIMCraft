@@ -121,7 +121,7 @@ fn a_shared_trim_below_the_cut_is_drawn_in_a_windows_plan() {
 }
 
 #[test]
-fn a_family_saying_its_line_weights_or_patterns_is_written_as_25_and_read_back() {
+fn a_family_saying_its_line_weights_or_patterns_is_read_back() {
     let family = |extra: Value| {
         let mut f = json!({"name": "Sample Block", "category": "furniture", "types": {"A": {}},
             "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}], "subcategories": [{"name": "Edge"}]});
@@ -130,23 +130,17 @@ fn a_family_saying_its_line_weights_or_patterns_is_written_as_25_and_read_back()
         }
         f
     };
-    let written = |f: Value| {
+    let reads_back = |f: Value| {
         let mut s = Session::new();
         run(&mut s, "family", f);
-        let json = s.model.to_json().unwrap();
-        let v: Value = serde_json::from_str(&json).unwrap();
-        let (m, left_out) = crate::model::Model::read(&json).unwrap();
+        let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert_eq!(m.families["Sample Block"], s.model.families["Sample Block"]);
-        v["format"].as_u64().unwrap_or_default()
     };
-    let plain = written(family(json!({})));
-    assert!(plain < u64::from(crate::model::STYLES_FORMAT), "no line weights: {plain}");
-    let weighted = written(family(json!({"subcategories": [{"name": "Edge", "projection": 2}]})));
-    assert_eq!(weighted, u64::from(crate::model::STYLES_FORMAT));
-    let patterned = written(family(json!({"subcategories": [{"name": "Edge", "pattern": "Sample Dash"}],
+    reads_back(family(json!({})));
+    reads_back(family(json!({"subcategories": [{"name": "Edge", "projection": 2}]})));
+    reads_back(family(json!({"subcategories": [{"name": "Edge", "pattern": "Sample Dash"}],
         "line_patterns": {"Sample Dash": [{"dash": 3.0}, {"space": 1.5}]}})));
-    assert_eq!(patterned, u64::from(crate::model::STYLES_FORMAT));
 }
 
 #[test]

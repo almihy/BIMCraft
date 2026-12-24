@@ -507,7 +507,7 @@ fn a_file_of_17_opens_with_its_forms_on_the_datums_building_what_they_built() {
     }
     let (opened, left_out) = Model::read(&file.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(opened.format, crate::model::FORMAT);
+    assert_eq!(opened.format, bimcraft_model::convert::MERGED_FORMAT);
     for (name, f) in s.model.families.iter() {
         assert_eq!(&opened.families[name], f, "{name}");
         for t in f.types.keys() {

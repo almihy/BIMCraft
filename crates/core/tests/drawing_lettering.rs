@@ -45,11 +45,11 @@ mod tests {
 
     #[test]
     fn unsupported_grid_letters_are_reported_once_and_survive_native_reopen() {
-        let mut session = grid("漢漢ωω");
+        let mut session = grid("\u{10FFFD}\u{10FFFD}\u{10FFFC}\u{10FFFC}");
         let (pixels, reply) = picture(&mut session);
         let notes = reply["notes"].as_array().expect("render must report replaced lettering");
         assert_eq!(notes.len(), 2, "deduplicate repeated labels and both grid heads: {reply}");
-        for code in ["U+6F22", "U+03C9"] {
+        for code in ["U+10FFFD", "U+10FFFC"] {
             assert!(notes.iter().any(|n| n.as_str().unwrap().contains(code)), "{code}: {reply}");
         }
         let inline = session.execute("render", &json!({"view": "Level 1", "width": 640, "height": 480})).unwrap();
@@ -64,12 +64,18 @@ mod tests {
         let (after, reply_after) = picture(&mut reopened);
         assert!(after == pixels, "reopened drawing pixels changed");
         assert_eq!(reply_after["notes"], reply["notes"]);
-        assert!(reopened.execute("elements", &json!({"category": "grid"})).unwrap().to_string().contains("漢漢ωω"));
+        assert!(
+            reopened
+                .execute("elements", &json!({"category": "grid"}))
+                .unwrap()
+                .to_string()
+                .contains("\u{10FFFD}\u{10FFFD}\u{10FFFC}\u{10FFFC}")
+        );
     }
 
     #[test]
     fn many_unsupported_letters_have_bounded_diagnostics_and_still_render() {
-        let label: String = (0x4E00..0x4E40).filter_map(char::from_u32).collect();
+        let label: String = (0x10FF00..0x10FF40).filter_map(char::from_u32).collect();
         let (_, reply) = picture(&mut grid(&label));
         let notes = reply["notes"].as_array().expect("unsupported lettering diagnostics");
         assert!(!notes.is_empty() && notes.len() <= 32, "{reply}");
@@ -78,14 +84,14 @@ mod tests {
 
     #[test]
     fn export_failure_preserves_labels_and_a_retry_returns_the_diagnostic() {
-        let mut session = grid("1漢");
+        let mut session = grid("1\u{10FFFD}");
         let before = session.model.clone();
         let dir = tempfile::tempdir().unwrap();
         let missing_parent = dir.path().join("missing").join("plan.png");
         assert!(session.execute("render", &json!({"path": missing_parent})).is_err());
         assert_eq!(*session.model, *before);
         let (_, reply) = picture(&mut session);
-        assert!(reply["notes"].as_array().is_some_and(|notes| notes.iter().any(|n| n.as_str().unwrap().contains("U+6F22"))));
+        assert!(reply["notes"].as_array().is_some_and(|notes| notes.iter().any(|n| n.as_str().unwrap().contains("U+10FFFD"))));
     }
 
     #[test]

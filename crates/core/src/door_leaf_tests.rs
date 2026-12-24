@@ -214,9 +214,9 @@ fn a_door_family_from_before_visibility_settings_draws_its_leaf_open_once_its_pr
     let (lo, hi) = (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max));
     let hinge = 2000.0 - 926.0 / 2.0 + 40.0;
     assert!(near(lo, hinge) && near(hi, hinge + 40.0), "{lo}..{hi}");
-    // Written again it says so (22), and read again it is as it was.
+    // Written again and read again, it is as it was.
     let again = s.model.to_json().unwrap();
-    assert!(again.contains(&format!("\"format\": {}", crate::model::LEAF_FORMAT)));
+    assert_eq!(serde_json::from_str::<Value>(&again).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let (m2, _) = Model::read(&again).unwrap();
     assert_eq!(m2.families, s.model.families, "read once, changed once");
 }
@@ -340,10 +340,9 @@ fn live(name: &str, family: &str, ty: &str, change: impl Fn(&mut crate::family::
     (s, door)
 }
 
-/// The project written, as format 22 as the live one is, with its family `name`, and read back.
+/// The project written as our format 22, with its family `name`, and read back.
 fn read_again(s: &mut Session, name: &str) {
     let text = as_ours(s, 22, name);
-    assert!(text.contains(&format!("\"format\": {}", crate::model::LEAF_FORMAT)), "a project of format 22");
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     s.model = Arc::new(m);

@@ -286,24 +286,26 @@ fn a_void_cuts_every_form_listed_before_it_that_it_reaches_whatever_its_cuts_say
 }
 
 #[test]
-fn a_project_whose_family_follows_ends_or_names_what_a_void_cuts_is_written_as_24() {
-    let written = |definition: Value| {
+fn a_family_that_follows_ends_or_names_what_a_void_cuts_reads_back_as_it_was() {
+    let reads_back = |definition: Value| {
         let mut s = Session::new();
         s.execute("family", &definition).unwrap_or_else(|e| panic!("family {definition}: {e}"));
-        serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].as_u64().unwrap()
+        let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        let name = definition["name"].as_str().unwrap();
+        assert_eq!(m.families[name], s.model.families[name], "{definition}");
     };
     let rect = |x1: f64| json!([[0, 0], [x1, 0], [x1, 100], [0, 100]]);
     let plain = json!({"name": "Sample Plain", "category": "generic", "types": {"A": {}},
                        "forms": [{"profile": rect(100.0), "from": 0, "to": 100}]});
-    assert!(written(plain) < 24, "a family saying none of it is as before");
     let sourced = json!({"name": "Sample Sourced", "category": "generic", "types": {"A": {}},
                          "forms": [{"profile": rect(100.0), "from": 0, "to": 100, "source": "7"}]});
     let cutting = json!({"name": "Sample Cutting", "category": "generic", "types": {"A": {}},
                          "forms": [{"profile": rect(100.0), "from": 0, "to": 100}, {"profile": rect(50.0), "from": 0, "to": 50, "void": true, "cuts": []}]});
     let arc = json!({"name": "Sample Arc", "category": "generic", "types": {"A": {}},
                      "symbols": [{"arc": {"centre": [0, 0], "radius": 100, "from": 0, "to": 90, "start": [100, 0], "end": [0, 100]}}]});
-    for definition in [sourced, cutting, arc] {
-        assert_eq!(written(definition.clone()), 24, "{definition}");
+    for definition in [plain, sourced, cutting, arc] {
+        reads_back(definition);
     }
 }
 

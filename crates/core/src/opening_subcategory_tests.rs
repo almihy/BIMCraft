@@ -305,7 +305,7 @@ fn a_project_that_restyles_a_subcategory_is_saved_as_a_newer_format_and_read_bac
     let text = crate::bimc::read_to_string(&path).unwrap();
     let _ = std::fs::remove_file(&path);
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["format"], json!(crate::model::FORMAT));
+    assert_eq!(v["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
     const { assert!(crate::model::FORMAT >= 18) };
     let (m, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");

@@ -424,7 +424,7 @@ fn a_hosted_component_goes_through_a_file_and_ifc_tilted() {
     let c = id_of(&run(&mut s, "component", json!({"family": "Sign", "at": [2000, 2000], "host": {"plane": "Ramp"}})));
     let text = s.model.to_json().unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["format"], json!(FORMAT));
+    assert_eq!(v["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
     const { assert!(FORMAT >= 18) };
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -445,7 +445,7 @@ fn a_hosted_component_goes_through_a_file_and_ifc_tilted() {
     }
     old["elements"].as_object_mut().unwrap().retain(|_, e| e["category"] != "refplane");
     let (m, left_out) = Model::read(&old.to_string()).unwrap();
-    assert!(left_out.is_empty() && m.format == FORMAT, "{left_out:?}");
+    assert!(left_out.is_empty() && m.format == bimcraft_model::convert::MERGED_FORMAT, "{left_out:?}");
     let Some(Element::Component(cp)) = m.elements.get(c) else { panic!() };
     assert!(cp.host.is_none() && close(cp.at.1, component(&s, c).at.1) && close(cp.offset, component(&s, c).offset));
 }

@@ -314,7 +314,7 @@ fn a_door_from_before_from_and_to_room_were_kept_has_them_from_its_swing() {
         Some(crate::model::Element::Door(o)) => assert_eq!(o.to_room_side, crate::model::Side::Right),
         other => panic!("{other:?}"),
     }
-    assert_eq!(m.format, crate::model::FORMAT);
+    assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);
 }
 
 #[test]

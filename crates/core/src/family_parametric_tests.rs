@@ -432,7 +432,11 @@ fn revolves_blends_sweeps_and_swept_blends_regenerate() {
     within(volume(&alone(3), "A"), 1000.0 / 3.0 * (2500.0 + 10000.0 + 5000.0), 0.001);
     // A quarter turn of a true arc, radius 500: Pappus.
     within(volume(&alone(4), "A"), 2500.0 * pi / 2.0 * 500.0, 0.01);
-    assert!(f.forms[4].arcs.iter().any(|b| b.ring == crate::family::Ring::Path), "the path keeps its arc");
+    // Sketched on a plane, or held in space: either way its path has the arc.
+    use crate::family::sketch::FormCurve;
+    let sketched = f.forms[4].sketch.iter().any(|l| matches!(l.curve, FormCurve::Arc { .. } | FormCurve::Line { turn: Some(_), .. }));
+    let in_space = f.forms[4].path3d.as_ref().is_some_and(|p| p.arcs.iter().any(|b| b.ring == crate::family::Ring::Path));
+    assert!(sketched || in_space, "the path keeps its arc");
 }
 
 /// A frustum from a square `big` across at `z0` to one `small` across at `z1`, as a snapshot mesh holds it.
@@ -835,7 +839,7 @@ fn a_ring_of_two_half_circles_is_a_hole_and_an_axis_drawn_in_a_sketch_is_no_loop
     assert!(r["editable"]["untranslated"].is_null() && r["check"] == json!({}), "translated whole, and never checked: {}", r["editable"]);
     let f = s.model.families["Collar"].clone();
     assert_eq!(f.forms.len(), 2, "one ring with its hole, one revolve");
-    assert_eq!(f.forms[0].holes.len(), 1);
+    assert_eq!(f.forms[0].sketch.len(), 4, "two rings, each of two half circles");
     let alone = Family { forms: vec![f.forms[0].clone()], ..f.clone() };
     let want = std::f64::consts::PI * (80.0f64.powi(2) - 70.0f64.powi(2)) * 100.0;
     assert!((volume(&alone, "A") - want).abs() < want * 0.02, "{} against {want}", volume(&alone, "A"));
@@ -855,7 +859,13 @@ fn a_sweep_of_a_profile_with_a_loop_inside_is_a_tube() {
     assert!(r["editable"]["untranslated"].is_null() && r["check"] == json!({}), "translated whole, and never checked: {}", r["editable"]);
     let f = s.model.families["Rail"].clone();
     assert_eq!(f.forms.len(), 1, "the inside is a hole of the one sweep");
-    assert_eq!(f.forms[0].section_holes.len(), 1);
+    // Two squares in its profile where its path is sketched, or a hole beside its section where it is held in space.
+    let sweep = &f.forms[0];
+    let inside = match &sweep.path3d {
+        Some(p) => p.section_holes.len(),
+        None => sweep.sweep.as_ref().map_or(0, |s| s.profile.len() / 4).saturating_sub(1),
+    };
+    assert_eq!(inside, 1);
     let want = 2.0 * 1000.0 * (2500.0 - 900.0);
     assert!((volume(&f, "A") - want).abs() < want * 0.001, "{} against {want}", volume(&f, "A"));
     let v = f.values("A", &Default::default()).unwrap();
@@ -925,8 +935,9 @@ fn a_shared_nested_family_comes_into_the_project_and_one_not_shared_is_held_by_i
     assert!(s.model.families.contains_key("Sample Knob"), "shared: the project's");
     assert!(!s.model.families.contains_key("Sample Rail"), "not shared: its parent's");
     let f = s.model.families["Sample Unit"].clone();
-    let holds = |name: &str| f.nested.iter().any(|n| n.name == name);
-    assert!(holds("Sample Rail") && !holds("Sample Knob"));
+    // It holds both, the knob's a copy of the project's.
+    let shared = |name: &str| f.nested.iter().find(|n| n.name == name).map(|n| n.family.shared);
+    assert_eq!((shared("Sample Rail"), shared("Sample Knob")), (Some(false), Some(true)));
     // The project written and read back keeps what the family holds.
     let (m, _) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(m.families["Sample Unit"].nested, f.nested);
@@ -973,7 +984,10 @@ fn a_shared_nested_family_the_project_has_otherwise_asks_before_it_replaces_it()
     let e = s.execute("family", &json!({"path": "Unit 2.arqiflow-family.json", "name": "Unit"})).unwrap_err();
     assert!(e.contains("Sample Knob") && e.contains("overwrite"), "{e}");
     let knob = |s: &Session| {
-        (s.model.families["Sample Knob"].forms[0].profile[1][0].clone(), s.model.families["Sample Knob"].types["Standard"]["Depth"].clone())
+        (
+            s.model.families["Sample Knob"].forms[0].corners().unwrap()[1][0].clone(),
+            s.model.families["Sample Knob"].types["Standard"]["Depth"].clone(),
+        )
     };
     assert_eq!(knob(&s), (crate::family::Expr::Number(50.0), json!(80)), "refused: nothing changed");
     // The project's kept.
