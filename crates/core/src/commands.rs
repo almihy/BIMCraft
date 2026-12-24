@@ -4494,6 +4494,14 @@ mod max_file_tests {
             assert_eq!(max_file(other), MAX_FILE, "{other}");
         }
     }
+
+    #[test]
+    fn a_project_is_held_to_1_gib_on_the_desktop_and_256_mib_in_a_page() {
+        let most: u64 = if cfg!(target_arch = "wasm32") { 256 * 1024 * 1024 } else { 1024 * 1024 * 1024 };
+        assert_eq!(MAX_FILE, most);
+        // Its text once unpacked too: the reference tower's, of about 340 MB, opens on the desktop.
+        assert_eq!(max_file("bimcraft"), most);
+    }
 }
 
 fn ext(p: &Path) -> String {
