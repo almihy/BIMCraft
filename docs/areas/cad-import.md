@@ -105,8 +105,7 @@ project holds any more is let go, and every drawing a project holds is found how
 again (the project opened again, its undo history put back, a change from another copy) shares the drawing, its grid and its level of detail; and the walk of a
 project file for keys this build doesn't know (`lenient::unknown`) reads no drawing. The project holds the DWG itself
 (`CadFile::dwg`, deflated and in base64; `Cad::is_dwg`) and reads it again when it opens, so a
-file says the one format every project is written as (91, `lineage` "arqiflow": `convert::lineage`), so a build that does not
-know it refuses the file; a project from before holds the DXF it was given, and reads as it did.
+file under `DWG_FORMAT` (28) holds the DXF it was given instead, and reads as it did.
 Tests make their DWG with CADCraft's writer (`dwg::sample`), since Autodesk's are never committed;
 `apps/bimcraft-cli/tests/dwg.rs` drives the worker.
 

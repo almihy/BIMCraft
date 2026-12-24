@@ -21,7 +21,7 @@ that already holds one opens): a floor's, ceiling's, roof's or shaft's outline o
 property line's boundary it made or changed crosses itself nowhere; a family's formulas it changed say only names the family
 has. An outline that was as bad before passes a move, copy, rotation or mirror.
 
-**Design judgment: now a warning.** These were refusals (the first three) or were unlisted (the rest).
+**Design judgment: now a warning.** These were refusals (the first three, and a family's fault) or were unlisted (the rest).
 
 | Rule | What it says | Was |
 |---|---|---|
@@ -37,8 +37,8 @@ has. An outline that was as bad before passes a move, copy, rotation or mirror.
 | `device_no_connector` | a family of lighting, outlets or switches in use with no connector, counted as a load of zero | `inspect` |
 | `duplicate_type_mark` | types of one category (a door family's and the project's door types count as one) that share a non-empty Type Mark; about the types, by their library GUIDs, so `elements` is empty and Show has nothing to select | silent |
 | `property_line_crosses` | a property line whose boundary crosses itself or lies along itself (a command that makes one so is refused; a file may hold one) | silent |
-| `family_fault` | a family with a fault that a change to it would be refused for; about the family, by its library GUID, so Show has nothing to select | silent |
-| `component_off_face` | a component hosted on a face that no longer reaches it | silent |
+| `family_fault` | a family with a fault that a change to it would be refused for; about the family, by its library GUID, so Show has nothing to select | refused |
+| `component_off_face` | a component hosted on a face that no longer reaches it | `inspect` |
 | `circuit_no_devices` | a circuit with no devices, a spare (a note) | `inspect` |
 | `circuit_over_wire` | a circuit's breaker rated over what its hot wire carries | `inspect` |
 

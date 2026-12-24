@@ -1,4 +1,4 @@
-# One closed solid per element: `view3d::element_solids`
+# One closed solid per element: `solids::element_solids`
 
 Step 3 of `docs/superpowers/plans/2026-11-14-manifold-core.md` (in Arqiflow). Code: `crates/model/src/solids/element_solids.rs`,
 with `layered_indexed` in `crates/model/src/solids.rs`, the cache in `Scene` (`crates/render/src/view3d/update.rs`), `Solid3::volume_on_curves` in
