@@ -56,8 +56,6 @@ pub mod update;
 pub use caps::{CapSource, CapTri, Caps};
 pub use fragments::{FragmentStats, SectionCache};
 
-/// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
-/// every picture of it is drawn from.
 /// What a 3D view of a model holds when the whole of it doesn't fit the memory it may take: every element of the building's
 /// fabric (walls, floors, roofs, ceilings, columns, stairs, openings: about a twentieth of a tower's triangles), and the detail
 /// (components, runs, bars: the rest) of the storeys nearest where the view looks, as many as fit. As a game streams the world
@@ -163,6 +161,8 @@ pub fn stream(m: &Model, budget: u64, focus: f64) -> Option<Streamed> {
     Some(Streamed { among: Arc::new(among), band, levels: (name(lo), name(hi)), left_out: detail_count - held_detail })
 }
 
+/// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
+/// every picture of it is drawn from.
 pub struct Scene {
     #[doc(hidden)]
     pub tris: Vec<Tri>,
@@ -392,8 +392,6 @@ const HEAD_TEXT: f32 = 11.0;
 const HEAD_PAD: f32 = 3.0;
 
 impl Scene {
-    /// The box each of `ids` takes in the scene, from its triangles: another person's selection, outlined in a Co-Work session's
-    /// 3D view. An element the scene doesn't draw has none.
     /// The box round every triangle of the scene: what the 3D view draws its work plane over, without making the model's solids
     /// again ([`Model::model_box`]). None for a scene of nothing.
     pub fn bounds(&self) -> Option<(P3, P3)> {
@@ -404,6 +402,8 @@ impl Scene {
         }))
     }
 
+    /// The box each of `ids` takes in the scene, from its triangles: another person's selection, outlined in a Co-Work session's
+    /// 3D view. An element the scene doesn't draw has none.
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
         let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
         if ids.is_empty() {
@@ -772,7 +772,6 @@ fn placements(
             && let Some(local) = shapes.get(copy.shape)
             && !local.is_empty()
             && local.len() == end - i
-            && tris[i..end].iter().all(|t| t.vis == 0)
             && local.iter().zip(&tris[i..end]).all(|(l, t)| l.map(|q| copy.place(q)) == t.p)
         {
             out.push((i, *copy));
@@ -981,7 +980,7 @@ impl Scene {
     }
 
     fn fitting_points<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = P3> + 'a {
-        let built = self.tris.iter().any(|t| look.shows(t.owner));
+        let built = self.tris.iter().any(|t| look.draws(t));
         let solids = self.tris.iter().filter(|t| look.draws(t)).flat_map(|t| t.p);
         let levels = self.levels.iter().filter(|(id, ..)| look.shows(*id)).flat_map(|(.., c)| *c);
         let scans = self.scans.iter().filter(move |s| !built && look.shows(s.owner)).flat_map(|s| s.corners);
@@ -1428,9 +1427,12 @@ impl Scene {
         }
         // Each triangle's sides by their corners to a micron, as `facets` names them, sorted: a side's triangles lie together, in
         // the triangles' order. A list and not a map, which on a large model is most of a wireframe's wait and many times the room.
+        // A stair's headroom stands on its treads and landings, corner on corner, and few views show it: its sides are told apart
+        // from theirs, so neither keeps an edge the other hasn't.
+        let headroom = crate::graphics::StairPart::Headroom.tag();
         let corner = |t: &Tri, k: usize| t.p.get(k % 3).copied().unwrap_or_default();
         let q = |p: P3| p.map(|x| (x * 1e3).round() as i64);
-        let mut sides: Vec<([i64; 3], [i64; 3], usize)> = Vec::with_capacity(self.tris.len().saturating_mul(3));
+        let mut sides: Vec<([i64; 3], [i64; 3], bool, usize)> = Vec::with_capacity(self.tris.len().saturating_mul(3));
         for (i, t) in self.tris.iter().enumerate() {
             if i % 8192 == 0 && cancelled() {
                 return None;
@@ -1438,7 +1440,7 @@ impl Scene {
             for k in 0..3 {
                 let (qa, qb) = (q(corner(t, k)), q(corner(t, k + 1)));
                 if qa != qb {
-                    sides.push((qa.min(qb), qa.max(qb), i * 3 + k));
+                    sides.push((qa.min(qb), qa.max(qb), t.part == headroom, i * 3 + k));
                 }
             }
         }
@@ -1458,10 +1460,10 @@ impl Scene {
         }
         let plane = |side: usize| self.planes.get(side / 3).copied();
         let mut edges: Vec<(usize, [P3; 2])> = sides
-            .chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
-            .filter(|on| !matches!(on, [x, y] if plane(x.2) == plane(y.2)))
+            .chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2))
+            .filter(|on| !matches!(on, [x, y] if plane(x.3) == plane(y.3)))
             .filter_map(|on| {
-                let (i, k) = (on.first()?.2 / 3, on.first()?.2 % 3);
+                let (i, k) = (on.first()?.3 / 3, on.first()?.3 % 3);
                 let t = self.tris.get(i)?;
                 Some((i, [corner(t, k), corner(t, k + 1)]))
             })
@@ -2163,7 +2165,7 @@ pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64,
         shift: [0.0; 2],
         clip: None,
     };
-    let pts: Vec<P3> = solids(m).iter().filter(|s| look.shows(s.owner())).flat_map(Solid::corners).collect();
+    let pts: Vec<P3> = solids(m).iter().filter(|s| look.shows_part(s.owner(), s.part())).flat_map(Solid::corners).collect();
     if let Some((target, w, h)) = extent(&cam, &pts) {
         let side = |d: f64| (d * scale + 2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
         (cam.target, cam.width, cam.height) = (target, side(w), side(h));

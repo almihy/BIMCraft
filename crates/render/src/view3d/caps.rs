@@ -96,6 +96,11 @@ fn level(s: &Solid, z: f64) -> Vec<Vec<P2>> {
         }
         Solid::Prism { ring, bottom, top, .. } => geom::clip(&geom::clip(ring, |q| z - bottom.at(q)), |q| top.at(q) - z),
         Solid::Mesh { tris, cut: true, .. } => {
+            // As an upright face cuts it (`Solid::cuts`): the loops of its skin, its hull where none closes.
+            let rings = crate::solids::level_slice(tris, z);
+            if !rings.is_empty() {
+                return rings;
+            }
             let mut pts = Vec::new();
             for [a, b, c] in tris {
                 for (x, y) in [(a, b), (b, c), (c, a)] {
@@ -274,7 +279,8 @@ fn layers_of(m: &Model, owner: Id) -> &[Layer] {
 impl Image {
     /// The picture with `caps` over it, as `cam` sees them: each cap where nothing nearer is, shaded as a face square to its
     /// box face (paper in hidden line), tinted as its element is, and picking it; then its outline and pattern, where nothing
-    /// nearer hides them. A wireframe has no depths, and takes none.
+    /// nearer hides them. A wireframe has no depths, and takes none. The faces turned away inside the box are filled already
+    /// (`capped` in the scene's picture): a cap lies nearer than any of them, and they fill what is given no cap.
     pub fn capped(&mut self, cam: &Camera, caps: &Caps, tints: &[(Id, Rgb)], look: &Look) {
         let (w, h) = (self.width as usize, self.height as usize);
         if caps.is_empty() || self.depth.len() != w * h || look.style() == VisualStyle::Wireframe {

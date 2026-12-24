@@ -32,6 +32,35 @@ fn a_picture_draws_every_point_up_to_its_budget_and_an_even_share_past_it() {
 }
 
 #[test]
+fn a_tread_under_its_headroom_keeps_its_own_edges_and_no_diagonal() {
+    use crate::graphics::{Look, StairPart};
+    use crate::walls::Plane;
+    let block = |part: u8, bottom: f64, top: f64| Solid::Prism {
+        owner: 1,
+        color: EDGE,
+        tex: 0,
+        ring: vec![P2(0.0, 0.0), P2(280.0, 0.0), P2(280.0, 1000.0), P2(0.0, 1000.0)],
+        bottom: Plane::flat(bottom),
+        top: Plane::flat(top),
+        curve: None,
+        part,
+    };
+    let headroom = StairPart::Headroom.tag();
+    let mut tris = Vec::new();
+    block(0, 0.0, 170.0).tris(&mut tris);
+    block(headroom, 170.0, 2170.0).tris(&mut tris);
+    let scene = Scene { planes: planes(&tris), ..Scene::bare(tris) };
+    let look = Look::default();
+    let drawn: Vec<[P3; 2]> = scene.edges().iter().filter(|(i, _)| look.draws(&scene.tris[*i])).map(|(_, e)| *e).collect();
+    assert_eq!(drawn.len(), 12, "a block's edges: {drawn:?}");
+    for [a, b] in &drawn {
+        assert_eq!((0..3).filter(|k| (a[*k] - b[*k]).abs() > 1e-6).count(), 1, "{a:?} to {b:?} crosses a face");
+    }
+    // The headroom has all of its own, for a view that shows it.
+    assert_eq!(scene.edges().iter().filter(|(i, _)| scene.tris[*i].part == headroom).count(), 12);
+}
+
+#[test]
 fn a_section_cuts_a_tube_in_its_ring_an_oblique_one_in_an_ellipse_and_leaves_other_meshes_whole() {
     use crate::runs::Geom;
     // A pipe 200 across along east at 500 up, from x = 0 to 4000, and a section 2000 along it, level and then at 45°.
