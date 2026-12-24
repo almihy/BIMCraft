@@ -10099,7 +10099,7 @@ msgstr "Imagen…"
 #: crates/core/src/commands.rs:1909
 #: crates/ui-egui/src/context.rs:79
 msgid "Pin"
-msgstr ""
+msgstr "Fijar"
 
 #: crates/core/src/commands.rs:894
 msgid "Pipe"
@@ -10813,7 +10813,7 @@ msgstr "Propiedades sobre el Navegador de proyectos, a la izquierda, como al pri
 #: crates/core/src/commands.rs:618
 #: crates/core/src/commands.rs:9030
 msgid "Property Line"
-msgstr ""
+msgstr "Línea de propiedad"
 
 #: crates/ui-egui/src/assistant.rs:459
 msgid "Provider"
@@ -14946,7 +14946,7 @@ msgstr ""
 #: crates/core/src/commands.rs:1918
 #: crates/ui-egui/src/context.rs:80
 msgid "Unpin"
-msgstr ""
+msgstr "Desfijar"
 
 #: crates/ui-egui/src/lib.rs:6415
 msgid "Unsaved changes"
@@ -17297,7 +17297,7 @@ msgstr "Información del proyecto"
 #: crates/ui-egui/src/lang.rs:294
 msgctxt "category"
 msgid "Property Line"
-msgstr ""
+msgstr "Línea de propiedad"
 
 #: crates/ui-egui/src/lang.rs:283
 msgctxt "category"
@@ -17642,7 +17642,7 @@ msgstr "Información del proyecto"
 #: crates/ui-egui/src/lang.rs:294
 msgctxt "category-plural"
 msgid "Property Lines"
-msgstr ""
+msgstr "Líneas de propiedad"
 
 #: crates/ui-egui/src/lang.rs:283
 msgctxt "category-plural"
