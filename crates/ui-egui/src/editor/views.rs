@@ -283,7 +283,27 @@ impl FamilyEditor {
         }
     }
 
-    /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it or for a datum.
+    /// The plane named `was` now named `now`: the formulas that read where it stands (`ref(Name)`) read it by its new name.
+    pub(crate) fn plane_renamed(&mut self, was: &str, now: &str) {
+        let (from, to) = (bimcraft_core::family::ref_key(was), bimcraft_core::family::ref_key(now));
+        if was.is_empty() || now.trim().is_empty() || self.planes.iter().filter(|p| p.name == now).count() != 1 {
+            return;
+        }
+        let Some(mut v) = self.family().ok().and_then(|f| serde_json::to_value(&f).ok()) else { return };
+        let mut found = false;
+        texts(&mut v, &mut |s| {
+            if s.contains(&from) {
+                *s = s.replace(&from, &to);
+                found = true;
+            }
+        });
+        if found && let Ok(f) = serde_json::from_value::<Family>(v) {
+            self.taken_from(&f);
+        }
+    }
+
+    /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it, while a formula reads
+    /// where it stands, or for a datum.
     pub(crate) fn delete_plane(&mut self, g: Guid) -> Result<(), String> {
         let f = self.family()?;
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
@@ -292,6 +312,20 @@ impl FamilyEditor {
         let on = f.hosted_on(g);
         if !on.is_empty() {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
+        }
+        if let Some(p) = self.planes.iter().find(|p| p.guid == g).filter(|p| !p.name.is_empty()) {
+            let key = bimcraft_core::family::ref_key(&p.name);
+            let mut reads = None;
+            if let Ok(mut v) = serde_json::to_value(&f) {
+                texts(&mut v, &mut |s| {
+                    if s.contains(&key) {
+                        reads = Some(s.clone());
+                    }
+                });
+            }
+            if let Some(formula) = reads {
+                return Err(tf("the plane can't go while the formula {} reads it", &[&formula]));
+            }
         }
         self.planes.retain(|p| p.guid != g);
         self.forget_reference(g);
@@ -509,6 +543,7 @@ impl FamilyEditor {
                     equal: false,
                     alignment: true,
                     kind: Default::default(),
+                    sense: None,
                 };
                 // The planes as the type previewed puts them, as the view draws them.
                 let flexed = family.as_ref().map(|f| f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone()));
@@ -1049,7 +1084,7 @@ impl FamilyEditor {
                         // Over a form but on none of its faces: say what of a form Align takes.
                         let form = family.as_ref().and_then(|f| fv::form_at(f, &values, &c.staged, which, q).and_then(|i| f.forms.get(i)));
                         problem = Some(match form {
-                            Some(f) if !f.mesh.is_empty() => {
+                            Some(f) if !f.mesh.is_empty() || f.path3d.is_some() || f.snapshot => {
                                 t("A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form.")
                             }
                             Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."),
@@ -1208,10 +1243,7 @@ impl FamilyEditor {
         {
             let n = p.frame().z;
             let along = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-            for (i, k) in n.iter().enumerate() {
-                p.start[i] += k * along;
-                p.end[i] += k * along;
-            }
+            dims::slide_plane(p, along);
         }
         if let Some((start, end, up)) = new_plane {
             let guid = Guid::new();
@@ -1228,6 +1260,9 @@ impl FamilyEditor {
                 level: false,
                 pivot: None,
                 turned: None,
+                place: None,
+                fixed: false,
+                is_reference: None,
             });
             self.views.plane = Some(guid);
             self.form = None;
@@ -1262,6 +1297,16 @@ impl FamilyEditor {
             return None;
         }
         self.plane_set().frame(&self.views.work_plane()).ok()
+    }
+}
+
+/// Every text in `v`, given to `each`: a family's formulas among them.
+fn texts(v: &mut Value, each: &mut dyn FnMut(&mut String)) {
+    match v {
+        Value::String(s) => each(s),
+        Value::Array(a) => a.iter_mut().for_each(|v| texts(v, each)),
+        Value::Object(o) => o.values_mut().for_each(|v| texts(v, each)),
+        _ => {}
     }
 }
 

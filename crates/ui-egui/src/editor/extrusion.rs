@@ -172,8 +172,15 @@ impl BimApp {
             ui.add(egui::Label::new(RichText::new(note).color(pal().muted)).wrap());
             ui.add_space(4.0);
         }
-        let (mut visible, mut void, mut edit_visibility) = (false, None, false);
+        let (mut visible, mut void, mut edit_visibility, mut host_alone) = (false, None, false, false);
+        let guid = f.original.guid;
         group(ui, msg!("Constraints"), |ui| {
+            if f.original.path3d.is_some() || f.original.snapshot {
+                ui.label(t("Shape"));
+                ui.label(RichText::new(f.describe()).color(pal().muted));
+                ui.end_row();
+                return;
+            }
             if f.mesh() {
                 ui.label(t("Mesh"));
                 ui.label(RichText::new(tf("{} triangles, from a file", &[&f.original.mesh.len().to_string()])).color(pal().muted));
@@ -233,7 +240,7 @@ impl BimApp {
                     ui.add_enabled(false, TextEdit::singleline(&mut shown).desired_width(w)).labelled_by(l.id);
                 } else {
                     let shown = if f.material.is_empty() { t("(none)").to_string() } else { f.material.clone() };
-                    let c = ComboBox::from_id_salt(("form-material", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                    let c = crate::icons::combo(("form-material", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
                         for m in &materials {
                             if ui.selectable_label(*m == f.material, if m.is_empty() { t("(none)") } else { m }).clicked() {
                                 f.material.clone_from(m);
@@ -249,16 +256,25 @@ impl BimApp {
         group(ui, msg!("Identity Data"), |ui| {
             let l = ui.label(t("Solid/Void"));
             let name = |v: bool| if v { t("Void") } else { t("Solid") };
-            let c =
-                ComboBox::from_id_salt(("form-solid-void", i)).selected_text(name(f.void)).width(width(ui)).truncate().show_ui(ui, |ui| {
-                    for v in [false, true] {
-                        if ui.selectable_label(f.void == v, name(v)).clicked() && f.void != v {
-                            void = Some(v);
-                        }
+            let c = crate::icons::combo(("form-solid-void", i)).selected_text(name(f.void)).width(width(ui)).truncate().show_ui(ui, |ui| {
+                for v in [false, true] {
+                    if ui.selectable_label(f.void == v, name(v)).clicked() && f.void != v {
+                        void = Some(v);
                     }
-                });
+                }
+            });
             c.response.labelled_by(l.id);
             ui.end_row();
+            // The types it is of, where it is in some alone, and its subcategory.
+            if !f.original.types.is_empty() || f.original.subcategory.is_some() {
+                ui.label(t("Types"));
+                let mut said = f.original.types.join(", ");
+                if let Some(sub) = &f.original.subcategory {
+                    said = if said.is_empty() { sub.clone() } else { format!("{said} · {sub}") };
+                }
+                ui.label(RichText::new(said).color(pal().muted));
+                ui.end_row();
+            }
             // F10d: what a door's or a window's void cuts: the forms listed before it and the wall, whatever its place in
             // the list; the wall alone (an opening's void round its frame); or the forms alone (a sash's light).
             if f.void && hosted {
@@ -271,10 +287,11 @@ impl BimApp {
                 };
                 let now = f.original.cuts();
                 let tip = msg!("What the void cuts: the solid forms listed before it, and the wall the door or window stands in");
-                let c = ComboBox::from_id_salt(("form-cuts", i)).selected_text(name(now)).width(column(ui).max(40.0)).show_ui(ui, |ui| {
+                let c = crate::icons::combo(("form-cuts", i)).selected_text(name(now)).width(column(ui).max(40.0)).show_ui(ui, |ui| {
                     for c in [Cuts::Both, Cuts::Host, Cuts::Forms] {
                         if ui.selectable_label(now == c, name(c)).clicked() {
                             f.original.cuts = (c != Cuts::Both).then_some(c);
+                            host_alone = c == Cuts::Host;
                         }
                     }
                 });
@@ -293,11 +310,24 @@ impl BimApp {
         if edit_visibility {
             ed.open_visibility(super::visibility::Target::Form(i));
         }
+        // A void that cuts the host alone cuts no form, so no form's list may name it.
+        if host_alone {
+            ed.forget_cuts(guid);
+        }
         if let Some(v) = void {
+            // The lists that said what it cut, or what cut it, were of what it was.
+            let was = ed.forms.clone();
+            ed.forget_cuts(guid);
+            if let Some(f) = ed.forms.get_mut(i) {
+                for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
+                    list.clear();
+                }
+            }
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
                 ed.through(&base, i, "family", |name, guid| json!({"name": name, "form": {"guid": guid, "void": v, "cuts": null}}))
             {
+                ed.forms = was;
                 self.status = Status { text: e, error: true };
             }
         }
@@ -346,7 +376,7 @@ pub(crate) fn edit_label(kind: bimcraft_core::family::forms::FormKind) -> &'stat
     match kind {
         FormKind::Revolve => msg!("Edit Revolve"),
         FormKind::Blend => msg!("Edit Blend"),
-        FormKind::Sweep => msg!("Edit Sweep"),
+        FormKind::Sweep | FormKind::Sweep3d => msg!("Edit Sweep"),
         FormKind::SweptBlend => msg!("Edit Swept Blend"),
         FormKind::Extrusion => msg!("Edit Extrusion"),
     }

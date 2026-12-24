@@ -3,10 +3,10 @@
 
 use bimcraft_core::family::{Category, Connector, ConnectorKind, ConnectorSystem, Domain, Expr, Flow, Load};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
 
-use super::{FamilyEditor, document, expr_text, field, split_top, text_expr};
+use super::{FamilyEditor, document, expr_text, field, retyped, split_top, text_expr};
 use crate::lang::t;
 
 /// A connector as Properties types it: the family's own, its numbers and formulas as text.
@@ -75,23 +75,39 @@ impl ConnectorText {
         ConnectorText::of(&base)
     }
 
-    /// The connector as typed.
+    /// The connector as typed, a number not typed over keeping the decimals its text leaves out.
     pub(crate) fn connector(&self) -> Connector {
-        let xyz = |p: &[String; 3]| (!p.iter().all(|s| s.trim().is_empty())).then(|| p.each_ref().map(|s| text_expr(s)));
+        let b = &self.base;
+        let over = |was: Option<&Expr>, typed: &str| was.map_or_else(|| text_expr(typed), |was| retyped(was, typed));
+        let xyz = |was: &Option<[Expr; 3]>, p: &[String; 3]| {
+            (!p.iter().all(|s| s.trim().is_empty())).then(|| std::array::from_fn(|k| over(was.as_ref().map(|w| &w[k]), &p[k])))
+        };
+        let loads: &[Expr] = match &b.load_va {
+            Load::One(e) => std::slice::from_ref(e),
+            Load::PerPhase(v) => v,
+        };
         let electrical = self.base.kind.electrical();
         let load = if self.base.kind == ConnectorKind::Power {
             let parts = split_top(&self.load);
-            if parts.len() > 1 { Load::PerPhase(parts.iter().map(|s| text_expr(s)).collect()) } else { Load::One(text_expr(&self.load)) }
+            if parts.len() > 1 {
+                Load::PerPhase(parts.iter().enumerate().map(|(k, s)| over(loads.get(k), s)).collect())
+            } else {
+                Load::One(over(loads.first(), &self.load))
+            }
         } else {
             Load::One(Expr::Number(0.0))
         };
         Connector {
-            at: xyz(&self.at),
-            direction: xyz(&self.direction),
-            size: (!electrical && !self.size.trim().is_empty()).then(|| text_expr(&self.size)),
-            voltage: text_expr(&self.voltage),
+            at: xyz(&b.at, &self.at),
+            direction: xyz(&b.direction, &self.direction),
+            size: (!electrical && !self.size.trim().is_empty()).then(|| over(b.size.as_ref(), &self.size)),
+            voltage: over(Some(&b.voltage), &self.voltage),
             load_va: load,
-            power_factor: if self.power_factor.trim().is_empty() { Expr::Number(1.0) } else { text_expr(&self.power_factor) },
+            power_factor: if self.power_factor.trim().is_empty() {
+                Expr::Number(1.0)
+            } else {
+                over(Some(&b.power_factor), &self.power_factor)
+            },
             ..self.base.clone()
         }
     }
@@ -202,7 +218,7 @@ impl FamilyEditor {
 /// `w` wide, as the text fields beside it, so the palette's column holds it.
 fn choose<T: Copy + PartialEq>(ui: &mut Ui, label: String, now: T, options: &[T], w: f32, name: impl Fn(T) -> String) -> Option<T> {
     let mut picked = None;
-    let c = ComboBox::from_id_salt(&label).selected_text(name(now)).width(w).truncate().show_ui(ui, |ui| {
+    let c = crate::icons::combo(&label).selected_text(name(now)).width(w).truncate().show_ui(ui, |ui| {
         for o in options {
             if ui.selectable_label(*o == now, name(*o)).clicked() {
                 picked = Some(*o);
@@ -256,7 +272,7 @@ pub(crate) fn connector_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize)
                 ];
                 let label = format!("{} {n}", t("Connector Domain"));
                 let shown = c.base.domain.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)));
-                let r = ComboBox::from_id_salt(&label).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                let r = crate::icons::combo(&label).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
                     for d in all {
                         let name = d.map_or_else(|| t("(none)").to_string(), |d| word(json!(d)));
                         if ui.selectable_label(c.base.domain == d, name).clicked() {

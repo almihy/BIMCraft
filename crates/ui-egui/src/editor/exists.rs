@@ -213,6 +213,10 @@ impl BimApp {
             Ok(_) => {
                 ed.document.refused = None;
                 if into_host {
+                    let now = self.doc(doc).and_then(|d| d.host).and_then(|h| self.family_of(h)).and_then(|host| host.nested_family(&name));
+                    if let Some(f) = now.cloned() {
+                        ed.loaded_as(&f);
+                    }
                     ed.original = Some(name);
                     ed.saved_as(ed.draft());
                 }
@@ -344,6 +348,9 @@ impl BimApp {
         }
         ed.original = Some(loading.name.clone());
         ed.document.refused = None;
+        if let Some(f) = self.session.model.families.get(&loading.name) {
+            ed.loaded_as(f);
+        }
         ed.saved_as(ed.draft());
         if let Some(d) = &ed.adaptive {
             if apply_placement && let Some(id) = ed.replay {
