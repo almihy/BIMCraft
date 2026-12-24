@@ -809,11 +809,11 @@ impl Session {
     /// Curtain walls are laid out before the locked dimensions, which measure to the doors in their cells, and again after what
     /// those moved: a wall that stretched, a floor or a ceiling one is attached to.
     fn follow_up(&mut self, before: &Arc<Model>, verified: bool, undoable: bool, shaped: bool, name: &str) -> Result<(), String> {
-        let found = Arc::clone(&self.model);
         if undoable {
             lay_curtain_walls(self, before)?;
         }
-        let laid = Arc::clone(&self.model);
+        // (Its state, not the model: one held here would be copied by the next change.)
+        let laid = self.model.elements.state();
         // Locked and equal dimensions moved what they measure to as the command moved it.
         if undoable {
             keep_constraints(self, before)?;
@@ -839,14 +839,6 @@ impl Session {
         if self.model.publish_sets_dangle() {
             self.model_mut().prune_publish_sets();
         }
-        // The site's shapes worked out again where what they are drawn from changed (masterplan.rs): a site element
-        // moved, a lane that meets it, a car park round what it keeps clear of.
-        if !shaped {
-            let updates = crate::masterplan::keep(&self.model, before);
-            if !updates.is_empty() {
-                crate::masterplan::apply(self.model_mut(), updates);
-            }
-        }
         if undoable {
             // A room's own floor and ceiling follow its boundary, on the levels the command changed.
             crate::room_finishes::follow(self, before)?;
@@ -860,8 +852,19 @@ impl Session {
                     "the floors and ceilings of rooms followed by what `{name}` changed aren't as following every level makes them"
                 );
             }
-            if !Arc::ptr_eq(&laid, &self.model) {
-                lay_curtain_walls(self, &laid)?;
+        }
+        // The site's shapes worked out again where what they are drawn from changed (masterplan.rs): a site element
+        // moved, a lane that meets it, a car park round what it keeps clear of, a tree on ground a room's floor cuts into.
+        if !shaped {
+            let updates = crate::masterplan::keep(&self.model, before);
+            if !updates.is_empty() {
+                crate::masterplan::apply(self.model_mut(), updates);
+            }
+        }
+        if undoable {
+            // A curtain wall laid out already is found as it should be.
+            if self.model.elements.state() != laid {
+                lay_curtain_walls(self, before)?;
             }
             // A family changed: a project's family nested in another is a shared copy there, and every copy is as the project's.
             if !self.model.families.same_allocation(&before.families) {
@@ -872,7 +875,8 @@ impl Session {
         }
         // A car park laid out again may have loaded its family or made a type of it; a floor that followed its room has let its
         // sketch go; a family may have a copy it hadn't.
-        if !Arc::ptr_eq(&found, &self.model) && !self.model.library_in_step_since(&found) {
+        let in_step = if verified { self.model.library_in_step_since(before) } else { self.model.library_in_step() };
+        if !in_step {
             self.model_mut().sync_library();
         }
         #[cfg(test)]
@@ -958,7 +962,7 @@ impl Session {
         let verified = self.verified.clone();
         let (checked, resets) = (verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before)), self.resets);
         let (undo, redo, session) = (self.undo.clone(), self.redo.clone(), (self.phase.clone(), self.option.clone()));
-        let outermost = self.nested == 0;
+        let (outermost, steps) = (self.nested == 0, self.steps_made);
         let ran = {
             let mut nest = Nesting::enter(self);
             catch_unwind(AssertUnwindSafe(|| (cmd.run)(&mut nest, params)))
@@ -973,7 +977,13 @@ impl Session {
             // was asked for simple outlines, `Model::check_edits`: asked again of the whole, a copy of a floor a file holds with a
             // bad outline, or what Insert from File found, would be refused.)
             if self.resets == resets {
-                self.follow_up(&before, checked, true, true, name)?;
+                // One that made no undo step and only turned 3D views moves nothing: no undo would give it back.
+                let undoable = self.steps_made != steps || {
+                    let (ids, settings) = self.model.diff(&before);
+                    let view = |m: &Model, id: Id| m.elements.get(id).is_none_or(|e| matches!(e, Element::View3D(_)));
+                    settings || ids.iter().any(|id| !(view(&before, *id) && view(&self.model, *id)))
+                };
+                self.follow_up(&before, checked, undoable, true, name)?;
             }
             self.model.check()?;
             // What the plugin made questionable, said once, as a script's or a command's are: its own commands said none.
@@ -1220,8 +1230,12 @@ impl Session {
         let at = self.undo.len() - run;
         let mut steps = self.undo.drain(at..);
         let Some((first, before)) = steps.next() else { return };
-        drop(steps);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(to, &before, &self.model)) };
+        // The views its steps turned, and none that was turned between them.
+        let mut turned = first.turned;
+        turned.extend(steps.flat_map(|(step, _)| step.turned));
+        turned.sort_unstable();
+        turned.dedup();
+        let step = Step { checked: first.checked, by: first.by, turned, ..self.stamped(Step::new(to, &before, &self.model)) };
         self.undo.push((step, before));
     }
 
@@ -1864,6 +1878,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{ExternalCommand, Session};
+    use crate::model::Element;
 
     fn run(s: &mut Session, c: &str, p: Value) -> Value {
         s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -1917,5 +1932,45 @@ mod tests {
         .unwrap();
         run(&mut s, "narrow", json!({}));
         assert_eq!(wide(&s), (false, false));
+    }
+
+    #[test]
+    fn a_plugin_that_only_turns_a_view_moves_nothing_to_a_lock() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [0, 3000]]}))["ids"][0].as_u64().unwrap();
+        let grid = run(&mut s, "grid", json!({"start": [6000, -2000], "end": [6000, 5000]}))["id"].as_u64().unwrap();
+        let d = run(&mut s, "dimension", json!({"refs": [{"id": wall}, {"id": grid}], "at": [3000, -1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+        // A lock that does not hold, as a file may have one.
+        if let Some(Element::Grid(g)) = s.model_mut().elements.get_mut(grid) {
+            (g.start.0, g.end.0) = (6500.0, 6500.0);
+        }
+        s.register(ExternalCommand {
+            id: "turn".into(),
+            label: "Turn".into(),
+            aliases: Vec::new(),
+            params: "{}".into(),
+            menu: None,
+            plugin: "test".into(),
+            run: Arc::new(|s: &mut Session, _: &Value| s.execute("view_orientation", &json!({"azimuth": 30, "elevation": 20}))),
+        })
+        .unwrap();
+        let steps = s.history().len();
+        run(&mut s, "turn", json!({}));
+        let at = s.model.elements.get(grid).and_then(|e| if let Element::Grid(g) = e { Some(g.start.0) } else { None });
+        assert_eq!((s.model.wall(wall).map(|w| w.start.0), at, s.history().len()), (Some(0.0), Some(6500.0), steps));
+    }
+
+    #[test]
+    fn merged_steps_undone_leave_a_view_turned_between_them() {
+        let mut s = Session::new();
+        let wall = |y: f64| json!({"points": [[0.0, y], [3000.0, y]]});
+        s.transaction("Working", |s| s.execute("wall", &wall(0.0))).unwrap();
+        run(&mut s, "view_orientation", json!({"azimuth": 30, "elevation": 20}));
+        s.transaction("Working", |s| s.execute("wall", &wall(3000.0))).unwrap();
+        s.merge_steps("Working", "Two walls");
+        run(&mut s, "undo", json!({}));
+        let azimuth = s.model.elements.values().find_map(|e| if let Element::View3D(v) = e { Some(v.azimuth) } else { None });
+        assert_eq!((azimuth, s.history().len()), (Some(30.0), 0));
     }
 }

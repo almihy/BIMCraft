@@ -57,6 +57,10 @@ fn dirty_levels(m: &Model, before: &Model) -> Option<BTreeSet<Guid>> {
     if !std::ptr::eq(t, u) && (t.wall != u.wall || t.column != u.column || t.structural_column != u.structural_column || t.room != u.room) {
         return None;
     }
+    // A join the Wall Joins tool set changes the outlines of the walls that meet there, and none of the elements.
+    if m.wall_joins != before.wall_joins {
+        return None;
+    }
     let Changed::Ids(ids) = m.elements.changed_since(&before.elements) else { return None };
     let levels: Vec<Guid> = m.levels().into_iter().map(|(id, _)| m.guid(id)).collect();
     let mut dirty = BTreeSet::new();
@@ -268,7 +272,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::engine::Session;
-    use crate::model::{Element, Id};
+    use crate::model::{Element, Id, RoomArea};
 
     fn run(s: &mut Session, c: &str, p: Value) -> Value {
         s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -318,5 +322,33 @@ mod tests {
         assert_eq!((wall_x(&s, wall), east(&s, floor)), (4500.0, 4400.0));
         run(&mut s, "undo", json!({}));
         assert_eq!((wall_x(&s, wall), east(&s, floor)), (4000.0, 3900.0));
+    }
+
+    #[test]
+    fn a_rooms_floor_follows_a_wall_join_squared_off() {
+        // A room round the outside of a corner of two 200 mm walls at 60 degrees, whose Butt runs to a point in the room.
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "room", "name": "Finished", "floor": "Generic - 200mm"}));
+        let y = 4000.0 * 60f64.to_radians().sin();
+        let points = json!([[4000, 0], [0, 0], [2000, y], [2000, 6000], [-3000, 6000], [-3000, -3000], [4000, -3000]]);
+        let walls = run(&mut s, "wall", json!({"points": points, "closed": true}));
+        let room = run(&mut s, "room", json!({"point": [-1500, 0], "type": "Finished"}))["id"].as_u64().unwrap();
+        // The room's area at the walls' faces, and its floor's, mm2.
+        let areas = |s: &Session| {
+            let Some(Element::Room(r)) = s.model.elements.get(room) else { panic!("no room {room}") };
+            let Some(Element::Floor(f)) = r.floor.connected().and_then(|g| s.model.elements.get(g)) else { panic!("no floor") };
+            (s.model.room_region_at(r, RoomArea::Finish).unwrap().area(), crate::geom::area(&f.boundary))
+        };
+        let (in_room, floor) = areas(&s);
+        assert!((in_room - floor).abs() < 100.0, "{in_room} {floor}");
+        let steps = s.history().len();
+        run(&mut s, "wall_join", json!({"walls": [walls["ids"][0], walls["ids"][1]], "kind": "square-off"}));
+        let (squared, followed) = areas(&s);
+        // The point is 200 mm across, and as long as that over the tangent of 60 degrees.
+        assert!((squared - in_room - 20_000.0 / 60f64.to_radians().tan()).abs() < 1.0, "{in_room} {squared}");
+        assert!((squared - followed).abs() < 100.0, "{squared} {followed}");
+        assert_eq!(s.history().len(), steps + 1);
+        run(&mut s, "undo", json!({}));
+        assert_eq!((areas(&s), s.model.wall_joins.len()), ((in_room, floor), 0), "one undo gives both back");
     }
 }
