@@ -162,12 +162,13 @@ fn a_door_family_from_before_visibility_settings_draws_its_leaf_open_once_its_pr
     let (closed, open) = lines(&before, door);
     assert!(closed.iter().any(|r| size(r).0 > 800.0), "the leaf shut across the opening: {closed:?}");
     assert!(panels(&open).is_empty());
-    // Its project, as a file of 21 of ours: its families held no planes.
+    // Its project, as a file of 21 of ours: its families held no planes, and it had no room types.
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     crate::model_tests::graphics_testing::as_format(&mut file, 21);
     let families = file["families"].as_object_mut().unwrap();
     families.retain(|name, _| name == "Room door");
     families["Room door"].as_object_mut().unwrap().remove("planes");
+    file["types"].as_object_mut().unwrap().remove("room");
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let f = m.families.values().find(|f| f.symbols.len() == 2 && f.forms.len() == 4).unwrap();

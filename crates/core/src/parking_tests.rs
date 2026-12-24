@@ -163,9 +163,10 @@ fn an_old_masterplan_ramp_and_parking_become_a_ramp_and_parking_spaces() {
         json!({"control": [[40000, 0], [70000, 0], [70000, 30000], [40000, 30000]], "removed": [[41250, 2500]]}),
     ));
     let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    // A file of 26 of ours: none of its families held planes, and what it needs of them is loaded as it is read.
+    // A file of 26 of ours: no room types and no family with planes, and what it needs of families is loaded as it is read.
     crate::model_tests::graphics_testing::as_format(&mut v, 26);
     v.as_object_mut().unwrap().remove("families");
+    v["types"].as_object_mut().unwrap().remove("room");
     // A car park of 26 kept its layout in a blob.
     v["elements"][park.to_string()]["layout"] = json!({"pieces": [], "result": {"stalls": 3}});
     let (m, left_out) = Model::read(&v.to_string()).unwrap_or_else(|e| panic!("{e}"));

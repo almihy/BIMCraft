@@ -6896,16 +6896,13 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
     let mut file: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(5);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!(
-        (m.format, m.clouds.len(), left_out.len(), m.elements.len()),
-        (bimcraft_model::convert::MERGED_FORMAT, 1, 0, s.model.elements.len())
-    );
+    assert_eq!((m.format, m.clouds.len(), left_out.len(), m.elements.len()), (FORMAT, 1, 0, s.model.elements.len()));
     // Written again, it says this build's format.
     assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // A file of 6 (detailing, no CAD drawings) opens as the current format likewise.
     file["format"] = json!(6);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len(), m.elements.len()), (bimcraft_model::convert::MERGED_FORMAT, 0, s.model.elements.len()));
+    assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, s.model.elements.len()));
 }
 
 #[test]

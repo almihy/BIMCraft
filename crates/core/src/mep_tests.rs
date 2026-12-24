@@ -1083,7 +1083,7 @@ fn a_file_from_before_connectors_opens_and_its_devices_place() {
         f.as_object_mut().unwrap().remove("connectors");
     }
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0));
+    assert_eq!((m.format, left_out.len()), (crate::model::FORMAT, 0));
     assert!(m.families.values().all(|f| f.connectors.is_empty()));
     assert_eq!(m.check(), Ok(()));
     let mut t = Session::new();

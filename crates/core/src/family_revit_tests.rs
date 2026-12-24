@@ -295,10 +295,11 @@ fn a_file_keeps_a_templates_imported_categories_as_it_was() {
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert!(!m.view_templates["No Imports"].controls.contains(&Group::Imports), "a file says what it controls");
-    // A file of 20, written the same, has it back: one of ours, which held no family with planes.
+    // A file of 20, written the same, has it back: one of ours, which held no room types and no family with planes.
     let mut v: Value = serde_json::from_str(&text).unwrap();
     crate::model_tests::graphics_testing::as_format(&mut v, 20);
     v.as_object_mut().unwrap().remove("families");
+    v["types"].as_object_mut().unwrap().remove("room");
     v["elements"].as_object_mut().unwrap().retain(|_, e| e["category"] != "door");
     let (m, _) = Model::read(&v.to_string()).unwrap();
     assert!(m.view_templates["No Imports"].controls.contains(&Group::Imports), "implied where a file of 20 can't say");

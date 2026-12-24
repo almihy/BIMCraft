@@ -166,7 +166,7 @@ fn a_roof_with_slopes_is_saved_and_opened_in_the_current_format() {
     v["elements"][&key].as_object_mut().unwrap().remove("slopes");
     v["format"] = json!(14);
     let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
-    assert!(left_out.is_empty() && m.format == bimcraft_model::convert::MERGED_FORMAT, "{left_out:?}");
+    assert!(left_out.is_empty() && m.format == crate::model::FORMAT, "{left_out:?}");
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!() };
     assert!(r.slopes.is_empty());
 }
