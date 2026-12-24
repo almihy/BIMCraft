@@ -33,7 +33,6 @@ pub struct ObjectStyle {
 /// a heavier pen closes up); its grid lines are thin both ways.
 pub fn default_of(category: &str) -> ObjectStyle {
     match category {
-        "propertyline" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::MEDIUM },
         "mass" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "curtaingrid" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "curtainpanel" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::FINE },
@@ -83,7 +82,6 @@ pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> Obje
     }
 }
 
-<<<<<<< HEAD
 /// What a family's subcategory draws in in this project, Revit's Object Style `Category/Subcategory`: the pens its lines are seen
 /// and cut in, their pattern (by name) and their colour; what it says nothing of is its category's. A family that comes into
 /// the project brings its subcategories' (as it names them), each unless the project has one of that name: Revit keeps the
@@ -129,8 +127,6 @@ impl SubcategoryStyle {
     }
 }
 
-||||||| 445c3dcfb
-=======
 /// The categories whose subcategories Object Styles has rows for, each drawing in its category's pens until it has its own:
 /// a door's and a window's (Doors > Opening). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
 const STYLED_SUBS: [&str; 2] = ["door", "window"];
@@ -145,7 +141,6 @@ pub fn model_subs() -> impl Iterator<Item = &'static str> {
     crate::graphics::SUBCATEGORIES.iter().filter(|s| STYLED_SUBS.contains(&s.parent)).map(|s| s.key)
 }
 
->>>>>>> bim-par-upstream-moved-s1b
 impl Model {
     /// What subcategory `sub` of `category` draws in: the project's Object Style of `Category/Subcategory`; each of its pens it
     /// says nothing of is none (the category's, by [`BY_CATEGORY`]). None where the project has none.
