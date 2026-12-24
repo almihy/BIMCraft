@@ -4,6 +4,8 @@
 //! the geometry cannot build). A judgment about design is a [`Warning`] here: two openings that overlap, a door wider than its
 //! wall's run or past its end, a sill under the wall's base or over its top, walls that overlap or sit on each other, a wall
 //! slightly off axis, a room that is not enclosed or that another room already has, a family of devices with no connector.
+//! So is a fault that a file from before a rule may hold, which only a command that makes it is refused for
+//! ([`Model::check_edits`]): a property line that crosses itself, what [`crate::family::Family::faults`] finds in a family.
 //! The model keeps all of them, as Revit does, and says so to whoever made the change ([`Session::execute`] adds the ones a
 //! command made to its result) and to whoever asks (`warnings`, the Warnings list of the window).
 //!
@@ -13,7 +15,7 @@
 
 use crate::geom::{self, P2, Region};
 use crate::ids::{Changed, Guid, Id};
-use crate::model::{Element, Model, TOL, Unbound};
+use crate::model::{Element, HostRef, Hosted, Model, TOL, Unbound};
 use crate::walls::{self, Axis};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -82,6 +84,11 @@ pub const RULES: &[(&str, &str)] = &[
     ("room_redundant", "a room in a space another room has"),
     ("device_no_connector", "a family of devices with no connector, counted as a load of zero"),
     ("duplicate_type_mark", "types of one category that share a Type Mark"),
+    ("property_line_crosses", "a property line whose boundary crosses itself or lies along itself"),
+    ("family_fault", "a family with a fault that a change to it would be refused for"),
+    ("component_off_face", "a component its host's face no longer reaches"),
+    ("circuit_no_devices", "a circuit with no devices, a spare"),
+    ("circuit_over_wire", "a circuit's breaker rated over what its hot wire carries"),
 ];
 
 /// The most overlapping pairs one wall's openings list: a wall of thousands of doors on one spot is one problem.
@@ -99,6 +106,14 @@ struct Scope<'a> {
 impl Scope<'_> {
     fn takes(&self, id: Id) -> bool {
         self.ids.is_none_or(|s| s.contains(&id))
+    }
+
+    /// Its elements that are in `m`.
+    fn elements<'m>(&'m self, m: &'m Model) -> Box<dyn Iterator<Item = (Id, &'m Element)> + 'm> {
+        match self.ids {
+            None => Box::new(m.elements.iter().map(|(id, e)| (*id, e))),
+            Some(ids) => Box::new(ids.iter().filter_map(move |id| Some((*id, m.elements.get(*id)?)))),
+        }
     }
 }
 
@@ -162,7 +177,7 @@ impl Review {
     pub fn assert_whole(&self, m: &Model) {
         // (What the check itself works out is not counted.)
         let counted = REVIEWS.with(std::cell::Cell::get);
-        let whole = m.whole();
+        let whole = m.whole(None);
         REVIEWS.with(|c| c.set(counted));
         assert_eq!(*self.warnings, *whole.warnings, "the warnings brought up to date differ from those of the whole model");
         if self.rooms.whole {
@@ -189,27 +204,37 @@ impl Model {
     pub fn reviewed(&self) -> Review {
         #[cfg(debug_assertions)]
         REVIEWS.with(|c| c.set((c.get().0 + 1, c.get().1, c.get().2)));
-        self.whole()
+        self.whole(None)
+    }
+
+    /// [`Model::reviewed`] of a model made of `before`, whose warnings `prev` are: the faults of the families that are as they
+    /// were are not looked for again.
+    fn reviewed_over(&self, before: &Model, prev: &Review) -> Review {
+        #[cfg(debug_assertions)]
+        REVIEWS.with(|c| c.set((c.get().0 + 1, c.get().1, c.get().2)));
+        self.whole(Some((before, prev.warnings.as_slice())))
     }
 
     /// [`Model::review`], not counted: what the tests hold the answers of [`Model::review_since`] to.
     #[cfg(debug_assertions)]
     #[doc(hidden)]
     pub fn review_whole(&self) -> Vec<Warning> {
-        self.whole().warnings.to_vec()
+        self.whole(None).warnings.to_vec()
     }
 
     /// [`Model::review`] with what brings it up to date, not counted: the tests' own look at a model.
     #[cfg(debug_assertions)]
     #[doc(hidden)]
     pub fn whole_review(&self) -> Review {
-        self.whole()
+        self.whole(None)
     }
 
-    fn whole(&self) -> Review {
+    /// Every warning, those of families taken from `kept` (the model this one was made of, and its warnings) where they stand.
+    fn whole(&self, kept: Option<(&Model, &[Warning])>) -> Review {
         let mut out = Vec::new();
         let mut reach = RoomReach { whole: true, ..RoomReach::default() };
         compute(self, &Scope { ids: None, before: None }, None, &mut out);
+        family_faults(self, kept, &mut out);
         room_pass(self, None, &mut reach, &mut out);
         sort(self, &mut out);
         Review { warnings: Arc::new(out), rooms: Arc::new(reach) }
@@ -229,14 +254,14 @@ impl Model {
     pub fn reviewed_since(&self, before: &Model, prev: &Review) -> Review {
         #[cfg(debug_assertions)]
         REVIEWS.with(|c| c.set((c.get().0, c.get().1 + 1, c.get().2)));
-        let Changed::Ids(changed) = self.changed_since(before) else { return self.reviewed() };
+        let Changed::Ids(changed) = self.changed_since(before) else { return self.reviewed_over(before, prev) };
         if changed.is_empty() {
             return prev.clone();
         }
         let both = |id: Id| [self, before].into_iter().filter_map(move |m| m.elements.get(id));
         let reaches_all = |e: &Element| matches!(e, Element::Level(_) | Element::Roof(_) | Element::Floor(_) | Element::Toposolid(_));
         if changed.iter().any(|id| both(*id).any(reaches_all)) {
-            return self.reviewed();
+            return self.reviewed_over(before, prev);
         }
         let bounds = |e: &Element| {
             matches!(e, Element::Wall(_) | Element::Room(_) | Element::RoomSeparator(_) | Element::Column(_) | Element::StructuralColumn(_))
@@ -329,16 +354,21 @@ fn watched(e: &Element) -> bool {
             | Element::Component(_)
             | Element::Room(_)
             | Element::RoomSeparator(_)
+            | Element::PropertyLine(_)
+            | Element::Circuit(_)
     )
 }
 
 /// The warnings about `scope`'s elements, and (`families`) about the families of devices named (all of them, when none is),
-/// added to `out`. The rooms' are [`room_pass`].
+/// added to `out`. The rooms' are [`room_pass`], the families' own faults [`family_faults`].
 fn compute(m: &Model, scope: &Scope, families: Option<&BTreeSet<&str>>, out: &mut Vec<Warning>) {
     openings(m, scope, out);
     walls_and_grids(m, scope, out);
     identical(m, scope, out);
     devices(m, families, out);
+    property_lines(m, scope, out);
+    off_faces(m, scope, out);
+    circuits(m, scope, out);
     // Types are settings: a change to one is a full review (`changed_since` is not `Ids`), and a change to elements keeps these.
     if scope.ids.is_none() {
         duplicate_type_marks(m, out);
@@ -1144,5 +1174,108 @@ fn duplicate_type_marks(m: &Model, out: &mut Vec<Warning>) {
             format!("{category} types {names} have the same Type Mark, `{mark}`: give each its own, so a mark names one type"),
             types.iter().map(|(guid, _)| *guid).collect(),
         ));
+    }
+}
+
+/// The property lines of `scope` whose boundary crosses itself. A command that draws one so is refused
+/// ([`Model::check_edits`]); a file may hold one.
+fn property_lines(m: &Model, scope: &Scope, out: &mut Vec<Warning>) {
+    for (id, e) in scope.elements(m) {
+        if let Element::PropertyLine(pl) = e
+            && let Some(said) = crate::sketch::crossings(pl)
+        {
+            out.push(Warning::new(
+                "property_line_crosses",
+                Severity::Warning,
+                format!("property line {id}: its boundary crosses itself: {said}; redraw it with `property_line_edit`"),
+                vec![m.guid(id)],
+            ));
+        }
+    }
+}
+
+/// The components of `scope` hosted on a face that no longer reaches them (Revit's lost association): past a wall's end or out
+/// of its height, out of a floor's, a ceiling's or a roof's outline or in an opening. Each keeps to the face's plane. A host's
+/// change brings its components into the scope, as they point at it.
+fn off_faces(m: &Model, scope: &Scope, out: &mut Vec<Warning>) {
+    for (id, e) in scope.elements(m) {
+        let Element::Component(c) = e else { continue };
+        let Some(h @ Hosted { host: HostRef::Face { .. }, .. }) = c.host else { continue };
+        if m.host_at(&h).is_none_or(|at| at.on) {
+            continue;
+        }
+        let on = m.work_plane_name(c);
+        out.push(Warning::new(
+            "component_off_face",
+            Severity::Warning,
+            format!(
+                "component {id} is off its host's face ({on}): it stays on the face's plane carried on; move it back onto the \
+                 face, or put it on another work plane with `edit_work_plane`"
+            ),
+            vec![m.guid(id)],
+        ));
+    }
+}
+
+/// What is amiss in the circuits of `scope`: one with no device (a spare, a note), and a breaker that its hot wire cannot
+/// carry. What a wire carries is its type's, a setting, whose change is a full review.
+fn circuits(m: &Model, scope: &Scope, out: &mut Vec<Warning>) {
+    for (id, e) in scope.elements(m) {
+        let Element::Circuit(c) = e else { continue };
+        let on = m.elements.id(c.panel).map(|p| format!(" of board {p}")).unwrap_or_default();
+        if c.devices.is_empty() {
+            out.push(Warning::new(
+                "circuit_no_devices",
+                Severity::Note,
+                format!("circuit {id} (no. {}){on} has no devices: it is a spare", c.number),
+                vec![m.guid(id)],
+            ));
+        }
+        if let Some(w) = &c.wires
+            && let Some(carries) = m.wire_ampacity(&w.hot.wire_type, w.hot.section)
+            && c.rating_a > carries
+        {
+            out.push(Warning::new(
+                "circuit_over_wire",
+                Severity::Warning,
+                format!(
+                    "circuit {id} (no. {}){on}: its {} A breaker is more than the {carries} A its {} mm² {} hot wire carries",
+                    c.number, c.rating_a, w.hot.section, w.hot.wire_type
+                ),
+                vec![m.guid(id)],
+            ));
+        }
+    }
+}
+
+/// What parts a family's name from its fault in the key of a `family_fault` warning: no name holds it.
+const FAULT_OF: char = '\u{1}';
+
+/// The faults the families hold that a command which edits them would be refused for ([`crate::family::Family::faults`]), a
+/// warning each, about the family (by its library GUID: Show has nothing to select). Only a family or the materials' names
+/// change them, both settings, so only a full review looks; and one after a change takes from `kept`, the model before it and
+/// its warnings, those of each family that is as it was, as looking builds every type of it.
+fn family_faults(m: &Model, kept: Option<(&Model, &[Warning])>, out: &mut Vec<Warning>) {
+    let kept = kept.filter(|(before, _)| before.materials.keys().eq(m.materials.keys()));
+    let mut held: HashMap<&str, Vec<String>> = HashMap::new();
+    for w in kept.into_iter().flat_map(|(_, prev)| prev.iter()).filter(|w| w.rule == "family_fault") {
+        if let Some((name, fault)) = w.key.split_once(FAULT_OF) {
+            held.entry(name).or_default().push(fault.to_string());
+        }
+    }
+    let all_as_they_were = kept.is_some_and(|(before, _)| before.families.same_allocation(&m.families));
+    for (name, f) in m.families.iter() {
+        let as_it_was = all_as_they_were || kept.and_then(|(before, _)| before.families.get(name)).is_some_and(|was| was == f);
+        let faults = if as_it_was { held.remove(name.as_str()).unwrap_or_default() } else { f.faults(&|n| m.materials.contains_key(n)) };
+        for fault in faults {
+            let mut w = Warning::new(
+                "family_fault",
+                Severity::Warning,
+                format!("family `{name}`: {fault}; put it right in the Family Editor or with `family`"),
+                m.library.guid(&crate::library::Kind::Family, name).into_iter().collect(),
+            );
+            w.key = format!("{name}{FAULT_OF}{fault}");
+            out.push(w);
+        }
     }
 }

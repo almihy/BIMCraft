@@ -335,6 +335,24 @@ pub fn holders(m: &Model, key: &str, value: &str) -> Vec<Id> {
         .collect()
 }
 
+/// Whether the survey point or the project base point, which are no elements, holds built-in parameter `key` with value
+/// `value`.
+fn on_a_point(m: &Model, key: &str, value: &str) -> bool {
+    m.coordinates.point_params().iter().any(|p| p.get(key).and_then(Value::as_str) == Some(value))
+}
+
+/// Built-in parameter `key` of the two points, where it is `from`, made `to`; none: taken off.
+fn swap_on_points(m: &mut Model, key: &str, from: &str, to: Option<&str>) {
+    for params in m.coordinates.point_params_mut() {
+        if params.get(key).and_then(Value::as_str) == Some(from) {
+            match to {
+                Some(to) => params.insert(key.into(), Value::String(to.into())),
+                None => params.remove(key),
+            };
+        }
+    }
+}
+
 /// Name the first phase in what was made in it, which holds no value: before another comes first, or it goes.
 #[doc(hidden)]
 pub fn pin_first(m: &mut Model) {
@@ -365,6 +383,7 @@ pub fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool {
     session == Some(name)
         || !holders(m, CREATED, name).is_empty()
         || !holders(m, DEMOLISHED, name).is_empty()
+        || [CREATED, DEMOLISHED].into_iter().any(|key| on_a_point(m, key, name))
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
@@ -382,6 +401,7 @@ pub fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
                 params.insert(key.into(), Value::String(to.into()));
             }
         }
+        swap_on_points(m, key, from, Some(to));
     }
     for g in m.elements.values_mut().filter_map(crate::graphics::graphics_mut) {
         if g.phase.as_deref() == Some(from) {
@@ -438,6 +458,7 @@ pub fn forget_option(m: &mut Model, set: &str, option: &str) {
     };
     m.elements.values_mut().filter_map(crate::graphics::graphics_mut).for_each(forget);
     m.view_templates.values_mut().for_each(|t| forget(&mut t.graphics));
+    swap_on_points(m, OPTION, &format!("{set}: {option}"), None);
 }
 
 /// Option `old` of set `set` is `new` now: in the set, in the elements in it and in the views that choose it.
@@ -457,6 +478,7 @@ pub fn rename_option(m: &mut Model, set: &str, old: &str, new: &str) {
             params.insert(OPTION.into(), Value::String(format!("{set}: {new}")));
         }
     }
+    swap_on_points(m, OPTION, &format!("{set}: {old}"), Some(&format!("{set}: {new}")));
     rename_in_rules(m, OPTION, &format!("{set}: {old}"), &format!("{set}: {new}"));
     let choose = |g: &mut Graphics| {
         if let Some(o) = g.options.get_mut(set).filter(|o| *o == old) {
@@ -478,6 +500,7 @@ pub fn rename_set(m: &mut Model, old: &str, new: &str) {
                 params.insert(OPTION.into(), Value::String(format!("{new}: {o}")));
             }
         }
+        swap_on_points(m, OPTION, &format!("{old}: {o}"), Some(&format!("{new}: {o}")));
     }
     for o in &s.options {
         rename_in_rules(m, OPTION, &format!("{old}: {o}"), &format!("{new}: {o}"));
@@ -501,4 +524,10 @@ pub fn forget_set(m: &mut Model, set: &str) {
     m.view_templates.values_mut().for_each(|t| {
         t.graphics.options.remove(set);
     });
+    let of_set = format!("{set}: ");
+    for params in m.coordinates.point_params_mut() {
+        if params.get(OPTION).and_then(Value::as_str).is_some_and(|o| o.starts_with(&of_set)) {
+            params.remove(OPTION);
+        }
+    }
 }

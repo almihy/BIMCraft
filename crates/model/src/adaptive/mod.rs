@@ -20,7 +20,7 @@ mod revit_tests;
 mod tests;
 
 use crate::family::{Expr, Piece, PlaneRef, Planes, Val};
-use crate::view3d::{P3, add, dot, mul, sub};
+use crate::geom::v3::{P3, add, dot, mul, sub};
 pub use frame::Frame;
 use frame::{EPS, norm, unit};
 pub use geometry::Mesh;

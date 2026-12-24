@@ -5,17 +5,15 @@
 //! holds their GUIDs, so a print set renamed is still the one meant); a print set deleted leaves every folder it was in
 //! ([`Model::prune_publish_sets`]).
 //!
-//! [`run`] publishes one: an [`export::Job`] for each entry, in order, under the set's folder. Area:
+//! The core's `publish::run` publishes one: a job of its export engine for each entry, in order, under the set's folder. Area:
 //! [export](../../../docs/areas/export.md).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::export::{self, Ctx, Format, Item, Job, Options, Registry, Report, naming};
+use crate::export::{Options, naming};
 use crate::model::Model;
 
 /// The most publishing sets a project holds.
@@ -37,7 +35,7 @@ pub struct Entry {
     pub print_set: String,
     /// The format's id: `pdf`, `dwg`, `ifc4`.
     pub format: String,
-    /// The files' names, a template of tokens; none, each kind's own ([`export::default_name`]).
+    /// The files' names, a template of tokens; none, each kind's own (the core's `export::default_name`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The name of the one file all the set's views go into, for a format that holds several (PDF); none, a file each.
@@ -219,111 +217,67 @@ impl Model {
     }
 }
 
-/// The views of print set `name` that `format` can write, as a job's items.
-pub fn items(m: &Model, name: &str, format: &dyn Format) -> Vec<Item> {
-    let Some(set) = m.print_sets.get(name) else { return Vec::new() };
-    set.views
-        .iter()
-        .filter(|g| {
-            let kind = m.elements.id(**g).and_then(|id| export::kind_of(m, Some(id)));
-            kind.is_some_and(|k| format.takes().iter().any(|t| k.gives().contains(t)))
-        })
-        .map(|g| Item { view: Some(*g), format: format.id().to_string() })
-        .collect()
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::export::page::{Anchor, Colour, Orientation, PageSetup, Pages, Scale};
+    use crate::export::{Origin, pdf};
+    use crate::geom::P2;
+    use crate::ids::Guid;
+    use crate::printset::PrintSet;
 
-/// One entry of a set made ready: what it is of, and its job, or why it has none.
-pub struct Planned {
-    /// The folder's name and the print set's.
-    pub folder: String,
-    pub print_set: String,
-    pub format: String,
-    pub job: Result<Job, String>,
-}
-
-/// The jobs publishing set `name` is, one for each of its entries, in order, written under `root`.
-pub fn plan(m: &Model, registry: &Registry, name: &str, root: &Path) -> Result<Vec<Planned>, String> {
-    let set = m.publish_sets.get(name).ok_or_else(|| format!("there's no publishing set `{name}`"))?;
-    let mut out = Vec::new();
-    for f in &set.folders {
-        let folder = root.join(f.path()?);
-        for e in &f.entries {
-            let job = registry.find(&e.format).map(Arc::clone).and_then(|format| {
-                let items = items(m, &e.print_set, format.as_ref());
-                if items.is_empty() {
-                    return Err(format!("print set `{}` holds nothing {} writes", e.print_set, format.label()));
-                }
-                // One file of them all only where the format holds several.
-                let combine = e.combine.clone().filter(|_| format.combines());
-                Ok(Job {
-                    items,
-                    folder: folder.clone(),
-                    name: e.name.clone(),
-                    folders: export::Folders::Flat,
-                    combine,
-                    overwrite: set.overwrite,
-                    options: e.options.clone(),
-                    tokens: [("PrintSet".to_string(), e.print_set.clone()), ("PublishSet".to_string(), name.to_string())].into(),
-                })
-            });
-            out.push(Planned { folder: f.name.clone(), print_set: e.print_set.clone(), format: e.format.clone(), job });
-        }
-    }
-    Ok(out)
-}
-
-/// Publishes set `name` under `root`: each entry's files, in order. An entry that can't be written is reported and the rest
-/// go on; it fails only when it can't start (no such set, nothing in it).
-pub fn run(model: &Arc<Model>, registry: &Registry, name: &str, root: &Path, ctx: &Ctx) -> Result<Report, String> {
-    let planned = plan(model, registry, name, root)?;
-    if planned.is_empty() {
-        return Err(format!("publishing set `{name}` holds no print sets: there is nothing to publish"));
-    }
-    let total: usize = planned.iter().map(|p| p.job.as_ref().map_or(1, |j| j.items.len())).sum();
-    let mut report = Report::default();
-    let mut done = 0;
-    for p in planned {
-        if (ctx.cancelled)() {
-            report.cancelled = true;
-            break;
-        }
-        let failed = |error: String| export::Failed { of: p.print_set.clone(), format: p.format.clone(), error };
-        let job = match p.job {
-            Ok(job) => job,
-            Err(error) => {
-                report.failed.push(failed(error));
-                done += 1;
-                continue;
-            }
+    /// A set of one entry, everything in it said and nothing as it comes. Every field is written out, so a new one asks to be here.
+    fn whole() -> PublishSet {
+        let page = PageSetup {
+            paper: Some("A3".into()),
+            size: Some(P2(420.0, 297.0)),
+            orientation: Orientation::Portrait,
+            margin: 12.5,
+            scale: Scale::Custom(50.0),
+            anchor: Anchor::BottomRight,
+            colour: Colour::Grey,
+            hairlines: true,
+            dpi: Some(300),
+            pages: Some(Pages::List("1, 3-4".into())),
+            region: Some([-100.0, 0.0, 5000.5, 4000.0]),
         };
-        let steps = job.items.len();
-        // The job counts its own steps: here they are steps of the whole set.
-        let progress = |at: usize, _: usize, what: &str| (ctx.progress)(done + at.min(steps), total, what);
-        let inner = Ctx { cancelled: ctx.cancelled, progress: &progress };
-        let started_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        let start = Instant::now();
-        match export::run(model, registry, &job, &inner) {
-            Ok(r) => {
-                if !r.cancelled && r.failed.is_empty() {
-                    let ended_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(started_ms, |d| d.as_millis() as u64);
-                    report.published.push(TimedEntry {
-                        folder: p.folder.clone(),
-                        print_set: p.print_set.clone(),
-                        format: p.format.clone(),
-                        time: ExportTime { started_ms, ended_ms, duration_ms: start.elapsed().as_millis() as u64 },
-                    });
-                }
-                report.written.extend(r.written);
-                report.failed.extend(r.failed);
-                report.cancelled |= r.cancelled;
-            }
-            Err(error) => report.failed.push(failed(error)),
-        }
-        done += steps;
-        if report.cancelled {
-            break;
-        }
+        let pdf = pdf::Settings {
+            archive: pdf::Archive::A2b,
+            version: pdf::Version::V20,
+            raster: true,
+            cut_marks: true,
+            title: Some("Issue 1".into()),
+            author: Some("D. Silva".into()),
+            subject: Some("Permit".into()),
+            keywords: vec!["plans".into(), "permit".into()],
+            created: Some(1_794_218_700),
+        };
+        let options = Options { page, quality: Some(75), ifc_origin: Origin::Survey, selected: vec![Guid::seeded(1, 2)], pdf };
+        let entry = Entry {
+            print_set: "Sheets".into(),
+            format: "pdf".into(),
+            name: Some("{SheetNumber}".into()),
+            combine: Some("{PublishSet} - {PrintSet}".into()),
+            options,
+            last_export: Some(ExportTime { started_ms: 1_794_218_700_000, ended_ms: 1_794_218_701_500, duration_ms: 1500 }),
+        };
+        PublishSet { folder: "out".into(), folders: vec![Folder { name: "Issue/PDF".into(), entries: vec![entry] }], overwrite: false }
     }
-    (ctx.progress)(done, total, "");
-    Ok(report)
+
+    #[test]
+    fn a_publishing_set_reads_back_whole() {
+        let mut m = Model::new("House");
+        m.print_sets.insert("Sheets".into(), PrintSet::default());
+        m.publish_sets.insert("Issue".into(), whole());
+        m.sync_library();
+        m.check().unwrap();
+        let (back, left_out) = Model::read(&m.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(back.publish_sets["Issue"], whole());
+
+        let mut wrong = whole();
+        wrong.folders[0].entries[0].name = Some("a}b".into());
+        let e = wrong.check("Issue").unwrap_err();
+        assert!(e.contains("Sheets") && e.contains("closes no token"), "{e}");
+    }
 }

@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::dxf::{self, Dxf, Horizontal, Shape, Vertical};
 use crate::geom::P2;
+use crate::ids::Guid;
 use crate::language::Language;
+use crate::library::Kind;
 use crate::model::{Element, Key, Model};
 use crate::pen::{MAX_PEN, Pen};
 use crate::prim::Rgb;
@@ -662,6 +664,81 @@ pub fn values(m: &Model, id: impl Key, scale: &str) -> BTreeMap<String, String> 
     out
 }
 
+impl Model {
+    /// A project from before its information was an element had what it says (its client, its number, `project_info::TITLE_KEYS`)
+    /// in the title values, and in title blocks' own fields, which every title block has now. The values go onto the
+    /// information, with a project field's default where nothing was said; the fields go. A sheet that lettered something else
+    /// than the information says now (a sheet field's default, a second title block's) holds it as its own value, so each sheet
+    /// letters what it did. It runs on a file as it is read, whose sheets still name their title blocks by GUID.
+    pub(crate) fn information_from_title_blocks(&mut self) {
+        use crate::project_info::field_of_key;
+        let keys: Vec<String> = self.title_values.keys().filter(|k| field_of_key(k).is_some()).cloned().collect();
+        let mut said: BTreeMap<String, String> = BTreeMap::new();
+        for key in keys {
+            if let Some(v) = self.title_values.remove(&key).filter(|v| !v.is_empty()) {
+                // Spaces alone are a blank that was meant: they go on no information, and no default stands in for them.
+                if !v.trim().is_empty() {
+                    self.inform(&key, &v);
+                }
+                said.insert(key, v);
+            }
+        }
+        // Each title block's fields of such a key, taken out of it.
+        let mut gone: Vec<(String, Field)> = Vec::new();
+        for (name, tb) in &mut self.title_blocks {
+            tb.fields.retain(|f| {
+                if field_of_key(&f.key).is_none() {
+                    return true;
+                }
+                // A sheet's value is one line, as the information is.
+                let default = f.default.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+                gone.push((name.clone(), Field { key: f.key.to_ascii_uppercase(), default, ..f.clone() }));
+                false
+            });
+        }
+        if gone.is_empty() {
+            return;
+        }
+        for (_, f) in gone.iter().filter(|(_, f)| f.scope == Scope::Project && !f.default.trim().is_empty()) {
+            if !said.contains_key(&f.key) && self.info_title_values().get(&f.key).is_none_or(String::is_empty) {
+                self.inform(&f.key, &f.default);
+            }
+        }
+        let now = self.info_title_values();
+        let library = &self.library;
+        let named = |text: &str| {
+            let entry = Guid::parse(text).filter(|g| g.pending().is_none()).and_then(|g| library.by_guid(g));
+            entry.filter(|(_, e)| e.kind == Kind::TitleBlock).map_or_else(|| text.to_string(), |(_, e)| e.name.clone())
+        };
+        for e in self.elements.values_mut() {
+            let Element::Sheet(sheet) = e else { continue };
+            let title_block = named(&sheet.title_block);
+            for (_, f) in gone.iter().filter(|(name, _)| *name == title_block) {
+                let lettered = match f.scope {
+                    Scope::Project => {
+                        // A sheet's own value of a project field was never lettered.
+                        sheet.fields.remove(&f.key);
+                        said.get(&f.key).unwrap_or(&f.default)
+                    }
+                    Scope::Sheet => sheet.fields.get(&f.key).filter(|v| !v.is_empty()).unwrap_or(&f.default),
+                };
+                let kept = f.scope == Scope::Sheet || now.get(&f.key).is_none_or(|n| n.trim() != lettered.trim());
+                if kept && !lettered.is_empty() && sheet.fields.len() < MAX_FIELDS {
+                    let lettered = lettered.clone();
+                    sheet.fields.insert(f.key.clone(), lettered);
+                }
+            }
+        }
+    }
+
+    /// The project's information's field of title-block key `key` set to `value`, as much of it as the field holds.
+    fn inform(&mut self, key: &str, value: &str) {
+        let Some(field) = crate::project_info::field_of_key(key) else { return };
+        let most = if field == "address" { crate::project_info::MAX_ADDRESS } else { crate::model::MAX_TEXT };
+        self.set_info(field, value.chars().take(most).collect());
+    }
+}
+
 /// Sheet numbers in the order people read them: `A2` before `A10`.
 fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     let split = |s: &str| {
@@ -686,7 +763,6 @@ pub fn sheet_values(m: &Model, id: impl crate::model::Key) -> BTreeMap<String, S
     values(m, id, &scale_value(&scaled, m.language, m.units))
 }
 
-<<<<<<< HEAD
 /// The scale a title block's `{SCALE}` gives: its views' (`1 : 100`), when they share one, else "AS INDICATED", in `language`.
 #[doc(hidden)]
 pub fn scale_value(views: &[&crate::model::Viewport], language: crate::language::Language, units: crate::units::Units) -> String {
@@ -695,45 +771,6 @@ pub fn scale_value(views: &[&crate::model::Viewport], language: crate::language:
         Some((first, rest)) if rest.iter().all(|v| v.scale == first.scale) => units.scale(first.scale),
         Some(_) => language.word(msg!("AS INDICATED")).into(),
     }
-||||||| 445c3dcfb
-/// Title block `tb` on its own, filled in from `values`, as a sheet draws it: what a preview of it shows, `ROOM` mm clear
-/// round it, at [`crate::sheet::DENSITY`] px a paper mm, in model `m`'s annotation pens.
-pub fn preview(m: &Model, tb: &TitleBlock, values: &BTreeMap<String, String>) -> Drawing {
-    const ROOM: f64 = 2.0;
-    let density = crate::sheet::DENSITY;
-    let side = |mm: f64| ((mm.clamp(1.0, MAX_SIZE) + 2.0 * ROOM) * density).round() as u32;
-    let view =
-        crate::render::View { scale: density, cx: tb.width / 2.0, cy: tb.height / 2.0, width: side(tb.width), height: side(tb.height) };
-    let mut d = Drawing::new(view);
-    d.weights = m.line_weights().at(m.units.default_scale());
-    draw(&mut d, tb, P2(0.0, 0.0), values);
-    d.weigh(|_| true);
-    d
-=======
-/// Title block `tb` on its own, filled in from `values`, as a sheet draws it: what a preview of it shows, `ROOM` mm clear
-/// round it, at [`crate::sheet::DENSITY`] px a paper mm, in model `m`'s annotation pens.
-pub fn preview(m: &Model, tb: &TitleBlock, values: &BTreeMap<String, String>) -> Drawing {
-    const ROOM: f64 = 2.0;
-    // Frame lines may extend past the block's anchor box, for example into a filing margin.
-    let (mut low, mut high) = (P2(0.0, 0.0), P2(tb.width, tb.height));
-    if tb.template_border {
-        for point in tb.lines.iter().flat_map(|line| &line.points) {
-            low = P2(low.0.min(point.0), low.1.min(point.1));
-            high = P2(high.0.max(point.0), high.1.max(point.1));
-        }
-    }
-    let extent = high - low;
-    let density = crate::sheet::DENSITY * (MAX_SIZE / extent.0.max(extent.1)).min(1.0);
-    let side = |mm: f64| ((mm + 2.0 * ROOM) * density).ceil() as u32;
-    let center = (high + low) * 0.5;
-    let view =
-        crate::render::View { angle: 0.0, scale: density, cx: center.0, cy: center.1, width: side(extent.0), height: side(extent.1) };
-    let mut d = Drawing::new(view);
-    d.weights = m.line_weights().at(m.units.default_scale());
-    draw(&mut d, tb, P2(0.0, 0.0), values);
-    d.weigh(|_| true);
-    d
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A title block read from DXF drawing `dxf`, whose unit is `mm` millimetres (a drawing of the title block at full size on
@@ -867,7 +904,113 @@ pub fn read_dxf(bytes: &[u8], units: Option<f64>) -> Result<Read, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read as _;
+
+    use serde_json::{Value, json};
+
     use super::*;
+    use crate::model::Sheet;
+
+    fn field(key: &str, scope: Scope, default: &str) -> Field {
+        Field { key: key.into(), label: String::new(), scope, default: default.into() }
+    }
+
+    fn sheet(m: &mut Model, number: &str, title_block: &str, fields: &[(&str, &str)]) -> crate::model::Id {
+        let fields = fields.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        m.insert(Element::Sheet(Sheet {
+            number: number.into(),
+            name: number.into(),
+            size: "A3".into(),
+            title_block: title_block.into(),
+            fields,
+        }))
+    }
+
+    #[test]
+    fn a_title_block_with_a_client_field_still_opens() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/baseline/saved/ours-33-documents.bimcraft.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(file).unwrap()).read_to_string(&mut text).unwrap();
+        // Its title block has a client field of the project's; a number of each sheet's with a default, and a sheet that gives one.
+        let mut v: Value = serde_json::from_str(&text).unwrap();
+        let number = json!({"key": "PROJECT_NUMBER", "scope": "sheet", "default": "2024-07"});
+        v["title_blocks"]["Fixture title"]["fields"].as_array_mut().unwrap().push(number);
+        let id = v["next_id"].as_u64().unwrap();
+        let mut own = v["elements"]["100074"].clone();
+        own["guid"] = json!(Guid::new());
+        own["number"] = json!("F-02");
+        own["fields"] = json!({"PROJECT_NUMBER": "2024-08"});
+        v["elements"][id.to_string()] = own;
+        v["next_id"] = json!(id + 1);
+        let text = v.to_string();
+
+        let m = Model::from_json(&text).unwrap();
+        m.check().unwrap();
+        assert_eq!(m.title_blocks["Fixture title"].fields.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(), ["DRAWN"]);
+        assert_eq!(m.project_info().map(|(_, i)| (i.client.as_str(), i.number.as_str())), Some(("Nobody", "")));
+        let said = |id: u64, key: &str| values(&m, id, "").get(key).cloned().unwrap_or_default();
+        for (id, number, drawn) in [(100_074, "2024-07", "XY"), (id, "2024-08", "-")] {
+            assert_eq!(said(id, "CLIENT"), "Nobody");
+            assert_eq!((said(id, "PROJECT_NUMBER").as_str(), said(id, "DRAWN").as_str()), (number, drawn));
+            assert_eq!(said(id, "DATE"), "2026-01-01");
+        }
+        let again = Model::from_json(&text).unwrap();
+        assert_eq!(serde_json::to_string(&m).unwrap(), serde_json::to_string(&again).unwrap());
+
+        // A client longer than the information's field holds: it opens, and the sheets letter all of it.
+        let long = "x".repeat(300);
+        v["title_values"]["CLIENT"] = json!(long);
+        let m = Model::from_json(&v.to_string()).unwrap();
+        m.check().unwrap();
+        assert_eq!(m.project_info().map(|(_, i)| i.client.len()), Some(crate::model::MAX_TEXT));
+        for id in [100_074, id] {
+            assert_eq!(values(&m, id, "").get("CLIENT"), Some(&long));
+        }
+    }
+
+    #[test]
+    fn a_title_value_of_spaces_stays_a_blank_over_the_fields_default() {
+        let mut m = Model::new("P");
+        let one = TitleBlock { fields: vec![field("CLIENT", Scope::Project, "ACME")], ..TitleBlock::default() };
+        m.title_blocks = BTreeMap::from([("One".to_string(), one)]);
+        m.title_values = BTreeMap::from([("CLIENT".to_string(), "  ".to_string())]);
+        let a = sheet(&mut m, "A1", "One", &[]);
+        m.information_from_title_blocks();
+        assert_eq!(values(&m, a, "").get("CLIENT").map(|v| v.trim()), Some(""));
+        assert!(m.title_values.is_empty() && m.sheet(a).unwrap().fields.is_empty(), "a client said later is lettered");
+    }
+
+    #[test]
+    fn each_sheet_letters_what_it_did_once_the_information_holds_the_projects_fields() {
+        let mut m = Model::new("P");
+        let with = |fields: Vec<Field>| TitleBlock { fields, ..TitleBlock::default() };
+        let one =
+            with(vec![field("client", Scope::Project, "ACME"), field("AUTHOR", Scope::Sheet, "A.B."), field("PHASE", Scope::Sheet, "1")]);
+        let two = with(vec![field("CLIENT", Scope::Project, "Other"), field("BUILDING", Scope::Project, "Tower")]);
+        m.title_blocks = BTreeMap::from([("One".to_string(), one), ("Two".to_string(), two)]);
+        let long = "x".repeat(crate::model::MAX_TEXT + 1);
+        m.title_values = BTreeMap::from([("BUILDING".to_string(), long.clone()), ("PROJECT_STATUS".to_string(), "Draft".to_string())]);
+        let a = sheet(&mut m, "A1", "One", &[("CLIENT", "never lettered")]);
+        let b = sheet(&mut m, "A2", "One", &[("AUTHOR", "C.D.")]);
+        // As a file names it, by its GUID.
+        m.sync_library();
+        let guid = m.library.guid(&Kind::TitleBlock, "Two").unwrap().to_string();
+        let c = sheet(&mut m, "A3", &guid, &[]);
+        m.information_from_title_blocks();
+
+        assert_eq!(m.title_blocks["One"].fields.iter().map(|f| f.key.as_str()).collect::<Vec<_>>(), ["PHASE"]);
+        assert!(m.title_blocks["Two"].fields.is_empty() && m.title_values.is_empty());
+        let (_, info) = m.project_info().unwrap();
+        assert_eq!((info.client.as_str(), info.status.as_str(), info.author.as_str()), ("ACME", "Draft", ""));
+        assert!(info.check("it").is_ok(), "no longer than a field holds");
+        let own = |id| &m.sheet(id).unwrap().fields;
+        assert_eq!(*own(a), BTreeMap::from([("AUTHOR".to_string(), "A.B.".to_string())]));
+        assert_eq!(*own(b), BTreeMap::from([("AUTHOR".to_string(), "C.D.".to_string())]));
+        assert_eq!(*own(c), BTreeMap::from([("BUILDING".to_string(), long), ("CLIENT".to_string(), "Other".to_string())]));
+        let before = m.clone();
+        m.information_from_title_blocks();
+        assert!(m == before, "a second time changes nothing");
+    }
 
     #[test]
     fn keys_are_found_and_filled_in() {

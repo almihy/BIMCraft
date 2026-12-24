@@ -38,6 +38,19 @@ pub fn predefined_at(attributes: &str, first: usize) -> Option<usize> {
     attributes.split(',').position(|a| a == "P").map(|i| first + i)
 }
 
+/// The property set an element's values of the project's parameters go in, less those whose parameter names another set for
+/// its category.
+pub const PARAMETERS: &str = "Project Parameters";
+
+/// The object type a room separation line's virtual element carries, which the import reads it back by.
+pub const SEPARATION: &str = "RoomSeparation";
+
+/// Whether a project parameter's values may go in IFC in property set `name`: not one BIMCraft reads into fields of its own, nor
+/// its project parameters' own set, which is where a parameter naming no set goes.
+pub fn foreign_set(name: &str) -> bool {
+    name != PARAMETERS && name != SEPARATION && !name.starts_with("BIMCraft_")
+}
+
 pub const CLASSES: [Class; 124] = [
     (
         "IFCACTUATOR",
