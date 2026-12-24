@@ -2869,10 +2869,10 @@ fn cut_model(
             if cancelled() {
                 return None;
             }
-            // Only the forms of a family the section draws are cut (its detail level, the way it looks at the family), those
-            // shown only when cut among them.
-            let cut = section_cut::cut_element(&work.solid_cache.get(m, *id), &frame, origin, last - first, first, &|vis| {
-                look.forms_show(vis, true)
+            // Only what the section draws is cut: a family's forms by its detail level and the way it looks at the family, those
+            // shown only when cut among them, and a stair's parts, so its headroom only where the view shows it.
+            let cut = section_cut::cut_element(&work.solid_cache.get(m, *id), &frame, origin, last - first, first, &|vis, part| {
+                look.shows_part(*id, part) && look.forms_show(vis, true)
             });
             if aside {
                 assert!(cut.is_empty(), "{id} is cut by a line it lies all on one side of");
