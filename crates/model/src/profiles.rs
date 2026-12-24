@@ -175,21 +175,24 @@ fn circle(r: f64) -> Vec<P2> {
 
 /// Compact, allocation-free shape identity used by derived geometry caches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct GeometryKey {
+#[doc(hidden)]
+pub struct GeometryKey {
     shape: Shape,
     plates: [u64; 4],
     turned: bool,
 }
 
 impl GeometryKey {
-    pub(crate) fn profile(self) -> Profile {
+    #[doc(hidden)]
+    pub fn profile(self) -> Profile {
         let [web, flange, thickness, radius] = self.plates.map(f64::from_bits);
         Profile { shape: self.shape, name: String::new(), web, flange, thickness, radius, turned: self.turned }
     }
 }
 
 impl Profile {
-    pub(crate) fn geometry_key(&self) -> GeometryKey {
+    #[doc(hidden)]
+    pub fn geometry_key(&self) -> GeometryKey {
         GeometryKey {
             shape: self.shape,
             plates: [self.web, self.flange, self.thickness, self.radius].map(f64::to_bits),
