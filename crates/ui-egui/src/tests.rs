@@ -8008,7 +8008,7 @@ fn shared_handle_package(dir: &std::path::Path, name: &str, width: f64) -> std::
 fn loading_a_family_that_nests_a_shared_family_the_project_has_asks_which_version_to_use() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(BOX);
-    let handle_width = |h: &Harness<BimApp>| h.state().session.model.families["Handle"].forms[0].profile[1][0].clone();
+    let handle_width = |h: &Harness<BimApp>| h.state().session.model.families["Handle"].forms[0].corners().unwrap()[1][0].clone();
     h.state_mut().load_picked_family(shared_handle_package(dir.path(), "Sample Door A", 50.0));
     h.run();
     assert!(h.query_by_label("Family Already Exists").is_none() && h.query_by_label("Shared Family Already Exists").is_none());
@@ -8132,7 +8132,7 @@ fn a_nested_family_revit_doesnt_share_is_in_no_list_of_families_to_place() {
     press(&mut h, "Load Family");
     pick_file(&mut h, &door);
     assert!(!h.state().session.model.families.contains_key("Handle"), "held by the door, not the project's");
-    assert!(h.state().session.model.families["Sample Flush"].embedded.contains_key("Handle"));
+    assert!(h.state().session.model.families["Sample Flush"].nested.iter().any(|n| n.name == "Handle"));
     // The Door tool's Type Selector: the door's types, never the handle's.
     press(&mut h, "Type Selector");
     assert!(h.query_by_label("Sample Flush: 810 x 2110").is_some());
