@@ -957,8 +957,8 @@ pub struct Sketch<'a> {
 
 #[cfg(debug_assertions)]
 thread_local! {
-    /// The outlines [`snap`] and [`in_sketch`] have built on this thread: the tests assert on it, not on time, which varies with the load of
-    /// the machine.
+    /// The outlines [`snap`] and [`in_sketch`] have built on this thread: the tests assert on it, not on time, which varies
+    /// with the load of the machine.
     #[doc(hidden)]
     pub static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
