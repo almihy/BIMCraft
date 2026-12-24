@@ -64,13 +64,13 @@ pub(super) fn told(v: &Value) -> Result<Origin, String> {
     match v.get("lineage") {
         None => {}
         Some(Value::String(l)) if l.is_empty() => {}
+        Some(_) if (TRIAL_FROM..MERGED_FROM).contains(&format) => {
+            return Err(format!("a trial build of the merge wrote it (file format {format}), which no other build reads"));
+        }
         Some(Value::String(l)) if l == LINEAGE => {
             if (MERGED_FROM..=MERGED_FORMAT).contains(&format) {
                 let upstream = v.get("upstream").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
                 return Ok(Origin { line: Line::Merged, format, ours_from: format, up_from: upstream });
-            }
-            if (TRIAL_FROM..MERGED_FROM).contains(&format) {
-                return Err(format!("a trial build of the merge wrote it (file format {format}), which no other build reads"));
             }
             if format > MERGED_FORMAT {
                 return Err(newer(said, MERGED_FORMAT));
