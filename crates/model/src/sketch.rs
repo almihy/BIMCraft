@@ -8,11 +8,13 @@
 //! shown to whoever drew them: a line too short or out of range, two lines crossing or one ending on another, two lines
 //! along each other, an end no other line meets, three or more lines meeting at a point.
 
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::curves::Curve;
+use crate::family::{DEFAULT_WALL, Family, SymbolView};
 use crate::geom::{self, P2, Region};
 use crate::ids::{Guid, Id};
 use crate::masterplan::PropertyLine;
@@ -703,8 +705,9 @@ impl Model {
     /// ceiling's or roof's outline and each of its openings or courtyards, and a shaft's outline, that a command made or
     /// changed is simple, as the sketch of its edges solves: no edge across another or along it, none ending part way along
     /// one, no spike or keyhole. A property line's boundary it made or changed crosses itself nowhere ([`crossings`]), and a
-    /// family's formulas say only names it has ([`crate::family::check_family_edits`]). `before` is the project the command
-    /// began with. The engine asks it after every command that is an undo step, but Insert from File.
+    /// family's formulas say only names it has ([`crate::family::check_family_edits`]). The values of a component, a door or a
+    /// window it made or changed are ones its family's nested parts can be built at ([`NestedEdits`]). `before` is the project
+    /// the command began with. The engine asks it after every command that is an undo step, but Insert from File.
     ///
     /// An outline that was as bad before passes: a move, copy, rotation or mirror of a floor a file holds with a bow tie or an
     /// edge half a millimetre long makes it no worse, so it is let by; what changes its shape, or makes a clean one bad, is
@@ -718,7 +721,9 @@ impl Model {
             crate::model::Changed::Ids(ids) => Box::new(ids.into_iter().filter_map(|id| Some((id, self.elements.get(id)?)))),
             crate::model::Changed::All => Box::new(self.elements.iter().map(|(id, e)| (*id, e))),
         };
+        let mut nested = NestedEdits::new(self, before);
         for (id, e) in changed {
+            nested.check(&given, id, e)?;
             if let Element::PropertyLine(pl) = e {
                 self.check_property_edit(before, &given, id, pl, &mut work)?;
                 continue;
@@ -788,6 +793,117 @@ impl Model {
         } else {
             format!("property line: its boundary crosses itself: {said}; give its corners in order round the plot")
         })
+    }
+}
+
+/// What a component, a door or a window builds its family by: the family's name and type, its own values, and how thick the
+/// wall it stands in is ([`DEFAULT_WALL`] for a component, which stands in none).
+#[derive(Clone, Copy)]
+struct Built<'a> {
+    family: &'a str,
+    type_name: &'a str,
+    params: &'a BTreeMap<String, serde_json::Value>,
+    wall: f64,
+}
+
+impl<'a> Built<'a> {
+    /// What element `e` of `m` builds; none for one of no family, or whose wall isn't there.
+    fn of(m: &'a Model, e: &'a Element) -> Option<Built<'a>> {
+        match e {
+            Element::Component(c) => Some(Built { family: &c.family, type_name: &c.type_name, params: &c.params, wall: DEFAULT_WALL }),
+            Element::Door(o) | Element::Window(o) => {
+                let wall = m.thickness(m.wall(o.host)?);
+                Some(Built { family: o.family.as_deref()?, type_name: &o.type_name, params: &o.params, wall })
+            }
+            _ => None,
+        }
+    }
+
+    /// Its values of `f`'s own parameters, without those of the project's.
+    fn own(&self, f: &'a Family) -> impl Iterator<Item = (&'a String, &'a serde_json::Value)> + use<'a> {
+        self.params.iter().filter(move |(k, _)| f.parameters.iter().any(|p| p.name == **k))
+    }
+
+    /// Whether it builds `f` as `o` does.
+    fn same(&self, o: &Built<'a>, f: &'a Family) -> bool {
+        self.family == o.family && self.type_name == o.type_name && self.wall == o.wall && self.own(f).eq(o.own(f))
+    }
+}
+
+/// What [`Model::check_edits`] asks of the values of components, doors and windows: that the nested parts of their families
+/// build and draw at them. [`Model::check`] asks only what is a family's own ([`Family::builds`]), as a saved project may hold a part
+/// that can't be built; what is wrong with one at a type's own values is its family's fault ([`Family::faults`]).
+struct NestedEdits<'a> {
+    now: &'a Model,
+    before: &'a Model,
+    /// The families with nested parts that aren't as they were before the command.
+    changed: BTreeSet<&'a str>,
+    /// Why nested parts don't build, by the project (whether it is `now`), the family, the type, the values and the wall.
+    built: HashMap<(bool, &'a str, &'a str, String, u64), Option<String>>,
+}
+
+impl<'a> NestedEdits<'a> {
+    fn new(now: &'a Model, before: &'a Model) -> NestedEdits<'a> {
+        let mut changed = BTreeSet::new();
+        if !now.families.same_allocation(&before.families) {
+            let nesting = now.families.iter().filter(|(_, f)| !f.nested_instances.is_empty());
+            changed.extend(nesting.filter(|(name, f)| before.families.get(*name) != Some(*f)).map(|(name, _)| name.as_str()));
+        }
+        NestedEdits { now, before, changed, built: HashMap::new() }
+    }
+
+    /// Refused where the nested parts of element `id`, `e`, don't build at its values and do at its type's own. One that builds
+    /// what it did before the command is let by; so is one whose nested parts didn't build before it, and a copy of such a one
+    /// among the elements the command was `given`.
+    fn check(&mut self, given: &[Id], id: Id, e: &'a Element) -> Result<(), String> {
+        let (now, before) = (self.now, self.before);
+        let Some(b) = Built::of(now, e) else { return Ok(()) };
+        let Some(f) = now.families.get(b.family).filter(|f| !f.nested_instances.is_empty()) else { return Ok(()) };
+        // At its type's own values, in a wall of the usual thickness, what is wrong is its family's.
+        if b.wall == DEFAULT_WALL && b.own(f).next().is_none() {
+            return Ok(());
+        }
+        let was = before.elements.get(id);
+        if !self.changed.contains(b.family) && was.and_then(|w| Built::of(before, w)).is_some_and(|w| w.same(&b, f)) {
+            return Ok(());
+        }
+        let Some(why) = self.broken(now, &b) else { return Ok(()) };
+        // What is wrong with the values themselves, or with the family's own forms at them, the check says.
+        let own = f.values_in(b.type_name, b.params, b.wall).and_then(|v| f.builds(&v));
+        if own.is_err()
+            || f.category.hosted() != matches!(e, Element::Door(_) | Element::Window(_))
+            || now.family_values_ok("", b.family, f, b.params).is_err()
+            || now.family_values_hold(f, b.type_name, b.params, b.wall).is_err()
+        {
+            return Ok(());
+        }
+        static NONE: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+        if self.broken(now, &Built { params: &NONE, wall: DEFAULT_WALL, ..b }).is_some() {
+            return Ok(());
+        }
+        let let_by = match was {
+            Some(w) => Built::of(before, w).is_some_and(|w| self.broken(before, &w).is_some()),
+            None => given
+                .iter()
+                .filter_map(|g| Built::of(before, before.elements.get(*g)?))
+                .any(|w| w.same(&b, f) && self.broken(before, &w).is_some()),
+        };
+        if let_by { Ok(()) } else { Err(format!("{} {id}: {why}", e.category())) }
+    }
+
+    /// Why the family `b` builds in `m` doesn't build or draw with its nested parts, in any view; none where it does, has none, or
+    /// its values don't work out.
+    fn broken(&mut self, m: &'a Model, b: &Built<'a>) -> Option<String> {
+        let f = m.families.get(b.family).filter(|f| !f.nested_instances.is_empty())?;
+        let own: BTreeMap<_, _> = b.own(f).collect();
+        let key = (std::ptr::eq(m, self.now), b.family, b.type_name, serde_json::to_string(&own).ok()?, b.wall.to_bits());
+        let build = || {
+            let values = f.values_in(b.type_name, b.params, b.wall).ok()?;
+            let views = [SymbolView::Plan, SymbolView::Front, SymbolView::Side];
+            let drawn = |_| views.into_iter().try_for_each(|view| f.marks_view(&values, view, None).map(|_| ()));
+            f.pieces(&values).and_then(drawn).err()
+        };
+        self.built.entry(key).or_insert_with(build).clone()
     }
 }
 
