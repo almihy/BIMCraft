@@ -23,9 +23,6 @@ pub const MAX_DIMENSION_REFERENCES: usize = 4 * MAX_DIM_REFS;
 pub const MAX_CATALOG: usize = 1000;
 /// How far apart what a dimension says and where its planes end up may be, mm, before it is over-constrained.
 const SOLVED: f64 = 0.01;
-/// How many times planes are placed again where the place of one reads where another is, and how near they settle, mm.
-const MAX_PASSES: usize = 16;
-const SETTLED: f64 = 1e-6;
 
 /// The family axis a reference plane is square to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -177,7 +174,9 @@ impl Family {
 
     /// Where each plane of its own that is square to one of its axes is for these `values` (a type's parameters worked out), by
     /// GUID: along +x, +y or +z, mm, whichever way its normal looks. For a family whose planes are placed in order; none in
-    /// another. Where its dimensions can't place them, why: they stand then as [`Family::standing_planes`] has them.
+    /// another. Where the `place` of one reads where another is for these values, no dimension moves any: they stand as
+    /// [`Family::standing_planes`] has them, and that is no error. Where its dimensions can't place them, why: they stand so then
+    /// too.
     pub fn placed_planes(&self, values: &BTreeMap<String, Val>) -> Result<BTreeMap<Guid, f64>, String> {
         if !self.planes_in_order {
             return Ok(BTreeMap::new());
@@ -185,68 +184,63 @@ impl Family {
         if let Some(why) = &self.unsolved {
             return Err(why.clone());
         }
-        // A place that reads another plane's reads where that one is placed: worked out again until it does.
-        let chained = self.places_read_planes();
-        let mut placed = BTreeMap::new();
-        for _ in 0..if chained { MAX_PASSES } else { 1 } {
-            let (stands, sound) = self.stands(values, &placed);
-            sound?;
-            let now = self.place(&stands, values, &[], &[]).map_err(|e| e.message)?;
-            if !chained || now.iter().all(|(g, x)| placed.get(g).is_some_and(|y: &f64| (x - y).abs() <= SETTLED)) {
-                return Ok(now);
-            }
-            placed = now;
-        }
-        Err("its planes' places read one another and never settle".into())
+        let (stands, read) = self.stands(values)?;
+        if read { Ok(stands) } else { self.place(&stands, values, &[], &[]).map_err(|e| e.message) }
     }
 
     /// Where each plane of its own square to one of its axes stands along it (+x, +y or +z) if no dimension moves it: at its
-    /// `place`, or as drawn. One whose `place` can't be worked out is left out.
+    /// `place`, or as drawn. A `place` that reads another plane's reads where that one, listed before it, stands. One whose
+    /// `place` can't be worked out is left out.
     pub(super) fn standing_planes(&self, values: &BTreeMap<String, Val>) -> BTreeMap<Guid, f64> {
-        self.stands(values, &BTreeMap::new()).0
-    }
-
-    /// Whether the `place` of one of its planes reads where another is.
-    fn places_read_planes(&self) -> bool {
-        let reads = |e: &Expr| matches!(e, Expr::Formula(f) if names(f).is_ok_and(|n| n.iter().any(|n| n.starts_with("ref("))));
-        self.planes.iter().filter_map(|p| p.place.as_ref()).any(reads)
-    }
-
-    /// [`Family::standing_planes`], and why one is left out. A `place` that reads another plane's reads where `placed` has it,
-    /// else where that one, listed before it, stands.
-    fn stands(&self, values: &BTreeMap<String, Val>, placed: &BTreeMap<Guid, f64>) -> (BTreeMap<Guid, f64>, Result<(), String>) {
-        let own = || self.planes.iter().filter(|p| !p.datum());
-        let chained = self.places_read_planes();
-        let mut known = Cow::Borrowed(values);
-        if chained {
-            // Where `values` have the planes is what they were worked out with.
-            let known = known.to_mut();
-            for p in own() {
-                known.remove(&ref_key(&p.name));
-            }
-            known.extend(own().filter_map(|p| Some((ref_key(&p.name), Val::Number(*placed.get(&p.guid)?)))));
-        }
-        let (mut out, mut sound) = (BTreeMap::new(), Ok(()));
-        let mut read = HashMap::new();
-        for p in own() {
+        let mut known = self.unplaced(values);
+        let (mut out, mut read) = (BTreeMap::new(), HashMap::new());
+        for p in self.planes.iter().filter(|p| !p.datum()) {
             let Some(axis) = p.square_to() else { continue };
-            match p.place.as_ref().map_or(Ok(p.start[axis.index()]), |e| number(e, &known, &mut read)) {
-                Ok(x) => {
-                    if chained {
-                        known.to_mut().entry(ref_key(&p.name)).or_insert(Val::Number(x));
-                    }
-                    out.insert(p.guid, x);
+            let Ok(x) = p.place.as_ref().map_or(Ok(p.start[axis.index()]), |e| number(e, &known, &mut read)) else { continue };
+            // Owned where a place reads another's alone: nothing else asks where one stands.
+            if let Cow::Owned(known) = &mut known {
+                known.insert(ref_key(&p.name), Val::Number(x));
+            }
+            out.insert(p.guid, x);
+        }
+        out
+    }
+
+    /// [`Family::standing_planes`], and whether the `place` of one reads where another is for these values (an `if` that takes its
+    /// other side reads none). Why, where one can't be worked out even so.
+    fn stands(&self, values: &BTreeMap<String, Val>) -> Result<(BTreeMap<Guid, f64>, bool), String> {
+        let (stands, bare) = (self.standing_planes(values), self.unplaced(values));
+        let own = || self.planes.iter().filter(|p| !p.datum() && p.square_to().is_some());
+        let mut known = bare.clone();
+        if let Cow::Owned(known) = &mut known {
+            known.extend(own().filter_map(|p| Some((ref_key(&p.name), Val::Number(*stands.get(&p.guid)?)))));
+        }
+        let (mut read, mut reads) = (HashMap::new(), false);
+        for p in own() {
+            let Some(place) = &p.place else { continue };
+            if let Err(e) = number(place, &bare, &mut read) {
+                if number(place, &known, &mut read).is_err() {
+                    return Err(format!("{}: {e}", said(p)));
                 }
-                Err(e) if sound.is_ok() => sound = Err(format!("{}: {e}", said(p))),
-                Err(_) => {}
+                reads = true;
             }
         }
-        (out, sound)
+        Ok((stands, reads))
+    }
+
+    /// `values` without where any plane is, which they hold once its planes were placed for them; as they are where no `place`
+    /// reads one.
+    fn unplaced<'a>(&self, values: &'a BTreeMap<String, Val>) -> Cow<'a, BTreeMap<String, Val>> {
+        let reads = |e: &Expr| matches!(e, Expr::Formula(f) if names(f).is_ok_and(|n| n.iter().any(|n| n.starts_with("ref("))));
+        if !self.planes.iter().filter_map(|p| p.place.as_ref()).any(reads) {
+            return Cow::Borrowed(values);
+        }
+        Cow::Owned(values.iter().filter(|(k, _)| !k.starts_with("ref(")).map(|(k, v)| (k.clone(), v.clone())).collect())
     }
 
     /// Where its planes go when those of `pins` are put where they say (along the family's own axes), the labels of the dimensions
     /// `free` (by place) let go: a family flexed for `values` already, so each other plane stays where it is drawn unless a
-    /// dimension moves it. Where its dimensions can't place its planes for these values, those of `pins` alone move.
+    /// dimension moves it. Where its dimensions don't place its planes for these values, those of `pins` alone move.
     pub(super) fn dragged_planes(
         &self,
         values: &BTreeMap<String, Val>,
@@ -255,7 +249,11 @@ impl Family {
     ) -> Result<BTreeMap<Guid, f64>, Unsat> {
         let own = self.planes.iter().filter(|p| !p.datum());
         let mut stands: BTreeMap<Guid, f64> = own.filter_map(|p| Some((p.guid, p.start[p.square_to()?.index()]))).collect();
-        if let Err(e) = self.placed_planes(values) {
+        let placed = self.placed_planes(values).and_then(|_| match self.stands(values)? {
+            (_, true) => Err("its dimensions place no plane while the place of one reads where another is".to_string()),
+            _ => Ok(()),
+        });
+        if let Err(e) = placed {
             // Its labels place nothing, so no drag gives them another length.
             if !free.is_empty() {
                 return Err(Unsat::from(e));
@@ -701,8 +699,8 @@ mod tests {
         assert_eq!(unsolved.flexed(&now).unwrap().planes, flexed.planes);
     }
 
-    /// `Left` and `Right`, `Width` apart, and `Side` across y, 40 past `Left`'s place by a formula; a block whose west side is
-    /// locked to `Left`.
+    /// `Left` and `Right`, `Width` apart, and `Side` across y, placed by a formula of `Width`; a block whose west side is locked to
+    /// `Left`.
     fn block() -> Family {
         let across_x = |n: u64, name: &str, x: f64| json!({"guid": guid(n), "name": name, "start": [x, -1000, 0], "end": [x, 1000, 0], "up": [0, 0, 1000]});
         let corners = [[-450, 0], [450, 0], [450, 100], [-450, 100]];
@@ -714,7 +712,7 @@ mod tests {
             "planes": [
                 across_x(1, "Left", -450.0),
                 across_x(2, "Right", 450.0),
-                {"guid": guid(3), "name": "Side", "start": [-1000, 50, 0], "end": [1000, 50, 0], "up": [0, 0, 1000], "place": "ref(Left) + 40"}
+                {"guid": guid(3), "name": "Side", "start": [-1000, 50, 0], "end": [1000, 50, 0], "up": [0, 0, 1000], "place": "Width / 2 - 400"}
             ],
             "planes_in_order": true,
             "dimensions": [
@@ -731,15 +729,37 @@ mod tests {
     fn what_is_locked_to_a_placed_plane_follows_it() {
         let f = block();
         assert_eq!(f.check(&|_| true), Ok(()));
-        for (t, left) in [("A", -450.0), ("Wide", -750.0)] {
+        for (t, left, side) in [("A", -450.0, 50.0), ("Wide", -750.0, 200.0)] {
             let values = f.values(t, &BTreeMap::new()).unwrap();
-            // The first plane goes, the later one stays; a place that reads another reads where that one is placed.
+            // The first plane goes, the later one stays; one nothing places is where its place says.
             assert_eq!([&values["ref(Left)"], &values["ref(Right)"]], [&Val::Number(left), &Val::Number(450.0)]);
-            assert_eq!(values["ref(Side)"], Val::Number(left + 40.0));
+            assert_eq!(values["ref(Side)"], Val::Number(side));
             let pieces = f.pieces(&values).unwrap();
             let west = pieces[0].outline.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
             assert!((west - left).abs() < 1e-6 && (pieces[0].top - (450.0 - left)).abs() < 1e-6, "{t}: {west}, {}", pieces[0].top);
         }
+    }
+
+    #[test]
+    fn a_plane_whose_place_reads_another_leaves_them_all_standing() {
+        let mut f = block();
+        f.planes[5].place = Some(Expr::Formula("if(Width > 1000, ref(Left) + 40, 25)".into()));
+        // `Wide` reads `Left`: nothing is placed, which is no fault. `A` doesn't.
+        assert_eq!(f.check(&|_| true), Ok(()));
+        for (t, places) in [("A", [-450.0, 450.0, 25.0]), ("Wide", [-450.0, 450.0, -410.0])] {
+            let values = f.values(t, &BTreeMap::new()).unwrap();
+            let placed = f.placed_planes(&values).unwrap();
+            assert_eq!([1, 2, 3].map(|n| placed[&guid(n)]), places, "{t}");
+            assert_eq!(["ref(Left)", "ref(Right)", "ref(Side)"].map(|k| values[k].clone()), places.map(Val::Number), "{t}");
+        }
+        // Dragged there, a plane goes alone: `Width` holds nothing it could change.
+        let edits = f.drag_plane(&f.values("Wide", &BTreeMap::new()).unwrap(), guid(1), -500.0).unwrap();
+        assert!(edits.contains(&Edit::Plane(guid(1), -500.0)), "{edits:?}");
+        assert!(!edits.iter().any(|e| matches!(e, Edit::Parameter(..)) || matches!(e, Edit::Plane(g, _) if *g != guid(1))), "{edits:?}");
+        // One that can't be worked out even so is an error, and says which.
+        f.planes[5].place = Some(Expr::Formula("ref(Side) + 1".into()));
+        let e = f.placed_planes(&f.values("A", &BTreeMap::new()).unwrap()).unwrap_err();
+        assert!(e.starts_with("plane `Side`: "), "{e}");
     }
 
     #[test]
@@ -800,6 +820,7 @@ mod tests {
         let mut f = block();
         f.parameters.push(serde_json::from_value(json!({"name": "Left", "value": 5})).unwrap());
         f.forms[0].visible = Some(Expr::Formula("Left > 0".into()));
+        f.planes[5].place = Some(Expr::Formula("ref(Left) + 40".into()));
         let was = f.planes.clone();
         // Two that change names with each other, all at once.
         (f.planes[3].name, f.planes[4].name) = ("Right".into(), "Left".into());

@@ -302,11 +302,10 @@ fn reference(word: Option<&str>, named: &mut BTreeSet<Reference>) -> (Reference,
 }
 
 /// Why its dimensions can't place its references whatever its values are, if they can't: then each stood where it was drawn. Two
-/// that say different things are for each type to find. A reference whose `at` reads where another is was read before any was
-/// placed, so nothing was: today's planes would be placed by it.
+/// that say different things are for each type to find.
 fn unsolvable(old: &before::Family) -> Option<String> {
     let axis = |n: &String| old.references.iter().find(|r| r.name == *n).map(|r| r.axis);
-    let never = old.dimensions.iter().enumerate().filter(|(_, d)| d.kind == before::DimensionKind::Linear).find_map(|(i, d)| {
+    old.dimensions.iter().enumerate().filter(|(_, d)| d.kind == before::DimensionKind::Linear).find_map(|(i, d)| {
         let who = format!("dimension {}", i + 1);
         let axes: BTreeSet<Option<before::Axis>> = d.refs.iter().map(axis).collect();
         if axes.len() > 1 {
@@ -319,28 +318,6 @@ fn unsolvable(old: &before::Family) -> Option<String> {
             return Some(format!("{who} is locked but says no length"));
         }
         (d.refs.len() != 2).then(|| format!("{who} is labelled or locked over more than one gap"))
-    });
-    let places = |d: &before::Dimension| {
-        d.kind == before::DimensionKind::Linear && if d.eq { d.refs.len() > 2 } else { d.refs.len() > 1 && (d.label.is_some() || d.locked) }
-    };
-    if never.is_some() || !old.dimensions.iter().any(places) {
-        return never;
-    }
-    let reads = |r: &&before::Reference| {
-        let before::Expr::Formula(f) = &r.at else { return false };
-        before::names(f).is_ok_and(|n| n.iter().any(|n| n.starts_with("ref(")))
-    };
-    let reading: Vec<&before::Reference> = old.references.iter().filter(reads).collect();
-    if reading.is_empty() {
-        return None;
-    }
-    // By a type's values as they were when the `at`s were read, with no reference placed. An `if` that takes its other side reads
-    // none.
-    old.types.keys().find_map(|t| {
-        let mut values = old.values(t, &BTreeMap::new()).unwrap_or_default();
-        values.retain(|k, _| !k.starts_with("ref("));
-        let stuck = reading.iter().find(|r| worth(&r.at, &values).is_none())?;
-        Some(format!("plane `{}` is placed by where another is", stuck.name))
     })
 }
 
@@ -1345,25 +1322,47 @@ mod tests {
             f["forms"].as_array_mut().unwrap().push(json!({"profile": profile, "to": 70}));
             f
         };
-        let width = json!([{"refs": ["Left", "Right"], "label": "Width"}]);
-        let (mut old, mut new, _, said) = both(&sided("ref(Left) + 40", width.clone()));
-        assert_eq!(new.unsolved.as_deref(), Some("plane `Side` is placed by where another is"));
-        assert_eq!(said.len(), 1, "{said:?}");
-        sized(&mut old, &mut new, json!({"Width": 777}));
-        for t in ["A", "B", "Odd"] {
-            let (was, now) = (old.values(t, &BTreeMap::new()).unwrap(), new.values(t, &BTreeMap::new()).unwrap());
-            for (name, at) in [("ref(Left)", -140.0), ("ref(Right)", 180.0), ("ref(Side)", -100.0)] {
-                assert!(matches!(was[name], before::Val::Number(x) if x == at), "{t}: {name}");
-                assert!(matches!(now[name], today::Val::Number(x) if x == at), "{t}: {name}");
+        let where_they_are = |old: &before::Family, new: &today::Family, t: &str, wall: f64, places: [f64; 3]| {
+            let (was, now) = (old.values_in(t, &BTreeMap::new(), wall).unwrap(), new.values_in(t, &BTreeMap::new(), wall).unwrap());
+            for (name, at) in ["ref(Left)", "ref(Right)", "ref(Side)"].into_iter().zip(places) {
+                assert!(matches!(was[name], before::Val::Number(x) if (x - at).abs() < 1e-9), "{t}, {wall}: {name}");
+                assert!(matches!(now[name], today::Val::Number(x) if (x - at).abs() < 1e-9), "{t}, {wall}: {name}");
             }
+            // Nor is it anything wrong with the family, or with a value given it.
+            assert!(new.placed_planes(&now).is_ok(), "{t}, {wall}");
+        };
+        let width = json!([{"refs": ["Left", "Right"], "label": "Width"}]);
+        // In every type, and with no dimension that would place one.
+        for dimensions in [width.clone(), json!([])] {
+            let (mut old, mut new, _, said) = both(&sided("ref(Left) + 40", dimensions));
+            assert_eq!((&new.unsolved, said.len()), (&None, 0), "{said:?}");
+            sized(&mut old, &mut new, json!({"Width": 777}));
+            for t in ["A", "B", "Odd"] {
+                where_they_are(&old, &new, t, 200.0, [-140.0, 180.0, -100.0]);
+                same(&old, &new, t, 2);
+            }
+        }
+        // In one type alone: the others' are placed.
+        let mut f = sided("if(Width > 1000, ref(Left) + 40, 25)", width.clone());
+        f["types"]["Big"] = json!({"Width": 1200});
+        let (old, new, _, said) = both(&f);
+        assert_eq!((&new.unsolved, said.len()), (&None, 0), "{said:?}");
+        for (t, places) in [("A", [-120.0, 180.0, 25.0]), ("B", [-320.0, 180.0, 25.0]), ("Big", [-140.0, 180.0, -100.0])] {
+            where_they_are(&old, &new, t, 200.0, places);
             same(&old, &new, t, 2);
         }
-        // With no dimension that places a plane nothing went anywhere, and where no type reads the other plane they were placed.
-        for (at, dimensions) in [("ref(Left) + 40", json!([])), ("if(Width > 1000, ref(Left) + 40, 25)", width)] {
-            let (old, new, _, said) = both(&sided(at, dimensions));
-            assert_eq!((&new.unsolved, said.len()), (&None, 0), "{at}: {said:?}");
-            same(&old, &new, "A", 2);
-            same(&old, &new, "B", 2);
+        // In walls of one side of a thickness.
+        for (at, thin, thick) in [
+            ("if(Wall Thickness > 250, ref(Left) + 40, 25)", [-120.0, 180.0, 25.0], [-140.0, 180.0, -100.0]),
+            ("if(Wall Thickness < 250, ref(Left) + 40, 25)", [-140.0, 180.0, -100.0], [-120.0, 180.0, 25.0]),
+        ] {
+            let mut f = sided(at, width.clone());
+            f["category"] = json!("window");
+            f["parameters"].as_array_mut().unwrap().push(length("Height", 900.0));
+            let (old, new, _, _) = both(&f);
+            assert_eq!(new.unsolved, None, "{at}");
+            where_they_are(&old, &new, "A", 200.0, thin);
+            where_they_are(&old, &new, "A", 300.0, thick);
         }
     }
 
