@@ -13,7 +13,7 @@ pub const END: f64 = 8.0;
 
 /// How many model mm a mm on paper is in drawing `d`.
 fn paper_mm(d: &Drawing) -> f64 {
-    f64::from(d.k) / d.view.scale * sheet::DENSITY
+    f64::from(d.k) / d.view.scale * crate::prim::DENSITY
 }
 
 /// Where spot coordinate `sp`'s leader ends in drawing `d`: its own end, else [`END`] mm on paper up and right of its point.
@@ -23,7 +23,7 @@ fn end_in(d: &Drawing, sp: &Spot) -> P2 {
 
 /// Where spot coordinate `sp`'s leader ends in its plan as `view` shows it: what a front end puts its grip on.
 pub fn leader_end(m: &Model, view: View, sp: &Spot) -> P2 {
-    let mm = f64::from(annotation(m, sp.view, view)) / view.scale * sheet::DENSITY;
+    let mm = f64::from(annotation(m, sp.view, view)) / view.scale * crate::prim::DENSITY;
     sp.end.unwrap_or_else(|| sp.at + P2(1.0, 1.0) * (END * mm))
 }
 
@@ -125,7 +125,7 @@ fn letter(d: &mut Drawing, t: &SpotCoordinateType, text: &str, corner: P2, angle
     let tt = t.lettering();
     let color = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
     let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-    let k = d.px(sheet::DENSITY as f32);
+    let k = d.px(crate::prim::DENSITY as f32);
     let [l, top, r, b] = layout.frame(0.0);
     // Clockwise on screen, y down.
     let angle = -(angle as f32);
@@ -144,14 +144,14 @@ fn letter(d: &mut Drawing, t: &SpotCoordinateType, text: &str, corner: P2, angle
     let part = std::mem::replace(&mut d.part, Part::Text);
     let drawn = layout.drawn();
     for glyph in &drawn.fill {
-        d.push(Prim::Fill { rings: glyph.iter().map(|r| r.iter().copied().map(f).collect()).collect(), color });
+        d.push(Prim::fill(glyph.iter().map(|r| r.iter().copied().map(f).collect()).collect(), color));
     }
     for (pts, width) in drawn.strokes {
-        d.push(Prim::Line { pts: pts.into_iter().map(f).collect(), width: (width * k).max(1.0), color, dash: None, closed: false });
+        d.push(Prim::line(pts.into_iter().map(f).collect(), (width * k).max(1.0), color, None, false));
     }
     for (a, b) in drawn.underlines {
         let width = (drawn.underline_width * k).max(1.0);
-        d.push(Prim::Line { pts: vec![frame.px(a), frame.px(b)], width, color, dash: None, closed: false });
+        d.push(Prim::line(vec![frame.px(a), frame.px(b)], width, color, None, false));
     }
     d.part = part;
 }

@@ -6,7 +6,7 @@
 
 use super::{Drawing, Part, Prim, Rgb};
 use crate::geom::{self, P2};
-use crate::ground::{BasePoint, SubDivision};
+use crate::ground::SubDivision;
 use crate::masterplan::{self, PropertyLine, Site};
 use crate::model::{Guid, Id, Model};
 use crate::site::Poly;
@@ -290,36 +290,8 @@ pub(super) fn subdivision(d: &mut Drawing, m: &Model, id: Id, s: &SubDivision) {
     d.own(None);
 }
 
-/// The survey point (a triangle in a circle, a clip beside it when clipped) or the project base point (a circle with a
-/// cross), as Revit draws them, a fixed size on the paper.
-pub(super) fn base_point(d: &mut Drawing, id: Id, b: &BasePoint, survey: bool) {
-    d.own(Some(id));
-    d.part(Part::Projection);
-    let (x, y) = d.view.px(b.at);
-    let r = 9.0_f32;
-    let circle: Vec<(f32, f32)> = (0..24)
-        .map(|k| {
-            let t = std::f32::consts::TAU * k as f32 / 24.0;
-            (x + r * t.cos(), y + r * t.sin())
-        })
-        .collect();
-    let ink = Rgb(40, 40, 40);
-    d.stroke(circle, BY_CATEGORY, ink, None, true);
-    if survey {
-        d.stroke(vec![(x, y - r), (x + r * 0.866, y + r * 0.5), (x - r * 0.866, y + r * 0.5)], BY_CATEGORY, ink, None, true);
-        if b.clipped {
-            d.stroke(vec![(x + r + 3.0, y - r), (x + r + 9.0, y - r), (x + r + 9.0, y - r + 6.0)], BY_CATEGORY, ink, None, false);
-        }
-    } else {
-        d.stroke(vec![(x - r, y), (x + r, y)], BY_CATEGORY, ink, None, false);
-        d.stroke(vec![(x, y - r), (x, y + r)], BY_CATEGORY, ink, None, false);
-    }
-    d.own(None);
-}
-
-/// Every sub-division, site element, property line and base point of `elements` on `level` the view shows: the
-/// sub-divisions on the ground first, then the site's areas (by layer, then in the order they were made), then the
-/// property lines and the base points over them.
+/// Every sub-division, site element and property line of `elements` on `level` the view shows: the sub-divisions on the
+/// ground first, then the site's areas (by layer, then in the order they were made), then the property lines over them.
 pub(super) fn draw(d: &mut Drawing, m: &Model, level: Guid, elements: &[(Id, &crate::model::Element)], shown: &dyn Fn(Id) -> bool) {
     use crate::model::Element;
     for (id, e) in elements.iter().filter(|(id, _)| shown(*id)) {
@@ -351,11 +323,10 @@ pub(super) fn draw(d: &mut Drawing, m: &Model, level: Guid, elements: &[(Id, &cr
         site(d, id, s);
     }
     for (id, e) in elements.iter().filter(|(id, _)| shown(*id)) {
-        match e {
-            Element::PropertyLine(p) if p.level == level => property_line(d, *id, p),
-            Element::SurveyPoint(b) => base_point(d, *id, b, true),
-            Element::ProjectBasePoint(b) => base_point(d, *id, b, false),
-            _ => {}
+        if let Element::PropertyLine(p) = e
+            && p.level == level
+        {
+            property_line(d, *id, p);
         }
     }
 }
