@@ -76,9 +76,11 @@ pub(super) fn is_yes(b: &bool) -> bool {
 
 impl Family {
     /// Whether a section (and the 3D view's section box) cuts its forms, poché where its plane passes through them: what
-    /// `cut_in_views` says, else what its category says ([`super::Category::cut`]).
+    /// `cut_in_views` says, else what its category says ([`super::Category::cut`]). What joins pipes, an electrical device and a tree
+    /// are never cut, whatever it says, as Revit's categories that aren't cuttable.
     pub fn cuts_in_views(&self) -> bool {
-        self.cut_in_views.unwrap_or_else(|| self.category.cut())
+        let cut = self.category.cut();
+        self.cut_in_views.map_or(cut, |on| on && (cut || crate::graphics::cut_needs_family_option(self.category)))
     }
 
     /// Its options, every one of them, defaults too: what the `family` command replies and takes back as `options`.
@@ -216,5 +218,26 @@ impl Family {
         let Some([x, y, z]) = &self.room_calculation_point else { return Ok(None) };
         let mut read = HashMap::new();
         Ok(Some([number(x, values, &mut read)?, number(y, values, &mut read)?, number(z, values, &mut read)?]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::family::Category;
+
+    #[test]
+    fn a_family_says_whether_it_is_cut_only_where_revit_lets_it() {
+        for (category, unsaid, on) in [
+            (Category::Casework, true, true),
+            (Category::Furniture, false, true),
+            (Category::Drain, false, true),
+            (Category::Outlet, false, false),
+            (Category::PipeFitting, false, false),
+            (Category::Planting, false, false),
+        ] {
+            let cut = |said| Family { category, cut_in_views: said, ..Family::default() }.cuts_in_views();
+            assert_eq!([cut(None), cut(Some(true)), cut(Some(false))], [unsaid, on, false], "{category:?}");
+        }
     }
 }

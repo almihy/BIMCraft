@@ -1,27 +1,27 @@
-//! What keeps a family from Revit parametric in BIMCraft: its references (Revit's reference planes), the dimensions between
-//! them that place them per type (labelled with a parameter, locked, or EQ), its nested parts (another family of the project
-//! placed in it, its parameters from the parent's), its type catalog, and the check of its parametric result against Revit's
-//! own per type (`check`, `editable`). [`Family::solve`] places the references, one axis at a time, as Revit's regeneration
-//! does: a plane that defines the origin stays at it, a labelled dimension keeps its parameter's value, a locked one its own,
-//! an EQ one spaces its chain equally, and a plane nothing places stays where it is.
+//! What a family from Revit keeps in BIMCraft beside its parts: how its reference planes are placed for each type, its type
+//! catalog, and the check of its parametric result against Revit's own per type (`check`, `editable`). [`Family::placed_planes`]
+//! places the planes one axis at a time, as Revit's regeneration does: what is fixed stays (the origin, the host's faces, a plane
+//! that says so), a labelled dimension keeps its parameter's value, a locked one its own, an EQ one spaces its chain equally, and
+//! a plane nothing places stays where it is. That is for a family whose planes are placed in order (`planes_in_order`), whose
+//! lines and forms are then solved with the planes held there (`constraints.rs`).
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Expr, Family, MAX_TEXT, Show, Val, nameable, number, one_line};
+use super::constraints::MAX_DIM_REFS;
+use super::{
+    DATUMS, DimRef, Expr, Family, FamilyDimension, Kind, MAX_COORD, MAX_TEXT, RefPlane, Unsat, Val, nameable, names, number, one_line,
+};
+use crate::ids::Guid;
 
-/// References one family may have, dimensions, nested parts, and how deep nested parts may nest.
-pub const MAX_REFERENCES: usize = 256;
-pub const MAX_DIMENSIONS: usize = 512;
-/// The most references all of a family's dimensions measure between together.
-pub const MAX_DIMENSION_REFERENCES: usize = 4 * MAX_REFERENCES;
-pub const MAX_NESTED: usize = 256;
-pub const MAX_NESTING: usize = 4;
+/// The most references all of a family's dimensions between planes measure between together, where they place its planes.
+pub const MAX_DIMENSION_REFERENCES: usize = 4 * MAX_DIM_REFS;
 /// Rows and columns a type catalog may hold.
 pub const MAX_CATALOG: usize = 1000;
-/// How far apart what a dimension says and where its references end up may be, mm, before it is over-constrained.
+/// How far apart what a dimension says and where its planes end up may be, mm, before it is over-constrained.
 const SOLVED: f64 = 0.01;
 
 /// The family axis a reference plane is square to.
@@ -43,128 +43,6 @@ impl Axis {
             Axis::Y => 1,
             Axis::Z => 2,
         }
-    }
-}
-
-/// A reference plane of the family (Revit's `Left`, `Right`, `Front`, `Exterior`…), square to `axis` at `at` along it, in the
-/// family's axes: where it stands when nothing else places it. Formulas read where it ends up for a type as `ref(Name)`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reference {
-    #[serde(default, skip_serializing_if = "crate::ids::unset")]
-    pub id: crate::ids::Id,
-    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
-    pub guid: crate::ids::Guid,
-    pub name: String,
-    #[serde(default)]
-    pub axis: Axis,
-    #[serde(default)]
-    pub at: Expr,
-    /// Revit's Is Reference: `strong`, `weak`, `not`, `left`, `center_left_right`…: kept and shown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub is_reference: Option<String>,
-    /// Whether it defines the family's origin along its axis: it stays at it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub origin: bool,
-}
-
-/// What a dimension measures: Revit's linear ones place references; the rest are kept and shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DimensionKind {
-    #[default]
-    Linear,
-    Angular,
-    Radial,
-    Diameter,
-}
-
-impl DimensionKind {
-    fn is_linear(&self) -> bool {
-        *self == DimensionKind::Linear
-    }
-}
-
-/// A dimension between references, as Revit's family dimensions: `label`led with a parameter it keeps the references that far
-/// apart, `locked` it keeps its `value`, `eq` it spaces its chain of references equally; otherwise it only says.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Dimension {
-    #[serde(default, skip_serializing_if = "crate::ids::unset")]
-    pub id: crate::ids::Id,
-    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
-    pub guid: crate::ids::Guid,
-    #[serde(default, skip_serializing_if = "DimensionKind::is_linear")]
-    pub kind: DimensionKind,
-    /// The references it measures between, by name, in order.
-    pub refs: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub locked: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub eq: bool,
-    /// What it measured, mm (degrees for an angular one): a locked one keeps it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<f64>,
-    /// Which way along its axis the second reference is from the first: +1 or -1 (none, +1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sense: Option<Vec<i8>>,
-}
-
-fn is_zero(e: &Expr) -> bool {
-    matches!(e, Expr::Number(x) if *x == 0.0)
-}
-
-/// Another family of the project placed in this one, as Revit's nested families: its type, where it stands (`at`, turned
-/// `rotation` degrees about z and `mirrored` across its own x), its parameters from the parent's (numbers or formulas over the
-/// parent's parameters), and `visible` whether it's there.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Nested {
-    #[serde(default, skip_serializing_if = "crate::ids::unset")]
-    pub id: crate::ids::Id,
-    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
-    pub guid: crate::ids::Guid,
-    pub family: String,
-    #[serde(rename = "type")]
-    pub type_name: String,
-    #[serde(default)]
-    pub at: [Expr; 3],
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub rotation: Expr,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub mirrored: bool,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, Expr>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visible: Option<Expr>,
-    /// The types of the parent it is in; none, every one.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub types: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show: Option<Show>,
-    /// The type of it each of this family's types chooses, where they choose others than `type`.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub type_in: BTreeMap<String, String>,
-    /// Its own x, y and z axes in this family's (a face-based part on a wall's face), in place of `rotation` and `mirrored`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub axes: Option<[[f64; 3]; 3]>,
-    /// How much it is scaled about its insertion point (a number or a formula over the parent's parameters; none, as it is):
-    /// Revit's planting symbol is its base family drawn at the parent's `Height` over the base's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<Expr>,
-}
-
-impl Nested {
-    /// Whether it is in type `type_name`: one it names, or any when it names none.
-    pub fn of_type(&self, type_name: &str) -> bool {
-        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
-    }
-
-    /// The type of it the parent's type `parent` places.
-    pub fn type_for(&self, parent: &str) -> &str {
-        self.type_in.get(parent).map_or(self.type_name.as_str(), String::as_str)
     }
 }
 
@@ -235,7 +113,7 @@ pub struct Editable {
     pub untranslated: Vec<String>,
 }
 
-/// The name a reference's position goes by among a type's values: what `ref(Name)` reads.
+/// The name a plane's position goes by among a type's values: what `ref(Name)` reads.
 pub fn ref_key(name: &str) -> String {
     format!("ref({name})")
 }
@@ -294,39 +172,142 @@ impl Family {
         (self.rpc && self.forms.iter().any(|f| f.snapshot && f.of_type(type_name))) || self.draws_snapshot(type_name)
     }
 
-    /// Where each reference ends up for these `values` (a type's parameters worked out): by name, along its axis, mm. Over
-    /// or wrongly constrained, why.
-    pub fn solve(&self, values: &BTreeMap<String, Val>) -> Result<BTreeMap<String, f64>, String> {
-        let mut out = BTreeMap::new();
-        if self.references.is_empty() {
-            return Ok(out);
+    /// Where each plane of its own that is square to one of its axes is for these `values` (a type's parameters worked out), by
+    /// GUID: along +x, +y or +z, mm, whichever way its normal looks. For a family whose planes are placed in order; none in
+    /// another. Where the `place` of one reads where another is for these values, no dimension moves any: they stand as
+    /// [`Family::standing_planes`] has them, and that is no error by itself. Where its dimensions can't all hold, why, in either
+    /// case: they stand so then too.
+    pub fn placed_planes(&self, values: &BTreeMap<String, Val>) -> Result<BTreeMap<Guid, f64>, String> {
+        if !self.planes_in_order {
+            return Ok(BTreeMap::new());
         }
-        let mut read = std::collections::HashMap::new();
-        let mut free = BTreeMap::new();
-        for r in &self.references {
-            let at = number(&r.at, values, &mut read).map_err(|e| format!("reference `{}`: {e}", r.name))?;
-            free.insert(r.name.as_str(), (r.axis, at));
+        if let Some(why) = &self.unsolved {
+            return Err(why.clone());
         }
+        let (stands, reading) = self.stands(values)?;
+        let placed = self.place(reading.as_ref().unwrap_or(&stands), values, &[], &[]).map_err(|e| e.message)?;
+        Ok(if reading.is_some() { stands } else { placed })
+    }
+
+    /// Where each plane of its own square to one of its axes stands along it (+x, +y or +z) if no dimension moves it: at its
+    /// `place`, or as drawn. A `place` that reads another plane's reads where that one, listed before it, stands. One whose
+    /// `place` can't be worked out is left out.
+    pub(super) fn standing_planes(&self, values: &BTreeMap<String, Val>) -> BTreeMap<Guid, f64> {
+        let mut known = self.unplaced(values);
+        let (mut out, mut read) = (BTreeMap::new(), HashMap::new());
+        for p in self.planes.iter().filter(|p| !p.datum()) {
+            let Some(axis) = p.square_to() else { continue };
+            let Ok(x) = p.place.as_ref().map_or(Ok(p.start[axis.index()]), |e| number(e, &known, &mut read)) else { continue };
+            // Owned where a place reads another's alone: nothing else asks where one stands.
+            if let Cow::Owned(known) = &mut known {
+                known.insert(ref_key(&p.name), Val::Number(x));
+            }
+            out.insert(p.guid, x);
+        }
+        out
+    }
+
+    /// [`Family::standing_planes`], and, where the `place` of one reads where another is for these values (an `if` that takes its
+    /// other side reads none), what its dimensions are asked of: those, with each that reads one listed after it. Why, where one
+    /// can't be worked out even so.
+    #[allow(clippy::type_complexity)]
+    fn stands(&self, values: &BTreeMap<String, Val>) -> Result<(BTreeMap<Guid, f64>, Option<BTreeMap<Guid, f64>>), String> {
+        let (stands, bare) = (self.standing_planes(values), self.unplaced(values));
+        let own = || self.planes.iter().filter(|p| !p.datum() && p.square_to().is_some());
+        // Where no place says where another plane is, each was worked out there already.
+        if matches!(bare, Cow::Borrowed(_)) && own().all(|p| stands.contains_key(&p.guid)) {
+            return Ok((stands, None));
+        }
+        let mut known = bare.clone();
+        if let Cow::Owned(known) = &mut known {
+            known.extend(own().filter_map(|p| Some((ref_key(&p.name), Val::Number(*stands.get(&p.guid)?)))));
+        }
+        let (mut read, mut reading) = (HashMap::new(), None);
+        for p in own() {
+            let Some(place) = &p.place else { continue };
+            if let Err(e) = number(place, &bare, &mut read) {
+                let Ok(x) = number(place, &known, &mut read) else { return Err(format!("{}: {e}", said(p))) };
+                reading.get_or_insert_with(|| stands.clone()).insert(p.guid, x);
+            }
+        }
+        Ok((stands, reading))
+    }
+
+    /// `values` without where any plane is, which they hold once its planes were placed for them; as they are where no `place`
+    /// reads one.
+    fn unplaced<'a>(&self, values: &'a BTreeMap<String, Val>) -> Cow<'a, BTreeMap<String, Val>> {
+        let reads = |e: &Expr| matches!(e, Expr::Formula(f) if names(f).is_ok_and(|n| n.iter().any(|n| n.starts_with("ref("))));
+        if !self.planes.iter().filter_map(|p| p.place.as_ref()).any(reads) {
+            return Cow::Borrowed(values);
+        }
+        Cow::Owned(values.iter().filter(|(k, _)| !k.starts_with("ref(")).map(|(k, v)| (k.clone(), v.clone())).collect())
+    }
+
+    /// Where its planes go when those of `pins` are put where they say (along the family's own axes), the labels of the dimensions
+    /// `free` (by place) let go: a family flexed for `values` already, so each other plane stays where it is drawn unless a
+    /// dimension moves it. Where its dimensions don't place its planes for these values, those of `pins` alone move.
+    pub(super) fn dragged_planes(
+        &self,
+        values: &BTreeMap<String, Val>,
+        pins: &[(Guid, f64)],
+        free: &[usize],
+    ) -> Result<BTreeMap<Guid, f64>, Unsat> {
+        let own = self.planes.iter().filter(|p| !p.datum());
+        let mut stands: BTreeMap<Guid, f64> = own.filter_map(|p| Some((p.guid, p.start[p.square_to()?.index()]))).collect();
+        let placed = self.placed_planes(values).and_then(|_| match self.stands(values)? {
+            (_, Some(_)) => Err("its dimensions place no plane while the place of one reads where another is".to_string()),
+            _ => Ok(()),
+        });
+        if let Err(e) = placed {
+            // Its labels place nothing, so no drag gives them another length.
+            if !free.is_empty() {
+                return Err(Unsat::from(e));
+            }
+            stands.extend(pins.iter().copied());
+            return Ok(stands);
+        }
+        self.place(&stands, values, pins, free)
+    }
+
+    /// Whether dimension `d` is one its planes are placed by, in order: between planes alone, each square to one of the family's
+    /// axes and turned by no pivot. The others are solved with the planes held ([`Family::solve`]).
+    pub(super) fn places_planes(&self, d: &FamilyDimension) -> bool {
+        let in_order = |g: &Guid| self.planes.iter().any(|p| p.guid == *g && p.in_order().is_some()) || DATUMS.contains(g);
+        self.planes_in_order && d.kind.is_aligned() && d.refs.iter().all(|r| matches!(r, DimRef::Plane(g) if in_order(g)))
+    }
+
+    /// `stands`, each plane that is placed in order where the fixed ones, `pins` and its dimensions put it, but the labels of
+    /// those of `free`; one nothing places where it stands. Over or wrongly constrained, why.
+    fn place(
+        &self,
+        stands: &BTreeMap<Guid, f64>,
+        values: &BTreeMap<String, Val>,
+        pins: &[(Guid, f64)],
+        free: &[usize],
+    ) -> Result<BTreeMap<Guid, f64>, Unsat> {
+        let mut out = stands.clone();
+        let placing: Vec<(usize, &FamilyDimension)> = self.dimensions.iter().enumerate().filter(|(_, d)| self.places_planes(d)).collect();
         for axis in Axis::ALL {
-            let names: Vec<&str> = self.references.iter().filter(|r| r.axis == axis).map(|r| r.name.as_str()).collect();
-            if names.is_empty() {
+            let planes: Vec<&RefPlane> = self.planes.iter().filter(|p| p.in_order() == Some(axis)).collect();
+            if planes.iter().all(|p| p.datum()) {
                 continue;
             }
-            let col = |n: &str| names.iter().position(|m| *m == n);
-            // Each equation: its coefficients by column, and what they come to.
-            let mut rows: Vec<(Vec<f64>, f64, String)> = Vec::new();
-            // What stays where it is: the plane at the origin, and a host's face (where the wall puts it).
-            let fixed = |r: &Reference| r.origin || r.is_reference.as_deref().is_some_and(|k| k.starts_with("host_"));
-            for r in self.references.iter().filter(|r| r.axis == axis && fixed(r)) {
-                let mut a = vec![0.0; names.len()];
-                if let Some(k) = col(&r.name) {
-                    a[k] = 1.0;
-                    rows.push((a, free.get(r.name.as_str()).map_or(0.0, |f| f.1), format!("reference `{}` at the origin", r.name)));
+            let at: Vec<f64> = planes.iter().map(|p| stands.get(&p.guid).copied().unwrap_or(0.0)).collect();
+            let alone = |k: usize| -> Vec<f64> { (0..planes.len()).map(|j| if j == k { 1.0 } else { 0.0 }).collect() };
+            let mut rows: Vec<Equation> = Vec::new();
+            // What is put somewhere, and what stays where it is: the planes at the origin, and a host's face (where the wall puts it).
+            for (k, p) in planes.iter().enumerate() {
+                if let Some((_, to)) = pins.iter().find(|(g, _)| *g == p.guid) {
+                    rows.push(Equation { of: alone(k), to: *to, who: said(p), dim: None });
+                } else if p.stays() {
+                    rows.push(Equation { of: alone(k), to: at[k], who: format!("{}, which stays", said(p)), dim: None });
                 }
             }
-            for (i, d) in self.dimensions.iter().enumerate().filter(|(_, d)| d.kind == DimensionKind::Linear) {
+            for &(i, d) in &placing {
                 let who = format!("dimension {}", i + 1);
-                let ks: Vec<Option<usize>> = d.refs.iter().map(|n| col(n)).collect();
+                let wrong = |message: String| Unsat { message, dims: vec![i], over: true };
+                let ks: Vec<Option<usize>> =
+                    d.refs.iter().map(|r| planes.iter().position(|p| matches!(r, DimRef::Plane(g) if *g == p.guid))).collect();
                 // A dimension of another axis is that axis' to solve.
                 if ks.iter().all(Option::is_none) {
                     continue;
@@ -334,130 +315,128 @@ impl Family {
                 let ks: Vec<usize> = ks
                     .into_iter()
                     .collect::<Option<_>>()
-                    .ok_or_else(|| format!("{who} measures between references along different axes"))?;
-                if ks.len() < 2 {
-                    continue;
-                }
+                    .ok_or_else(|| wrong(format!("{who} measures between planes along different axes")))?;
                 let sense = |j: usize| if d.sense.as_ref().and_then(|s| s.get(j)).is_some_and(|s| *s < 0) { -1.0 } else { 1.0 };
                 let gap = |j: usize| {
-                    let mut a = vec![0.0; names.len()];
+                    let mut a = vec![0.0; planes.len()];
                     a[ks[j + 1]] += sense(j);
                     a[ks[j]] -= sense(j);
                     a
                 };
-                if d.eq {
+                if d.equal {
                     for j in 0..ks.len().saturating_sub(2) {
-                        let a: Vec<f64> = gap(j).iter().zip(gap(j + 1)).map(|(x, y)| x - y).collect();
-                        rows.push((a, 0.0, format!("{who} (EQ)")));
+                        let of = gap(j).iter().zip(gap(j + 1)).map(|(x, y)| x - y).collect();
+                        rows.push(Equation { of, to: 0.0, who: format!("{who} (EQ)"), dim: Some(i) });
                     }
+                }
+                // A reporting parameter says what the dimension comes to.
+                let label = d.label.as_deref().filter(|l| !self.reporting(l));
+                if let Some(label) = label {
+                    if free.contains(&i) {
+                        continue;
+                    }
+                    let Some(Val::Number(x)) = values.get(label) else {
+                        return Err(wrong(format!("{who}: its label `{label}` isn't a number parameter of the family")));
+                    };
+                    if ks.len() != 2 {
+                        return Err(wrong(format!("{who}: a labelled dimension measures between two planes")));
+                    }
+                    rows.push(Equation { of: gap(0), to: *x, who, dim: Some(i) });
                     continue;
                 }
-                let target = match (&d.label, d.locked) {
-                    (Some(label), _) => match values.get(label) {
-                        Some(Val::Number(x)) => *x,
-                        _ => return Err(format!("{who}: its label `{label}` isn't a number parameter of the family")),
-                    },
-                    (None, true) => d.value.ok_or_else(|| format!("{who} is locked but says no value"))?,
-                    (None, false) => continue,
-                };
-                if ks.len() != 2 {
-                    return Err(format!("{who}: a labelled or locked dimension measures between two references"));
+                for l in d.locked.iter().filter(|l| l.segment + 1 < ks.len()) {
+                    rows.push(Equation { of: gap(l.segment), to: l.length, who: who.clone(), dim: Some(i) });
                 }
-                rows.push((gap(0), target, who));
             }
-            let at: Vec<f64> = names.iter().map(|n| free.get(n).map_or(0.0, |f| f.1)).collect();
-            let solved = solve_rows(rows, &at)?;
-            for (n, x) in names.iter().zip(solved) {
-                out.insert(n.to_string(), x);
+            for (p, x) in planes.iter().zip(solve_rows(rows, &at)?).filter(|(p, _)| !p.datum()) {
+                out.insert(p.guid, x);
             }
         }
         Ok(out)
     }
 
-    /// `values` with each reference's place for them added as `ref(Name)`: solved, else where each stands. Why it isn't
-    /// solved, if it isn't.
-    pub(crate) fn place_references(&self, values: &mut BTreeMap<String, Val>) -> Result<(), String> {
-        if self.references.is_empty() {
-            return Ok(());
-        }
-        match self.solve(values) {
-            Ok(placed) => {
-                for (n, x) in placed {
-                    values.insert(ref_key(&n), Val::Number(x));
-                }
-                Ok(())
-            }
-            Err(e) => {
-                let mut read = std::collections::HashMap::new();
-                for r in &self.references {
-                    if let Ok(x) = number(&r.at, values, &mut read) {
-                        values.insert(ref_key(&r.name), Val::Number(x));
-                    }
-                }
-                Err(e)
-            }
+    /// Which way each of `refs`, planes in the order a dimension measures between them, is from the one before it as it is drawn:
+    /// the `sense` of a dimension drawn between them. None where each is toward +x, +y or +z, which is what none says, and in a
+    /// family whose planes aren't placed in order, where none is read.
+    pub fn sense_between(&self, refs: &[DimRef]) -> Option<Vec<i8>> {
+        let ways: Vec<i8> = refs.windows(2).map(|w| way_between(&self.planes, &w[0], &w[1])).collect();
+        (self.planes_in_order && ways.contains(&-1)).then_some(ways)
+    }
+
+    /// The formulas that read where a plane is, by its name (`ref(Name)`), saying the name it has now: those planes of `was`, its
+    /// planes before a change, that have another name since. What renames a plane calls it.
+    pub fn planes_renamed(&mut self, was: &[RefPlane]) {
+        let renamed: BTreeMap<String, String> = was
+            .iter()
+            .filter(|p| !p.datum() && !p.name.is_empty() && !p.guid.is_nil())
+            .filter_map(|p| Some((p.name.clone(), self.planes.iter().find(|q| q.guid == p.guid)?.name.clone())))
+            .filter(|(from, to)| !to.is_empty() && from != to)
+            .collect();
+        if !renamed.is_empty() {
+            self.formulas_mut(&mut |f| *f = super::reworded(f, true, &|n| renamed.get(n).map(String::as_str)));
         }
     }
 
-    /// Whether its references, dimensions, nested parts and catalog are sound: names a formula can say, once each; dimensions
-    /// between references it has, labelled with number parameters; nested parts of families named, within the limits.
-    pub(crate) fn check_parametric(&self) -> Result<(), String> {
-        for (what, n, most) in [
-            ("references", self.references.len(), MAX_REFERENCES),
-            ("dimensions", self.dimensions.len(), MAX_DIMENSIONS),
-            ("nested parts", self.nested.len(), MAX_NESTED),
-        ] {
-            if n > most {
-                return Err(format!("it has more than {most} {what}"));
-            }
+    /// Whether plane `g` may be taken away: no formula reads where it is (`ref(Name)`); else which does. What deletes a plane asks
+    /// it first.
+    pub fn plane_unread(&self, g: Guid) -> Result<(), String> {
+        let Some(p) = self.planes.iter().find(|p| p.guid == g && !p.name.is_empty()) else { return Ok(()) };
+        let key = ref_key(&p.name);
+        match super::validate::every_formula(self).into_iter().find(|(_, f)| names(f).is_ok_and(|n| n.contains(&key))) {
+            Some((who, f)) => Err(format!("plane `{}` can't go while {who} reads where it is: formula `{f}`", p.name)),
+            None => Ok(()),
         }
-        // Each dimension is a row of the solver for every gap it measures: all of them together are bounded, as the solver's work
-        // is, at every draw.
-        if self.dimensions.iter().map(|d| d.refs.len()).sum::<usize>() > MAX_DIMENSION_REFERENCES {
+    }
+
+    /// Whether `d`, one its planes are placed by, is labelled with the thickness of the wall a door or a window stands in.
+    pub(super) fn labels_a_wall(&self, d: &FamilyDimension) -> bool {
+        self.category.hosted() && d.label.as_deref() == Some(super::WALL) && self.places_planes(d)
+    }
+
+    /// Whether what it keeps of Revit's is sound: its planes that are placed in order named as a formula can say them (`ref(Name)`);
+    /// the dimensions that place them between planes it has, labelled with number parameters; its nested parts' types and axes; its
+    /// catalog and its types' checks, within the limits.
+    pub(crate) fn check_parametric(&self) -> Result<(), String> {
+        let placing = |d: &&FamilyDimension| self.planes_in_order && d.kind.is_aligned() && d.refs.iter().all(is_plane);
+        // Each is a row of the solver for every gap it measures: all of them together are bounded, as the solver's work is, at every
+        // draw.
+        if self.dimensions.iter().filter(placing).map(|d| d.refs.len()).sum::<usize>() > MAX_DIMENSION_REFERENCES {
             return Err(format!("its dimensions measure between more than {MAX_DIMENSION_REFERENCES} references in all"));
         }
-        let mut names = std::collections::BTreeSet::new();
-        for r in &self.references {
-            if !nameable(&r.name) {
-                return Err(format!("reference `{}`: a name starts with a letter and holds letters, digits, `_` and spaces", r.name));
-            }
-            if !names.insert(r.name.as_str()) {
-                return Err(format!("reference `{}` is named twice", r.name));
-            }
-            if let Some(k) = &r.is_reference
-                && !one_line(k, MAX_TEXT)
-            {
-                return Err(format!("reference `{}`: its `is_reference` is a word", r.name));
-            }
+        if self.planes_in_order
+            && let Some(p) = self.planes.iter().find(|p| !p.datum() && !p.name.is_empty() && !nameable(&p.name))
+        {
+            let shown: String = p.name.chars().take(40).collect();
+            return Err(format!("plane `{shown}`: a name starts with a letter and holds letters, digits, `_` and spaces"));
         }
         for (i, d) in self.dimensions.iter().enumerate() {
             let who = format!("dimension {}", i + 1);
-            if d.refs.len() < 2 && d.kind == DimensionKind::Linear || d.refs.len() > MAX_REFERENCES {
+            if d.sense.as_ref().is_some_and(|s| s.len() > d.refs.len()) {
+                return Err(format!("{who}: it has more senses than gaps"));
+            }
+            if !placing(&d) {
+                continue;
+            }
+            if d.refs.len() < 2 {
                 return Err(format!("{who}: it measures between two references or more"));
             }
-            if let Some(r) = d.refs.iter().find(|r| !names.contains(r.as_str())) {
-                let shown: String = r.chars().take(40).collect();
-                return Err(format!("{who}: `{shown}` isn't one of the family's references"));
+            let has = |r: &DimRef| matches!(r, DimRef::Plane(g) if DATUMS.contains(g) || self.planes.iter().any(|p| p.guid == *g));
+            if let Some(r) = d.refs.iter().find(|r| !has(r)) {
+                return Err(format!("{who}: {r} isn't one of the family's planes"));
             }
             // A door's or a window's `Wall Thickness` is the wall it stands in (a nested window's own `Wall` plane follows it).
             if let Some(label) = &d.label
-                && !(*label == super::WALL && self.category.hosted())
-                && !self
-                    .parameters
-                    .iter()
-                    .any(|p| p.name == *label && matches!(p.kind, super::Kind::Length | super::Kind::Number | super::Kind::Angle))
+                && !self.labels_a_wall(d)
+                && !self.parameters.iter().any(|p| p.name == *label && matches!(p.kind, Kind::Length | Kind::Number | Kind::Angle))
             {
                 let shown: String = label.chars().take(40).collect();
                 return Err(format!("{who}: its label `{shown}` isn't a length or number parameter of the family"));
             }
-            if d.value.is_some_and(|x| !x.is_finite() || x.abs() > crate::model::MAX_COORD) {
-                return Err(format!("{who}: its value isn't a usable number"));
-            }
-            if d.sense.as_ref().is_some_and(|s| s.len() > d.refs.len()) {
-                return Err(format!("{who}: it has more senses than gaps"));
+            if d.locked.iter().any(|l| !l.length.is_finite() || l.length.abs() > MAX_COORD) {
+                return Err(format!("{who}: its lock isn't a usable length"));
             }
         }
-        for (i, n) in self.nested.iter().enumerate() {
+        for (i, n) in self.nested_instances.iter().enumerate() {
             let who = format!("nested part {}", i + 1);
             if !one_line(&n.family, MAX_TEXT) || !one_line(&n.type_name, MAX_TEXT) {
                 return Err(format!("{who}: it names a family and a type"));
@@ -486,44 +465,17 @@ impl Family {
             return Err(format!("its type catalog holds more than {MAX_CATALOG} rows or columns"));
         }
         // What a type's check kept of the wall and the opening Revit cut sizes the wall's cut for a type drawn as Revit made it.
-        let size = |x: f64| x.is_finite() && (1.0..=crate::model::MAX_COORD).contains(&x);
+        let size = |x: f64| x.is_finite() && (1.0..=MAX_COORD).contains(&x);
         for (t, c) in &self.check {
             let shown: String = t.chars().take(40).collect();
             if c.wall.is_some_and(|w| !size(w)) {
                 return Err(format!("its check of type `{shown}`: its wall isn't a usable size"));
             }
-            if c.opening.is_some_and(|[w, h, b]| !size(w) || !size(h) || !b.is_finite() || b.abs() > crate::model::MAX_COORD) {
+            if c.opening.is_some_and(|[w, h, b]| !size(w) || !size(h) || !b.is_finite() || b.abs() > MAX_COORD) {
                 return Err(format!("its check of type `{shown}`: its opening isn't a usable size"));
             }
         }
         Ok(())
-    }
-
-    /// Whether the families it holds itself are sound, each as a family of the project is: at most [`MAX_NESTED`] of them,
-    /// held at most [`MAX_NESTING`] deep, each named.
-    pub(crate) fn check_embedded(&self, has_material: &dyn Fn(&str) -> bool, depth: usize) -> Result<(), String> {
-        if self.embedded.is_empty() {
-            return Ok(());
-        }
-        if depth >= MAX_NESTING {
-            return Err(format!("it holds families nested more than {MAX_NESTING} deep"));
-        }
-        if self.embedded.len() > MAX_NESTED {
-            return Err(format!("it holds more than {MAX_NESTED} nested families"));
-        }
-        for (name, inner) in &self.embedded {
-            let shown: String = name.chars().take(40).collect();
-            if !one_line(name, MAX_TEXT) {
-                return Err(format!("a family it holds is named `{shown}`: a name is one line"));
-            }
-            inner.check_at(has_material, depth + 1).map_err(|e| format!("the nested family `{shown}` it holds: {e}"))?;
-        }
-        Ok(())
-    }
-
-    /// The family a nested part named `name` is of: one it holds itself, else the project's (`others`).
-    pub fn nested_family<'r, 's: 'r, 'o: 'r>(&'s self, name: &str, others: super::Others<'o>) -> Option<&'r Family> {
-        self.embedded.get(name).or_else(|| others(name))
     }
 
     /// Type `new`, made like `old` (Duplicate), checked as `old` was: a duplicate of a type that matched, or that was changed
@@ -535,37 +487,83 @@ impl Family {
     }
 }
 
-/// The places of `at.len()` references meeting every equation `rows` (coefficients by column, what they come to, who says
-/// it), a reference no equation places at its `at`: Gauss-Jordan elimination, the free columns given their place. Over
-/// constrained (two equations that can't both hold), which.
-fn solve_rows(rows: Vec<(Vec<f64>, f64, String)>, at: &[f64]) -> Result<Vec<f64>, String> {
+impl RefPlane {
+    /// The family's own axis it is square to; none for one on a slope.
+    fn square_to(&self) -> Option<Axis> {
+        let z = self.frame().z;
+        Axis::ALL.into_iter().find(|k| z[k.index()].abs() > 1.0 - 1e-9)
+    }
+
+    /// The axis it is placed along in a family whose planes are placed in order; none for one on a slope, and one a pivot turns.
+    pub(super) fn in_order(&self) -> Option<Axis> {
+        self.square_to().filter(|_| self.pivot.is_none())
+    }
+
+    /// Whether no dimension moves it.
+    fn stays(&self) -> bool {
+        self.datum() || self.fixed || self.defines_origin || self.reference.host_face()
+    }
+}
+
+/// What a message calls a plane.
+fn said(p: &RefPlane) -> String {
+    if p.name.is_empty() { "a plane with no name".into() } else { format!("plane `{}`", p.name) }
+}
+
+fn is_plane(r: &DimRef) -> bool {
+    matches!(r, DimRef::Plane(_))
+}
+
+/// Which way plane `b` is from plane `a` as `planes` are drawn, along the family's own axis they are square to: -1 toward -x, -y or
+/// -z, else +1.
+pub(super) fn way_between(planes: &[RefPlane], a: &DimRef, b: &DimRef) -> i8 {
+    let at = |r: &DimRef| match r {
+        DimRef::Plane(g) if DATUMS.contains(g) => Some((None, 0.0)),
+        DimRef::Plane(g) => {
+            planes.iter().find(|p| p.guid == *g).and_then(|p| Some((Some(p.square_to()?), p.start[p.square_to()?.index()])))
+        }
+        _ => None,
+    };
+    match (at(a), at(b)) {
+        (Some((ka, x)), Some((kb, y))) if (ka == kb || ka.is_none() || kb.is_none()) && y < x - 1e-9 => -1,
+        _ => 1,
+    }
+}
+
+/// One thing the planes of an axis are to meet: how many times each is counted (by column), what they come to, what says it, and
+/// the dimension it is of, if one.
+struct Equation {
+    of: Vec<f64>,
+    to: f64,
+    who: String,
+    dim: Option<usize>,
+}
+
+/// The places of `at.len()` planes meeting every one of `rows`, a plane none of them places at its `at`: Gauss-Jordan elimination,
+/// the free columns given their place. Over-constrained (two that can't both hold), which.
+fn solve_rows(mut rows: Vec<Equation>, at: &[f64]) -> Result<Vec<f64>, Unsat> {
     let n = at.len();
-    let mut rows = rows;
     let mut pivots: Vec<(usize, usize)> = Vec::new();
     let mut r = 0;
     for c in 0..n {
-        let Some(best) = (r..rows.len()).max_by(|a, b| rows[*a].0[c].abs().total_cmp(&rows[*b].0[c].abs())) else { break };
-        if rows[best].0[c].abs() < 1e-9 {
+        let Some(best) = (r..rows.len()).max_by(|a, b| rows[*a].of[c].abs().total_cmp(&rows[*b].of[c].abs())) else { break };
+        if rows[best].of[c].abs() < 1e-9 {
             continue;
         }
         rows.swap(r, best);
-        let lead = rows[r].0[c];
-        let (a, b) = (rows[r].0.iter().map(|x| x / lead).collect::<Vec<f64>>(), rows[r].1 / lead);
-        rows[r].0 = a;
-        rows[r].1 = b;
-        for k in 0..rows.len() {
-            if k == r {
-                continue;
-            }
-            let f = rows[k].0[c];
+        let lead = rows[r].of[c];
+        rows[r].of.iter_mut().for_each(|x| *x /= lead);
+        rows[r].to /= lead;
+        let (pivot, to) = (rows[r].of.clone(), rows[r].to);
+        for (_, row) in rows.iter_mut().enumerate().filter(|(k, _)| *k != r) {
+            let f = row.of[c];
             if f.abs() < 1e-12 {
                 continue;
             }
-            let (pivot, rhs) = (rows[r].0.clone(), rows[r].1);
-            for (x, p) in rows[k].0.iter_mut().zip(&pivot) {
+            for (x, p) in row.of.iter_mut().zip(&pivot) {
                 *x -= f * p;
             }
-            rows[k].1 -= f * rhs;
+            row.to -= f * to;
         }
         pivots.push((r, c));
         r += 1;
@@ -574,30 +572,315 @@ fn solve_rows(rows: Vec<(Vec<f64>, f64, String)>, at: &[f64]) -> Result<Vec<f64>
         }
     }
     // What's left over is an equation of nothing: it holds, or two dimensions say different things.
-    for (a, b, who) in rows.iter().skip(r) {
-        if a.iter().all(|x| x.abs() < 1e-9) && b.abs() > SOLVED {
-            return Err(format!("it is over-constrained: {who} can't hold with the others (off by {:.1} mm)", b.abs()));
+    for left in rows.iter().skip(r) {
+        if left.of.iter().all(|x| x.abs() < 1e-9) && left.to.abs() > SOLVED {
+            return Err(Unsat {
+                message: format!("it is over-constrained: {} can't hold with the others (off by {:.1} mm)", left.who, left.to.abs()),
+                dims: left.dim.into_iter().collect(),
+                over: true,
+            });
         }
     }
-    let pivot_cols: Vec<usize> = pivots.iter().map(|(_, c)| *c).collect();
+    let mut placed = vec![false; n];
+    pivots.iter().for_each(|(_, c)| placed[*c] = true);
     let mut x: Vec<f64> = at.to_vec();
     for (row, c) in &pivots {
-        let (a, b, _) = &rows[*row];
-        let rest: f64 = (0..n).filter(|k| !pivot_cols.contains(k)).map(|k| a[k] * at[k]).sum();
-        x[*c] = b - rest;
+        let rest: f64 = (0..n).filter(|k| !placed[*k]).map(|k| rows[*row].of[k] * at[k]).sum();
+        x[*c] = rows[*row].to - rest;
     }
-    if x.iter().any(|v| !v.is_finite() || v.abs() > crate::model::MAX_COORD) {
-        return Err("its references end up out of reach: a dimension's value isn't usable".into());
+    if x.iter().any(|v| !v.is_finite() || v.abs() > MAX_COORD) {
+        return Err(Unsat::from("its planes end up out of reach: a dimension's value isn't usable".to_string()));
     }
     Ok(x)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use serde_json::json;
 
-    fn row(a: &[f64], b: f64) -> (Vec<f64>, f64, String) {
-        (a.to_vec(), b, "d".into())
+    use super::*;
+    use crate::convert::before::family as before;
+    use crate::family::constraints::Edit;
+    use crate::family::sketch::FormCurve;
+
+    fn row(a: &[f64], b: f64) -> Equation {
+        Equation { of: a.to_vec(), to: b, who: "d".into(), dim: Some(0) }
+    }
+
+    fn guid(n: u64) -> Guid {
+        Guid::seeded(11, n)
+    }
+
+    /// `f`, in our shape of before, as it was read then and as it is read today.
+    fn both(f: &Value) -> (before::Family, Family) {
+        let mut now = f.clone();
+        crate::convert::family::from_ours(&mut now, 5);
+        (serde_json::from_value(f.clone()).unwrap(), serde_json::from_value(now).unwrap())
+    }
+
+    /// The values of type `t` with `Width` as given, in a wall `wall` thick, then and today.
+    fn sized(old: &before::Family, new: &Family, t: &str, width: Option<f64>, wall: f64) -> (Values, BTreeMap<String, Val>) {
+        let given: BTreeMap<String, f64> = width.map(|w| ("Width".to_string(), w)).into_iter().collect();
+        let seeds = given.iter().map(|(k, x)| (k.clone(), Val::Number(*x))).collect();
+        (old.values_given(t, &given, wall).unwrap(), new.values_seeded(t, &BTreeMap::new(), wall, &seeds).unwrap())
+    }
+
+    type Values = BTreeMap<String, before::Val>;
+
+    /// A window's planes: across x the width, its middle kept at the origin; across y the wall's faces, a plane behind one of them
+    /// and one as far from the middle as the wall is thick; across z the sill by a formula, a lock over it, and one nothing places.
+    fn window() -> Value {
+        json!({
+            "category": "window",
+            "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}, {"name": "Times", "kind": "number", "value": 70}],
+            "types": {"A": {}, "B": {"Width": 1500, "Height": 600, "Times": 45}},
+            "references": [
+                {"name": "Left", "axis": "x", "at": -400},
+                {"name": "Middle", "axis": "x", "at": 0, "origin": true},
+                {"name": "Right", "axis": "x", "at": 410},
+                {"name": "Out", "axis": "y", "at": "Wall Thickness / 2", "is_reference": "host_exterior"},
+                {"name": "In", "axis": "y", "at": "-(Wall Thickness / 2)", "is_reference": "host_interior"},
+                {"name": "Behind", "axis": "y", "at": 10},
+                {"name": "Far", "axis": "y", "at": 20},
+                {"name": "Sill", "axis": "z", "at": "Height / 4"},
+                {"name": "Head", "axis": "z", "at": 0},
+                {"name": "Loose", "axis": "z", "at": 77}
+            ],
+            "dimensions": [
+                {"refs": ["Left", "Right"], "label": "Width"},
+                {"refs": ["Left", "Middle", "Right"], "eq": true},
+                {"refs": ["Out", "Behind"], "label": "Times", "sense": [-1]},
+                {"refs": ["Middle Y", "Far"], "label": "Wall Thickness", "sense": [-1]},
+                {"refs": ["Head", "Sill"], "locked": true, "value": -330},
+                {"refs": ["Left", "Right"], "label": "Width"}
+            ]
+        })
+    }
+
+    #[test]
+    fn planes_stand_where_our_solver_put_them() {
+        let mut f = window();
+        f["references"].as_array_mut().unwrap().push(json!({"name": "Middle Y", "axis": "y", "at": 0, "origin": true}));
+        let (old, new) = both(&f);
+        assert!(new.planes_in_order && new.unsolved.is_none());
+        for (t, width, wall) in [("A", None, 200.0), ("B", None, 330.0), ("A", Some(1234.5), 90.0), ("B", Some(3.0), 200.0)] {
+            let (was, now) = sized(&old, &new, t, width, wall);
+            let (was, placed) = (old.solve(&was).unwrap(), new.placed_planes(&now).unwrap());
+            let flexed = new.flexed(&now).unwrap();
+            assert_eq!(was.len(), new.planes.len() - 3);
+            for (p, q) in new.planes.iter().zip(&flexed.planes).skip(3) {
+                let k = p.square_to().unwrap().index();
+                let what = format!("{t}, {width:?}, {wall}: {}", p.name);
+                assert!((placed[&p.guid] - was[&p.name]).abs() < 1e-9, "{what}: {} for {}", placed[&p.guid], was[&p.name]);
+                assert!((q.start[k] - was[&p.name]).abs() < 1e-9 && (q.end[k] - q.start[k]).abs() < 1e-9, "{what}: {:?}", q.start);
+                assert_eq!(now[&ref_key(&p.name)], Val::Number(placed[&p.guid]), "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn planes_their_dimensions_cant_place_stand_at_their_place_or_as_drawn() {
+        // A lock of 1000 between the planes `Width` holds apart: it holds in a type 1000 wide alone.
+        let mut f = window();
+        f["references"].as_array_mut().unwrap().push(json!({"name": "Middle Y", "axis": "y", "at": 0, "origin": true}));
+        f["dimensions"][5] = json!({"refs": ["Left", "Right"], "locked": true, "value": 1000});
+        let (old, new) = both(&f);
+        let (was, now) = sized(&old, &new, "A", Some(1000.0), 200.0);
+        assert!(old.solve(&was).is_ok() && new.placed_planes(&now).is_ok());
+        let (was, now) = sized(&old, &new, "A", None, 200.0);
+        assert!(old.solve(&was).is_err());
+        let e = new.placed_planes(&now).unwrap_err();
+        assert!(e.contains("over-constrained") && e.contains("dimension"), "{e}");
+        let flexed = new.flexed(&now).unwrap();
+        let at = |name: &str, k: usize| flexed.planes.iter().find(|p| p.name == name).unwrap().start[k];
+        assert_eq!((at("Left", 0), at("Right", 0), at("Out", 1), at("Sill", 2)), (-400.0, 410.0, 100.0, 300.0));
+        assert_eq!(now["ref(Left)"], Val::Number(-400.0));
+        // So for one that could never hold, whatever its values.
+        let mut unsolved = new.clone();
+        unsolved.dimensions.pop();
+        assert!(unsolved.placed_planes(&now).is_ok());
+        unsolved.unsolved = Some("a lock says no length".into());
+        assert_eq!(unsolved.placed_planes(&now), Err("a lock says no length".into()));
+        assert_eq!(unsolved.flexed(&now).unwrap().planes, flexed.planes);
+    }
+
+    /// `Left` and `Right`, `Width` apart, and `Side` across y, placed by a formula of `Width`; a block whose west side is locked to
+    /// `Left`.
+    fn block() -> Family {
+        let across_x = |n: u64, name: &str, x: f64| json!({"guid": guid(n), "name": name, "start": [x, -1000, 0], "end": [x, 1000, 0], "up": [0, 0, 1000]});
+        let corners = [[-450, 0], [450, 0], [450, 100], [-450, 100]];
+        let sketch: Vec<Value> =
+            (0..4).map(|k| json!({"guid": guid(10 + k as u64), "start": corners[k], "end": corners[(k + 1) % 4]})).collect();
+        serde_json::from_value(json!({
+            "parameters": [{"name": "Width", "value": 900}],
+            "types": {"A": {}, "Wide": {"Width": 1200}},
+            "planes": [
+                across_x(1, "Left", -450.0),
+                across_x(2, "Right", 450.0),
+                {"guid": guid(3), "name": "Side", "start": [-1000, 50, 0], "end": [1000, 50, 0], "up": [0, 0, 1000], "place": "Width / 2 - 400"}
+            ],
+            "planes_in_order": true,
+            "dimensions": [
+                {"guid": guid(4), "refs": [{"plane": guid(1)}, {"plane": guid(2)}], "at": [0, -200, 0], "label": "Width"},
+                {"guid": guid(5), "refs": [{"plane": guid(1)}, {"form": guid(9), "line": guid(13)}], "at": [0, -300, 0],
+                 "locked": [{"segment": 0, "length": 0}], "alignment": true}
+            ],
+            "forms": [{"guid": guid(9), "sketch": sketch, "to": "ref(Right) - ref(Left)"}]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn what_is_locked_to_a_placed_plane_follows_it() {
+        let f = block();
+        assert_eq!(f.check(&|_| true), Ok(()));
+        for (t, left, side) in [("A", -450.0, 50.0), ("Wide", -750.0, 200.0)] {
+            let values = f.values(t, &BTreeMap::new()).unwrap();
+            // The first plane goes, the later one stays; one nothing places is where its place says.
+            assert_eq!([&values["ref(Left)"], &values["ref(Right)"]], [&Val::Number(left), &Val::Number(450.0)]);
+            assert_eq!(values["ref(Side)"], Val::Number(side));
+            let pieces = f.pieces(&values).unwrap();
+            let west = pieces[0].outline.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+            assert!((west - left).abs() < 1e-6 && (pieces[0].top - (450.0 - left)).abs() < 1e-6, "{t}: {west}, {}", pieces[0].top);
+        }
+    }
+
+    #[test]
+    fn a_plane_whose_place_reads_another_leaves_them_all_standing() {
+        let mut f = block();
+        f.planes[5].place = Some(Expr::Formula("if(Width > 1000, ref(Left) + 40, 25)".into()));
+        // `Wide` reads `Left`: nothing is placed, which is no fault. `A` doesn't.
+        assert_eq!(f.check(&|_| true), Ok(()));
+        for (t, places) in [("A", [-450.0, 450.0, 25.0]), ("Wide", [-450.0, 450.0, -410.0])] {
+            let values = f.values(t, &BTreeMap::new()).unwrap();
+            let placed = f.placed_planes(&values).unwrap();
+            assert_eq!([1, 2, 3].map(|n| placed[&guid(n)]), places, "{t}");
+            assert_eq!(["ref(Left)", "ref(Right)", "ref(Side)"].map(|k| values[k].clone()), places.map(Val::Number), "{t}");
+        }
+        // Dragged there, a plane goes alone: `Width` holds nothing it could change.
+        let edits = f.drag_plane(&f.values("Wide", &BTreeMap::new()).unwrap(), guid(1), -500.0).unwrap();
+        assert!(edits.contains(&Edit::Plane(guid(1), -500.0)), "{edits:?}");
+        assert!(!edits.iter().any(|e| matches!(e, Edit::Parameter(..)) || matches!(e, Edit::Plane(g, _) if *g != guid(1))), "{edits:?}");
+        // Dimensions that contradict each other are a fault there as in `A`, and move nothing.
+        let mut both = f.clone();
+        both.dimensions.push(FamilyDimension {
+            guid: guid(6),
+            label: None,
+            locked: vec![crate::model::Lock { segment: 0, length: 800.0 }],
+            ..f.dimensions[0].clone()
+        });
+        for (t, places) in [("A", [-450.0, 450.0, 25.0]), ("Wide", [-450.0, 450.0, -410.0])] {
+            let values = both.values(t, &BTreeMap::new()).unwrap();
+            let e = both.placed_planes(&values).unwrap_err();
+            assert!(e.contains("over-constrained"), "{t}: {e}");
+            assert_eq!(["ref(Left)", "ref(Right)", "ref(Side)"].map(|k| values[k].clone()), places.map(Val::Number), "{t}");
+        }
+        // One that reads a plane listed after it has no place of its own, but its dimensions are asked with it where that puts it.
+        let mut later = block();
+        later.planes[3].place = Some(Expr::Formula("ref(Right) - 1200".into()));
+        (later.planes[3].fixed, later.planes[4].fixed) = (true, true);
+        let placed = later.placed_planes(&later.values("Wide", &BTreeMap::new()).unwrap()).unwrap();
+        assert_eq!([1, 2, 3].map(|n| placed.get(&guid(n)).copied()), [None, Some(450.0), Some(200.0)]);
+        assert!(later.placed_planes(&later.values("A", &BTreeMap::new()).unwrap()).is_err());
+        // One that can't be worked out even so is an error, and says which.
+        f.planes[5].place = Some(Expr::Formula("ref(Side) + 1".into()));
+        let e = f.placed_planes(&f.values("A", &BTreeMap::new()).unwrap()).unwrap_err();
+        assert!(e.starts_with("plane `Side`: "), "{e}");
+    }
+
+    #[test]
+    fn an_arc_about_a_centre_moved_is_a_line_with_its_turn_and_a_whole_one_a_circle() {
+        let n = |x: f64, y: f64| [Expr::Number(x), Expr::Number(y)];
+        let mut f = block();
+        // The block's front is half a circle, which starts where the side locked to `Left` ends.
+        let front =
+            FormCurve::Arc { start: n(-450.0, 0.0), end: n(450.0, 0.0), centre: Some(n(0.0, 0.0)), through: None, clockwise: false };
+        f.forms[0].sketch[0].curve = front.clone();
+        let drawn = f.flexed(&f.values("A", &BTreeMap::new()).unwrap()).unwrap().into_owned();
+        assert_eq!(drawn.forms[0].sketch[0].curve, front);
+        let values = f.values("Wide", &BTreeMap::new()).unwrap();
+        let wide = f.flexed(&values).unwrap().into_owned();
+        let FormCurve::Line { start, end, turn: Some(Expr::Number(turn)) } = &wide.forms[0].sketch[0].curve else {
+            panic!("{:?}", wide.forms[0].sketch[0].curve)
+        };
+        assert_eq!((start, end), (&n(-750.0, 0.0), &n(450.0, 0.0)));
+        assert!((turn - 180.0).abs() < 1e-9, "{turn}");
+        let front = f.pieces(&values).unwrap()[0].outline.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        assert!((front + 600.0).abs() < 10.0, "{front}");
+
+        // One back to its own start, its radius labelled.
+        let round: Family = serde_json::from_value(json!({
+            "parameters": [{"name": "R", "value": 70}],
+            "types": {"A": {}},
+            "forms": [{"guid": guid(9), "sketch": [{"guid": guid(10), "start": [80, 20], "end": [80, 20], "centre": [30, 20]}], "to": 10}],
+            "dimensions": [{"guid": guid(4), "kind": "radial", "refs": [{"form": guid(9), "line": guid(10)}], "at": [0, 0, 0], "label": "R"}]
+        }))
+        .unwrap();
+        let now = round.flexed(&round.values("A", &BTreeMap::new()).unwrap()).unwrap().into_owned();
+        assert_eq!(now.forms[0].sketch[0].curve, FormCurve::Circle { centre: n(30.0, 20.0), radius: Expr::Number(70.0) });
+    }
+
+    #[test]
+    fn a_placed_plane_dragged_changes_the_parameter_between_or_takes_the_others_along() {
+        let f = block();
+        let values = f.values("Wide", &BTreeMap::new()).unwrap();
+        let moved = |edits: &[Edit], g: Guid| edits.iter().find_map(|e| matches!(e, Edit::Plane(h, _) if *h == g).then(|| e.clone()));
+        let edits = f.drag_plane(&values, guid(1), -500.0).unwrap();
+        assert!(edits.contains(&Edit::Parameter("Width".into(), 950.0)), "{edits:?}");
+        assert_eq!((moved(&edits, guid(1)), moved(&edits, guid(2))), (Some(Edit::Plane(guid(1), -500.0)), None));
+        // Locked, the label keeps its length and the other plane goes along.
+        let mut locked = f.clone();
+        locked.dimensions[0].locked = vec![crate::model::Lock { segment: 0, length: 1200.0 }];
+        let edits = locked.drag_plane(&values, guid(1), -500.0).unwrap();
+        assert!(!edits.iter().any(|e| matches!(e, Edit::Parameter(..))), "{edits:?}");
+        assert_eq!(moved(&edits, guid(2)), Some(Edit::Plane(guid(2), 700.0)));
+        // Past the other, the dimension would be the other way round.
+        assert!(f.drag_plane(&values, guid(1), 600.0).is_err_and(|e| e.message.contains("other way round")));
+        // Across y, told along the plane's normal, which looks along -y.
+        let edits = f.drag_plane(&values, guid(3), 30.0).unwrap();
+        assert_eq!(edits, [Edit::Plane(guid(3), 30.0)]);
+    }
+
+    #[test]
+    fn a_plane_renamed_is_renamed_in_formulas() {
+        let mut f = block();
+        f.parameters.push(serde_json::from_value(json!({"name": "Left", "value": 5})).unwrap());
+        f.forms[0].visible = Some(Expr::Formula("Left > 0".into()));
+        f.planes[5].place = Some(Expr::Formula("ref(Left) + 40".into()));
+        let was = f.planes.clone();
+        // Two that change names with each other, all at once.
+        (f.planes[3].name, f.planes[4].name) = ("Right".into(), "Left".into());
+        f.planes_renamed(&was);
+        assert_eq!(f.forms[0].to, Expr::Formula("ref(Left) - ref(Right)".into()));
+        assert_eq!(f.planes[5].place, Some(Expr::Formula("ref(Right) + 40".into())));
+        // The parameter of its name is another thing.
+        assert_eq!(f.forms[0].visible, Some(Expr::Formula("Left > 0".into())));
+        assert!(f.unknown_names().is_empty(), "{:?}", f.unknown_names());
+        // One a formula reads can't go, and the formula is named.
+        let e = f.plane_unread(guid(2)).unwrap_err();
+        assert!(e.contains("`Left`") && e.contains("form 1") && e.contains("`ref(Left) - ref(Right)`"), "{e}");
+        assert_eq!(f.plane_unread(guid(3)), Ok(()));
+        // Nor may it have a name no formula can say; it may have none.
+        f.planes[5].name = "Left/Right".into();
+        let e = f.check_held(&|_| true).unwrap_err();
+        assert!(e.starts_with("plane `Left/Right`: a name starts with a letter"), "{e}");
+        f.planes[5].name.clear();
+        assert_eq!(f.check_held(&|_| true), Ok(()));
+    }
+
+    #[test]
+    fn a_dimension_that_loses_a_plane_keeps_the_way_of_the_others() {
+        let mut f = block();
+        let refs = [guid(2), guid(1)].map(DimRef::Plane);
+        assert_eq!(f.sense_between(&refs), Some(vec![-1]));
+        assert_eq!(f.sense_between(&[refs[1], refs[0]]), None);
+        // Across y toward -y, which is the way the plane looks.
+        assert_eq!(f.sense_between(&[DimRef::Plane(guid(3)), DimRef::Plane(crate::family::CENTER_FRONT_BACK)]), Some(vec![-1]));
+        f.dimensions[0].refs = vec![refs[0], DimRef::Plane(crate::family::CENTER_LEFT_RIGHT), refs[1]];
+        f.dimensions[0].label = None;
+        f.dimensions[0].sense = Some(vec![1, -1]);
+        f.forget_reference(crate::family::CENTER_LEFT_RIGHT);
+        assert_eq!((&f.dimensions[0].refs[..], &f.dimensions[0].sense), (&refs[..], &Some(vec![-1])));
     }
 
     #[test]
@@ -608,7 +891,7 @@ mod tests {
         assert!((x[0] + 450.0).abs() < 1e-9 && x[1].abs() < 1e-9 && (x[2] - 450.0).abs() < 1e-9 && x[3] == 777.0, "{x:?}");
         // Two dimensions that disagree.
         let e = solve_rows(vec![row(&[-1.0, 1.0], 900.0), row(&[-1.0, 1.0], 800.0)], &[0.0, 0.0]).unwrap_err();
-        assert!(e.contains("over-constrained"), "{e}");
+        assert!(e.message.contains("over-constrained") && e.over && e.dims == [0], "{e}");
         // Two that agree are no conflict.
         assert!(solve_rows(vec![row(&[-1.0, 1.0], 900.0), row(&[-2.0, 2.0], 1800.0)], &[0.0, 0.0]).is_ok());
     }

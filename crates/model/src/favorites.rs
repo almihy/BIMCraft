@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::family::Family;
+use crate::family::site::library_seed;
 use crate::model::{MAX_TEXT, Material, Model};
 use crate::texture::{Kind, MAX_IMAGES, Picture};
 
@@ -77,12 +79,21 @@ impl Favorites {
             return Err(format!("{} is too large ({size} bytes)", path.display()));
         }
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let favorites: Favorites = serde_json::from_str(&text).map_err(|e| format!("{} isn't a favorites file: {e}", path.display()))?;
+        let wrong = |e: serde_json::Error| format!("{} isn't a favorites file: {e}", path.display());
+        let mut held: Value = serde_json::from_str(&text).map_err(wrong)?;
+        // A family kept in the shape families had before is brought to today's.
+        for (name, entry) in held.get_mut("families").and_then(Value::as_object_mut).into_iter().flatten() {
+            if let Some(family) = entry.get_mut("family") {
+                crate::convert::family::from_ours(family, library_seed(name));
+            }
+        }
+        let favorites: Favorites = serde_json::from_value(held).map_err(wrong)?;
         favorites.check().map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(favorites)
     }
 
-    /// Whether it's sound: not more than a file may hold, names that are names, textures of pictures that are there.
+    /// Whether it's sound: not more than a file may hold, names that are names, textures of pictures that are there, families
+    /// that can be held (a fault one was kept with is no reason to refuse the rest).
     pub fn check(&self) -> Result<(), String> {
         if self.materials.len() > MAX_FAVORITES || self.families.len() > MAX_FAVORITES {
             return Err(format!("it holds more than {MAX_FAVORITES} favorites of a kind"));
@@ -106,7 +117,7 @@ impl Favorites {
             if name.trim().is_empty() || name.chars().count() > MAX_TEXT {
                 return Err(format!("family `{name}`: a name is up to {MAX_TEXT} characters, and not empty"));
             }
-            f.family.check(&|m| f.materials.contains_key(m) || !m.is_empty()).map_err(|e| format!("family `{name}`: {e}"))?;
+            f.family.check_held(&|m| f.materials.contains_key(m) || !m.is_empty()).map_err(|e| format!("family `{name}`: {e}"))?;
             for (n, m) in &f.materials {
                 entry("material", n, m)?;
             }
@@ -183,6 +194,31 @@ mod tests {
         // A family brings the materials it's made of; a material of a pattern, no pictures.
         assert!(f.families["Table"].materials.contains_key("Timber") && f.materials["Mine"].images.is_empty());
         std::fs::remove_dir_all(scratch("rw")).unwrap();
+    }
+
+    #[test]
+    fn a_family_kept_in_the_shape_of_before_is_read_in_todays() {
+        let path = scratch("before");
+        std::fs::create_dir_all(&path).unwrap();
+        let file = path.join("favorites.json");
+        let shelf = serde_json::json!({
+            "types": {"A": {}},
+            "forms": [{"plane": "xz", "profile": [[0, 0], [900, 0], [900, 300], [0, 300]], "from": 0, "to": 20, "show": {"coarse": false}}],
+            "symbols": [{"line": [[0, 0], [900, 0]], "show": {}}]
+        });
+        std::fs::write(&file, serde_json::json!({"version": 1, "families": {"Shelf": {"family": shelf}}}).to_string()).unwrap();
+        let read = Favorites::read(&file).unwrap();
+        let f = &read.families["Shelf"].family;
+        assert!(f.forms[0].visibility.is_some_and(|v| !v.coarse && v.fine) && f.symbols[0].visibility.is_some_and(|v| v.coarse));
+        assert!(!f.forms[0].guid.is_nil());
+        let built = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        let ys: Vec<f64> = built.iter().flat_map(|p| p.tris.iter().flatten()).map(|p| p[1]).collect();
+        assert!(!ys.is_empty() && ys.iter().all(|y| (-1e-6..=20.0 + 1e-6).contains(y)));
+        // Read again it is the same, and so it is written as it is today and read back.
+        assert_eq!(Favorites::read(&file).unwrap(), read);
+        read.write(&file).unwrap();
+        assert_eq!(Favorites::read(&file).unwrap(), read);
+        std::fs::remove_dir_all(path).unwrap();
     }
 
     #[test]

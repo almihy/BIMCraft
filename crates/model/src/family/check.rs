@@ -8,7 +8,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::shapes::volume;
-use super::{Build, Editable, Family, Others, Piece, SymbolView, TypeCheck, compare, csg};
+use super::sketch::FormCurve;
+use super::{Editable, Family, Form, Piece, SymbolView, TypeCheck, compare, nested};
 use crate::geom::P2;
 use crate::geom::v3::P3;
 use crate::graphics::Detail;
@@ -49,6 +50,13 @@ fn measure(pieces: &[Piece], d: Detail) -> (f64, Option<[[f64; 3]; 2]>) {
     (v, b)
 }
 
+/// Whether a form has curves: it turns about an axis, or a line of it is an arc or a circle.
+fn curved(f: &Form) -> bool {
+    f.revolves()
+        || f.all_lines().any(|l| !matches!(l.curve, FormCurve::Line { turn: None, .. }))
+        || f.path3d.as_ref().is_some_and(|p| !p.arcs.is_empty())
+}
+
 fn level(d: Detail) -> &'static str {
     match d {
         Detail::Coarse => "coarse",
@@ -68,7 +76,7 @@ impl Family {
     /// (`exported.openings`): run once, when the family comes in from Revit (loaded
     /// or reloaded with its definition), never after an edit. Then whether it is editable ([`Family::summarize`]). A family
     /// carrying no Revit result has nothing to check.
-    pub fn run_check(&mut self, others: Others, exported: &super::revit::Exported) {
+    pub fn run_check(&mut self, exported: &super::revit::Exported) {
         if !self.has_snapshot() && self.editable.is_none() {
             return;
         }
@@ -78,7 +86,7 @@ impl Family {
             .filter_map(|t| {
                 let wall = exported.walls.get(t).copied();
                 let opening = exported.openings.get(t);
-                let c = self.check_type(t, others, wall.unwrap_or(super::DEFAULT_WALL), opening)?;
+                let c = self.check_type(t, wall.unwrap_or(super::DEFAULT_WALL), opening)?;
                 let opening = opening.map(|o| [o.width, o.height, o.bottom]);
                 Some((t.clone(), super::TypeCheck { wall, opening, ..c }))
             })
@@ -121,7 +129,7 @@ impl Family {
 
     /// Whether it has a parametric definition: forms, symbols or nested parts that aren't Revit's result.
     pub fn has_parametric(&self) -> bool {
-        self.forms.iter().any(|f| !f.snapshot) || self.symbols.iter().any(|y| !y.snapshot) || !self.nested.is_empty()
+        self.forms.iter().any(|f| !f.snapshot) || self.symbols.iter().any(|y| !y.snapshot) || !self.nested_instances.is_empty()
     }
 
     /// Type `t`'s parametric result against Revit's own, at Coarse, Medium and Fine: the volume within [`VOLUME`] of Revit's,
@@ -130,7 +138,7 @@ impl Family {
     /// point by point within [`NEAR`] mm. Measured in a wall `wall` mm thick for a door or a window (the one Revit's result
     /// was made in), and, for one that says the opening Revit cut in it, that opening first ([`Family::opening_differs`]: a part of
     /// the type's match). None for a type Revit's result says nothing of: it isn't checked.
-    pub fn check_type(&self, t: &str, others: Others, wall: f64, opening: Option<&super::revit::Opening>) -> Option<TypeCheck> {
+    pub fn check_type(&self, t: &str, wall: f64, opening: Option<&super::revit::Opening>) -> Option<TypeCheck> {
         let snapshot_here =
             self.forms.iter().any(|f| f.snapshot && f.of_type(t)) || self.symbols.iter().any(|y| y.snapshot && y.of_type(t));
         if !snapshot_here {
@@ -145,7 +153,7 @@ impl Family {
         if let Some(why) = opening.and_then(|o| self.opening_differs(t, wall, o)) {
             return fail(why);
         }
-        match self.compare_type(t, others, wall, true) {
+        match self.compare_type(t, wall, true) {
             Ok(found) => match found.iter().find_map(Compared::failed) {
                 Some(why) => fail(why),
                 // A planting's 3D is Revit's render placeholder, drawn as Revit made it whatever its plan says.
@@ -161,13 +169,14 @@ impl Family {
     }
 
     /// Which of type `t`'s parametric forms and voids, sized by `values`, are not a closed solid, and why: each of them is cut
-    /// by the older cutter ([`csg::subtract`], which has a limit on triangles) and not on the solid kernel. A warning, never a
+    /// by the older cutter ([`crate::csg::subtract`], which has a limit on triangles) and not on the solid kernel. A warning, never a
     /// refusal: the family is drawn and cut either way. A form that can't be built is left to the build to say.
     pub fn open_forms(&self, t: &str, values: &BTreeMap<String, super::Val>) -> Vec<String> {
+        let Ok(flexed) = self.flexed(values) else { return Vec::new() };
         let mut read = HashMap::new();
         let mut out = Vec::new();
-        for (i, form) in self.forms.iter().enumerate().filter(|(_, f)| !f.snapshot && f.of_type(t)) {
-            let Ok(Some(piece)) = self.solid(i, values, &mut read) else { continue };
+        for (i, form) in flexed.forms.iter().enumerate().filter(|(_, f)| !f.snapshot && f.of_type(t)) {
+            let Ok(Some(piece)) = flexed.solid(i, values, &mut read) else { continue };
             if let Err(why) = super::solid_cut::as_solid(&piece.tris, bimcraft_geom::solid::Origin::new(0, 0)) {
                 let what = if form.void { "void" } else { "form" };
                 out.push(format!("{what} {} is not a closed solid, so it is cut by the older, limited cutter: {why}", i + 1));
@@ -215,27 +224,18 @@ impl Family {
     /// Type `t`'s parametric result and Revit's own, measured against each other at each detail level ([`Compared`]), in a
     /// wall `wall` mm thick for a door or a window; `first_failure`, up to the first that doesn't match. Why they can't be,
     /// where one doesn't come out.
-    pub fn compare_type(&self, t: &str, others: Others, wall: f64, first_failure: bool) -> Result<Vec<Compared>, String> {
+    pub fn compare_type(&self, t: &str, wall: f64, first_failure: bool) -> Result<Vec<Compared>, String> {
         let values = self.values_in(t, &BTreeMap::new(), wall)?;
-        if let Err(e) = self.solve(&values) {
+        if let Err(e) = self.placed_planes(&values) {
             return Err(format!("its sizes can't all hold at once: {e}"));
         }
-        let build = |snapshot: bool| {
-            self.build(
-                t,
-                &values,
-                &mut HashMap::new(),
-                &mut csg::Meter::default(),
-                Build { snapshot, others, depth: 0, spent: &std::cell::Cell::new(0) },
-            )
-        };
+        let build = |snapshot: bool| self.pieces_drawn(snapshot, &values, None, &mut nested::Meter::default());
         let (made, revit) = match (build(false), build(true)) {
             (Ok(a), Ok(b)) => (a, b),
             (Err(e), _) => return Err(format!("it doesn't come out in this type: {e}")),
             (_, Err(e)) => return Err(format!("what Revit made of it can't be drawn: {e}")),
         };
-        let curved =
-            self.forms.iter().any(|f| !f.snapshot && f.of_type(t) && (f.axis.is_some() || f.circle.is_some() || !f.arcs.is_empty()));
+        let curved = self.forms.iter().any(|f| !f.snapshot && f.of_type(t) && curved(f));
         // Its plan as Revit's floor plan sees it (a door or a window at its sill), cutting 1200 mm over the level
         // ([`Piece::in_plan_cut`]).
         let cut = PLAN_CUT
@@ -271,12 +271,8 @@ impl Family {
             }
             // Its nested parts' symbols in the view, with its own (Revit's result has them among its own).
             let marks = |snapshot: bool, view: SymbolView| -> Result<Vec<super::Mark>, String> {
-                let mut out = self
-                    .marks_where(&values, &|y: &super::Symbol| y.view == view && y.of_type(t) && y.snapshot == snapshot && y.drawn_at(d))?;
-                if !snapshot {
-                    self.nested_marks(t, &values, (view, Some(d)), others, (0, &std::cell::Cell::new(0)), &mut out)?;
-                }
-                Ok(out)
+                let found = self.marks_drawn(snapshot, &values, view, Some(d), &mut nested::Meter::default())?;
+                Ok(found.into_iter().map(|(mark, _)| mark).collect())
             };
             for view in [SymbolView::Plan, SymbolView::Front, SymbolView::Side] {
                 let (ma, mb) = match (marks(false, view), marks(true, view)) {
@@ -473,6 +469,12 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
 
+    /// The family `v` says in the words a package has, read as a load does.
+    fn opened(mut v: Value) -> Family {
+        crate::convert::family::from_ours(&mut v, 1);
+        serde_json::from_value(v).unwrap()
+    }
+
     /// A door frame as one sweep: a U round its opening (jambs 2100 high, 900 between their middles), its section a jamb with
     /// a rebate (100 wide and 100 deep, a 20 mm step on its inner side).
     fn frame() -> Value {
@@ -487,12 +489,12 @@ mod tests {
     fn door(plan: Vec<Value>) -> Family {
         let mut form = frame();
         form["show"] = json!({"coarse": false});
-        let own: Family = serde_json::from_value(json!({"category": "door", "types": {"A": {}}, "forms": [form.clone()]})).unwrap();
-        let made = own.pieces("A", &own.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        let own = opened(json!({"category": "door", "types": {"A": {}}, "forms": [form.clone()]}));
+        let made = own.pieces(&own.values("A", &BTreeMap::new()).unwrap()).unwrap();
         let mesh: Vec<Vec<Vec<f64>>> = made.iter().flat_map(|p| p.tris.iter().map(|t| t.iter().map(|q| q.to_vec()).collect())).collect();
         let revit = json!({"mesh": mesh, "snapshot": true, "show": {"coarse": false, "plan": false, "plan_top": false, "plan_cut": false}});
         let symbols: Vec<Value> = plan.into_iter().map(|line| json!({"line": line, "snapshot": true})).collect();
-        serde_json::from_value(json!({"category": "door", "types": {"A": {}}, "forms": [form, revit], "symbols": symbols})).unwrap()
+        opened(json!({"category": "door", "types": {"A": {}}, "forms": [form, revit], "symbols": symbols}))
     }
 
     /// A jamb's section, as the plan's line: the rebated section's corners round to its first, shifted `dx` across.
@@ -504,12 +506,11 @@ mod tests {
     #[test]
     fn a_frame_swept_round_the_opening_is_drawn_in_plan_by_its_cut_jambs() {
         let f = door(vec![jamb(-450.0, false), jamb(450.0, true)]);
-        let others: Others = &|_| None;
-        let check = f.check_type("A", others, super::super::DEFAULT_WALL, None).expect("a type Revit's result is for");
+        let check = f.check_type("A", super::super::DEFAULT_WALL, None).expect("a type Revit's result is for");
         assert!(check.matched, "{:?}", check.reason);
         // Its plan: the two jambs' sections, the rebate among them, and no line across the opening.
         let values = f.values_in("A", &BTreeMap::new(), super::super::DEFAULT_WALL).unwrap();
-        let pieces = f.pieces("A", &values).unwrap();
+        let pieces = f.pieces(&values).unwrap();
         let runs = plan_runs(&pieces[0], PLAN_CUT);
         // A face the triangles split is several segments: what matters is that the rebate's line is drawn along its length.
         let on = |p: P2| {
@@ -542,7 +543,7 @@ mod tests {
             .collect();
         let mut symbols = circle(500.0, "Small");
         symbols.extend(circle(tall, "Tall"));
-        serde_json::from_value(json!({
+        opened(json!({
             "category": "generic", "rpc": rpc,
             "parameters": [{"name": "Height", "kind": "length", "value": 3000}],
             "types": {"Small": {"Height": 3000}, "Tall": {"Height": 6000}},
@@ -551,36 +552,34 @@ mod tests {
             "nested": [{"family": "Base", "type": "Base", "at": [0, 0, 0], "scale": "Height / 6000"}],
             "embedded": {"Base": base}
         }))
-        .unwrap()
     }
 
     #[test]
     fn an_rpc_planting_is_checked_in_plan_only_and_its_3d_is_revits() {
-        let others: Others = &|_| None;
         // Not an RPC family: its rules draw no solid where Revit's placeholder is, which fails it.
         let plain = tree(false, 1000.0);
-        let check = plain.check_type("Small", others, super::super::DEFAULT_WALL, None).expect("a type Revit's result is for");
+        let check = plain.check_type("Small", super::super::DEFAULT_WALL, None).expect("a type Revit's result is for");
         assert!(!check.matched, "{:?}", check.reason);
         // An RPC one: only its plan is compared, the nested base scaled by Height / 6000 (a half, a whole).
         let mut f = tree(true, 1000.0);
         for t in ["Small", "Tall"] {
-            let check = f.check_type(t, others, super::super::DEFAULT_WALL, None).expect("checked");
+            let check = f.check_type(t, super::super::DEFAULT_WALL, None).expect("checked");
             assert!(check.matched, "{t}: {:?}", check.reason);
             assert_eq!(check.reason.as_deref(), Some(RPC_3D));
         }
-        f.run_check(others, &Default::default());
+        f.run_check(&Default::default());
         assert!(f.check.values().all(|c| c.matched) && f.editable.as_ref().is_some_and(|e| e.ok), "{:?}", f.editable);
         // Its plan is drawn from its rules (the base scaled), its 3D is always Revit's.
         assert!(!f.draws_snapshot("Tall") && f.draws_snapshot_forms("Tall"));
         let values = f.values("Tall", &BTreeMap::new()).unwrap();
-        let pieces = f.pieces("Tall", &values).unwrap();
+        let pieces = f.pieces(&values).unwrap();
         assert_eq!(pieces.len(), 1);
         assert!(pieces[0].top > 2999.0, "Revit's box, not what the rules build");
-        let marks = f.marks_with("Tall", &values, SymbolView::Plan, None, others).unwrap();
-        let far = marks.iter().flat_map(runs_of).map(|p| p.0.abs().max(p.1.abs())).fold(0.0, f64::max);
+        let marks = f.marks_view(&values, SymbolView::Plan, None).unwrap();
+        let far = marks.iter().flat_map(|(m, _)| runs_of(m)).map(|p| p.0.abs().max(p.1.abs())).fold(0.0, f64::max);
         assert!((far - 1000.0).abs() < 1e-6, "the base at a whole: {far}");
-        let small = f.marks_with("Small", &f.values("Small", &BTreeMap::new()).unwrap(), SymbolView::Plan, None, others).unwrap();
-        let far = small.iter().flat_map(runs_of).map(|p| p.0.abs().max(p.1.abs())).fold(0.0, f64::max);
+        let small = f.marks_view(&f.values("Small", &BTreeMap::new()).unwrap(), SymbolView::Plan, None).unwrap();
+        let far = small.iter().flat_map(|(m, _)| runs_of(m)).map(|p| p.0.abs().max(p.1.abs())).fold(0.0, f64::max);
         assert!((far - 500.0).abs() < 1e-6, "the base at a half: {far}");
     }
 
@@ -588,7 +587,7 @@ mod tests {
     fn an_rpc_planting_whose_plan_is_off_still_fails_and_is_drawn_as_revit_made_it() {
         // Revit's plan circle for Tall is 900 across where the base scaled makes 1000.
         let mut f = tree(true, 900.0);
-        f.run_check(&|_| None, &Default::default());
+        f.run_check(&Default::default());
         assert!(f.check["Small"].matched);
         let c = &f.check["Tall"];
         assert!(!c.matched && c.reason.as_deref().is_some_and(|r| r.contains("plan")), "{c:?}");
@@ -599,12 +598,12 @@ mod tests {
     #[test]
     fn a_nested_part_with_no_scale_is_drawn_as_it_is_and_one_that_scales_to_nothing_is_refused() {
         let mut f = tree(true, 1000.0);
-        f.nested[0].scale = None;
+        f.nested_instances[0].scale = None;
         let values = f.values("Small", &BTreeMap::new()).unwrap();
-        let marks = f.marks_with("Small", &values, SymbolView::Plan, None, &|_| None).unwrap();
-        assert!(marks.iter().flat_map(runs_of).any(|p| p.0.abs() > 900.0));
-        f.nested[0].scale = Some(super::super::Expr::Formula("Height - 3000".into()));
-        let err = f.marks_with("Small", &values, SymbolView::Plan, None, &|_| None).unwrap_err();
+        let marks = f.marks_view(&values, SymbolView::Plan, None).unwrap();
+        assert!(marks.iter().flat_map(|(m, _)| runs_of(m)).any(|p| p.0.abs() > 900.0));
+        f.nested_instances[0].scale = Some(super::super::Expr::Formula("Height - 3000".into()));
+        let err = f.marks_view(&values, SymbolView::Plan, None).unwrap_err();
         assert!(err.contains("scale"), "{err}");
     }
 
@@ -613,8 +612,7 @@ mod tests {
         // The jambs plain rectangles: Revit's plan has no rebate, ours does.
         let plain = |dx: f64| json!([[dx - 50.0, -50.0], [dx + 50.0, -50.0], [dx + 50.0, 50.0], [dx - 50.0, 50.0], [dx - 50.0, -50.0]]);
         let f = door(vec![plain(-450.0), plain(450.0)]);
-        let others: Others = &|_| None;
-        let check = f.check_type("A", others, super::super::DEFAULT_WALL, None).expect("checked");
+        let check = f.check_type("A", super::super::DEFAULT_WALL, None).expect("checked");
         assert!(!check.matched);
     }
 }
