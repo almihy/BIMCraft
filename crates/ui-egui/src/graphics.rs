@@ -633,7 +633,6 @@ impl BimApp {
                     }
                 });
                 ui.end_row();
-<<<<<<< HEAD
                 // Revit's Wall Join Display, a plan's: it has a say at coarse detail only, and is grey at the others.
                 if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
                     let names = [msg!("Clean all wall joins"), msg!("Clean same type wall joins")];
@@ -650,34 +649,18 @@ impl BimApp {
                     });
                     ui.end_row();
                 }
-||||||| 445c3dcfb
-=======
                 // A plan's north: project north up, or true north, the plan turned on screen by the angle to it.
                 if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
                     use bimcraft_core::graphics::Orientation;
                     let label = ui.label(t("Orientation"));
-                    let name = |o: Orientation| match o {
-                        Orientation::ProjectNorth => t("Project North"),
-                        Orientation::TrueNorth => t("True North"),
-                    };
-                    let mut now = own.orientation;
-                    egui::ComboBox::from_id_salt("view-orientation")
-                        .selected_text(name(now))
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for o in [Orientation::ProjectNorth, Orientation::TrueNorth] {
-                                ui.selectable_value(&mut now, o, name(o));
-                            }
-                        })
-                        .response
-                        .labelled_by(label.id);
-                    if now != own.orientation {
-                        let o = if now == Orientation::TrueNorth { "true_north" } else { "project_north" };
+                    let names = [t("Project North").to_string(), t("True North").to_string()];
+                    let now = &names[usize::from(own.orientation == Orientation::TrueNorth)];
+                    if let Some(picked) = crate::properties::combo(ui, (0, "view-orientation"), label.id, now, &names) {
+                        let o = if picked == names[1] { "true_north" } else { "project_north" };
                         set = Some(("graphics", json!({"view": view, "orientation": o})));
                     }
                     ui.end_row();
                 }
->>>>>>> bim-par-upstream-moved-s1b
             } else if self.sheet == Sheet::View3D {
                 let note = controlled(Group::Style);
                 let label = ui.label(t("Visual Style"));
@@ -733,7 +716,7 @@ impl BimApp {
                         .and_then(|w| ways.iter().find(|(k, _)| *k == w).map(|(_, s)| t(s).to_string()))
                         .unwrap_or_else(|| t("By Type").to_string());
                     ui.add_enabled_ui(note.is_none(), |ui| {
-                        egui::ComboBox::from_id_salt(("stair-display", key))
+                        crate::icons::combo(("stair-display", key))
                             .selected_text(said)
                             .width(ui.available_width())
                             .show_ui(ui, |ui| {
@@ -1805,14 +1788,8 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
     }
     if let Some(k) = &mut s.dash {
         let name = format!("{}: {}", t(section), t("Line dash"));
-<<<<<<< HEAD
         let c = crate::icons::combo(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
-||||||| 445c3dcfb
-        let c = ComboBox::from_id_salt(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
-=======
-        let c = ComboBox::from_id_salt(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
             let ink = ui.visuals().text_color();
->>>>>>> bim-par-upstream-moved-s1b
             for each in [Dash::Solid, Dash::Dashed, Dash::Dotted] {
                 // As the drawing dashes it: on and off, in mm of paper for the sample.
                 let segments: &[bimcraft_core::lines::Segment] = match each {

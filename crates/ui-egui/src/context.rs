@@ -28,30 +28,8 @@ pub(crate) enum Action {
     Finish,
     /// Enter: the detail lines selected are a custom fill pattern's (Fill Patterns' New Pattern > Custom).
     FinishPick,
-<<<<<<< HEAD
     /// Hide in View > Elements (EH), > Category (VH), > By Filter… (Visibility/Graphics' Filters tab).
     HideElements,
-||||||| 445c3dcfb
-    ZoomToFit,
-    ZoomIn,
-    ZoomOut,
-    /// The 3D view's default orientation.
-    HomeView,
-    EditType,
-    SelectAllInstances,
-    HideElement,
-=======
-    ZoomToFit,
-    ZoomIn,
-    ZoomOut,
-    /// The 3D view's default orientation.
-    HomeView,
-    /// The Family Editor on the family of what is selected.
-    EditFamily,
-    EditType,
-    SelectAllInstances,
-    HideElement,
->>>>>>> bim-par-upstream-moved-s1b
     HideCategory,
     HideByFilter,
     /// Override Graphics in View > By Element… (EO), > By Category…, > By Filter….
@@ -91,7 +69,6 @@ pub(crate) enum Action {
     /// Disallow Join and Allow Join, on a selected wall's or run's end: its joins refused, or taken up again.
     DisallowJoin,
     AllowJoin,
-<<<<<<< HEAD
     /// The selected doors' and windows' From Room and To Room swapped (Revit's Flip From/To Room).
     FlipFromToRoom,
     /// Select Joined Elements: the walls joined to the walls selected, with them.
@@ -101,14 +78,8 @@ pub(crate) enum Action {
     SelectCurtain(crate::curtain::tools::Among),
     /// Snap Overrides: the nth of Revit's snap overrides ([`crate::SNAP_OVERRIDES`]), for the next point picked.
     SnapOverride(u8),
-||||||| 445c3dcfb
-=======
-    /// The selected elements pinned where they are, or unpinned.
-    Pin,
-    Unpin,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Action {
@@ -122,7 +93,6 @@ impl Action {
             Action::CreateSimilar => msg!("Create Similar"),
             Action::Finish => msg!("Finish Drawing"),
             Action::FinishPick => "Finish",
-<<<<<<< HEAD
             Action::HideElements | Action::UnhideElements => msg!("Elements"),
             Action::HideCategory | Action::UnhideCategory => "Category",
             Action::HideByFilter | Action::OverrideFilter => msg!("By Filter…"),
@@ -131,28 +101,6 @@ impl Action {
             Action::EditFamily => "Edit Family",
             Action::SelectAllInstances => msg!("Visible in View"),
             Action::SelectAllInstancesProject => msg!("In Entire Project"),
-||||||| 445c3dcfb
-            Action::ZoomToFit => "Zoom to Fit",
-            Action::ZoomIn => "Zoom In",
-            Action::ZoomOut => "Zoom Out",
-            Action::HomeView => "Home View",
-            Action::EditType => "Edit Type",
-            Action::SelectAllInstances => msg!("Select All Instances"),
-            Action::HideElement => "Hide Element",
-            Action::HideCategory => "Hide Category",
-            Action::OverrideGraphics => "Override Graphics",
-=======
-            Action::ZoomToFit => "Zoom to Fit",
-            Action::ZoomIn => "Zoom In",
-            Action::ZoomOut => "Zoom Out",
-            Action::HomeView => "Home View",
-            Action::EditFamily => "Edit Family",
-            Action::EditType => "Edit Type",
-            Action::SelectAllInstances => msg!("Select All Instances"),
-            Action::HideElement => "Hide Element",
-            Action::HideCategory => "Hide Category",
-            Action::OverrideGraphics => "Override Graphics",
->>>>>>> bim-par-upstream-moved-s1b
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::Delete => "Delete",
@@ -168,17 +116,11 @@ impl Action {
             Action::Properties => "Properties",
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
-<<<<<<< HEAD
             Action::FlipFromToRoom => msg!("Flip From/To Room"),
             Action::SnapOverride(_) => "Snap Override",
             Action::SelectJoined => msg!("Select Joined Elements"),
             Action::SelectCurtain(among) => among.label(),
-||||||| 445c3dcfb
-=======
-            Action::Pin => msg!("Pin"),
-            Action::Unpin => msg!("Unpin"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -186,7 +128,6 @@ impl Action {
     /// Instances, Recent Commands and Browsers.
     pub(crate) fn parent(self) -> Option<&'static str> {
         match self {
-<<<<<<< HEAD
             Action::HideElements | Action::HideCategory | Action::HideByFilter => Some(msg!("Hide in View")),
             Action::OverrideElement | Action::OverrideCategory | Action::OverrideFilter => Some(msg!("Override Graphics in View")),
             Action::UnhideElements | Action::UnhideCategory => Some(msg!("Unhide in View")),
@@ -195,29 +136,6 @@ impl Action {
             Action::ProjectBrowser => Some(msg!("Browsers")),
             Action::SnapOverride(_) => Some(msg!("Snap Overrides")),
             Action::SelectCurtain(among) => Some(if among.mullions() { msg!("Select Mullions") } else { msg!("Select Panels") }),
-||||||| 445c3dcfb
-            Action::Cancel => Some("Esc"),
-            Action::Finish | Action::FinishPick => Some("Enter"),
-            Action::ZoomToFit => Some("ZF"),
-            Action::SelectAllInstances => Some("SA"),
-            Action::HideElement => Some("EH"),
-            Action::HideCategory => Some("VH"),
-            Action::CreateGroup => Some("GP"),
-            Action::Ungroup => Some("UG"),
-            Action::Delete => Some("Del"),
-=======
-            Action::Cancel => Some("Esc"),
-            Action::Finish | Action::FinishPick => Some("Enter"),
-            Action::ZoomToFit => Some("ZF"),
-            Action::SelectAllInstances => Some("SA"),
-            Action::HideElement => Some("EH"),
-            Action::HideCategory => Some("VH"),
-            Action::CreateGroup => Some("GP"),
-            Action::Ungroup => Some("UG"),
-            Action::Delete => Some("Del"),
-            Action::Pin => Some("PN"),
-            Action::Unpin => Some("UP"),
->>>>>>> bim-par-upstream-moved-s1b
             _ => None,
         }
     }
@@ -354,7 +272,7 @@ impl BimApp {
                     .into_iter()
                     .collect(),
                 Sheet::Section(_) | Sheet::View3D => self.selection.iter().filter_map(join_of).collect(),
-                Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) => Vec::new(),
+                Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => Vec::new(),
             };
             let mut join = Vec::new();
             if joins.iter().any(|j| *j) {
@@ -372,7 +290,6 @@ impl BimApp {
             if camera {
                 groups.push(vec![Item::new(Action::OpenView, true)]);
             } else {
-<<<<<<< HEAD
                 let mut view = Vec::new();
                 // What the view on screen hides and paints; in Reveal Hidden Elements mode, what it hides comes back, and
                 // what of the selection it shows can still be hidden.
@@ -404,29 +321,6 @@ impl BimApp {
                     view.push(Item::new(Action::EditFamily, true));
                 }
                 groups.push(view);
-||||||| 445c3dcfb
-                groups.push(vec![
-                    Item::new(Action::EditType, self.type_subject().is_some()),
-                    Item::new(Action::SelectAllInstances, true),
-                    Item::new(Action::Delete, true),
-                ]);
-=======
-                // A family instance selected: its family, as Revit offers it.
-                let family = self.selection.iter().any(|id| m.elements.get(id).is_some_and(|e| e.family().is_some()));
-                let mut edits = Vec::new();
-                if family {
-                    edits.push(Item::new(Action::EditFamily, true));
-                }
-                edits.extend([
-                    Item::new(Action::EditType, self.type_subject().is_some()),
-                    Item::new(Action::SelectAllInstances, true),
-                    Item::new(Action::Delete, true),
-                ]);
-                groups.push(edits);
-                // What is pinned stays where it is until it is unpinned.
-                let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
-                groups.push(vec![Item::new(Action::Pin, pinned.iter().any(|p| !*p)), Item::new(Action::Unpin, pinned.iter().any(|p| *p))]);
->>>>>>> bim-par-upstream-moved-s1b
                 // Detail lines, regions and notes group; a group comes apart.
                 let groupable = self.selection.iter().all(|id| m.elements.get(*id).is_some_and(bimcraft_core::groups::holds));
                 if groupable || self.group_selected() {
@@ -451,13 +345,10 @@ impl BimApp {
             if self.selection.iter().any(|id| m.wall(*id).is_some()) {
                 select.insert(0, Item::new(Action::SelectJoined, true));
             }
-<<<<<<< HEAD
             // A curtain wall's, a panel's and a mullion's: Select Panels and Select Mullions.
             select.extend(self.curtain_select_items());
             select.push(Item::new(Action::Delete, true));
             groups.push(select);
-||||||| 445c3dcfb
-=======
             // A dimension selected alone may have its references edited.
             if let [id] = self.selection.as_slice()
                 && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
@@ -465,11 +356,9 @@ impl BimApp {
             {
                 groups.push(vec![Item::new(Action::EditDimensionReferences, true)]);
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
-<<<<<<< HEAD
         let flat = matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_));
-        if !matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_)) {
+        if !matches!(self.sheet, Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..)) {
             groups.push(vec![Item::new(Action::FindReferringViews, !self.referring_views().is_empty())]);
             let (back, ahead) = self.pan_zoom_steps();
             groups.push(vec![
@@ -479,25 +368,6 @@ impl BimApp {
                 Item::new(Action::PreviousZoom, back),
                 Item::new(Action::NextZoom, ahead),
             ]);
-||||||| 445c3dcfb
-        let zoom = vec![Item::new(Action::ZoomToFit, true), Item::new(Action::ZoomIn, true), Item::new(Action::ZoomOut, true)];
-        match self.sheet {
-            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) => groups.push(zoom),
-            Sheet::View3D => {
-                groups.push(vec![Item::new(Action::WorkPlane, self.sketch.is_none())]);
-                groups.push([vec![Item::new(Action::HomeView, true)], zoom].concat());
-            }
-            Sheet::Schedule(_) | Sheet::Table(_) => {}
-=======
-        let zoom = vec![Item::new(Action::ZoomToFit, true), Item::new(Action::ZoomIn, true), Item::new(Action::ZoomOut, true)];
-        match self.sheet {
-            Sheet::Plan(_) | Sheet::Ceiling(_) | Sheet::Section(_) | Sheet::Paper(_) => groups.push(zoom),
-            Sheet::View3D => {
-                groups.push(vec![Item::new(Action::WorkPlane, self.sketch.is_none())]);
-                groups.push([vec![Item::new(Action::HomeView, true)], zoom].concat());
-            }
-            Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
->>>>>>> bim-par-upstream-moved-s1b
         }
         groups.push(vec![
             Item { checked: Some(self.docking.shown(crate::dock::Palette::Browser)), ..Item::new(Action::ProjectBrowser, true) },
@@ -521,30 +391,7 @@ impl BimApp {
             Action::CreateSimilar => self.create_similar(),
             Action::Finish => self.finish_open_shape(),
             Action::FinishPick => self.finish_pattern_lines(),
-<<<<<<< HEAD
             Action::HideElements => self.hide_selection(false),
-||||||| 445c3dcfb
-            Action::ZoomToFit => self.fit(),
-            Action::ZoomIn => self.zoom_view(1.25),
-            Action::ZoomOut => self.zoom_view(0.8),
-            Action::HomeView => self.home3d(),
-            Action::EditType => self.edit_type(),
-            Action::SelectAllInstances => self.select_all_instances(),
-            Action::HideElement => self.hide_selection(false),
-=======
-            Action::ZoomToFit => self.fit(),
-            Action::ZoomIn => self.zoom_view(1.25),
-            Action::ZoomOut => self.zoom_view(0.8),
-            Action::HomeView => self.home3d(),
-            Action::EditFamily => {
-                if let Some(f) = self.family_in_hand() {
-                    self.edit_family(&f);
-                }
-            }
-            Action::EditType => self.edit_type(),
-            Action::SelectAllInstances => self.select_all_instances(),
-            Action::HideElement => self.hide_selection(false),
->>>>>>> bim-par-upstream-moved-s1b
             Action::HideCategory => self.hide_selection(true),
             Action::HideByFilter | Action::OverrideFilter => self.open_graphics(crate::graphics::FILTERS_TAB),
             Action::OverrideElement => self.override_selection(),
@@ -586,8 +433,8 @@ impl BimApp {
             Action::Properties => self.toggle_properties(),
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
-<<<<<<< HEAD
             Action::FlipFromToRoom => self.flip_from_to_room(),
+            Action::EditDimensionReferences => self.start_dimension_refs_edit(),
         }
     }
 
@@ -721,21 +568,6 @@ impl BimApp {
             self.open_sheet(*sheet);
         } else if !close && !r.should_close() {
             self.go_to_view = Some(d);
-||||||| 445c3dcfb
-=======
-            Action::Pin => self.set_pinned(true),
-            Action::Unpin => self.set_pinned(false),
-            Action::EditDimensionReferences => self.start_dimension_refs_edit(),
-        }
-    }
-
-    /// Pin every selected element, or unpin them, as one command; those already as asked are left.
-    pub(crate) fn set_pinned(&mut self, pinned: bool) {
-        let ids: Vec<bimcraft_core::model::Id> =
-            self.selection.iter().copied().filter(|id| self.session.model.is_pinned(*id) != pinned).collect();
-        if !ids.is_empty() {
-            self.run(if pinned { "pin" } else { "unpin" }, serde_json::json!({"ids": ids}));
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 

@@ -287,7 +287,6 @@ pub fn category(category: &str, several: bool) -> String {
         "voiceoutlet" => (msg!("category", "Voice Outlet"), msg!("category-plural", "Voice Outlets")),
         "patchpanel" => (msg!("category", "Patch Panel"), msg!("category-plural", "Patch Panels")),
         "rack" => (msg!("category", "Rack"), msg!("category-plural", "Racks")),
-        "site" => (msg!("category", "Site"), msg!("category-plural", "Site")),
         "stair" => (msg!("category", "Stair"), msg!("category-plural", "Stairs")),
         "roof" => (msg!("category", "Roof"), msg!("category-plural", "Roofs")),
         "ceiling" => (msg!("category", "Ceiling"), msg!("category-plural", "Ceilings")),
@@ -308,14 +307,9 @@ pub fn category(category: &str, several: bool) -> String {
         "parkingmarking" => (msg!("category", "Markings"), msg!("category-plural", "Markings")),
         "ramp" => (msg!("category", "Ramp"), msg!("category-plural", "Ramps")),
         "railing" => (msg!("category", "Railing"), msg!("category-plural", "Railings")),
-<<<<<<< HEAD
         "curtainpanel" => (msg!("category", "Curtain Panel"), msg!("category-plural", "Curtain Panels")),
         "mullion" => (msg!("category", "Curtain Wall Mullion"), msg!("category-plural", "Curtain Wall Mullions")),
         "curtaingrid" => (msg!("category", "Curtain Wall Grid"), msg!("category-plural", "Curtain Wall Grids")),
-||||||| 445c3dcfb
-=======
-        "propertyline" => (msg!("category", "Property Line"), msg!("category-plural", "Property Lines")),
->>>>>>> bim-par-upstream-moved-s1b
         "roomseparator" => (msg!("category", "Room Separator"), msg!("category-plural", "Room Separators")),
         "beam" => (msg!("category", "Beam"), msg!("category-plural", "Beams")),
         "structuralcolumn" => (msg!("category", "Structural Column"), msg!("category-plural", "Structural Columns")),

@@ -195,19 +195,11 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
                 let shown =
                     s.pattern.and_then(|p| names.iter().find(|(i, _)| *i == p)).map_or_else(|| t(SOLID).to_string(), |(_, n)| n.clone());
                 let label = tf("{}: Pattern", &[&who]);
-<<<<<<< HEAD
-                let c = crate::icons::combo(("line-style-pattern", i)).selected_text(shown).width(140.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut s.pattern, None, t(SOLID));
-||||||| 445c3dcfb
-                let c = ComboBox::from_id_salt(("line-style-pattern", i)).selected_text(shown).width(140.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut s.pattern, None, t(SOLID));
-=======
                 let ink = ui.visuals().text_color();
-                let c = ComboBox::from_id_salt(("line-style-pattern", i)).selected_text(shown).width(140.0).show_ui(ui, |ui| {
+                let c = crate::icons::combo(("line-style-pattern", i)).selected_text(shown).width(140.0).show_ui(ui, |ui| {
                     if sample_row(ui, Some((&[], ink)), s.pattern.is_none(), t(SOLID)) {
                         s.pattern = None;
                     }
->>>>>>> bim-par-upstream-moved-s1b
                     for (p, n) in &names {
                         let segments = d.patterns.get(*p).map_or(&[][..], |r| r.segments.as_slice());
                         if sample_row(ui, Some((segments, ink)), s.pattern == Some(*p), n) {
@@ -423,21 +415,11 @@ impl BimApp {
             self.line_style = bimcraft_core::lines::default_style(&m.line_styles, m.language).cloned().unwrap_or_default();
         }
         let l = ui.label(t("Line Style:"));
-<<<<<<< HEAD
         let c = crate::icons::combo("detail-line-style").selected_text(&self.line_style).width(160.0).show_ui(ui, |ui| {
-            for n in m.line_styles.keys() {
-                ui.selectable_value(&mut self.line_style, n.clone(), n);
-||||||| 445c3dcfb
-        let c = ComboBox::from_id_salt("detail-line-style").selected_text(&self.line_style).width(160.0).show_ui(ui, |ui| {
-            for n in m.line_styles.keys() {
-                ui.selectable_value(&mut self.line_style, n.clone(), n);
-=======
-        let c = ComboBox::from_id_salt("detail-line-style").selected_text(&self.line_style).width(160.0).show_ui(ui, |ui| {
             for (n, style) in &m.line_styles {
                 if style_row(ui, m, Some(style), self.line_style == *n, n) {
                     self.line_style.clone_from(n);
                 }
->>>>>>> bim-par-upstream-moved-s1b
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Line Style")));

@@ -38,9 +38,10 @@ pub(crate) struct ObjectStylesDialog {
 impl ObjectStylesDialog {
     /// Open on the project's object styles.
     pub(crate) fn new(m: &Model) -> ObjectStylesDialog {
-<<<<<<< HEAD
+        // Every model category, and the subcategories that have rows of their own (Doors > Opening).
+        let keys = MODEL.iter().copied().chain(bimcraft_core::styles::model_subs());
         ObjectStylesDialog {
-            draft: MODEL.iter().map(|c| (*c, m.object_style(c))).collect(),
+            draft: keys.map(|c| (c, m.object_style(c))).collect(),
             subs: m
                 .subcategory_rows()
                 .into_iter()
@@ -54,21 +55,14 @@ impl ObjectStylesDialog {
             patterns: m.line_patterns.keys().cloned().collect(),
             materials: m.materials.keys().cloned().collect(),
         }
-||||||| 445c3dcfb
-        ObjectStylesDialog { draft: MODEL.iter().map(|c| (*c, m.object_style(c))).collect() }
-=======
-        // Every model category, and the subcategories that have rows of their own (Doors > Opening).
-        let keys = MODEL.iter().copied().chain(bimcraft_core::styles::model_subs());
-        ObjectStylesDialog { draft: keys.map(|c| (c, m.object_style(c))).collect() }
     }
 }
 
 /// What a row is called: its category's name, a subcategory's under its category's (Doors > Opening), so it sorts beside it.
 fn row_name(key: &str) -> String {
-    match bimcraft_core::graphics::sub(key) {
+    match bimcraft_core::styles::model_sub(key) {
         Some(s) => format!("{} > {}", category(s.parent, true), t(s.name)),
         None => category(key, true),
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -145,27 +139,17 @@ impl BimApp {
                             ui.label(RichText::new(t(head)).strong());
                         }
                         ui.end_row();
-<<<<<<< HEAD
                         let ObjectStylesDialog { draft, subs, patterns, materials } = &mut d;
                         // A category's own row, then the subcategories its families bring, indented under it. A category the list
                         // has none of (a family's `component`) comes after.
-                        let mut shown: Vec<(String, String)> = draft.keys().map(|c| (category(c, true), c.to_string())).collect();
+                        let mut shown: Vec<(String, String)> = draft.keys().map(|c| (row_name(c), c.to_string())).collect();
                         for row in subs.iter() {
                             if !draft.contains_key(row.category.as_str()) && !shown.iter().any(|(_, c)| *c == row.category) {
-                                shown.push((category(&row.category, true), row.category.clone()));
+                                shown.push((row_name(&row.category), row.category.clone()));
                             }
                         }
                         shown.sort();
                         for (name, c) in shown {
-||||||| 445c3dcfb
-                        let mut rows: Vec<(String, &mut ObjectStyle)> = d.draft.iter_mut().map(|(c, s)| (category(c, true), s)).collect();
-                        rows.sort_by(|a, b| a.0.cmp(&b.0));
-                        for (name, style) in rows {
-=======
-                        let mut rows: Vec<(String, &mut ObjectStyle)> = d.draft.iter_mut().map(|(c, s)| (row_name(c), s)).collect();
-                        rows.sort_by(|a, b| a.0.cmp(&b.0));
-                        for (name, style) in rows {
->>>>>>> bim-par-upstream-moved-s1b
                             ui.label(&name);
                             match draft.iter_mut().find(|(k, _)| **k == c) {
                                 Some((_, style)) => {
@@ -203,7 +187,7 @@ impl BimApp {
                     if ui.button(t("Reset")).on_hover_text(t("Back to the pens a project starts with")).clicked() {
                         for (c, s) in &mut d.draft {
                             // A subcategory starts as its category does.
-                            *s = default_of(bimcraft_core::graphics::sub(c).map_or(c, |sub| sub.parent));
+                            *s = default_of(bimcraft_core::styles::model_sub(c).map_or(c, |sub| sub.parent));
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {

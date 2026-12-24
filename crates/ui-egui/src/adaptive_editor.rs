@@ -4,7 +4,7 @@ use crate::lang::{t, tf};
 use bimcraft_core::adaptive::{self, Constrained, Definition, Evaluated, Frame, Host, Operation, OrientsTo, Placement, PointType, Show};
 use bimcraft_core::family::{Expr, Kind as Holds, Val};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{DragValue, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -51,7 +51,7 @@ fn frame(ui: &mut Ui, value: &mut Frame) {
     }
 }
 fn choice(ui: &mut Ui, key: &str, value: &mut String, options: &[&str]) {
-    ComboBox::from_id_salt(key).selected_text(value.as_str()).show_ui(ui, |ui| {
+    crate::icons::combo(key).selected_text(value.as_str()).show_ui(ui, |ui| {
         for option in options {
             ui.selectable_value(value, (*option).into(), *option);
         }
@@ -284,7 +284,7 @@ fn pick<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, options: &
     let shown = options.iter().find(|(v, _)| v == value).map(|(_, l)| t(l)).unwrap_or_default();
     // As wide as the group's value column.
     let column = ui.ctx().data(|w| w.get_temp::<f32>(egui::Id::new("family-group-column"))).unwrap_or(160.0);
-    let list = ComboBox::from_id_salt(label).selected_text(shown).width(column - 8.0).truncate().show_ui(ui, |ui| {
+    let list = crate::icons::combo(label).selected_text(shown).width(column - 8.0).truncate().show_ui(ui, |ui| {
         for (v, l) in options {
             ui.selectable_value(value, *v, t(l));
         }

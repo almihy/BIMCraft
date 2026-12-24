@@ -13,26 +13,6 @@ use crate::lang::t;
 use crate::popup::Modal;
 use crate::style::pal;
 
-<<<<<<< HEAD
-impl BimApp {
-    /// Link Model (LK): the file the user picks.
-    pub(crate) fn link_model_dialog(&mut self, ctx: &Context) {
-        // A hosted window's page reads a Revit model itself, and gives it as the project it becomes.
-        let dialog = if self.hosted() {
-            crate::dialog::Ask::new().add_filter(t(msg!("BIMCraft project, IFC or Revit")), &["bimcraft", "ifc", "rvt"])
-        } else {
-            crate::dialog::Ask::new().add_filter(t("BIMCraft project or IFC"), &["bimcraft", "ifc"])
-        };
-        self.ask_file(ctx, dialog.set_title(t("Link Model")), false, |app, path| app.link_path(&path));
-    }
-||||||| 445c3dcfb
-impl BimApp {
-    /// Link Model (LK): the file the user picks.
-    pub(crate) fn link_model_dialog(&mut self, ctx: &Context) {
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft project or IFC"), &["bimcraft", "ifc"]);
-        self.ask_file(ctx, dialog, false, |app, path| app.link_path(&path));
-    }
-=======
 /// The ways a link can be positioned, as Revit's Link dialog names them, and what each does.
 const POSITIONS: [(&str, &str, &str); 3] = [
     (
@@ -51,7 +31,6 @@ const POSITIONS: [(&str, &str, &str); 3] = [
         bimcraft_i18n::msg!("Where its shared coordinates put it in the world: the two projects agree on the site"),
     ),
 ];
->>>>>>> bim-par-upstream-moved-s1b
 
 /// Link Model's box: the file picked, how it is positioned, and which of its locations shared coordinates use.
 pub(crate) struct LinkBox {
@@ -78,7 +57,15 @@ pub(crate) fn link_extensions() -> Vec<&'static str> {
 impl BimApp {
     /// Link Model (LK): the file the user picks, then its box.
     pub(crate) fn link_model_dialog(&mut self, ctx: &Context) {
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft project or IFC"), &link_extensions());
+        // A hosted window's page reads a Revit model itself, and gives it as the project it becomes.
+        let mut extensions = link_extensions();
+        let what = if self.hosted() {
+            extensions.push("rvt");
+            t(msg!("BIMCraft project, IFC or Revit"))
+        } else {
+            t("BIMCraft project or IFC")
+        };
+        let dialog = crate::dialog::Ask::new().add_filter(what, &extensions).set_title(t("Link Model"));
         self.ask_file(ctx, dialog, false, |app, path| {
             app.link_box = Some(LinkBox { path, by: "manual", location: String::new(), error: None })
         });

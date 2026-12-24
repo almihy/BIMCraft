@@ -27,7 +27,7 @@ impl BimApp {
     fn gripped_stair(&self, m: &Model, level: Id) -> Option<(Id, Stair)> {
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify) => match m.elements.get(id) {
-                Some(Element::Stair(st)) if st.level == m.guid(level) => Some((id, st.clone())),
+                Some(Element::Stair(st)) if st.level == m.guid(level) && st.flights.is_empty() => Some((id, st.clone())),
                 _ => None,
             },
             _ => None,

@@ -11,7 +11,7 @@ use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::spots::{Alternate, Arrowhead, Indicator, SpotCoordinateType, Symbol, TextLocation, Value as Read};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{ComboBox, Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
+use egui::{Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
@@ -301,7 +301,7 @@ fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
     let font = &mut x.font;
     let find = &mut d.find;
     tb.row(t("Text Font"), |ui, l| {
-        ComboBox::from_id_salt("spot-type-font")
+        crate::icons::combo("spot-type-font")
             .selected_text(font.as_str())
             .width(ui.available_width())
             .height(320.0)
