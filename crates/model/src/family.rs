@@ -289,7 +289,8 @@ pub enum Kind {
     Angle,
     YesNo,
     Material,
-    /// Words, up to [`MAX_WORDS`] characters on one line or several: no formula reads them, and none works them out.
+    /// Words, on one line or several: no formula reads them, and none works them out. A family's own and its types' are held to
+    /// [`MAX_WORDS`] characters by its check; a component's, a door's or a window's may be longer.
     Text,
     /// A whole number; a formula's result is rounded half away from zero.
     Integer,
@@ -1181,8 +1182,8 @@ pub struct Form {
     /// Edit Vertices' Twist (F6): a Blend's top's, or a Swept Blend's second profile's, first vertex moved on by so many.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub twist: i32,
-    /// Its Visibility Settings (F8): the views it is drawn in by the way they look and their detail level. None draws as a
-    /// file of 17 did. A void cuts whatever they say: they are drawing, and a void is never drawn.
+    /// Its Visibility Settings (F8): the views it is drawn in by the way they look and their detail level. None, every
+    /// view at every level. A void cuts whatever they say: they are drawing, and a void is never drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<Visibility>,
     /// What a void cuts (F10d): none, [`Cuts::Both`].
@@ -1877,7 +1878,7 @@ pub const MAX_SYMBOLS: usize = 8192;
 pub const MAX_RING: usize = 1024;
 /// Points one symbol's `line` may have.
 pub const MAX_SYMBOL_POINTS: usize = 1024;
-/// Characters a text parameter's value, a subcategory's name or a source's field may hold.
+/// Characters a text parameter's value in a family and its types, a subcategory's name or a source's field may hold.
 pub const MAX_WORDS: usize = 1024;
 pub const MAX_CONNECTORS: usize = 8;
 /// The highest voltage and load a connector may hold: far past any real device, short of overflow.
@@ -2337,7 +2338,8 @@ pub(crate) fn not_a_parameter(name: &str, parameters: &[Parameter]) -> String {
 }
 
 /// A stored value read as parameter `p` holds it.
-pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
+#[doc(hidden)]
+pub fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
     let bad = |what: &str| format!("parameter `{}` holds {what}, not {v}", p.name);
     match p.kind {
         Kind::Material => match v {
@@ -2373,11 +2375,12 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
                 .map(Val::Number)
                 .ok_or_else(|| bad("a whole number")),
         },
-        // Whatever its characters: a value of several lines is read as it was typed.
+        // Whatever its characters and however many: an element's value is read as it was typed, and [`Family::check`] says how
+        // long a family's own may be.
         Kind::Text => match v {
             Value::Null => Ok(Val::Text(String::new())),
-            Value::String(t) if t.chars().count() <= MAX_WORDS => Ok(Val::Text(t.clone())),
-            _ => Err(format!("parameter `{}` holds text, up to {MAX_WORDS} characters, not {v}", p.name)),
+            Value::String(t) => Ok(Val::Text(t.clone())),
+            _ => Err(bad("text")),
         },
         Kind::Url => match v {
             Value::Null => Ok(Val::Text(String::new())),
@@ -6481,6 +6484,15 @@ mod tests {
     }
 
     #[test]
+    fn a_text_value_is_read_whatever_its_length() {
+        let p = Parameter { name: "Notes".into(), kind: Kind::Text, instance: true, ..Parameter::default() };
+        let long = format!("{}\n", "a".repeat(MAX_WORDS));
+        assert_eq!(read(&p, &json!(long)), Ok(Val::Text(long.clone())));
+        assert_eq!(read(&p, &Value::Null), Ok(Val::Text(String::new())));
+        assert_eq!(read(&p, &json!(3)), Err("parameter `Notes` holds text, not 3".to_string()));
+    }
+
+    #[test]
     fn an_arc_is_told_from_a_line_with_a_turn() {
         use crate::curves::Curve as Drawn;
         use sketch::{FormCurve, FormLine};
@@ -6508,9 +6520,14 @@ mod tests {
         assert!((turn(drawn(round).unwrap()) + 270.0).abs() < 1e-9);
         // Through a point: the circle of the three, the way round that passes it.
         let head = json!({"start": [10.0, 0.0], "end": [-10.0, 0.0], "through": [0.0, 10.0]});
-        assert!((turn(drawn(head).unwrap()) - 180.0).abs() < 1e-9);
+        assert!((turn(drawn(head.clone()).unwrap()) - 180.0).abs() < 1e-9);
         let foot = json!({"start": [10.0, 0.0], "end": [-10.0, 0.0], "through": [0.0, -10.0]});
         assert!((turn(drawn(foot).unwrap()) + 180.0).abs() < 1e-9);
+        assert_eq!(serde_json::to_value(read(head.clone()).unwrap()).unwrap(), head);
+        // Mirrored, its point still says the way round, and `clockwise` is left alone.
+        let mut l = read(head).unwrap();
+        l.map_points(|[x, y]| [x.clone(), y.negated()], true);
+        assert_eq!(serde_json::to_value(&l).unwrap(), json!({"start": [10.0, 0.0], "end": [-10.0, 0.0], "through": [0.0, -10.0]}));
         // Back to its own start it is a whole turn.
         let whole = drawn(json!({"start": [10.0, 0.0], "end": [10.0, 0.0], "centre": [0.0, 0.0]})).unwrap();
         assert_eq!(whole, Drawn::Circle { centre: P2(0.0, 0.0), radius: 10.0 });

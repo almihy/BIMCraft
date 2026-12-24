@@ -11,7 +11,8 @@
 //!
 //! In a file and a command a line is one flat object: `{id?, guid?, start: [a, b], end: [a, b], turn?}` (an arc turning
 //! `turn` degrees counter-clockwise from its start to its end), `{id?, guid?, start, end, centre?, through?, clockwise?}` (an arc
-//! about a point or through one, which follows its ends as they flex), `{id?, guid?, centre: [a, b], radius}` (a whole circle),
+//! about a point or through one, which follows its ends as they flex; `clockwise` goes with a `centre`, and is not read beside a
+//! `through` alone, which says the way round itself), `{id?, guid?, centre: [a, b], radius}` (a whole circle),
 //! or a straight one with `axis: true`. A form's `profile`, `circle` and `axis`, the shorthands from before sketches, are read
 //! as such lines ([`profile_lines`]).
 
@@ -55,7 +56,8 @@ pub enum FormCurve {
     /// From `start` to `end` about `centre`, counter-clockwise unless `clockwise` (Revit's arcs): its ends are where they are
     /// said to be, so it follows them as they flex, and one back to its own start is a whole turn. With `through`, a point
     /// between its ends, it is the arc of the three, its `centre` only where they stand in a line (an arched window's head,
-    /// whose centre follows its width as no sum of parameters does); given no `centre`, `through` says the way round too.
+    /// whose centre follows its width as no sum of parameters does); given no `centre`, `through` says the way round and
+    /// `clockwise` is not read.
     /// It has one of the two at least.
     Arc {
         start: [Expr; 2],
@@ -192,7 +194,8 @@ impl FormLine {
                 for p in centre.iter_mut().chain(through.iter_mut()) {
                     *p = f(p);
                 }
-                *clockwise ^= flip;
+                // With no centre, the point it goes through says the way round, mapped as it is.
+                *clockwise ^= flip && centre.is_some();
             }
         }
     }
