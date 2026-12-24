@@ -707,7 +707,13 @@ fn another(kind: before::Kind, x: f64, by: f64, i: usize) -> f64 {
     match kind {
         before::Kind::Length => (if far && x.abs() < 1.0 { 1000.0 } else { x }) * by + 0.37 * (i + 1) as f64,
         before::Kind::YesNo if far => 1.0 - x,
-        _ if far => (if by < 1.0 { 0.0 } else { x * by + 1.0 }),
+        _ if far => {
+            if by < 1.0 {
+                0.0
+            } else {
+                x * by + 1.0
+            }
+        }
         _ => x,
     }
 }

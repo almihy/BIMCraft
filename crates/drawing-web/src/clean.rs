@@ -1417,18 +1417,26 @@ fn overlay(v: &Value, d: &mut Doc, model: &mut EntityStore) -> Result<(usize, Bo
             grow(&z, 0.0);
             if width > 0.0 {
                 let vx = |p: Vec3| PolyVertex { p: Vec2::new(p.x, p.y), bulge: 0.0, start_width: width, end_width: width };
-                EntityKind::LwPolyline(LwPolyline { vertices: vec![vx(a), vx(z)], closed: false, const_width: width, elevation: 0.0, plinegen: false })
+                EntityKind::LwPolyline(LwPolyline {
+                    vertices: vec![vx(a), vx(z)],
+                    closed: false,
+                    const_width: width,
+                    elevation: 0.0,
+                    plinegen: false,
+                })
             } else {
                 EntityKind::Line(cadcraft_doc::Line { a, b: z })
             }
         } else if let Some(x) = given(sh, "polyline") {
-            let pts: Vec<Vec3> = x.as_array().ok_or(format!("{what}: a polyline is a list of points"))?.iter().map(&point).collect::<Result<_, _>>()?;
+            let pts: Vec<Vec3> =
+                x.as_array().ok_or(format!("{what}: a polyline is a list of points"))?.iter().map(&point).collect::<Result<_, _>>()?;
             if pts.len() < 2 {
                 return Err(format!("{what}: a polyline has two points or more"));
             }
             pts.iter().for_each(|p| grow(p, 0.0));
             let closed = given(sh, "closed").and_then(Value::as_bool).unwrap_or(false);
-            let vertices = pts.iter().map(|p| PolyVertex { p: Vec2::new(p.x, p.y), bulge: 0.0, start_width: width, end_width: width }).collect();
+            let vertices =
+                pts.iter().map(|p| PolyVertex { p: Vec2::new(p.x, p.y), bulge: 0.0, start_width: width, end_width: width }).collect();
             EntityKind::LwPolyline(LwPolyline { vertices, closed, const_width: width, elevation: 0.0, plinegen: false })
         } else if let Some(x) = given(sh, "circle") {
             let c = numbers(x, 3, "a circle")?;
@@ -1548,7 +1556,8 @@ pub(crate) fn pieces(o: &Opened, m: &Measured, params: &str, long: u32) -> Resul
     }
     for j in 1..=ny {
         for i in 1..=nx {
-            sum[j * (nx + 1) + i] = sum[j * (nx + 1) + i] + sum[(j - 1) * (nx + 1) + i] + sum[j * (nx + 1) + i - 1] - sum[(j - 1) * (nx + 1) + i - 1];
+            sum[j * (nx + 1) + i] =
+                sum[j * (nx + 1) + i] + sum[(j - 1) * (nx + 1) + i] + sum[j * (nx + 1) + i - 1] - sum[(j - 1) * (nx + 1) + i - 1];
         }
     }
     let holds = |b: &Bounds2| -> u32 {
@@ -1665,7 +1674,10 @@ pub(crate) fn pieces(o: &Opened, m: &Measured, params: &str, long: u32) -> Resul
             if w.is_empty() {
                 continue;
             }
-            let mark = w.len() <= 8 && (w.starts_with('+') || w.starts_with('-')) && w.contains('.') && w[1..].chars().all(|c| c.is_ascii_digit() || c == '.');
+            let mark = w.len() <= 8
+                && (w.starts_with('+') || w.starts_with('-'))
+                && w.contains('.')
+                && w[1..].chars().all(|c| c.is_ascii_digit() || c == '.');
             if mark {
                 *pc.marks.entry(w).or_default() += 1;
             } else if w.chars().count() >= 3 {

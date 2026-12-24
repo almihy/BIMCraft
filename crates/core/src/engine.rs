@@ -881,6 +881,9 @@ impl Session {
             // The parts it gave GUIDs to are the project's own families': their copies in others take them now, not at the next change.
             if undoable && !self.model.families.same_allocation(&before.families) {
                 self.model_mut().refresh_shared();
+                if !self.model.library_in_step() {
+                    self.model_mut().sync_library();
+                }
             }
         }
         #[cfg(test)]
