@@ -162,16 +162,22 @@ fn a_door_family_from_before_visibility_settings_draws_its_leaf_open_once_its_pr
     let (closed, open) = lines(&before, door);
     assert!(closed.iter().any(|r| size(r).0 > 800.0), "the leaf shut across the opening: {closed:?}");
     assert!(panels(&open).is_empty());
-    // Its project, as a file of 21.
+    // Its project, as a file of 21 of ours: its families held no planes.
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    file["format"] = json!(21);
+    crate::model_tests::graphics_testing::as_format(&mut file, 21);
+    let families = file["families"].as_object_mut().unwrap();
+    families.retain(|name, _| name == "Room door");
+    families["Room door"].as_object_mut().unwrap().remove("planes");
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let f = m.families.values().find(|f| f.symbols.len() == 2 && f.forms.len() == 4).unwrap();
-    assert_eq!(f.forms[0].show.map(|x| (x.plan, x.coarse, x.fine)), Some((false, true, true)), "the leaf, in no plan");
-    assert!(f.forms[1..3].iter().all(|x| x.show.is_none()), "its jambs as they were");
-    let plate = f.forms[3].show.expect("its kick plate, fixed to the leaf, goes with it");
-    assert!(!plate.plan && !plate.plan_top && !plate.plan_cut && plate.front && plate.side, "in no plan, still drawn in 3D: {plate:?}");
+    assert_eq!(f.forms[0].visibility.map(|x| (x.plan, x.coarse, x.fine)), Some((false, true, true)), "the leaf, in no plan");
+    assert!(f.forms[1..3].iter().all(|x| x.visibility.is_none()), "its jambs as they were");
+    let plate = f.forms[3].visibility.expect("its kick plate, fixed to the leaf, goes with it");
+    assert!(
+        !plate.plan && !plate.plan_top && !plate.plan_cut && plate.front_back && plate.left_right,
+        "in no plan, still drawn in 3D: {plate:?}"
+    );
     assert_eq!(f.symbols[0].line.len(), 5, "the open leaf a panel");
     s.model = Arc::new(m);
     for detail in ["coarse", "medium", "fine"] {
@@ -203,39 +209,35 @@ fn a_door_family_from_before_visibility_settings_draws_its_leaf_open_once_its_pr
 }
 
 #[test]
-fn a_project_is_written_as_format_22_only_when_it_places_a_door_whose_family_says_which_views_draw_it() {
+fn a_door_whose_family_says_which_views_draw_it_is_placed_and_deleted() {
     let mut s = Session::new();
     wall(&mut s);
-    let format = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].clone();
-    // The built-in doors say it, but a project that places none of them draws nothing of theirs: an older build opens it.
+    // The built-in doors say it; a type of the project's own does not.
     let own = id_of(&run(&mut s, "door", json!({"at": [2000, 0], "type": "Single 900 x 2100"})));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT));
     let door = id_of(&run(&mut s, "door", json!({"at": [5000, 0], "family": "Single Door"})));
-    assert_eq!(format(&s), json!(crate::model::LEAF_FORMAT), "a build of 21 would draw its leaf shut in the wall");
     run(&mut s, "delete", json!({"ids": [door, own]}));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT));
 }
 
 #[test]
 fn the_family_command_sets_a_forms_and_a_symbols_visibility_settings_by_id() {
-    use crate::family::{Levels, Show};
+    use crate::family::Visibility;
     let mut s = Session::new();
     wall(&mut s);
     let door = id_of(&run(&mut s, "door", json!({"at": [2000, 0], "family": "Single Door", "type": "900 x 2100"})));
     let f = &s.model.families["Single Door"];
-    let leaf = f.forms.iter().position(|x| x.show.is_some_and(|v| !v.plan)).expect("the leaf");
+    let leaf = f.forms.iter().position(|x| x.visibility.is_some_and(|v| !v.plan)).expect("the leaf");
     let (form, symbol) = (f.forms[leaf].id, f.symbols[0].guid);
     let shut = |s: &mut Session| lines(&plan_at(s, "medium"), door).0.len();
     let before = shut(&mut s);
     // `show` merges into what the form says: Plan/RCP ticked, the rest as it was.
     run(&mut s, "family", json!({"name": "Single Door", "form": {"id": form, "show": {"plan": true, "coarse": false}}}));
-    assert_eq!(s.model.families["Single Door"].forms[leaf].show, Some(Show { coarse: false, ..Show::default() }));
+    assert_eq!(s.model.families["Single Door"].forms[leaf].visibility, Some(Visibility { coarse: false, ..Visibility::default() }));
     assert_eq!(shut(&mut s), before + 1, "the plan draws the leaf cut, shut in the opening");
     run(&mut s, "family", json!({"name": "Single Door", "symbol": {"guid": symbol, "show": {"fine": false}}}));
-    assert_eq!(s.model.families["Single Door"].symbols[0].show, Some(Levels { fine: false, ..Levels::default() }));
+    assert_eq!(s.model.families["Single Door"].symbols[0].visibility, Some(Visibility { fine: false, ..Visibility::default() }));
     // A null takes them away: drawn as a form or a symbol that says nothing is.
     run(&mut s, "family", json!({"name": "Single Door", "form": {"id": form, "show": null}}));
-    assert_eq!(s.model.families["Single Door"].forms[leaf].show, None);
+    assert_eq!(s.model.families["Single Door"].forms[leaf].visibility, None);
     // And a misspelled one is an error.
     assert!(s.execute("family", &json!({"name": "Single Door", "form": {"id": form, "show": {"plann": true}}})).is_err());
 }
@@ -258,7 +260,7 @@ fn a_door_family_form_saying_nothing_is_drawn_in_a_coarse_plan_and_in_3d_as_revi
             "forms": [{"profile": [["-Width / 2", -100], ["-Width / 2 + 50", -100], ["-Width / 2 + 50", 100], ["-Width / 2", 100]], "from": 0, "to": "Height"}]
         }),
     );
-    assert_eq!(s.model.families["Plain door"].forms[0].show, None);
+    assert_eq!(s.model.families["Plain door"].forms[0].visibility, None);
     let door = id_of(&run(&mut s, "door", json!({"at": [2000, 0], "family": "Plain door"})));
     // Revit's default is every view at every level: the plan outlines the jamb where it cuts, at Coarse too (the built-in
     // doors say their forms are not drawn at Coarse, and are drawn so).
@@ -274,34 +276,25 @@ fn a_door_family_form_saying_nothing_is_drawn_in_a_coarse_plan_and_in_3d_as_revi
 }
 
 #[test]
-fn a_project_is_written_as_22_for_a_component_whose_form_says_its_views_23_for_per_type_forms_and_24_for_a_parametric_family_25_for_styles()
-{
-    use crate::model::{FORMAT, LEAF_FORMAT, PARAMETRIC_FORMAT, PREVIOUS_FORMAT, STYLES_FORMAT, TYPES_FORMAT};
-    assert_eq!((LEAF_FORMAT, TYPES_FORMAT, PARAMETRIC_FORMAT, STYLES_FORMAT, FORMAT), (22, 23, 24, 25, 33));
+fn a_family_whose_form_says_its_views_is_placed_made_per_type_and_parametric() {
     let mut s = Session::new();
-    let format = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].clone();
-    // A family whose form says which views draw it, placed nowhere: nothing a build of 21 would misread is drawn.
+    // A family whose form says which views draw it, placed nowhere yet.
     run(
         &mut s,
         "family",
         json!({"name": "Plinth", "category": "furniture", "types": {"A": {}},
                "forms": [{"profile": [[0, 0], [100, 0], [100, 100]], "to": 100, "show": {"side": false}}]}),
     );
-    assert_eq!(format(&s), json!(PREVIOUS_FORMAT));
     let c = id_of(&run(&mut s, "component", json!({"family": "Plinth", "type": "A", "at": [0, 0]})));
-    assert_eq!(format(&s), json!(LEAF_FORMAT), "a component of a family whose form says its views");
-    // A form of some types only is per-type: 23, which holds what 22 does.
+    // A form of some types only.
     run(
         &mut s,
         "family",
         json!({"name": "Plinth", "forms": [{"profile": [[0, 0], [100, 0], [100, 100]], "to": 100, "show": {"side": false}, "types": ["A"]}]}),
     );
-    assert_eq!(format(&s), json!(TYPES_FORMAT));
-    // A family that stays parametric is 24, over both.
+    // A family that stays parametric.
     run(&mut s, "family", json!({"name": "Plinth", "references": [{"name": "Base", "axis": "z", "at": 0}]}));
-    assert_eq!(format(&s), json!(PARAMETRIC_FORMAT));
     run(&mut s, "delete", json!({"ids": [c]}));
-    assert_eq!(format(&s), json!(PARAMETRIC_FORMAT), "parametric whether or not it is placed");
 }
 
 // Parts fixed to the leaf: the kick plates, levers and roses of a door whose leaf is hidden in plan go with it.
@@ -319,7 +312,9 @@ const CUBICLE_DOOR: &str = r#"{"category":"door","parameters":[{"name":"Width","
 fn live(name: &str, family: &str, ty: &str, change: impl Fn(&mut crate::family::Family)) -> (Session, Id) {
     let mut s = Session::new();
     wall(&mut s);
-    let mut f: crate::family::Family = serde_json::from_str(family).unwrap();
+    let mut v: Value = serde_json::from_str(family).unwrap();
+    bimcraft_model::convert::family::from_ours(&mut v, 1);
+    let mut f: crate::family::Family = serde_json::from_value(v).unwrap();
     change(&mut f);
     s.model_mut().families.insert(name.to_string(), f);
     let door = id_of(&run(&mut s, "door", json!({"at": [2000, 0], "family": name, "type": ty})));
@@ -338,7 +333,7 @@ fn read_again(s: &mut Session) {
 /// The forms a plan draws none of (Plan/RCP off), by their place.
 fn hidden_in_plan(s: &Session, family: &str) -> Vec<usize> {
     let f = &s.model.families[family];
-    (0..f.forms.len()).filter(|i| f.forms[*i].show.is_some_and(|v| !v.plan)).collect()
+    (0..f.forms.len()).filter(|i| f.forms[*i].visibility.is_some_and(|v| !v.plan)).collect()
 }
 
 /// How many triangles a 3D view at Fine draws of `door`.
@@ -358,7 +353,7 @@ fn only_its_jambs(d: &Drawing, door: Id, detail: &str, jambs: usize) {
 
 #[test]
 fn a_family_in_a_file_of_22_gets_its_kick_plates_levers_and_roses_hidden_in_plan_with_its_leaf() {
-    use crate::family::Show;
+    use crate::family::Visibility;
     let name = "Room door with lever";
     let (mut s, door) = live(name, ROOM_DOOR, "926x2100", |_| {});
     // As the live project draws it: the leaf is hidden, but its kick plates (806 by 2, a leaf's thickness apart), roses and
@@ -372,12 +367,12 @@ fn a_family_in_a_file_of_22_gets_its_kick_plates_levers_and_roses_hidden_in_plan
     // The leaf, its two roses, four lever pieces and two kick plates (forms 1, 5 to 12) say no plan; its frame (forms 2 to 4) is as it was.
     assert_eq!(hidden_in_plan(&s, name), vec![0, 4, 5, 6, 7, 8, 9, 10, 11]);
     let f = &s.model.families[name];
-    assert!(f.forms[1..4].iter().all(|x| x.show.is_none()), "its jambs and head keep saying nothing");
+    assert!(f.forms[1..4].iter().all(|x| x.visibility.is_none()), "its jambs and head keep saying nothing");
     for part in &f.forms[4..] {
         // A plan draws a part below its cut by Top/Bottom alone, so that is off too; the views along the door and 3D still draw it.
-        assert_eq!(part.show, Some(Show { plan: false, plan_top: false, plan_cut: false, ..Show::default() }));
+        assert_eq!(part.visibility, Some(Visibility { plan: false, plan_top: false, plan_cut: false, ..Visibility::default() }));
     }
-    assert_eq!(f.forms[0].show, Some(Show { plan: false, ..Show::default() }), "the leaf as it was");
+    assert_eq!(f.forms[0].visibility, Some(Visibility { plan: false, ..Visibility::default() }), "the leaf as it was");
     for detail in ["coarse", "medium", "fine"] {
         let d = plan_at(&mut s, detail);
         // Its two jambs, 40 by the wall and 12 mm each side, cut; the head is above the cut.
@@ -421,12 +416,12 @@ fn the_cubicle_door_has_only_parts_fixed_to_its_leaf_and_they_all_go_with_it() {
 
 #[test]
 fn a_part_saying_every_view_draws_it_keeps_saying_so_and_what_is_not_on_the_leaf_is_never_hidden() {
-    use crate::family::Show;
+    use crate::family::Visibility;
     let name = "Room door with lever";
     // A kick plate its author set to show everywhere (a form that says so, though it says what the default does), and a
     // threshold across the whole opening, a frame's, beside it.
     let (mut s, door) = live(name, ROOM_DOOR, "926x2100", |f| {
-        f.forms[10].show = Some(Show::default());
+        f.forms[10].visibility = Some(Visibility::default());
         let mut sill = f.forms[3].clone();
         sill.from = crate::family::Expr::Number(0.0);
         sill.to = crate::family::Expr::Number(20.0);
@@ -436,9 +431,9 @@ fn a_part_saying_every_view_draws_it_keeps_saying_so_and_what_is_not_on_the_leaf
     });
     read_again(&mut s);
     let f = &s.model.families[name];
-    assert_eq!(f.forms[10].show, Some(Show::default()), "what a form says is kept");
+    assert_eq!(f.forms[10].visibility, Some(Visibility::default()), "what a form says is kept");
     assert_eq!(hidden_in_plan(&s, name), vec![0, 4, 5, 6, 7, 8, 9, 11]);
-    assert!(f.forms[12].show.is_none(), "a threshold, wider than the leaf, is no part of it");
+    assert!(f.forms[12].visibility.is_none(), "a threshold, wider than the leaf, is no part of it");
     // Its plate is the one thing outlined across the opening; and a sill shut in 20 mm high is cut below nothing.
     let (closed, _) = lines(&plan_at(&mut s, "medium"), door);
     assert_eq!(closed.iter().filter(|r| size(r).0 > 700.0).count(), 2, "its kick plate and its sill: {closed:?}");

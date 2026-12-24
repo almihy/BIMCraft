@@ -93,7 +93,7 @@ fn section_pixel(s: &mut Session, start: [f64; 2], end: [f64; 2]) -> impl Fn(f64
 
 /// `owner`'s triangles in 3D, as its solids make them.
 fn triangles(s: &Session, owner: Id) -> Vec<[[f64; 3]; 3]> {
-    crate::view3d::solids(&s.model).iter().filter(|x| x.owner() == owner).flat_map(|x| x.triangles()).collect()
+    crate::solids::solids(&s.model).iter().filter(|x| x.owner() == owner).flat_map(|x| x.triangles()).collect()
 }
 
 /// Where a plumb line through (x, y) crosses `owner`'s triangles, a little off so it runs down no edge.
@@ -250,7 +250,7 @@ fn a_drain_on_a_walls_side_cuts_through_the_wall_as_a_doors_voids_do() {
     assert!(at(1000.0, 1200.0) && at(3000.0, 1500.0), "the wall round it");
     assert!(!at(3000.0, 1200.0), "the hole");
     assert!(
-        crate::view3d::solids(&s.model).iter().any(|x| x.owner() == w && matches!(x, crate::view3d::Solid::Mesh { cut: true, .. })),
+        crate::solids::solids(&s.model).iter().any(|x| x.owner() == w && matches!(x, crate::solids::Solid::Mesh { cut: true, .. })),
         "cut through T22's path, a mesh a section cuts"
     );
     // In plan the cut plane passes through it: the wall open there, poché beside it.
@@ -279,7 +279,7 @@ fn no_void_no_change_and_a_void_that_reaches_nothing_cuts_nothing() {
     let lifted = put(&mut s, "Drain", f, "top", json!([3000, 2000]));
     run(&mut s, "modify", json!({"id": lifted, "offset_from_host": 1000}));
     assert_eq!(triangles(&s, f), before, "out of reach");
-    assert!(crate::view3d::solids(&s.model).iter().filter(|x| x.owner() == f).all(|x| !matches!(x, crate::view3d::Solid::Mesh { .. })));
+    assert!(crate::solids::solids(&s.model).iter().filter(|x| x.owner() == f).all(|x| !matches!(x, crate::solids::Solid::Mesh { .. })));
     assert_eq!(voided(&ifc(&mut s), "IFCSLAB"), 0);
 }
 
@@ -320,9 +320,9 @@ fn a_compound_floors_layers_follow_the_hole_in_3d_and_section() {
     let f = id_of(&run(&mut s, "floor", json!({"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "offset": 0, "type": "Tiled"})));
     put(&mut s, "Drain", f, "top", json!([3000, 2000]));
     // In 3D each layer its own mesh, in its own material's colour, the hole through both.
-    let shaded: Vec<_> = crate::view3d::shaded(&s.model).into_iter().filter(|x| x.owner() == f).collect();
+    let shaded: Vec<_> = crate::solids::shaded(&s.model).into_iter().filter(|x| x.owner() == f).collect();
     let colours: std::collections::BTreeSet<_> = shaded.iter().map(|x| (x.color().0, x.color().1, x.color().2)).collect();
-    assert!(shaded.iter().all(|x| matches!(x, crate::view3d::Solid::Mesh { .. })) && colours.len() == 2, "{colours:?}");
+    assert!(shaded.iter().all(|x| matches!(x, crate::solids::Solid::Mesh { .. })) && colours.len() == 2, "{colours:?}");
     // The section across the hole: the line between the tile and the concrete, 20 down, either side of the hole and not in it.
     let sec = id_of(&run(&mut s, "section", json!({"start": [0, 2000], "end": [6000, 2000]})));
     let view = render::section_fit(&s.model, sec, 1200, 800);

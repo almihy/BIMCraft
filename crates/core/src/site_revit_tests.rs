@@ -271,10 +271,11 @@ fn an_old_georeference_becomes_the_survey_point_and_project_base_point() {
         scale: 1.0,
         ..Default::default()
     });
-    m.format = 25;
-    let (read, _) = Model::read(&m.to_json().unwrap()).unwrap();
-    let (sp, pb) = (read.survey_point().unwrap().1.clone(), read.project_base_point().unwrap().1.clone());
-    assert_eq!((sp.east, sp.north, pb.angle), (1000.0, 2000.0, 30.0));
+    let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
+    crate::model_tests::graphics_testing::as_format(&mut v, 17);
+    let (read, _) = Model::read(&v.to_string()).unwrap();
+    let l = read.site().location(read.coordinates.survey);
+    assert_eq!((l.east, l.north, l.angle), (1000.0, 2000.0, 30.0));
 }
 
 #[test]
@@ -375,7 +376,9 @@ fn old_project() -> String {
         params: Default::default(),
     }));
     let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    v["format"] = json!(25);
+    // Ours: none of its families held planes, and what it needs of them is loaded as it is read.
+    crate::model_tests::graphics_testing::as_format(&mut v, 25);
+    v.as_object_mut().unwrap().remove("families");
     v["elements"][pad.to_string()]["category"] = json!("buildingpad");
     v.to_string()
 }
@@ -495,8 +498,8 @@ fn two_toposolids_that_excavate_each_other_are_cut_and_a_deleted_excavator_leave
 #[test]
 fn the_survey_point_and_project_base_point_are_hidden_unless_a_view_shows_them() {
     let mut s = Session::new();
-    let r = run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
-    let sp: Id = r["survey"]["id"].as_u64().unwrap();
+    run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
+    let sp: Id = crate::coordinates::Point::Survey.id(&s.model).unwrap();
     let level = s.model.levels()[0].0;
     assert!(!crate::graphics::Look::of(&s.model, level).shows(sp), "hidden, as Revit's");
     run(&mut s, "graphics", json!({"view": level, "show": ["surveypoint"]}));

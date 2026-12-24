@@ -98,9 +98,9 @@ fn the_wall_solids_round_a_void_are_its_own_shape_in_3d() {
     let mut s = Session::new();
     arched(&mut s);
     let (wall, _) = wall_with(&mut s, 200.0, "Arched");
-    let solids = crate::view3d::solids(&s.model);
+    let solids = crate::solids::solids(&s.model);
     let mine: Vec<_> = solids.iter().filter(|x| x.owner() == wall).collect();
-    assert!(mine.iter().any(|x| matches!(x, crate::view3d::Solid::Mesh { cut: true, .. })), "cut by the void, a mesh a section cuts");
+    assert!(mine.iter().any(|x| matches!(x, crate::solids::Solid::Mesh { cut: true, .. })), "cut by the void, a mesh a section cuts");
     // Up through the wall's middle at the haunch: solid to the top; at the arch's crown, open from the sill to the crown.
     let spans = |x: f64| {
         // A little off the void's corners and the wall's middle, so no ray runs down an edge.
@@ -108,7 +108,7 @@ fn the_wall_solids_round_a_void_are_its_own_shape_in_3d() {
         let mut zs: Vec<(f64, f64)> = Vec::new();
         for solid in &mine {
             let tris = match solid {
-                crate::view3d::Solid::Mesh { tris, .. } => tris.clone(),
+                crate::solids::Solid::Mesh { tris, .. } => tris.clone(),
                 _ => continue,
             };
             let mut hits: Vec<f64> = tris
@@ -243,8 +243,8 @@ fn a_family_with_no_void_of_its_own_still_cuts_the_rectangle() {
         let at = wall_filled_at(&mut s, wall, 10.0);
         assert!(!at(2450.0, 2350.0) && !at(3000.0, 1500.0), "{family}: the rectangle");
         assert!(at(2350.0, 1500.0) && at(3000.0, 2450.0), "{family}: wall round it");
-        let solids = crate::view3d::solids(&s.model);
-        assert!(solids.iter().filter(|x| x.owner() == wall).all(|x| matches!(x, crate::view3d::Solid::Prism { .. })), "{family}");
+        let solids = crate::solids::solids(&s.model);
+        assert!(solids.iter().filter(|x| x.owner() == wall).all(|x| matches!(x, crate::solids::Solid::Prism { .. })), "{family}");
         let items = opening_items(&ifc(&mut s));
         assert_eq!(items, ["IFCEXTRUDEDAREASOLID"], "{family}: {items:?}");
     }
@@ -282,8 +282,8 @@ fn a_compound_walls_layers_follow_the_void_in_3d_and_section() {
     assert!(layers > 1);
     // Each layer of the pieces the void cuts its own mesh, in its own material's colour (the wall, all one straight piece,
     // is all cut).
-    let shaded = crate::view3d::shaded(&s.model);
-    let cut: Vec<_> = shaded.iter().filter(|x| x.owner() == wall && matches!(x, crate::view3d::Solid::Mesh { .. })).collect();
+    let shaded = crate::solids::shaded(&s.model);
+    let cut: Vec<_> = shaded.iter().filter(|x| x.owner() == wall && matches!(x, crate::solids::Solid::Mesh { .. })).collect();
     let colours: std::collections::BTreeSet<_> = cut.iter().map(|x| (x.color().0, x.color().1, x.color().2)).collect();
     let materials: std::collections::BTreeSet<_> =
         s.model.type_layers("wall", "Exterior - 300mm").iter().filter(|l| l.thickness > 0.0).map(|l| l.material.clone()).collect();

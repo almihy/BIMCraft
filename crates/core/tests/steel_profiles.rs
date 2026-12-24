@@ -156,7 +156,7 @@ mod native_versions {
         assert_eq!(reopened.elements, steel.model.elements);
         // The same pre-lenient version gate must continue to reject future geometry formats.
         let mut future = encoded;
-        future["format"] = json!(bimcraft_core::model::FORMAT + 1);
+        future["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
         let error = Model::read(&serde_json::to_string(&future).unwrap()).unwrap_err();
         assert!(error.contains("saved by a newer BIMCraft"), "{error}");
     }

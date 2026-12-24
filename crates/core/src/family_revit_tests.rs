@@ -77,7 +77,7 @@ fn a_family_file_brings_its_materials_and_says_where_it_came_from() {
         (src.library.as_deref(), src.version, src.app.as_deref(), src.file.as_deref()),
         (Some("fam_123"), Some(3), Some("BIMCraft sample"), Some("Sample Two-Type Flush Door.rfa"))
     );
-    assert_eq!((f.host, f.flips.hand, f.flips.facing, f.subcategories.len()), (crate::family::Host::Wall, true, false, 4));
+    assert_eq!((f.host, f.flips.hand, f.flips.facing, f.subcategories.len()), (crate::family::HostedBy::Wall, true, false, 4));
     // The list and the read both say it.
     let list = run(&mut s, "family", json!({}));
     let mine = list["families"].as_array().unwrap().iter().find(|x| x["name"] == NAME).cloned().unwrap();
@@ -215,7 +215,7 @@ fn views_draw_a_form_at_the_detail_levels_and_directions_it_says() {
     assert_eq!(fine - drawn(&s, view3d), 12, "the handle, at Medium and Fine only");
     // A form kept from side views is drawn looking at the door's face, not along the wall.
     let mut f = s.model.families[NAME].clone();
-    f.forms[5].show = Some(crate::family::Show { side: false, ..Default::default() });
+    f.forms[5].visibility = Some(crate::family::Visibility { left_right: false, ..Default::default() });
     let forms = serde_json::to_value(&f.forms).unwrap();
     run(&mut s, "family", json!({"name": NAME, "forms": forms}));
     let scene = crate::view3d::Scene::new(&s.model);
@@ -252,44 +252,35 @@ fn duplicating_a_type_keeps_its_forms_and_renaming_or_deleting_one_follows() {
 }
 
 #[test]
-fn a_project_using_the_new_fields_is_written_as_23_and_one_without_as_before() {
-    use crate::model::{Model, PREVIOUS_FORMAT, TYPES_FORMAT as FORMAT};
+fn a_project_using_the_new_fields_reads_back_and_a_newer_file_is_refused() {
+    use crate::model::Model;
     let mut s = Session::new();
-    let format = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].clone();
-    assert_eq!(format(&s), json!(PREVIOUS_FORMAT));
-    // Where it came from and its flip controls an older build leaves out: no new format for them.
+    // Where it came from and its flip controls.
     run(
         &mut s,
         "family",
         json!({"name": "Plain", "types": {"A": {}}, "source": {"app": "Revit 2025"}, "flips": {"hand": false},
         "forms": [{"profile": [[0, 0], [100, 0], [100, 100]], "to": 100}]}),
     );
-    assert_eq!(format(&s), json!(PREVIOUS_FORMAT));
     let door = door(&mut s, "900 x 2100");
-    // The sample's subcategories carry colours, which the project draws them in: a style an older build refuses.
-    assert_eq!(format(&s), json!(crate::model::STYLES_FORMAT));
-    s.model_mut().subcategory_styles.clear();
-    assert_eq!(format(&s), json!(FORMAT));
-    assert_eq!(FORMAT, 23, "a family from Revit that is no more than its result per type");
     // Read back, it is as it was.
     let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.families[NAME], s.model.families[NAME]);
     assert_eq!(m.families["Plain"].source, s.model.families["Plain"].source);
     assert_eq!(m.opening_local(&m.elements[&door]).unwrap().0.len(), 5);
-    // A build that reads up to 22 refuses it rather than drawing both leaves at once.
+    // A newer file is refused.
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    v["format"] = json!(crate::model::FORMAT + 1);
+    v["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
     assert!(Model::read(&v.to_string()).unwrap_err().contains("newer"));
 }
 
-/// The formats after PDF layers (21): a template that chose not to control Imported Categories keeps that through a file of
-/// 22, 23 or 24, which can name the group; only a file older than 21 has it given back where it is implied.
+/// A template that chose not to control Imported Categories keeps that through a file; only a file older than 21 has it given
+/// back where it is implied.
 #[test]
-fn a_file_of_a_family_format_keeps_a_templates_imported_categories_as_it_was() {
+fn a_file_keeps_a_templates_imported_categories_as_it_was() {
     use crate::graphics::Group;
-    use crate::model::{FORMAT, Model, PARAMETRIC_FORMAT, PDF_FORMAT, TYPES_FORMAT};
-    assert_eq!((PDF_FORMAT, TYPES_FORMAT, PARAMETRIC_FORMAT, FORMAT), (21, 23, 24, 33));
+    use crate::model::Model;
     let mut s = Session::new();
     door(&mut s, "900 x 2100");
     let level = s.model.guid(s.model.levels()[0].0).to_string();
@@ -300,16 +291,15 @@ fn a_file_of_a_family_format_keeps_a_templates_imported_categories_as_it_was() {
     assert_eq!(wanted.len() + 1, all.len(), "{all:?}");
     run(&mut s, "template", json!({"name": "No Imports", "controls": wanted}));
     assert!(!s.model.view_templates["No Imports"].controls.contains(&Group::Imports));
-    // (Without the styles the project drew the sample's subcategory colours in, which are a file of 25's.)
-    s.model_mut().subcategory_styles.clear();
     let text = s.model.to_json().unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["format"], json!(TYPES_FORMAT));
     let (m, left_out) = Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert!(!m.view_templates["No Imports"].controls.contains(&Group::Imports), "a file of 23 says what it controls");
-    // A file of 20, written the same, has it back.
+    assert!(!m.view_templates["No Imports"].controls.contains(&Group::Imports), "a file says what it controls");
+    // A file of 20, written the same, has it back: one of ours, which held no family with planes.
     let mut v: Value = serde_json::from_str(&text).unwrap();
-    v["format"] = json!(20);
+    crate::model_tests::graphics_testing::as_format(&mut v, 20);
+    v.as_object_mut().unwrap().remove("families");
+    v["elements"].as_object_mut().unwrap().retain(|_, e| e["category"] != "door");
     let (m, _) = Model::read(&v.to_string()).unwrap();
     assert!(m.view_templates["No Imports"].controls.contains(&Group::Imports), "implied where a file of 20 can't say");
 }

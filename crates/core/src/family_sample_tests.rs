@@ -148,21 +148,32 @@ fn an_l_shaped_desk_matches_only_the_right_way_round() {
 }
 
 /// The real exported samples, where a folder of them is given (`BIMCRAFT_FAMILY_SAMPLES`; they are Autodesk's and are never
-/// kept here): each family's types match Revit's result as recorded, so a change that makes one match or fail says so.
+/// kept here): each family's types match Revit's result as recorded, so a change that makes one match or fail says so. Run
+/// by name with `--ignored`, it fails without the folder or with any of its files missing.
 #[test]
+#[ignore = "needs a folder of the exported samples, named by BIMCRAFT_FAMILY_SAMPLES"]
 fn the_exported_samples_match_as_recorded() {
-    let Ok(dir) = std::env::var("BIMCRAFT_FAMILY_SAMPLES") else { return };
     let expected: Value = serde_json::from_str(include_str!("../testdata/families/sample-matches.json")).unwrap();
+    let families = expected["families"].as_object().unwrap();
+    let names = |of: &[&String]| of.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ");
+    let dir = std::env::var("BIMCRAFT_FAMILY_SAMPLES").unwrap_or_else(|e| {
+        panic!("BIMCRAFT_FAMILY_SAMPLES ({e}) names no folder; it must hold: {}", names(&families.keys().collect::<Vec<_>>()))
+    });
+    let dir = std::path::Path::new(&dir);
+    let missing: Vec<&String> = families.keys().filter(|file| !dir.join(file).is_file()).collect();
+    assert!(missing.is_empty(), "{} of {} samples missing: {}", missing.len(), families.len(), names(&missing));
     let mut differ = Vec::new();
     let mut matched_families = 0;
-    for (file, want) in expected["families"].as_object().unwrap() {
-        let path = std::path::Path::new(&dir).join(file);
+    let mut read = 0;
+    for (file, want) in families {
+        let path = dir.join(file);
         let mut s = Session::new();
         let got = match s.execute("family", &json!({"path": path.to_string_lossy()})) {
             Ok(r) => {
                 let check = r["check"].as_object().cloned().unwrap_or_default();
                 let n = check.values().filter(|c| c["matched"] == true).count();
                 matched_families += usize::from(r["editable"]["ok"] == true);
+                read += 1;
                 json!({"editable": r["editable"]["ok"] == true, "matched": n, "types": check.len()})
             }
             Err(e) => json!({"error": e.lines().next().unwrap_or_default()}),
@@ -172,6 +183,7 @@ fn the_exported_samples_match_as_recorded() {
             differ.push(format!("{file}: recorded {mine}, now {got}"));
         }
     }
+    println!("{read} of {} samples read", families.len());
     assert!(differ.is_empty(), "{}", differ.join("\n"));
     assert_eq!(json!(matched_families), expected["editable"], "families that match Revit's result in every type");
 }

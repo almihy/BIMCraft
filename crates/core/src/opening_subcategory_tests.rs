@@ -50,19 +50,19 @@ fn ink_in(pm: &tiny_skia::Pixmap, lo: P2, hi: P2) -> usize {
     (x0..=x1).flat_map(|x| (y0..=y1).map(move |y| (x, y))).filter(|&(x, y)| pm.pixel(x, y).is_some_and(|c| c.red() < 200)).count()
 }
 
-/// The middle of the longest mark the opening draws in its subcategory `key`: a point on its swing.
-fn on_swing(s: &Session, id: Id, key: &str) -> P2 {
+/// The middle of the longest mark the opening draws in its family's subcategory `name`: a point on its swing.
+fn on_swing(s: &Session, id: Id, name: &str) -> P2 {
     let e = &s.model.elements[&id];
     let marks = s.model.opening_marks(e);
     let line = marks
         .iter()
-        .filter(|(_, sub)| *sub == Some(key))
+        .filter(|(_, sub)| sub.as_deref() == Some(name))
         .filter_map(|(m, _)| match m {
             crate::family::Mark::Line(pts) => Some(pts.clone()),
             _ => None,
         })
         .max_by_key(|pts| pts.len())
-        .unwrap_or_else(|| panic!("no mark of {key}: {marks:?}"));
+        .unwrap_or_else(|| panic!("no mark of {name}: {marks:?}"));
     line[line.len() / 2]
 }
 
@@ -92,7 +92,7 @@ fn the_starter_doors_and_windows_draw_their_swings_and_opening_lines_in_opening(
 fn doors_opening_turned_off_takes_the_swing_away_and_leaves_the_leaf_and_frame() {
     let mut s = Session::new();
     let id = door(&mut s);
-    let swing = on_swing(&s, id, "dooropening");
+    let swing = on_swing(&s, id, "Opening");
     let on = picture(&s);
     assert!(ink_near(&on, swing, 2).0 > 0, "the swing is drawn");
     // The leaf and the frame, where the wall is cut: across the opening, inside the wall's thickness, short of the face the
@@ -149,7 +149,7 @@ fn casement(s: &mut Session) -> Id {
 fn windows_opening_turned_off_takes_the_opening_lines_away_and_leaves_the_frame() {
     let mut s = Session::new();
     let id = casement(&mut s);
-    let swing = on_swing(&s, id, "windowopening");
+    let swing = on_swing(&s, id, "Opening");
     let on = picture(&s);
     assert!(ink_near(&on, swing, 2).0 > 0, "the opening lines are drawn");
     let (lo, hi) = (P2(2400.0, -25.0), P2(3600.0, 100.0));
@@ -185,7 +185,7 @@ fn the_starter_sliding_windows_sash_lines_go_with_windows_opening() {
 fn a_views_override_of_doors_opening_restyles_the_swing_alone() {
     let mut s = Session::new();
     let id = door(&mut s);
-    let swing = on_swing(&s, id, "dooropening");
+    let swing = on_swing(&s, id, "Opening");
     run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"dooropening": {"projection": {"color": [220, 0, 0], "weight": 8}}}}));
     let pm = picture(&s);
     assert!(ink_near(&pm, swing, 2).1 > 0, "the swing is red");
@@ -233,7 +233,7 @@ fn a_views_override_of_doors_opening_restyles_the_swing_alone() {
 fn object_styles_give_doors_opening_its_own_pen_which_starts_as_the_doors() {
     let mut s = Session::new();
     let id = door(&mut s);
-    let swing = on_swing(&s, id, "dooropening");
+    let swing = on_swing(&s, id, "Opening");
     let r = run(&mut s, "object_styles", json!({}));
     let row = |r: &Value, key: &str| r["categories"].as_array().unwrap().iter().find(|c| c["category"] == key).cloned();
     let door_row = row(&r, "door").unwrap();

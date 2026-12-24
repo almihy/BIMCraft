@@ -298,7 +298,7 @@ mod tests {
         let (model, left) = Model::read(&native.to_string()).unwrap();
         assert_eq!(left, [format!("/elements/{id}/future_field")]);
         assert_eq!(model.guid(id), s.model.guid(id));
-        native["format"] = json!(bimcraft_core::model::FORMAT + 1);
+        native["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
         assert!(Model::read(&native.to_string()).unwrap_err().contains("newer BIMCraft"));
     }
 

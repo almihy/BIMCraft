@@ -165,12 +165,11 @@ fn a_hostile_subcategory_weight_is_refused_by_the_family_command() {
     assert!(!s.model.families.contains_key("Sample Block") && s.model.subcategory_styles.is_empty());
 }
 
-/// What a build that reads up to 24 refuses as a field it doesn't know (the project's `subcategory_styles`, a family's
-/// `cuts_measured` and `line_patterns`, a subcategory's pens and pattern) is written as 25, each alone, and the file reads back.
+/// Each of the project's `subcategory_styles`, a family's `cuts_measured` and `line_patterns`, a subcategory's pens and pattern,
+/// alone, reads back.
 #[test]
-fn each_new_field_alone_is_written_as_25_and_a_subcategory_style_outlives_its_family() {
-    use crate::model::{Model, PREVIOUS_FORMAT, STYLES_FORMAT};
-    assert_eq!(STYLES_FORMAT, 25);
+fn each_new_field_alone_reads_back_and_a_subcategory_style_outlives_its_family() {
+    use crate::model::Model;
     let block = |extra: Value| {
         let mut f = json!({"name": "Sample Block", "category": "furniture", "types": {"A": {}},
             "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]});
@@ -179,34 +178,33 @@ fn each_new_field_alone_is_written_as_25_and_a_subcategory_style_outlives_its_fa
         }
         f
     };
-    let format = |s: &Session| {
-        let json = s.model.to_json().unwrap();
-        let (m, left_out) = Model::read(&json).unwrap();
+    let read_back = |s: &Session| {
+        let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert_eq!(m.subcategory_styles, s.model.subcategory_styles);
-        serde_json::from_str::<Value>(&json).unwrap()["format"].as_u64().unwrap_or_default()
     };
     let only = |extra: Value| {
         let mut s = Session::new();
         run(&mut s, "family", block(extra));
-        (format(&s), s)
+        read_back(&s);
+        s
     };
-    assert_eq!(only(json!({})).0, u64::from(PREVIOUS_FORMAT), "the same family with none of them");
+    only(json!({}));
     // A subcategory that has only a colour: what the project's Object Styles take.
-    let (f, mut s) = only(json!({"subcategories": [{"name": "Edge", "color": [200, 0, 0]}]}));
-    assert_eq!((f, s.model.subcategory_styles.len()), (25, 1), "a colour the project draws it in");
-    // The family deleted, what the project drew it in stays, and so does the format.
+    let mut s = only(json!({"subcategories": [{"name": "Edge", "color": [200, 0, 0]}]}));
+    assert_eq!(s.model.subcategory_styles.len(), 1, "a colour the project draws it in");
+    // The family deleted, what the project drew it in stays.
     run(&mut s, "family", json!({"name": "Sample Block", "delete": true}));
     assert!(!s.model.families.contains_key("Sample Block") && s.model.subcategory_styles.len() == 1);
-    assert_eq!(format(&s), 25, "a style outlives its family");
+    read_back(&s);
     // A family's line patterns, its void cuts' having been measured, and a subcategory's pen, each alone.
-    assert_eq!(only(json!({"line_patterns": {"Sample Dash": [{"dash": 3.0}, {"space": 1.5}]}})).0, 25);
-    assert_eq!(only(json!({"cuts_measured": true})).0, 25);
+    only(json!({"line_patterns": {"Sample Dash": [{"dash": 3.0}, {"space": 1.5}]}}));
+    only(json!({"cuts_measured": true}));
     // Revit's Enable Cutting in Views, which a furniture family has off unless it says (a family without it writes nothing).
-    let (f, s) = only(json!({"cut_in_views": true}));
-    assert!(f == 25 && s.model.families["Sample Block"].cut_in_views);
-    assert!(!only(json!({})).1.model.families["Sample Block"].cut_in_views);
-    assert_eq!(only(json!({"subcategories": [{"name": "Edge", "cut": 3}]})).0, 25);
+    let s = only(json!({"cut_in_views": true}));
+    assert!(s.model.families["Sample Block"].cut_in_views);
+    assert!(!only(json!({})).model.families["Sample Block"].cut_in_views);
+    only(json!({"subcategories": [{"name": "Edge", "cut": 3}]}));
 }
 
 #[test]
@@ -245,7 +243,7 @@ fn a_region_whose_levels_were_read_keeps_them_and_one_whose_levels_were_not_lear
     let f = &s.model.families["Sample Sill"];
     let masks: Vec<_> = f.symbols.iter().filter(|y| !y.snapshot).collect();
     assert_eq!(masks.len(), 3, "{masks:?}");
-    let levels = |i: usize| masks[i].show.map(|l| (l.coarse, l.medium, l.fine));
+    let levels = |i: usize| masks[i].visibility.map(|l| (l.coarse, l.medium, l.fine));
     assert_eq!(levels(0), Some((false, true, true)), "not read: learnt from Revit's plan");
     assert_eq!(levels(1), Some((true, true, true)), "read: kept, whatever Revit's plan draws");
     assert_eq!(levels(2), Some((false, true, true)), "read: Medium and Fine");

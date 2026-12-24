@@ -163,7 +163,9 @@ fn an_old_masterplan_ramp_and_parking_become_a_ramp_and_parking_spaces() {
         json!({"control": [[40000, 0], [70000, 0], [70000, 30000], [40000, 30000]], "removed": [[41250, 2500]]}),
     ));
     let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    v["format"] = json!(26);
+    // A file of 26 of ours: none of its families held planes, and what it needs of them is loaded as it is read.
+    crate::model_tests::graphics_testing::as_format(&mut v, 26);
+    v.as_object_mut().unwrap().remove("families");
     // A car park of 26 kept its layout in a blob.
     v["elements"][park.to_string()]["layout"] = json!({"pieces": [], "result": {"stalls": 3}});
     let (m, left_out) = Model::read(&v.to_string()).unwrap_or_else(|e| panic!("{e}"));
@@ -254,8 +256,8 @@ fn every_parking_space_type_reads_and_draws() {
     assert_eq!(f.types.keys().cloned().collect::<Vec<_>>(), ["Accessible", "EV", "Motorcycle", "Standard"]);
     for t in f.types.keys() {
         let v = f.values(t, &Default::default()).unwrap();
-        f.all_marks(t, &v).unwrap_or_else(|e| panic!("{t}: {e}"));
-        f.pieces(t, &v).unwrap_or_else(|e| panic!("{t}: {e}"));
+        f.marks(&v).unwrap_or_else(|e| panic!("{t}: {e}"));
+        f.pieces(&v).unwrap_or_else(|e| panic!("{t}: {e}"));
     }
     // An angled bay is a parallelogram whose outline the generator's matches.
     let ring = crate::carpark::bay_ring(P2(0.0, 0.0), 0.0, false, 2500.0, 5000.0, 60.0);
@@ -397,18 +399,13 @@ fn the_survey_point_and_project_base_point_cant_be_deleted() {
     let mut s = Session::new();
     let r = run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
     let _ = r;
-    let points: Vec<Id> = s
-        .model
-        .elements
-        .iter()
-        .filter(|(_, e)| matches!(e, Element::SurveyPoint(_) | Element::ProjectBasePoint(_)))
-        .map(|(id, _)| *id)
-        .collect();
+    let points: Vec<Id> =
+        [crate::coordinates::Point::Base, crate::coordinates::Point::Survey].iter().filter_map(|p| p.id(&s.model)).collect();
     assert!(!points.is_empty());
     for p in points {
         let e = s.execute("delete", &json!({"ids": [p]})).unwrap_err();
         assert!(e.contains("can't be deleted"), "{e}");
-        assert!(s.model.elements.get(p).is_some());
+        assert!(crate::coordinates::Point::of(&s.model, p).is_some());
     }
 }
 
@@ -426,17 +423,21 @@ fn the_sites_elements_take_project_parameters_as_revit_allows() {
     let pl = id(&run(&mut s, "property_line", json!({"points": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]]})));
     let sd = id(&run(&mut s, "sub_division", json!({"boundary": [[1000, 1000], [5000, 1000], [5000, 5000]]})));
     run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
-    let sp = s.model.survey_point().unwrap().0;
-    for e in [t, pl, sd, sp] {
+    // The survey point is no element: its values are kept with the coordinates.
+    let sp = crate::coordinates::Point::Survey.id(&s.model).unwrap();
+    for e in [t, pl, sd] {
         run(&mut s, "modify", json!({"id": e, "params": {"Plot Source": "survey 2026"}}));
         assert_eq!(s.model.elements.get(e).and_then(|e| e.params()).and_then(|p| p.get("Plot Source")), Some(&json!("survey 2026")));
     }
+    run(&mut s, "modify", json!({"id": sp, "params": {"Plot Source": "survey 2026"}}));
+    assert_eq!(s.model.coordinates.survey_params.get("Plot Source"), Some(&json!("survey 2026")));
     // A text parameter holds a long value, as Revit's does: the cadastre's parcels as JSON on the property line.
     let parcels = json!([{"id": "P-1", "ring": (0..400).map(|i| [i * 10, i * 7]).collect::<Vec<_>>()}]).to_string();
     assert!(parcels.len() > 4000);
     run(&mut s, "modify", json!({"id": pl, "params": {"Plot Source": parcels}}));
     let read = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
     assert_eq!(read.elements.get(pl).and_then(|e| e.params()).and_then(|p| p.get("Plot Source")), Some(&json!(parcels)));
+    assert_eq!(read.coordinates.survey_params.get("Plot Source"), Some(&json!("survey 2026")));
 }
 
 #[test]

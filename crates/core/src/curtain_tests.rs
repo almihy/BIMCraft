@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::curtain::{self, Mullion, Panel};
 use crate::engine::Session;
-use crate::model::{CURTAIN_FORMAT, Element, Id};
+use crate::model::{Element, Id};
 
 pub(crate) fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -50,7 +50,7 @@ pub(crate) fn mullions(s: &Session, wall: Id) -> Vec<(Id, Mullion)> {
 fn a_plain_curtain_wall_is_one_panel_of_glass_and_a_basic_wall_has_none() {
     let mut s = Session::new();
     assert!(s.model.types.curtain_panel.is_empty(), "a project that draws no curtain wall holds nothing of them");
-    assert!(s.model.written_format() < CURTAIN_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let basic = wall(&mut s, json!({"points": [[0, 5000], [6000, 5000]]}));
     assert!(panels(&s, basic).is_empty());
     // The starter type is made when first drawn with.
@@ -61,7 +61,7 @@ fn a_plain_curtain_wall_is_one_panel_of_glass_and_a_basic_wall_has_none() {
     assert_eq!(ps[0].1.span, [0.0, 6000.0, 0.0, 3000.0]);
     assert_eq!(ps[0].1.type_name, "Glazed");
     assert!(mullions(&s, w).is_empty());
-    assert_eq!(s.model.written_format(), CURTAIN_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // It has no solid of its own; its panel has one.
     assert!(crate::walls::prisms(&s.model, w, true).is_empty());
     assert!(!crate::solids::solids_in(&s.model, &[(ps[0].0, s.model.elements.get(ps[0].0).unwrap())], None).is_empty());

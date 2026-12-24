@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(back.types.door["Legacy"].operation, None);
         assert_eq!(back.library, s.model.library);
         assert_eq!(back.elements, s.model.elements);
-        file["format"] = json!(bimcraft_core::model::FORMAT + 1);
+        file["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
         assert!(Model::read(&file.to_string()).unwrap_err().contains("newer BIMCraft"));
     }
 

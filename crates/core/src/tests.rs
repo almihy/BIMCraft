@@ -2116,7 +2116,7 @@ fn a_new_project_comes_with_a_library_of_families() {
     for family in ["Table", "Chair"] {
         let f = &m.families[family];
         for t in f.types.keys() {
-            let pieces = f.pieces(t, &f.values(t, &Default::default()).unwrap()).unwrap();
+            let pieces = f.pieces(&f.values(t, &Default::default()).unwrap()).unwrap();
             let (lo, hi) = pieces[0].outline.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
                 (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
             });
@@ -6766,7 +6766,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     assert!(hidden.elements.contains_key(&t.model.guid(walls[1])));
     // A newer file says so.
     let mut newer = serde_json::to_value(&*s.model).unwrap();
-    newer["format"] = json!(crate::model::FORMAT + 1);
+    newer["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
     newer["something_new"] = json!(true);
     std::fs::write(&path, newer.to_string()).unwrap();
     let e = t.execute("open", &json!({"path": path.to_str().unwrap()})).unwrap_err();
@@ -6896,13 +6896,16 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
     let mut file: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(5);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, m.clouds.len(), left_out.len(), m.elements.len()), (FORMAT, 1, 0, s.model.elements.len()));
-    // Written again, it says the oldest format that holds it: no images, and its doors' rooms from their swing, so 19.
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], crate::model::PREVIOUS_FORMAT);
+    assert_eq!(
+        (m.format, m.clouds.len(), left_out.len(), m.elements.len()),
+        (bimcraft_model::convert::MERGED_FORMAT, 1, 0, s.model.elements.len())
+    );
+    // Written again, it says this build's format.
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // A file of 6 (detailing, no CAD drawings) opens as the current format likewise.
     file["format"] = json!(6);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, s.model.elements.len()));
+    assert_eq!((m.format, left_out.len(), m.elements.len()), (bimcraft_model::convert::MERGED_FORMAT, 0, s.model.elements.len()));
 }
 
 #[test]

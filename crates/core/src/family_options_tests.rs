@@ -193,7 +193,7 @@ fn cut_in_views_overrides_the_categorys_rule_in_sections() {
     assert!(!filled(&s, sec, id)(1000.0, 250.0), "a generic model told not to be cut");
     // The 3D scene's solids say the same.
     let cut = |s: &Session| {
-        crate::view3d::solids(&s.model).iter().any(|x| x.owner() == id && matches!(x, crate::view3d::Solid::Mesh { cut: true, .. }))
+        crate::solids::solids(&s.model).iter().any(|x| x.owner() == id && matches!(x, crate::solids::Solid::Mesh { cut: true, .. }))
     };
     assert!(!cut(&s));
     let (s, _, _) = boxed("furniture", json!(true));

@@ -56,7 +56,7 @@ fn imported(bytes: Vec<u8>) -> (Session, Value) {
 
 /// The plan of the lowest level, 400 px a side at 20 mm a pixel round the origin.
 fn plan(s: &Session) -> tiny_skia::Pixmap {
-    let view = crate::prim::View { scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 };
+    let view = crate::prim::View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 };
     let d = crate::render::draw_at(&s.model, s.model.levels()[0].0, view, 1.0);
     tiny_skia::Pixmap::decode_png(&crate::render::png(&d).unwrap()).unwrap()
 }
@@ -303,7 +303,7 @@ fn rooms_hatched_with_one_pattern_are_a_hatch_each_sharing_its_cell_and_drawn_as
     let level = s.model.levels()[0].0;
     let middle = ((35.0 - 420.5) * 100.0, (32.5 - 420.5) * 100.0);
     let shot = |scale: f64| {
-        let view = crate::prim::View { scale, cx: middle.0, cy: middle.1, width: 60, height: 60 };
+        let view = crate::prim::View { angle: 0.0, scale, cx: middle.0, cy: middle.1, width: 60, height: 60 };
         let p = tiny_skia::Pixmap::decode_png(&crate::render::png(&crate::render::draw(&s.model, level, view)).unwrap()).unwrap();
         let light = |c: tiny_skia::PremultipliedColorU8| (u32::from(c.red()) + u32::from(c.green()) + u32::from(c.blue())) / 3;
         // The middle of the view, inside the room either way.
@@ -344,8 +344,11 @@ fn a_gradient_is_drawn_as_a_gradient_axial_or_radial() {
     let t = s.model.image_types.values().next().unwrap();
     let bands = t.lines().unwrap().dxf().entities.iter().filter(|e| matches!(e.shape, crate::dxf::Shape::Fill { shade: true, .. })).count();
     assert!(bands > 50, "{bands} bands");
-    let d =
-        crate::render::draw(&s.model, s.model.levels()[0].0, crate::prim::View { scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 });
+    let d = crate::render::draw(
+        &s.model,
+        s.model.levels()[0].0,
+        crate::prim::View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 },
+    );
     assert!(d.parts.iter().filter(|p| **p == crate::prim::Part::Shade).count() > 50, "drawn as a gradient's");
     // Smooth: along the axial one, each pixel moves by little from the one before.
     let row: Vec<[u8; 3]> = (0..140).map(|i| px(&p, 15.0 + i as f64 * 0.5, 100.0)).collect();
@@ -455,7 +458,7 @@ fn a_purged_page_leaves_no_layers_for_an_older_build_to_trip_on() {
     let g = run(&mut s, "graphics", json!({"view": level}));
     assert_eq!(g["pdf_layers"], json!({}), "the view forgets what it hid of it: {g}");
     let v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], crate::model::PREVIOUS_FORMAT, "nothing in it needs a newer build");
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT, "nothing in it needs a newer build");
     // A view that hides a page's layers needs the build that knows them, whatever else it holds.
     let (mut s, r) = imported(crate::raster::pdf::sample_layered(content, [200.0, 200.0], &[("Walls", false), ("Furniture", false)]));
     let level = s.model.guid(s.model.levels()[0].0).to_string();
@@ -463,7 +466,7 @@ fn a_purged_page_leaves_no_layers_for_an_older_build_to_trip_on() {
     let mut m = (*s.model).clone();
     m.image_types.clear();
     let v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], crate::model::PDF_FORMAT, "pdf_layers needs the format that brought it");
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT, "pdf_layers needs the format that brought it");
 }
 
 #[test]

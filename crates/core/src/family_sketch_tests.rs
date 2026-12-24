@@ -468,7 +468,7 @@ fn a_sketch_snaps_to_the_planes_traces_and_the_other_forms_edges_on_its_plane() 
 
 #[test]
 fn a_form_is_picked_in_3d_where_it_shows_nearest_the_eye() {
-    use crate::family::views::form_at_3d;
+    use bimcraft_render::family_views::form_at_3d;
     let (s, r) = sketched(
         json!([{"sketch": rect(0.0, 0.0, 100.0, 100.0), "to": 100}, {"sketch": rect(0.0, 0.0, 100.0, 100.0), "from": 300, "to": 400}]),
     );

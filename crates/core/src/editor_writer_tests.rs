@@ -101,7 +101,7 @@ fn a_stair_by_its_runs_climbs_them_with_its_landing_between() {
     // its second run 1700 wide
     let ring = l.runs[1].ring(st.width);
     assert!((ring[0].dist(ring[3]) - 1700.0).abs() < 1e-6);
-    assert_eq!(s.model.written_format(), crate::model::STAIR_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // moved, its runs and landing go with it
     run(&mut s, "move", json!({"ids": [id], "by": [1000, 0]}));
     let e = listed(&mut s, id);
@@ -132,10 +132,10 @@ fn a_wall_opening_takes_project_parameter_values() {
     let w = wall(&mut s, json!({"points": [[0, 0], [10000, 0]], "type": "G200", "height": 3000}));
     run(&mut s, "parameter", json!({"name": "Arqiflow id", "kind": "text", "categories": ["wall", "wallopening"]}));
     let o = run(&mut s, "wall_opening", json!({"wall": w, "offset": 3000, "width": 1000, "height": 2440}))["id"].as_u64().unwrap();
-    assert!(s.model.written_format() < crate::model::STAIR_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     run(&mut s, "modify", json!({"id": o, "params": {"Arqiflow id": "o:1"}}));
     assert_eq!(listed(&mut s, o)["params"]["Arqiflow id"], "o:1");
-    assert_eq!(s.model.written_format(), crate::model::STAIR_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn walls_join_by_the_lines_they_were_drawn_on_whatever_line_they_are_put_on_afte
     let (m, left_out) = crate::model::Model::read(&text).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m, *s.model);
-    assert_eq!(s.model.written_format(), crate::model::DRAWN_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
 }
 
 fn ids_of(v: &Value) -> Vec<u64> {
