@@ -6,7 +6,7 @@ the same: `Model::check` (`model.rs`) refuses what would break the model, and a 
 
 ## What is refused and what is warned
 
-Every rule of `Model::check` and `check_changed`, sorted.
+Every rule of `Model::check` and `check_changed`, sorted, and what `Model::check_edits` asks besides.
 
 **Integrity: still a refusal.** A reference to nothing (a level, a host wall, a type, a family, a view, a material, a name); a
 reference by id not resolved to a GUID; a number that is not finite or is out of range (`coord`, `size`, `point`, `line`);
@@ -16,6 +16,11 @@ sketch outline that crosses itself, a column, shaft, mass, ramp or room with no 
 family whose forms do not build, a type whose layers do not add to its thickness); duplicate names that views, sheets,
 grids, levels and links are found by; a door or window with no wall, or of a type the project does not have.
 
+**Asked of a command only** (`Model::check_edits`, `sketch.rs`, after every undoable command but Insert from File; a file
+that already holds one opens): a floor's, ceiling's, roof's or shaft's outline or opening it made or changed is simple; a
+property line's boundary it made or changed crosses itself nowhere; a family's formulas it changed say only names the family
+has. An outline that was as bad before passes a move, copy, rotation or mirror.
+
 **Design judgment: now a warning.** These were refusals (the first three) or were unlisted (the rest).
 
 | Rule | What it says | Was |
@@ -23,6 +28,7 @@ grids, levels and links are found by; a door or window with no wall, or of a typ
 | `openings_overlap` | doors or windows that overlap in plan and in height in one wall | refused |
 | `opening_past_wall` | a door or window wider than its wall's run, or reaching past its start or end | refused |
 | `opening_outside_height` | a sill under the wall's base, or at or over its top (nothing of it in the wall) | refused |
+| `stair_top_under_foot` | a stair by its runs whose top is at or under its foot (a level or the stair moved) | silent |
 | `walls_overlap` | straight walls side by side whose bodies overlap along their length, and share a height (not walls that never stand together: options of one set; phases are ignored, as Revit's are, so a demolished wall and its replacement in one place still warn) | silent |
 | `identical_instances` | walls, columns, structural columns, footings or components that are the same in the same place (a group is one warning). Elements in different options of one design option set are no twins; a main-model element and an option's are, as are options of two sets; so a group of one in option A, one in option B and one in the main model is two warnings (A with the main one, B with the main one), one for each maximal set that can stand together. Phases are ignored, as Revit's are | silent |
 | `wall_off_axis` | a straight wall or a grid more than 0.0001 and up to 1 degree off an axis (a note) | silent |
@@ -30,6 +36,11 @@ grids, levels and links are found by; a door or window with no wall, or of a typ
 | `room_redundant` | a room in the space an earlier room has | `inspect` |
 | `device_no_connector` | a family of lighting, outlets or switches in use with no connector, counted as a load of zero | `inspect` |
 | `duplicate_type_mark` | types of one category (a door family's and the project's door types count as one) that share a non-empty Type Mark; about the types, by their library GUIDs, so `elements` is empty and Show has nothing to select | silent |
+| `property_line_crosses` | a property line whose boundary crosses itself or lies along itself (a command that makes one so is refused; a file may hold one) | silent |
+| `family_fault` | a family with a fault that a change to it would be refused for; about the family, by its library GUID, so Show has nothing to select | silent |
+| `component_off_face` | a component hosted on a face that no longer reaches it | silent |
+| `circuit_no_devices` | a circuit with no devices, a spare (a note) | `inspect` |
+| `circuit_over_wire` | a circuit's breaker rated over what its hot wire carries | `inspect` |
 
 A head that rises past the wall's top is no warning: Revit lets it, and the wall is notched.
 

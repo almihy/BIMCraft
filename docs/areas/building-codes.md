@@ -11,10 +11,10 @@ category a code comes to cover, not only stairs.
 
 ## Where it lives
 
-- `crates/core/src/codes.rs`: the codes (`BuildingCode`), their rules (`StairRules`, one struct a category), the rules an
+- `crates/model/src/codes.rs`: the codes (`BuildingCode`), their rules (`StairRules`, one struct a category), the rules an
   element is held to (`limits`, `limits_of`: the project's, with what its type sets in their place), the findings
   (`Finding`, `stair_findings`) and the solver (`solve`, `Locks`, `Proposal`).
-- `crates/core/data/building-codes.json`: the codes BIMCraft ships (generic, NBR 9050 and NBR 9077, IBC, DIN, Japan). Each rule
+- `crates/model/data/building-codes.json`: the codes BIMCraft ships (generic, NBR 9050 and NBR 9077, IBC, DIN, Japan). Each rule
   names its `source` (the document, its edition and its item); `checked` says who checked the numbers against the text and
   where that is written. The NBR entries are checked; the rest were typed from memory and say so. Where a code gives no
   number, the entry holds a forgiving one and says why.

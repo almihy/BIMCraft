@@ -16,7 +16,7 @@ reaches every front end.
   `Ctx::cancelled` between sources, pages and long writers' steps and tells `Ctx::progress` where it is. Each file is
   written whole or not at all (`write_file`: a temporary file beside it, then renamed, with the user's umask). A source that
   fails is reported, and the rest go on.
-- **Pages** (`page.rs`). `PageSetup` holds the following:
+- **Pages** (`crates/model/src/export/page.rs`). `PageSetup` holds the following:
   - paper (named, its own size, or the drawing's);
   - orientation;
   - margin;
@@ -34,7 +34,7 @@ reaches every front end.
 
   `layout` lays a drawing on as many pages as it needs, and `Paged::place` is where a page puts it. The writers and the
   desktop's preview both use these two, so the preview is what the file holds.
-- **File names** (`naming.rs`): templates with tokens (`{SheetNumber} - {SheetName}`, `{ViewName}`, `{Level}`, `{Scale}`,
+- **File names** (`crates/model/src/export/naming.rs`): templates with tokens (`{SheetNumber} - {SheetName}`, `{ViewName}`, `{Level}`, `{Scale}`,
   `{Format}`, `{Date}` and others: `ModelTokens::NAMES`). A `/` makes folders. Names are made safe for every system, and a
   file already there is numbered unless `overwrite` is set. Beside the built-in tokens, Project Information answers by
   the names Revit gives its fields (`{Project Number}`, `{Client Name}`, `{Project Status}`…) and every project parameter
@@ -93,7 +93,7 @@ ezdxf's audit, IFC4.3 and IFC2x3 with IfcOpenShell (CI validates `coverage-4x3.i
   an id and a GUID; it holds its views by GUID, and a view deleted leaves every set it was in (the engine prunes them after
   each command). `export` with `print_set` writes its views, one PDF of them all at `path`.
 
-- **Publishing sets** (`publish.rs`, the `publish_set` and `publish` commands) are the Publisher's presets, ProSheets'
+- **Publishing sets** (the types in `crates/model/src/publish.rs`; the `publish_set` and `publish` commands, `publish.rs` in the core) are the Publisher's presets, ProSheets'
   profiles laid out as Archicad's publisher sets: a named set (a library entry, `Kind::PublishSet`,
   `Model::publish_sets`) with a destination folder, an overwrite flag and folders; a folder holds print sets, each with
   the format it is written as, its file name template, one combined file's name (PDF) and the format's `Options`. A

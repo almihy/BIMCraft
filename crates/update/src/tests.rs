@@ -330,9 +330,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
     assert!(sha256_file(Path::new("/no/such/file")).is_err());
 }
 
-/// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
-/// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
+/// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the updater,
+/// the one crate built that reaches the network by HTTPS (the assistant, kept and not built, may name them too), and the updater,
+/// the assistant and Co-Work's transport are dependencies of the desktop (`apps/bimcraft`, which attaches them, and
+/// `crates/ui-egui`, which draws them) and of nothing else.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
     let desktop = ["apps/bimcraft/", "crates/ui-egui/"];
@@ -341,7 +342,7 @@ fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     for (path, text) in manifests {
         for dep in ["ureq", "rustls", "reqwest", "hyper"] {
             if depends(text, dep) && !owners.iter().any(|o| path.starts_with(o)) {
-                bad.push(format!("{path} depends on {dep}: only the updater and the assistant reach the network"));
+                bad.push(format!("{path} depends on {dep}: only the updater reaches the network"));
             }
         }
         for dep in ["bimcraft-update", "bimcraft-assistant", "bimcraft-cowork"] {

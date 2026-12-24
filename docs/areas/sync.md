@@ -1,7 +1,7 @@
 # Editing together (sync)
 
 How copies of one project (two people's pages, the server's copy for the agent) tell each other what changed. Code:
-`crates/core/src/sync.rs` (changes, merging, undo history) and `sync_settings.rs` (the settings entry by entry); tests in
+`crates/core/src/sync.rs` (changes, merging, undo history) and `crates/model/src/sync_settings.rs` (the settings entry by entry); tests in
 `sync_tests.rs` and `sync_settings_tests.rs`. The transport (a shared Yjs document per project) is Arqiflow's.
 
 ## What travels
