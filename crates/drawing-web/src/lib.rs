@@ -19,8 +19,11 @@ use cadcraft_index::{Opened, Query, Shape};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
+mod clean;
 mod convert;
 pub use convert::{dwg_of, dxf_of};
+mod join;
+pub use join::Joiner;
 
 fn err(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
@@ -30,6 +33,8 @@ fn err(e: impl std::fmt::Display) -> JsError {
 #[wasm_bindgen]
 pub struct Drawing {
     o: Opened,
+    /// What the reader's instruments measure of it, once, when the first of them is asked (src/clean.rs).
+    measured: std::sync::OnceLock<clean::Measured>,
 }
 
 /// A file read and indexed: the drawing packed, and its summary (JSON).
@@ -46,6 +51,13 @@ pub struct Picture {
     pub about: String,
 }
 
+/// A part of the drawing written as a DWG: its bytes, and what it holds (JSON: items, kinds, layers, extents).
+#[wasm_bindgen(getter_with_clone)]
+pub struct Extracted {
+    pub bytes: Vec<u8>,
+    pub about: String,
+}
+
 /// A font file given by the host (the firm's, the computer's, or a stand-in from Arqiflow's package), registered under
 /// its file name for every drawing drawn after: "shx" or "outline", or why it was refused. The fonts a drawing's styles
 /// name and lack are [`Drawing::fonts_missing`]; Arqiflow's runner finds them as the Files viewer does.
@@ -56,6 +68,13 @@ pub fn add_font(name: &str, bytes: &[u8]) -> Result<String, JsError> {
         Ok(cadcraft_index::given::Added::Outline) => Ok("outline".into()),
         Err(e) => Err(JsError::new(&e)),
     }
+}
+
+/// Which reader this is (cadcraft-index's READER): raised whenever it reads more of a file or otherwise, so that an index
+/// an older one made is made again (Arqiflow's engine.json `drawing_reader`, written from this by its build).
+#[wasm_bindgen]
+pub fn reader_version() -> u32 {
+    cadcraft_index::READER
 }
 
 /// Whether a font a text style names is here (given, or built in).
@@ -80,7 +99,7 @@ impl Drawing {
     /// The drawing an index's `pack` holds, open.
     #[wasm_bindgen(constructor)]
     pub fn open(pack: &[u8]) -> Result<Drawing, JsError> {
-        Ok(Drawing { o: Opened::unpack(pack).map_err(err)? })
+        Ok(Drawing { o: Opened::unpack(pack).map_err(err)?, measured: Default::default() })
     }
 
     /// What it holds, in short (JSON).
@@ -108,6 +127,59 @@ impl Drawing {
     pub fn outlines(&self, params: &str) -> Result<String, JsError> {
         let p: Value = if params.trim().is_empty() { json!({}) } else { serde_json::from_str(params).map_err(err)? };
         found_outlines(&self.o, &p).map(|v| v.to_string()).map_err(err)
+    }
+
+    /// What a rule selects, counted (JSON params, a rule: layers?, kinds?, blocks?, box?, min_size?, max_size?, handles?,
+    /// colors?, linetypes?; with open?: [rule] and depth?, the block placements those select are taken apart first;
+    /// empty: everything): JSON {total, kinds, layers: [{name, items, kinds, color, colors?}], colors, blocks: [{name,
+    /// placed, size, holds, layers}], blocks_more?, extents, opened?}. The drawing reader's first question of a drawing,
+    /// and of every box it takes for a plan.
+    pub fn counts(&self, params: &str) -> Result<String, JsError> {
+        clean::counts(&self.o, self.measured(), params).map(|v| v.to_string()).map_err(err)
+    }
+
+    /// A part of the drawing written as a DWG of `version` ("2018" ... "2000"; empty: 2018), from the drawing open here
+    /// and never from its file read again (JSON params: open?: [rule], depth?, box?, keep?: [rule], drop?: [rule],
+    /// sort?: [{to, ...rule}], move?: [dx, dy]): its chosen block placements taken apart, cropped, filtered, re-sorted
+    /// onto other layers and moved, in that order, its other blocks kept as blocks, and what nothing uses any more left
+    /// out.
+    pub fn extract(&self, params: &str, version: &str) -> Result<Extracted, JsError> {
+        let (bytes, about) = clean::extract(&self.o, self.measured(), params, version).map_err(err)?;
+        Ok(Extracted { bytes, about: about.to_string() })
+    }
+
+    /// A picture of only what is selected (JSON params: open?: [rule], depth?, box?, keep?: [rule], drop?: [rule],
+    /// color_by?: "own" | "layer"), fitted to it, `long` pixels on its longer side, in the drawing's own colours or each
+    /// layer in a colour of its own; `about` (JSON): width, height, extents (the box the picture's edges are at),
+    /// selected, items, color_by, legend: [{layer, color, items}], opened?.
+    pub fn look(&self, params: &str, long: u32) -> Result<Picture, JsError> {
+        let p = clean::look(&self.o, self.measured(), params, long).map_err(err)?;
+        Ok(Picture { png: p.png, about: p.about.to_string() })
+    }
+
+    /// The drawing's lines as a reader of plans takes them (cadcraft-index's `Opened::lines`): model space flattened,
+    /// blocks exploded, dimensions as the lines they draw, each straight piece a segment and each circular piece a true
+    /// arc, by layer, in metres less `offset`. JSON params: `layers?`, `unit?` (what the drawing was made in; none: the
+    /// header's), `chord?` (metres), `solids?`, `fills?` (hatches' and solids' outlines, apart: fill_segs, fill_arcs),
+    /// `linetypes?` (seg_dash, arc_dash, circle_dash: whether each piece is drawn broken), `most?`. JSON {segs, arcs,
+    /// circles, order, bbox, unit, header_unit, metres, offset, left_out}, with what `fills` and `linetypes` add.
+    pub fn lines(&self, params: &str) -> Result<String, JsError> {
+        let p: Value = if params.trim().is_empty() { json!({}) } else { serde_json::from_str(params).map_err(err)? };
+        self.o.lines(&p).map(|v| v.to_string()).map_err(err)
+    }
+
+    /// The separate drawings lying in the model space, found by where it is drawn and where it is empty, each boxed
+    /// and numbered on one picture of the whole (JSON params: box?, gap?: mm), `long` pixels on its longer side;
+    /// `about` (JSON): width, height, extents, gap, pieces: [{n, box, items, texts, marks}], strays.
+    pub fn pieces(&self, params: &str, long: u32) -> Result<Picture, JsError> {
+        let p = clean::pieces(&self.o, self.measured(), params, long).map_err(err)?;
+        Ok(Picture { png: p.png, about: p.about.to_string() })
+    }
+}
+
+impl Drawing {
+    fn measured(&self) -> &clean::Measured {
+        self.measured.get_or_init(|| clean::Measured::of(&self.o))
     }
 }
 
