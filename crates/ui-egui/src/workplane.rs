@@ -160,22 +160,6 @@ impl BimApp {
         let extent = self.orbit.extent();
         let (plane, corner, side) = patch_square(&self.session.model, &cam, ppp, extent)?;
         let (across, up) = plane.axes();
-<<<<<<< HEAD
-        let (start, from) = if workplane::is_level(&plane) {
-            let corner = self.orbit.model_box(m).map_or([0.0; 3], |(lo, _)| lo);
-            (plane.nearest(corner), -1.5)
-        } else {
-            (plane.origin, -0.5)
-        };
-||||||| 445c3dcfb
-        let (start, from) = if workplane::is_level(&plane) {
-            let corner = m.model_box().map_or([0.0; 3], |(lo, _)| lo);
-            (plane.nearest(corner), -1.5)
-        } else {
-            (plane.origin, -0.5)
-        };
-=======
->>>>>>> bim-par-upstream-moved-s1b
         let at = |a: f64, b: f64| {
             let p: P3 = std::array::from_fn(|k| corner[k] + (across[k] * a + up[k] * b) * side);
             let (x, y, _) = cam.project(p);
@@ -283,25 +267,6 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Current Work Plane")).strong());
                 ui.horizontal(|ui| {
-<<<<<<< HEAD
-                    ui.add_space(20.0);
-                    let label = ui.label(t("Level"));
-                    let shown = m.level(d.level).map(|l| l.name.clone()).unwrap_or_default();
-                    crate::icons::combo("work-plane-level")
-                        .selected_text(shown)
-                        .show_ui(ui, |ui| {
-                            for (id, l) in m.levels() {
-                                ui.selectable_value(&mut d.level, id, &l.name);
-||||||| 445c3dcfb
-                    ui.add_space(20.0);
-                    let label = ui.label(t("Level"));
-                    let shown = m.level(d.level).map(|l| l.name.clone()).unwrap_or_default();
-                    egui::ComboBox::from_id_salt("work-plane-level")
-                        .selected_text(shown)
-                        .show_ui(ui, |ui| {
-                            for (id, l) in m.levels() {
-                                ui.selectable_value(&mut d.level, id, &l.name);
-=======
                     ui.add_space(12.0);
                     let l = ui.label(t("Name:"));
                     ui.label(RichText::new(&current).strong()).labelled_by(l.id);
@@ -328,11 +293,10 @@ impl BimApp {
                     ui.add_space(12.0);
                     ui.radio_value(&mut d.by, By::Name, t("Name"));
                     let mut picked = None;
-                    egui::ComboBox::from_id_salt("work-plane-name").selected_text(d.name.clone()).width(300.0).show_ui(ui, |ui| {
+                    crate::icons::combo("work-plane-name").selected_text(d.name.clone()).width(300.0).show_ui(ui, |ui| {
                         for (_, label) in &choices {
                             if ui.selectable_label(d.name == *label, label).clicked() {
                                 picked = Some(label.clone());
->>>>>>> bim-par-upstream-moved-s1b
                             }
                         }
                     });

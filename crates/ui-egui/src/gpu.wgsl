@@ -44,12 +44,9 @@ struct Globals {
     // The section box from the mesh's origin: its least corner (w: 1 where there is one) and its greatest.
     cut_lo: vec4<f32>,
     cut_hi: vec4<f32>,
-<<<<<<< HEAD
     // Where the aim shows from the middle of the picture (a lens shift, as the core's `Camera::shift`): xy px right and
     // down, zw the same in clip space.
     shift: vec4<f32>,
-||||||| 445c3dcfb
-=======
     // The work plane and its patch, drawn over the picture (pass 5).
     marks: array<Mark, 2>,
 }
@@ -68,7 +65,6 @@ struct Mark {
     fill: vec4<f32>,
     grid: vec4<f32>,
     edge: vec4<f32>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 // A point `d` from the aim in clip space: parallel, or seen from the eye.
@@ -843,7 +839,8 @@ fn mark_at(m: Mark, xy: vec2<f32>, behind: f32) -> vec4<f32> {
     let right = g.right.xyz;
     let up = g.up.xyz;
     let back = g.back.xyz;
-    let off = vec2<f32>(xy.x - g.size.x * 0.5, g.size.y * 0.5 - xy.y);
+    // From where the aim shows, which a lens shift moves off the middle.
+    let off = vec2<f32>(xy.x - g.size.x * 0.5 - g.shift.x, g.size.y * 0.5 + g.shift.y - xy.y);
     // The pixel's ray: from the eye in perspective, else straight in from the plane through the aim.
     var start = g.aim.xyz + right * (off.x / g.aim.w) + up * (off.y / g.aim.w);
     var ray = -back;

@@ -213,6 +213,8 @@ struct Draw {
     mesh: Arc<Mesh>,
     /// The indices it draws of the mesh's: those between two of the drawing's pictures.
     range: std::ops::Range<u32>,
+    /// The same run's indices among the motion mesh's.
+    moving: std::ops::Range<u32>,
     /// How far they are scaled and then moved from where they were made, points.
     k: f32,
     moved: egui::Vec2,
@@ -245,31 +247,21 @@ impl egui_wgpu::CallbackTrait for Draw {
         // egui narrows the viewport to the callback's rect; the vertices are of the whole screen, and its scissor is the clip.
         pass.set_viewport(0.0, 0.0, info.screen_size_px[0] as f32, info.screen_size_px[1] as f32, 0.0, 1.0);
         pass.set_bind_group(0, &self.mesh.group, &[]);
-<<<<<<< HEAD
-        pass.set_vertex_buffer(0, self.mesh.vertices.slice(..));
-        pass.set_index_buffer(self.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed(self.range.clone(), 0, 0..1);
-||||||| 445c3dcfb
-        pass.set_vertex_buffer(0, self.mesh.vertices.slice(..));
-        pass.set_index_buffer(self.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-        pass.draw_indexed(0..self.mesh.count, 0, 0..1);
-=======
         // Zoomed, the lines that stay sharp; else (still, or panned by whole points) egui's own triangles, exact.
         match &self.mesh.motion {
             Some((vertices, indices, count)) if self.k != 1.0 => {
                 pass.set_pipeline(&self.pipeline.motion);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..*count, 0, 0..1);
+                pass.draw_indexed(self.moving.clone(), 0, 0..1);
             }
             _ => {
                 pass.set_pipeline(&self.pipeline.pipeline);
                 pass.set_vertex_buffer(0, self.mesh.vertices.slice(..));
                 pass.set_index_buffer(self.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.mesh.count, 0, 0..1);
+                pass.draw_indexed(self.range.clone(), 0, 0..1);
             }
         }
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -336,8 +328,8 @@ enum Kept {
     /// It draws nothing.
     Nothing,
     /// Its triangles, and where among their indices each of its pictures comes (the picture's primitive, and the indices
-    /// drawn before it), in order.
-    Mesh(Arc<Mesh>, Tinted, Vec<(u32, u32)>),
+    /// and the motion mesh's indices drawn before it), in order.
+    Mesh(Arc<Mesh>, Tinted, Vec<(u32, u32, u32)>),
     /// More than the card's buffers hold: today's path.
     TooBig,
 }
@@ -441,20 +433,21 @@ impl Retained {
         match self.kept.as_ref() {
             Some((old, Kept::Mesh(mesh, _, splits))) => {
                 let moved = if moved { at.origin - old.look.origin * at.k } else { egui::Vec2::ZERO };
-                let run = |range: std::ops::Range<u32>| {
-                    if range.start < range.end {
-                        let draw = Draw { pipeline: Arc::clone(pipeline), mesh: Arc::clone(mesh), range, k: at.k, moved };
+                let run = |range: std::ops::Range<u32>, moving: std::ops::Range<u32>| {
+                    if !range.is_empty() || !moving.is_empty() {
+                        let draw = Draw { pipeline: Arc::clone(pipeline), mesh: Arc::clone(mesh), range, moving, k: at.k, moved };
                         p.add(egui_wgpu::Callback::new_paint_callback(p.clip_rect(), draw));
                     }
                 };
                 // The triangles up to each picture, the picture, and so on to the end.
-                let mut from = 0;
-                for (prim, before) in splits {
-                    run(from..*before);
-                    from = *before;
+                let (mut from, mut moving_from) = (0, 0);
+                for (prim, before, moving_before) in splits {
+                    run(from..*before, moving_from..*moving_before);
+                    (from, moving_from) = (*before, *moving_before);
                     picture(*prim as usize);
                 }
-                run(from..mesh.count);
+                let moving_count = mesh.motion.as_ref().map_or(0, |(_, _, count)| *count);
+                run(from..mesh.count, moving_from..moving_count);
                 true
             }
             Some((_, Kept::Nothing)) => {
@@ -512,17 +505,11 @@ fn tints_hold(kept: &Kept, selected: &[Id], hovered: Option<Id>) -> bool {
     }
 }
 
-<<<<<<< HEAD
-/// A run of a drawing's primitives as one thread made them: their triangles, each element's pieces of them, and where each of
-/// its pictures comes among the triangles (its primitive, and the indices before it).
-type Part = (epaint::Mesh, Vec<(Id, Piece)>, Vec<(u32, u32)>);
+/// A run of a drawing's primitives as one thread made them: their triangles, each element's pieces of them, where each of
+/// its pictures comes among the triangles (its primitive, and the indices and the motion mesh's indices before it), and the
+/// motion mesh.
+type Part = (epaint::Mesh, Vec<(Id, Piece)>, Vec<(u32, u32, u32)>, crate::motion::Mesh);
 
-||||||| 445c3dcfb
-=======
-/// A part of a drawing's primitives as a thread made them: egui's triangles, each element's pieces of them, and the motion mesh.
-type Part = (epaint::Mesh, Vec<(Id, Piece)>, crate::motion::Mesh);
-
->>>>>>> bim-par-upstream-moved-s1b
 /// The triangles of `key`; none once `cancelled`.
 fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Kept> {
     use rayon::prelude::*;
@@ -543,35 +530,22 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
             // The shapes `canvas::paint` makes hold no circles or text, the only things that read the two last.
             let mut tessellator = Tessellator::new(look.pixels_per_point, look.options, [1, 1], Vec::new());
             tessellator.set_clip_rect(reach);
-<<<<<<< HEAD
             let (mut mesh, mut pieces, mut pictures) = (epaint::Mesh::default(), Vec::new(), Vec::new());
-||||||| 445c3dcfb
-            let (mut mesh, mut pieces) = (epaint::Mesh::default(), Vec::new());
-=======
-            let (mut mesh, mut pieces, mut motion) = (epaint::Mesh::default(), Vec::new(), crate::motion::Mesh::default());
->>>>>>> bim-par-upstream-moved-s1b
+            let mut motion = crate::motion::Mesh::default();
             for &i in chunk {
                 let (Some(prim), Some(owner), Some(part)) = (d.prims.get(i), d.owners.get(i), d.parts.get(i)) else { continue };
                 // A picture is drawn by egui where it comes: the indices before it, of this part's.
                 if matches!(prim, bimcraft_core::render::Prim::Image { .. }) {
-                    pictures.push((i as u32, mesh.indices.len() as u32));
+                    pictures.push((i as u32, mesh.indices.len() as u32, motion.indices.len() as u32));
                     continue;
                 }
                 let (first, indices) = (mesh.vertices.len(), mesh.indices.len());
-<<<<<<< HEAD
-                let out = &mut |shape| tessellator.tessellate_shape(shape, &mut mesh);
-                canvas::paint_prim(out, reach, at, (prim, *owner, *part, d.half(i)), &set, hovered, look.thin, &mut [].iter());
-||||||| 445c3dcfb
-                let out = &mut |shape| tessellator.tessellate_shape(shape, &mut mesh);
-                canvas::paint_prim(out, reach, at, (prim, *owner, *part), &set, hovered, look.thin, &mut [].iter());
-=======
                 // The same shapes, as the motion shader draws them while the view zooms.
                 let out = &mut |shape: epaint::Shape| {
                     motion.add(&shape);
                     tessellator.tessellate_shape(shape, &mut mesh)
                 };
-                canvas::paint_prim(out, reach, at, (prim, *owner, *part), &set, hovered, look.thin, &mut [].iter());
->>>>>>> bim-par-upstream-moved-s1b
+                canvas::paint_prim(out, reach, at, (prim, *owner, *part, d.half(i)), &set, hovered, look.thin, &mut [].iter());
                 if let Some(id) = owner
                     && mesh.vertices.len() > first
                 {
@@ -584,13 +558,7 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
                     pieces.push((*id, piece));
                 }
             }
-<<<<<<< HEAD
-            (mesh, pieces, pictures)
-||||||| 445c3dcfb
-            (mesh, pieces)
-=======
-            (mesh, pieces, motion)
->>>>>>> bim-par-upstream-moved-s1b
+            (mesh, pieces, pictures, motion)
         })
         .collect();
     if cancelled() {
@@ -602,13 +570,7 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
     let (mut moving_base, mut moving_bases) = (0u32, Vec::with_capacity(parts.len()));
     let bases: Vec<u32> = parts
         .iter()
-<<<<<<< HEAD
-        .map(|(mesh, ..)| {
-||||||| 445c3dcfb
-        .map(|(mesh, _)| {
-=======
-        .map(|(mesh, _, motion)| {
->>>>>>> bim-par-upstream-moved-s1b
+        .map(|(mesh, _, _, motion)| {
             let at = base;
             base += mesh.vertices.len() as u32;
             moving_bases.push(moving_base);
@@ -616,53 +578,28 @@ fn build(pipeline: &Pipeline, key: &Key, selected: &[Id], hovered: Option<Id>, c
             at
         })
         .collect();
-<<<<<<< HEAD
-    // Each part's pictures where they come among all the indices.
-    let mut drawn = 0;
-    let mut splits: Vec<(u32, u32)> = Vec::new();
-    for (mesh, _, pictures) in &parts {
-        splits.extend(pictures.iter().map(|(prim, before)| (*prim, drawn + before)));
+    // Each part's pictures where they come among all the indices, the triangles' and the motion mesh's.
+    let (mut drawn, mut moving_drawn) = (0, 0);
+    let mut splits: Vec<(u32, u32, u32)> = Vec::new();
+    for (mesh, _, pictures, motion) in &parts {
+        splits.extend(pictures.iter().map(|(prim, before, moving)| (*prim, drawn + before, moving_drawn + moving)));
         drawn += mesh.indices.len() as u32;
+        moving_drawn += motion.indices.len() as u32;
     }
-    parts.par_iter_mut().zip(&bases).for_each(|((mesh, pieces, _), base)| {
-||||||| 445c3dcfb
-    parts.par_iter_mut().zip(&bases).for_each(|((mesh, pieces), base)| {
-=======
-    parts.par_iter_mut().zip(&bases).zip(&moving_bases).for_each(|(((mesh, pieces, motion), base), moving)| {
->>>>>>> bim-par-upstream-moved-s1b
+    parts.par_iter_mut().zip(&bases).zip(&moving_bases).for_each(|(((mesh, pieces, _, motion), base), moving)| {
         mesh.indices.iter_mut().for_each(|i| *i += base);
         pieces.iter_mut().for_each(|(_, piece)| piece.first += base);
         motion.offset(*moving);
     });
-<<<<<<< HEAD
     if parts.iter().all(|(mesh, ..)| mesh.indices.is_empty()) {
-||||||| 445c3dcfb
-    if parts.iter().all(|(mesh, _)| mesh.indices.is_empty()) {
-=======
-    if parts.iter().all(|(mesh, _, _)| mesh.indices.is_empty()) {
->>>>>>> bim-par-upstream-moved-s1b
         return Some(Kept::Nothing);
     }
-<<<<<<< HEAD
     let meshes: Vec<&epaint::Mesh> = parts.iter().map(|(mesh, ..)| mesh).collect();
-||||||| 445c3dcfb
-    let meshes: Vec<&epaint::Mesh> = parts.iter().map(|(mesh, _)| mesh).collect();
-=======
-    let meshes: Vec<&epaint::Mesh> = parts.iter().map(|(mesh, _, _)| mesh).collect();
->>>>>>> bim-par-upstream-moved-s1b
     let Some(mesh) = Mesh::upload(pipeline, &meshes) else { return Some(Kept::TooBig) };
-<<<<<<< HEAD
-    let pieces = parts.into_iter().flat_map(|(_, pieces, _)| pieces).collect();
-    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }, splits))
-||||||| 445c3dcfb
-    let pieces = parts.into_iter().flat_map(|(_, pieces)| pieces).collect();
-    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }))
-=======
-    let moving: Vec<&crate::motion::Mesh> = parts.iter().map(|(_, _, motion)| motion).collect();
+    let moving: Vec<&crate::motion::Mesh> = parts.iter().map(|(.., motion)| motion).collect();
     let mesh = mesh.with_motion(pipeline, &moving);
-    let pieces = parts.into_iter().flat_map(|(_, pieces, _)| pieces).collect();
-    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }))
->>>>>>> bim-par-upstream-moved-s1b
+    let pieces = parts.into_iter().flat_map(|(_, pieces, ..)| pieces).collect();
+    Some(Kept::Mesh(Arc::new(mesh), Tinted { pieces, owned: None, selected: selected.to_vec(), hovered }, splits))
 }
 
 /// `tinted` brought to `selected` and `hovered`, each element whose tint changes tessellated again and written where it is.
@@ -1061,7 +998,7 @@ wall {\"points\": [[0, 0], [8000, 0]]}",
         crate::style::set_canvas(false, None);
         // The widest run of dark pixels down the column through the wall's middle: its cut line, as pixels (a soft edge counts its share).
         let widest = |scale: f64| -> (f32, f32) {
-            let view = View { scale, cx: 4000.0, cy: 0.0, width: SIDE[0], height: SIDE[1] };
+            let view = View { angle: 0.0, scale, cx: 4000.0, cy: 0.0, width: SIDE[0], height: SIDE[1] };
             let d = Arc::new(render::draw(&m, level, view));
             let at = Place::at(clip.min);
             let mut kept = Retained::default();
