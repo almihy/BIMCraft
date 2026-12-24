@@ -4459,8 +4459,9 @@ fn next_grid_name(m: &Model) -> String {
 // ---------- files and history ----------
 
 /// Project and family files this large or larger (a project's JSON, inflated) are refused when nothing measures memory
-/// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON.
-const MAX_FILE: u64 = 1 << 30;
+/// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON. In a browser the page
+/// has 4 GB in all, and running out of it loses the open project's unsaved work: 256 MiB there, about 2 GB to read.
+const MAX_FILE: u64 = if cfg!(target_arch = "wasm32") { 256 << 20 } else { 1 << 30 };
 
 /// IFC files this large or larger are refused when nothing measures memory. Reading one peaks at about 12 to 14 times its size
 /// ([`memory::IFC`]), so one just under 512 MiB stays under about 8 GB.
@@ -4478,7 +4479,7 @@ mod max_file_tests {
 
     #[test]
     fn an_ifc_file_may_be_twice_as_large_as_a_project_so_issue_264s_opens() {
-        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family keeps its 256 MiB.
+        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family has a limit of its own.
         assert!(max_file("ifc") > 282_607_463);
         assert_eq!(max_file("ifc"), 512 << 20);
         for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
@@ -5233,7 +5234,7 @@ fn export(s: &mut Session, p: &Value) -> R {
         },
         (None, None) => return Err(bad(c, "`path` (one file) or `folder` (a file each) is required")),
     };
-    let report = crate::export::run(&s.model, &s.exports, &job, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let report = crate::export::run(&s.model, &s.exports, &job, &crate::export::Ctx::quiet(), &mut s.files).map_err(|e| bad(c, e))?;
     if report.written.is_empty() {
         let why: Vec<String> = report.failed.iter().map(|f| format!("{}: {}", f.of, f.error)).collect();
         return Err(bad(c, format!("nothing was written; {}", why.join("; "))));
