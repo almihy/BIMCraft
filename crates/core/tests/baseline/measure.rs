@@ -1,11 +1,13 @@
 //! What a project holds, as flat names and numbers (`counts/wall`, `figures/floor/area_m2`, `mesh/roof/area`), so that two
 //! versions' can be compared. The published engines' own were measured the same way, by a script outside this repository.
+//! `src/convert_tests.rs` measures by it too, so it names the engine's modules by `super`, as `record.rs` does.
 use std::collections::BTreeMap;
 
-use bimcraft_core::engine::Session;
-use bimcraft_core::gltf;
-use bimcraft_core::model::Model;
 use serde_json::{Value, json};
+
+use super::engine::Session;
+use super::gltf;
+use super::model::Model;
 
 pub type Figures = BTreeMap<String, f64>;
 
@@ -24,7 +26,11 @@ pub fn flat(at: &str, v: &Value, out: &mut Figures) {
 
 /// Whether two figures are the same: counts exactly, the rest to a thousandth of them or the rounding of what was summed.
 pub fn same(key: &str, a: f64, b: f64) -> bool {
-    if key.starts_with("counts/") || key.starts_with("library/") || key.ends_with("/elements") { a == b } else { (a - b).abs() <= 0.02_f64.max(a.abs() * 1e-3) }
+    if key.starts_with("counts/") || key.starts_with("library/") || key.ends_with("/elements") {
+        a == b
+    } else {
+        (a - b).abs() <= 0.02_f64.max(a.abs() * 1e-3)
+    }
 }
 
 pub fn of(m: &Model) -> Figures {
@@ -45,7 +51,7 @@ pub fn of(m: &Model) -> Figures {
             }
         }
     }
-    if let Ok(e) = gltf::export(&bimcraft_core::link::seen(&s.model)) {
+    if let Ok(e) = gltf::export(&super::link::seen(&s.model)) {
         mesh(&e.bytes, &mut out);
     }
     out

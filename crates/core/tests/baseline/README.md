@@ -10,9 +10,10 @@ saved work is lost. Everything here is invented; nothing comes from a real proje
 | What each file held, by the engine that saved it, and what opening it here changes | the `.json` beside it |
 | Every command and its parameters | `commands.json` |
 | Pictures of plans, a ceiling plan, sections, 3D views and a sheet | `pictures/` |
-| Fields of the model no fixture fills | `unfilled.txt` |
+| Kinds and fields of the model no fixture holds, with why | `unfilled.txt` |
 | Stairs, the rows of the two points, property lines and a storefront, the heights spots and level heads print, IFC's GUIDs, walls' outlines to the last bit (`extra.rs`) | `figures-extra.json` |
 | Every solid, plan mark and opening of every family, by type | `families.json`, `families-odd.json`; the families as files, `families/*.json` |
+| What the conversion of a family from before makes of each of those files, by a seed that is always the same | `converted-families.json`, written once by `the_converters_output_is_the_recorded_one` (`src/convert_tests.rs`) with `BIMCRAFT_BLESS=1`, where there is none |
 
 **Who saved them.** `today` is this repository's engine at the baseline, and `today-*-kept` the same projects as merge
 entries, `{"revision", "elements": {guid: json}, "project": {key: json}, "ids": {guid: id}}`. `ours-18` to `ours-33` are the engines
@@ -34,6 +35,10 @@ width no type has. It is compared with the families come by four ways: the proje
 scene run again. A solid is the same to 1 in 1,000,000 of its volume and 0.01 mm. `make_todays_families` (ignored, run by the
 same `make_todays` filter) wrote `saved/today-families*` and `families/*.json`; `BIMCRAFT_BLESS=1` writes the record from the saved
 project, so after the merge read its diff before keeping it.
+
+**What comes through entries** (`today-*-kept`, each project told as entries and taken in again) has tests of its own, ignored
+until entries of before are converted as files are (step 0.6). `record.rs` and `measure.rs` are also read by
+`src/convert_tests.rs`, which asks of the conversion what these ask of the whole engine.
 
 **When something here fails.** A difference made on purpose is recorded with `BIMCRAFT_BLESS=1` and its reason said in the
 commit; read the diff of the sidecars, line by line, before committing it. `figures`, `counts`, `figures-extra.json` and the projects themselves are never

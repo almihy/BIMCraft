@@ -5,6 +5,9 @@
 //! `BIMCRAFT_BLESS=1` writes what the tests find (what opening changes, the commands, the pictures) in place of comparing it.
 //! `BIM_PAR_FIXTURES=<folder>` runs the same check over models that are not in this repository (`private.rs`).
 #[cfg(test)]
+use bimcraft_core::{engine, family, geom, gltf, graphics, link, model};
+
+#[cfg(test)]
 mod commands;
 #[cfg(test)]
 mod coverage;
@@ -18,6 +21,8 @@ mod measure;
 mod pictures;
 #[cfg(test)]
 mod private;
+#[cfg(test)]
+mod record;
 #[cfg(test)]
 mod saved;
 #[cfg(test)]

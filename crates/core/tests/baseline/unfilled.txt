@@ -1,42 +1,59 @@
-a family: embedded, check, rpc, cuts_measured, line_patterns
-a family's dimension: kind, locked, value, sense
-a family's form: section_holes, section_end_holes, at, snapshot
-a family's nested part: mirrored, params, visible, types, show, type_in, axes, scale
+# What no project of the test holds (`coverage.rs`), a line for each kind; lines like this one say why, and are kept.
+# The library's entries: only commands of newer parts make a parameter dictionary, a print set and a publishing set. Tests of
+# their own save and open them (`parameter_tests.rs`, `publish_tests.rs`).
+# The fields: the scenes were written before the kinds BIMCraft's own releases brought, and are never made again.
+a family: adaptive, lines, work_plane_based, always_vertical, default_elevation, cut_with_voids_when_loaded, shared, omniclass, unsolved, provenance, check, rpc, cuts_measured, line_patterns
+a family's dimension: alignment, kind
+a family's form: twist, cut_by, uncut_by, joined_by, snapshot, pairing, revit_cuts
+a family's nested part: visible, params, visibility, types, type_in, mirrored, axes, scale
+a family's parameter: shared, reporting, of
+a family's plane: subcategory, pivot, is_reference
+a family's sweep in space: section_end, section_holes, section_end_holes
 a family's symbol: snapshot
 a layer: variable, wraps, structural, priority
 a material: cut_pattern
-a view's graphics: filters, options
+a project: dictionaries, parameter_map, building_code, stair_rules, electrical_methods, building_codes, print_sets, publish_sets, demand_factors
+a room type: floor_offset, ceiling, ceiling_offset
+a title block: drawing_area, template_border
+a view's graphics: filters, options, stairs, orientation
 a wall type: core, function
 an image: scale
 beam: join, params
 cadimport: stretch
 ceiling: sketch, params
-column: params, room_bounding
-component: moves_with_nearby
+circuit: name, voltage, demand_factor, wires
+column: top_offset, attach_top, attach_base, params, room_bounding
+component: adaptive, moves_with_nearby, host
 curtainpanel: params
 dimension: view, prefix, suffix, above, below, replace
 duct: end_offset, join, params
-elevation: crop, graphics
+elevation: crop, reference, mark, graphics
 floor: sketch, contours, contours_hidden, excavated_by, graded_from
-footing: top_level, params, room_bounding
+footing: top_level, top_offset, attach_top, attach_base, params, room_bounding
 image: mirrored, hidden
-level: crop, section_box, computation_height
+level: crop, section_box, computation_height, elevation_base
 line: through, arc, knots, end_tangent
+link: by, location, raised, placed
 mullion: params
+panelschedule: template, show_spare, show_space, phase_columns, scale, notes
 pipe: params
-projectbasepoint: elevation, east, north, height, clipped, params
+project: organization_description, params
 railing: params
 ramp: params
 repeatingdetail: mirrored
 roof: sketch
-room: colour
+room: colour, ceiling
+section: reference, mark
 shaft: sketch
 site: phase, source, ref, parts, notes
-structuralcolumn: params, room_bounding
+spot: origin, leader, shoulder, end
+stair: type, base_offset, top_offset, lock_going, unsketched, line, offset, spiral, path, sketch, multistorey, edges
+structuralcolumn: top_offset, attach_top, attach_base, params, room_bounding
 subdivision: sketch
-surveypoint: elevation, angle, params
 tag: view
 text: size
+the coordinates: sites, base_params, survey_params, base_pinned, survey_pinned
+the library's entries: Dictionary, PrintSet, PublishSet
 toposolid: openings, offset, slope, arrow, structural, pattern_origin, pattern_angle, sketch, contours_hidden
 wall: top_offset, join_end
 window: panel, cell, params
