@@ -2949,7 +2949,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
         json!({"id": footing, "join": null}),
         json!({"id": 100002, "join": "no"}),
     ];
-<<<<<<< HEAD
     // The site's (masterplan.rs): a road, a car park, a toposolid with a pad on it and a property line, last so that no
     // id moves; and payloads with their keys, hostile, and the Modify tools taking them.
     let made: Vec<Value> = [
@@ -3090,20 +3089,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
         json!({"ids": [curtain_door]}),
         json!({"id": curtain, "at": [5200, -40000]}),
     ];
-    let hostile: Vec<Value> = hostile
-        .into_iter()
-        .chain(detailing.into_iter().map(|(_, p)| p))
-        .chain(slopes)
-        .chain(offsets)
-        .chain(grips)
-        .chain(site)
-        .chain(picks)
-        .chain(curtains)
-        .collect();
-||||||| 445c3dcfb
-    let hostile: Vec<Value> =
-        hostile.into_iter().chain(detailing.into_iter().map(|(_, p)| p)).chain(slopes).chain(offsets).chain(grips).collect();
-=======
     // A property line round the base, last so that no id moves, and payloads that give it a boundary that crosses itself or
     // move it out of reach; and new ones that cross themselves, reach past any coordinate, have too few corners, a repeated
     // one or a name or level that isn't one.
@@ -3201,18 +3186,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
             ]);
         }
     }
-    let hostile: Vec<Value> = hostile
-        .into_iter()
-        .chain(detailing.into_iter().map(|(_, p)| p))
-        .chain(slopes)
-        .chain(offsets)
-        .chain(nested)
-        .chain(grips)
-        .chain(plots)
-        .chain(marks)
-        .chain(circuits)
-        .chain(schedules)
-        .collect();
     // A room with a floor and a ceiling of its own, last so that no id moves: one placed in the house and the starter room
     // type given both, and the payloads that name a room, its floor and its ceiling.
     let _ = base.execute("room", &json!({"point": [2000, 2000]}));
@@ -3253,9 +3226,23 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
     let exports = temp("sweep-exports");
     targeted.extend(crate::export_tests::sweep_payloads(&exports));
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path.
-    targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
-    let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
->>>>>>> bim-par-upstream-moved-s1b
+    targeted.extend(crate::model_tests::codes::sweep_payloads(&mut base));
+    let hostile: Vec<Value> = hostile
+        .into_iter()
+        .chain(detailing.into_iter().map(|(_, p)| p))
+        .chain(slopes)
+        .chain(offsets)
+        .chain(nested)
+        .chain(grips)
+        .chain(site)
+        .chain(picks)
+        .chain(curtains)
+        .chain(plots)
+        .chain(marks)
+        .chain(circuits)
+        .chain(schedules)
+        .chain(finishes)
+        .collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores.
     let cmds: Vec<_> = commands().iter().filter(|c| !matches!(c.id, "open" | "save")).collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -7550,7 +7537,6 @@ fn an_error_that_repeats_a_huge_value_stays_short() {
     let e = s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [1]})).unwrap_err();
     assert!(!e.contains("more characters"), "{e}");
 }
-<<<<<<< HEAD
 
 #[test]
 fn walls_on_their_faces_meet_at_their_far_faces_out_of_square() {
@@ -7566,8 +7552,6 @@ fn walls_on_their_faces_meet_at_their_far_faces_out_of_square() {
         assert!(far(&ca).length().max(far(&cb).length()) > 250.0, "{b_from:?}: {ca:?} {cb:?}");
     }
 }
-||||||| 445c3dcfb
-=======
 
 /// F10, the Family Editor's exit test through commands (`ci/family-window.txt`, which CI writes to IFC for IfcOpenShell): the
 /// window drawn with reference planes, labelled dimensions, a frame locked to them and a void, flexed through its types as built,
@@ -7621,4 +7605,3 @@ fn the_exit_tests_window_flexes_as_built_schedules_and_goes_to_ifc() {
     assert_eq!((n("IFCWINDOW"), n("IFCOPENINGELEMENT"), n("IFCRELVOIDSELEMENT"), n("IFCRELFILLSELEMENT")), (2, 2, 2, 2));
     assert!(ifc.contains("'Exit Window:1200 x 1500',#") && ifc.contains(",1500.,1200.,.WINDOW."), "the window's OverallHeight and Width");
 }
->>>>>>> bim-par-upstream-moved-s1b
