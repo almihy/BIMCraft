@@ -5,8 +5,8 @@
 //! the values, elements and entities it reads).
 //!
 //! The apps count what they allocate and say what the machine has free ([`install`]: a counting global allocator and sysinfo,
-//! so the `unsafe` stays in those crates). Without a meter (the tests, a program using the core as a library) a read keeps the
-//! fixed limits it had.
+//! so the `unsafe` stays in those crates). Without a meter (the tests, the browser, a program using the core as a library) a read
+//! keeps the fixed limits it had.
 
 use std::cell::Cell;
 use std::fmt;

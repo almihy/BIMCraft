@@ -205,6 +205,15 @@ mod tests {
     }
 
     #[test]
+    fn a_view_turned_a_quarter_shows_its_box_on_its_side() {
+        // 801 x 600 px at 2 px a mm: 400.5 mm by 300, on its side about the same middle.
+        let [lo, hi] = view(90.0).shown();
+        for (got, want) in [(lo.0, 1234.5 - 150.0), (lo.1, -678.25 - 200.25), (hi.0, 1234.5 + 150.0), (hi.1, -678.25 + 200.25)] {
+            assert!((got - want).abs() < 1e-9, "{lo:?} to {hi:?}");
+        }
+    }
+
+    #[test]
     fn an_unturned_view_draws_where_it_did() {
         let v = view(0.0);
         for p in [P2(0.0, 0.0), P2(1234.5, -678.25), P2(0.1, 0.7), P2(-98765.4321, 45678.9)] {
