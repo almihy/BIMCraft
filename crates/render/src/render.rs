@@ -39,7 +39,6 @@ use crate::{font, massing, solids, stairs};
 mod crop;
 mod dimensions;
 use dimensions::dimension;
-<<<<<<< HEAD
 pub mod curtain_grid;
 mod curtain_wall;
 mod hatch;
@@ -47,13 +46,8 @@ mod hatch;
 pub mod regions;
 mod section_cut;
 mod site;
-||||||| 445c3dcfb
-mod regions;
-=======
-mod regions;
 mod spots;
 pub use spots::leader_end;
->>>>>>> bim-par-upstream-moved-s1b
 
 const FAINT: Rgb = Rgb(120, 120, 120);
 const GRID: Rgb = Rgb(60, 100, 150);
@@ -123,97 +117,8 @@ fn cropped(prim: Prim, lo: (f32, f32), hi: (f32, f32)) -> Vec<Prim> {
     }
 }
 
-<<<<<<< HEAD
-/// A primitive with its owner, part, pen and halftone, taken out of a drawing to be pushed again.
-type Kept = (Prim, Option<Id>, Part, Option<Pen>, bool);
-||||||| 445c3dcfb
-/// Model millimetres (y up) to image pixels (y down). In a section or elevation, the first
-/// coordinate runs along its line from its start, the second up.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View {
-    /// Pixels per millimetre.
-    pub scale: f64,
-    pub cx: f64,
-    pub cy: f64,
-    pub width: u32,
-    pub height: u32,
-}
-
-impl View {
-    pub fn px(&self, p: P2) -> (f32, f32) {
-        (
-            (f64::from(self.width) / 2.0 + (p.0 - self.cx) * self.scale) as f32,
-            (f64::from(self.height) / 2.0 - (p.1 - self.cy) * self.scale) as f32,
-        )
-    }
-
-    /// The model point at a pixel: the inverse of [`View::px`].
-    pub fn mm(&self, (x, y): (f32, f32)) -> P2 {
-        P2(
-            self.cx + (f64::from(x) - f64::from(self.width) / 2.0) / self.scale,
-            self.cy - (f64::from(y) - f64::from(self.height) / 2.0) / self.scale,
-        )
-    }
-}
-=======
-/// Model millimetres (y up) to image pixels (y down). In a section or elevation, the first
-/// coordinate runs along its line from its start, the second up.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View {
-    /// Pixels per millimetre.
-    pub scale: f64,
-    pub cx: f64,
-    pub cy: f64,
-    pub width: u32,
-    pub height: u32,
-    /// How far the model is turned on screen about the view's middle, degrees counter-clockwise: a plan oriented to true
-    /// north turns it by the angle to true north ([`view_angle`]); 0, project north up.
-    pub angle: f64,
-}
-
-impl View {
-    /// The turn's sine and cosine; none for a view not turned, which takes the plain path.
-    fn turn(&self) -> Option<(f64, f64)> {
-        (self.angle != 0.0 && self.angle.is_finite()).then(|| self.angle.to_radians().sin_cos())
-    }
-
-    pub fn px(&self, p: P2) -> (f32, f32) {
-        let (mut dx, mut dy) = (p.0 - self.cx, p.1 - self.cy);
-        if let Some((sin, cos)) = self.turn() {
-            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
-        }
-        ((f64::from(self.width) / 2.0 + dx * self.scale) as f32, (f64::from(self.height) / 2.0 - dy * self.scale) as f32)
-    }
-
-    /// The model point at a pixel: the inverse of [`View::px`].
-    pub fn mm(&self, (x, y): (f32, f32)) -> P2 {
-        let (mut dx, mut dy) =
-            ((f64::from(x) - f64::from(self.width) / 2.0) / self.scale, -(f64::from(y) - f64::from(self.height) / 2.0) / self.scale);
-        if let Some((sin, cos)) = self.turn() {
-            (dx, dy) = (dx * cos + dy * sin, -dx * sin + dy * cos);
-        }
-        P2(self.cx + dx, self.cy + dy)
-    }
-
-    /// A model direction (a vector, mm) as it runs on screen, px: x right, y down.
-    pub fn along(&self, v: P2) -> (f64, f64) {
-        let (mut dx, mut dy) = (v.0, v.1);
-        if let Some((sin, cos)) = self.turn() {
-            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
-        }
-        (dx * self.scale, -dy * self.scale)
-    }
-
-    /// The model box the view shows: its four corners' bounds, the whole of it however it is turned.
-    pub fn shown(&self) -> [P2; 2] {
-        let (w, h) = (self.width as f32, self.height as f32);
-        let corners = [self.mm((0.0, 0.0)), self.mm((w, 0.0)), self.mm((0.0, h)), self.mm((w, h))];
-        let lo = corners.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
-        let hi = corners.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
-        [lo, hi]
-    }
-}
->>>>>>> bim-par-upstream-moved-s1b
+/// A primitive with its owner, part, pen, halftone and subcategory, taken out of a drawing to be pushed again.
+type Kept = (Prim, Option<Id>, Part, Option<Pen>, bool, Option<&'static str>);
 
 pub struct Drawing {
     pub view: View,
@@ -225,19 +130,15 @@ pub struct Drawing {
     /// The pen each stroke or pattern dot is drawn in, for [`Drawing::weigh`] to size; none for other fills, pictures, lettering and
     /// what is sized already (a view's lines on a sheet).
     pub pens: Vec<Option<Pen>>,
-<<<<<<< HEAD
     /// Whether each primitive is halftone, its colour halfway to the paper (baked in, as paper and pictures draw it): a screen
     /// with a dark ground draws it halfway to that ground instead, as Revit fades halftone toward the background. Read through
     /// [`Drawing::half`]: it may be shorter than `prims`, those past it not halftone.
     pub halftone: Vec<bool>,
     /// Whether the primitives pushed next are halftone.
     half: bool,
-||||||| 445c3dcfb
-=======
     /// The subcategory each primitive is drawn in (`dooropening`), for its object style and the view's overrides of it; none,
     /// its owner's category. It may be shorter than `prims`, which a primitive pushed past it isn't in.
     pub(crate) subs: Vec<Option<&'static str>>,
->>>>>>> bim-par-upstream-moved-s1b
     regions: regions::Layers,
     /// What it could not draw as asked, in English (a fill pattern too dense, or unsupported lettering): for a front end to say.
     pub notes: Vec<String>,
@@ -264,14 +165,15 @@ pub struct Drawing {
 }
 
 impl Drawing {
-    /// A copy through the same view, each primitive as `f` makes it, its owners, parts and pens kept: how it prints in other
-    /// colours or other lines.
+    /// A copy through the same view, each primitive as `f` makes it, its owners, parts, pens and subcategories kept: how it
+    /// prints in other colours or other lines.
     pub fn restyled(&self, f: impl Fn(&Prim) -> Prim) -> Drawing {
         let mut d = Drawing::new(self.view);
         d.prims = self.prims.iter().map(f).collect();
         d.owners = self.owners.clone();
         d.parts = self.parts.clone();
         d.pens = self.pens.clone();
+        d.subs = self.subs.clone();
         d.notes = self.notes.clone();
         d
     }
@@ -284,13 +186,9 @@ impl Drawing {
             owners: Vec::new(),
             parts: Vec::new(),
             pens: Vec::new(),
-<<<<<<< HEAD
             halftone: Vec::new(),
             half: false,
-||||||| 445c3dcfb
-=======
             subs: Vec::new(),
->>>>>>> bim-par-upstream-moved-s1b
             regions: regions::Layers::default(),
             notes: Vec::new(),
             weights: Weights::default(),
@@ -358,13 +256,14 @@ impl Drawing {
     pub fn half(&self, i: usize) -> bool {
         self.halftone.get(i).copied().unwrap_or(false)
     }
-    /// Primitive `i` halftone ([`Drawing::halftone`]).
     /// Its primitives drawn as `look` says ([`Look::dress`]): colours, weights and dashes overridden, some in halftone.
     pub fn dress(&mut self, look: &Look) {
-        for i in look.dress(&mut self.prims, &self.owners, &self.parts, &mut self.pens) {
+        let paper = self.paper();
+        for i in look.dress(&mut self.prims, &self.owners, &self.parts, &mut self.pens, &self.subs, paper) {
             self.set_half(i);
         }
     }
+    /// Primitive `i` halftone ([`Drawing::halftone`]).
     pub(crate) fn set_half(&mut self, i: usize) {
         if self.halftone.len() <= i {
             self.halftone.resize(i + 1, false);
@@ -441,53 +340,21 @@ impl Drawing {
         if !self.owners.iter().any(under) {
             return;
         }
-<<<<<<< HEAD
         let halves = self.take_halves();
-||||||| 445c3dcfb
-=======
         let subs = self.take_subs();
->>>>>>> bim-par-upstream-moved-s1b
         let prims = std::mem::take(&mut self.prims);
-<<<<<<< HEAD
         let mut all: Vec<Kept> = prims
-||||||| 445c3dcfb
-        let mut all: Vec<(Prim, Option<Id>, Part, Option<Pen>)> = prims
-=======
-        type Kept = (Prim, Option<Id>, Part, Option<Pen>, Option<&'static str>);
-        let mut all: Vec<Kept> = prims
->>>>>>> bim-par-upstream-moved-s1b
             .into_iter()
             .zip(std::mem::take(&mut self.owners))
             .zip(std::mem::take(&mut self.parts))
             .zip(std::mem::take(&mut self.pens))
-<<<<<<< HEAD
             .zip(halves)
-            .map(|((((p, o), part), pen), half)| (p, o, part, pen, half))
-||||||| 445c3dcfb
-            .map(|(((p, o), part), pen)| (p, o, part, pen))
-=======
             .zip(subs)
-            .map(|((((p, o), part), pen), sub)| (p, o, part, pen, sub))
->>>>>>> bim-par-upstream-moved-s1b
+            .map(|(((((p, o), part), pen), half), sub)| (p, o, part, pen, half, sub))
             .collect();
         all.sort_by_key(|(_, o, ..)| !under(o));
-<<<<<<< HEAD
-        for (p, o, part, pen, half) in all {
-            keep(self, p, o, part, pen, half);
-||||||| 445c3dcfb
-        for (p, o, part, pen) in all {
-            self.prims.push(p);
-            self.owners.push(o);
-            self.parts.push(part);
-            self.pens.push(pen);
-=======
-        for (p, o, part, pen, sub) in all {
-            self.prims.push(p);
-            self.owners.push(o);
-            self.parts.push(part);
-            self.pens.push(pen);
-            self.subs.push(sub);
->>>>>>> bim-par-upstream-moved-s1b
+        for (p, o, part, pen, half, sub) in all {
+            keep(self, p, o, part, pen, half, sub);
         }
     }
     /// The solid fills of a surface pushed since `from` (a floor's pattern or its background, filled), first, in the order they
@@ -609,18 +476,13 @@ impl Drawing {
     /// What's drawn cropped to the box from pixel `lo` to `hi`, but for the primitives of the
     /// elements `keep` takes.
     pub(crate) fn crop(&mut self, lo: (f32, f32), hi: (f32, f32), keep: impl Fn(Option<Id>) -> bool) {
-<<<<<<< HEAD
         let halves = self.take_halves();
-||||||| 445c3dcfb
-=======
         let subs = self.take_subs();
->>>>>>> bim-par-upstream-moved-s1b
         let (prims, owners, parts) = (std::mem::take(&mut self.prims), std::mem::take(&mut self.owners), std::mem::take(&mut self.parts));
         let pens = std::mem::take(&mut self.pens);
-<<<<<<< HEAD
-        for ((((prim, owner), part), pen), half) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(halves) {
+        for (((((prim, owner), part), pen), half), sub) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(halves).zip(subs) {
             for piece in if keep(owner) { vec![prim] } else { cropped(prim, lo, hi) } {
-                self::keep(self, piece, owner, part, pen, half);
+                self::keep(self, piece, owner, part, pen, half, sub);
             }
         }
     }
@@ -634,29 +496,12 @@ impl Drawing {
             match p {
                 Prim::Fill { alpha: a, .. } | Prim::Line { alpha: a, .. } => *a = alpha,
                 Prim::Image { .. } => {}
-||||||| 445c3dcfb
-        for (((prim, owner), part), pen) in prims.into_iter().zip(owners).zip(parts).zip(pens) {
-            for piece in if keep(owner) { vec![prim] } else { prim.cropped(lo, hi) } {
-                self.prims.push(piece);
-                self.owners.push(owner);
-                self.parts.push(part);
-                self.pens.push(pen);
-=======
-        for ((((prim, owner), part), pen), sub) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs) {
-            for piece in if keep(owner) { vec![prim] } else { prim.cropped(lo, hi) } {
-                self.prims.push(piece);
-                self.owners.push(owner);
-                self.parts.push(part);
-                self.pens.push(pen);
-                self.subs.push(sub);
->>>>>>> bim-par-upstream-moved-s1b
             }
         }
     }
 
     /// `text` centred on `(x, y)` px, capitals `height` px tall, turned `angle` radians clockwise
     /// on screen (y runs down).
-<<<<<<< HEAD
     pub(crate) fn text_turned(&mut self, text: &str, at: (f32, f32), height: f32, angle: f32, color: Rgb) {
         self.text_shaped(text, at, height, angle, (1.0, false), color);
     }
@@ -672,23 +517,6 @@ impl Drawing {
         (wide, mirrored): (f32, bool),
         color: Rgb,
     ) {
-||||||| 445c3dcfb
-    pub(crate) fn text_turned(&mut self, text: &str, (x, y): (f32, f32), height: f32, angle: f32, color: Rgb) {
-=======
-    pub(crate) fn text_turned(&mut self, text: &str, (x, y): (f32, f32), height: f32, angle: f32, color: Rgb) {
-        // Only this lettering path substitutes '?' directly. Notes have their own font fallback.
-        for ch in text.chars() {
-            if self.notes.len() >= 32 {
-                break;
-            }
-            if !font::has(ch) {
-                let note = format!("Drawing lettering has no glyph for U+{:04X}; drawn as a question mark (?)", ch as u32);
-                if !self.notes.contains(&note) {
-                    self.notes.push(note);
-                }
-            }
-        }
->>>>>>> bim-par-upstream-moved-s1b
         let (s, c) = angle.sin_cos();
         let w = font::width(text, height);
         let across = if mirrored { -wide } else { wide };
@@ -705,6 +533,18 @@ impl Drawing {
                 self.push(Prim::fill(letter.iter().map(|r| r.iter().map(at).collect()).collect(), color));
             }
         } else {
+            // Only this path draws '?' for what the lettering has no glyph for: the fonts behind it, and notes, have their own.
+            for ch in text.chars() {
+                if self.notes.len() >= 32 {
+                    break;
+                }
+                if !font::has(ch) {
+                    let note = format!("Drawing lettering has no glyph for U+{:04X}; drawn as a question mark (?)", ch as u32);
+                    if !self.notes.contains(&note) {
+                        self.notes.push(note);
+                    }
+                }
+            }
             for pts in font::strokes(text, -w / 2.0, height / 2.0, height) {
                 let pts = pts.into_iter().map(turned).map(placed).collect();
                 self.push(Prim::line(pts, (height / 10.0).max(1.0), color, None, false));
@@ -1024,13 +864,8 @@ fn plan_filter<'a>(
             }
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
-<<<<<<< HEAD
             Element::Site(x) => x.level == level,
             Element::PropertyLine(x) => x.level == level,
-||||||| 445c3dcfb
-=======
-            Element::PropertyLine(pl) => pl.level == level,
->>>>>>> bim-par-upstream-moved-s1b
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
             // A 3D view's own dimension shows in no plan.
@@ -1369,8 +1204,8 @@ pub fn plan_fit(m: &Model, level: impl Key, width: u32, height: u32, ceiling: bo
 
 /// The plan of `level` fitted into `width` x `height` px, as an image of it is made: with its name lettered at its bottom left.
 pub fn plan(m: &Model, level: impl Key, width: u32, height: u32) -> Drawing {
-<<<<<<< HEAD
-    let view = fit(&plan_extent(m, level), width, height, scale_of(m, level));
+    let level = m.guid(level);
+    let view = fit_turned(&plan_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
     draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), Out::Picture)
 }
 
@@ -1386,16 +1221,18 @@ pub fn viewport(m: &Model, plan: impl Key, width: u32, height: u32) -> (Drawing,
     if m.section(plan).is_some() {
         return section_viewport(m, plan, width, height);
     }
-    let n = scale_of(m, plan);
+    let (n, angle) = (scale_of(m, plan), view_angle(m, plan));
     let extent = plan_extent(m, plan);
     let height = if height > 0 {
         height
     } else {
-        let lo = extent.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
-        let hi = extent.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+        // Its shape as it lies on screen, turned or not.
+        let on_screen: Vec<P2> = extent.iter().map(|p| turn(*p, angle)).collect();
+        let lo = on_screen.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+        let hi = on_screen.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
         own_height(width, (!extent.is_empty()).then_some((hi.0 - lo.0, hi.1 - lo.1)))
     };
-    let view = fit(&extent, width, height, n);
+    let view = fit_turned(&extent, width, height, n, angle);
     (draw_plan(m, plan, view, false, annotation(m, plan, view), n, Out::Paper), view)
 }
 
@@ -1426,25 +1263,20 @@ fn section_viewport(m: &Model, id: impl Key, width: u32, height: u32) -> (Drawin
     }
     // Its name, owned by no element, is the slide's or the sheet's to give: left off, as a sheet's viewport leaves it.
     let halves: Vec<bool> = (0..over.prims.len()).map(|i| over.half(i)).collect();
-    for (((prim, owner), part), half) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(halves) {
+    let subs: Vec<_> = (0..over.prims.len()).map(|i| over.subs.get(i).copied().flatten()).collect();
+    for ((((prim, owner), part), half), sub) in over.prims.into_iter().zip(over.owners).zip(over.parts).zip(halves).zip(subs) {
         if owner.is_some() {
             d.own(owner);
             d.part(part);
+            d.sub(sub);
             d.halftone_next(half);
             d.push(prim);
         }
     }
+    d.sub(None);
     d.halftone_next(false);
     d.notes = over.notes;
     (d, view)
-||||||| 445c3dcfb
-    let view = fit(&plan_extent(m, level), width, height, scale_of(m, level));
-    draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
-=======
-    let level = m.guid(level);
-    let view = fit_turned(&plan_extent(m, level), width, height, scale_of(m, level), view_angle(m, level));
-    draw_plan(m, level, view, false, annotation(m, level, view), scale_of(m, level), true)
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// What a plan of `level` takes on paper: all it shows, or cropped, its crop region and the grids'
@@ -1494,10 +1326,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
         if among { plan_elements(m, key, level, &r, false, &mut components) } else { m.elements.iter().map(|(id, e)| (*id, e)).collect() };
     let mut extent: Vec<P2> = cut_outlines(m, &elements, r.cut, &look, index).into_iter().flat_map(|(_, o)| o).collect();
     extent.extend(seen_below(m, &elements, &r, &look, index).into_iter().flat_map(|(_, o, _)| o));
-<<<<<<< HEAD
     extent.extend(curtain_wall::shows(m, &elements, &r, &look));
-||||||| 445c3dcfb
-=======
     // Industrial doors include equipment above and off the opening: Zoom to Fit must retain those dashed outlines too.
     for (_, e) in elements.iter().filter(|(id, _)| look.shows(*id)) {
         if let Element::Door(o) = e
@@ -1511,7 +1340,6 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             extent.extend(m.opening_pieces(e).into_iter().flat_map(|p| p.outline));
         }
     }
->>>>>>> bim-par-upstream-moved-s1b
     // What it shows besides what is cut and seen: of its level, in it, or of the kinds a plan looks for among all.
     let rest: Vec<(Id, &Element)> = if among {
         let lookup = m.lookup();
@@ -1556,30 +1384,21 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             }
             Element::Grid(g) => extent.extend([g.start, g.end]),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
-            Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::Dimension(dm) if m.annotation_in(e, key) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
             Element::Tag(t) if m.annotation_in(e, key) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
-<<<<<<< HEAD
-            Element::Stair(Stair { level: l, top_level: t, height: h, .. })
-            | Element::Ramp(Ramp { level: l, top_level: t, height: h, .. })
-                if {
-                    let (base, top) = m.span(*l, 0.0, *t, *h);
-                    flight(m, level, &r, base, top).is_some()
-                } =>
-||||||| 445c3dcfb
-            Element::Stair(Stair { level: l, top_level: t, .. }) | Element::Ramp(Ramp { level: l, top_level: t, .. })
-                if *l == level || *t == Some(level) =>
-=======
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
                 if let Some(l) = stairs::layout(m, e) {
                     extent.extend(l.runs.iter().flat_map(|r| r.ring()).chain(l.pads.into_iter().flat_map(|p| p.ring)));
                 }
             }
-            Element::Stair(Stair { level: l, top_level: t, .. }) | Element::Ramp(Ramp { level: l, top_level: t, .. })
-                if *l == level || *t == Some(level) =>
->>>>>>> bim-par-upstream-moved-s1b
+            Element::Stair(Stair { level: l, top_level: t, height: h, .. })
+            | Element::Ramp(Ramp { level: l, top_level: t, height: h, .. })
+                if {
+                    let (base, top) = m.span(*l, 0.0, *t, *h);
+                    flight(m, level, &r, base, top).is_some()
+                } =>
             {
                 if let Some(l) = stairs::layout(m, e) {
                     extent.extend(l.runs.iter().flat_map(|r| r.ring()).chain(l.pads.into_iter().flat_map(|p| p.ring)));
@@ -1645,36 +1464,21 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         // Drawn at its sill, where the cut plane would pass through it whatever the plan's cut is.
         Element::Door(o) | Element::Window(o) => {
             if let Some(w) = m.wall(o.host) {
-<<<<<<< HEAD
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, None);
-||||||| 445c3dcfb
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true);
-=======
-                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, &|_| false);
->>>>>>> bim-par-upstream-moved-s1b
+                opening(&mut d, m, e, o, w, m.own_base(w) + o.sill, true, None, &|_| false);
             }
         }
-<<<<<<< HEAD
-        Element::Stair(st) => stair(&mut d, m, st, st.level, &m.shown_range(st.level)),
+        Element::Stair(st) => stair(&mut d, m, st, st.level, &m.shown_range(st.level), &StairSubs::default()),
         Element::Ramp(r) => ramp(&mut d, m, r, r.level, &m.shown_range(r.level)),
-||||||| 445c3dcfb
-        Element::Stair(st) => stair(&mut d, m, st, st.level),
-        Element::Ramp(r) => ramp(&mut d, m, r, r.level),
-=======
-        Element::Stair(st) => stair(&mut d, m, st, st.level, &StairSubs::default()),
-        Element::Ramp(r) => ramp(&mut d, m, r, r.level),
->>>>>>> bim-par-upstream-moved-s1b
         Element::Railing(rl) => d.line(&stairs::railing(m, rl).into_iter().map(|(p, _)| p).collect::<Vec<_>>(), Pen::MEDIUM, INK, false),
         Element::RoomSeparator(rs) => d.line(&[rs.start, rs.end], Pen::PROJECTION, INK, false),
+        // A site tool's preview: the element as its plan draws it, with its name and area.
         Element::PropertyLine(pl) => {
-            property_outline(&mut d, pl);
             property_label(&mut d, m, pl, &[]);
+            site::property_line(&mut d, id, pl);
         }
         Element::Roof(r) => roof(&mut d, m, id, r),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
-        // A site tool's preview: the element as its plan draws it.
         Element::Site(st) => site::site(&mut d, id, st),
-        Element::PropertyLine(pl) => site::property_line(&mut d, id, pl),
         Element::SubDivision(sd) => site::subdivision(&mut d, m, id, sd),
         _ => {}
     }
@@ -1686,12 +1490,13 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
 }
 
 /// A bounded dash-dot outline.
-fn property_outline(d: &mut Drawing, pl: &crate::model::PropertyLine) {
-    let px: Vec<(f32, f32)> = pl.points.iter().chain(pl.points.first()).map(|p| d.view.px(*p)).collect();
+fn property_outline(d: &mut Drawing, pl: &crate::masterplan::PropertyLine) {
+    let ring = pl.ring();
+    let px: Vec<(f32, f32)> = ring.iter().chain(ring.first()).map(|p| d.view.px(*p)).collect();
     let length: f32 = px.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
     let pattern = [(24.0_f32, true), (5.0, false), (2.0, true), (5.0, false)];
     if !length.is_finite() || length > 360_000.0 {
-        d.line(&pl.points, BY_CATEGORY, INK, true);
+        d.line(&ring, BY_CATEGORY, INK, true);
     } else {
         let (mut part, mut left) = (0, pattern[0].0);
         for w in px.windows(2) {
@@ -1738,12 +1543,13 @@ fn text_bounds(prims: &[Prim]) -> Option<[f32; 4]> {
 /// Keep the centroid label unless it conflicts with a visible room tag. Move only the property
 /// lettering above conflicting tags, with a paper-sized gap; no model or room anchor is edited.
 /// Room bounds run from bottom to top, so one pass also clears rooms met on the way up.
-fn property_label(d: &mut Drawing, m: &Model, pl: &crate::model::PropertyLine, rooms: &[[f32; 4]]) {
+fn property_label(d: &mut Drawing, m: &Model, pl: &crate::masterplan::PropertyLine, rooms: &[[f32; 4]]) {
     let from = d.prims.len();
-    let (x, y) = d.view.px(geom::centroid(&pl.points));
+    let ring = pl.ring();
+    let (x, y) = d.view.px(geom::centroid(&ring));
     let height = d.px(10.0);
     d.text(&pl.name, (x, y - height), height, INK);
-    let (area, unit) = m.units.area(geom::area(&pl.points).abs());
+    let (area, unit) = m.units.area(geom::area(&ring).abs());
     d.text(&format!("{area:.2} {unit}"), (x, y + height), height, INK);
     let Some(mut b) = text_bounds(&d.prims[from..]) else { return };
     let gap = d.px(4.0).max(2.0);
@@ -2614,13 +2420,9 @@ impl SectionOverlay {
             owners: b.owners.clone(),
             parts: b.parts.clone(),
             pens: b.pens.clone(),
-<<<<<<< HEAD
             halftone: b.halftone.clone(),
             half: false,
-||||||| 445c3dcfb
-=======
             subs: b.subs.clone(),
->>>>>>> bim-par-upstream-moved-s1b
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
             weights: b.weights,
