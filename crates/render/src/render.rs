@@ -1490,11 +1490,8 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Ramp(r) => ramp(&mut d, m, r, r.level, &m.shown_range(r.level)),
         Element::Railing(rl) => d.line(&stairs::railing(m, rl).into_iter().map(|(p, _)| p).collect::<Vec<_>>(), Pen::MEDIUM, INK, false),
         Element::RoomSeparator(rs) => d.line(&[rs.start, rs.end], Pen::PROJECTION, INK, false),
-        // A site tool's preview: the element as its plan draws it, with its name and area.
-        Element::PropertyLine(pl) => {
-            property_label(&mut d, m, pl, &[]);
-            site::property_line(&mut d, id, pl);
-        }
+        // A site tool's preview: the element as its plan draws it.
+        Element::PropertyLine(pl) => site::property_line(&mut d, id, pl),
         Element::Roof(r) => roof(&mut d, m, id, r),
         Element::Mass(ms) => d.dashed(&ms.boundary, Pen::MEDIUM, MASS, true),
         Element::Site(st) => site::site(&mut d, id, st),
@@ -1506,54 +1503,6 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
     d.by_category(|_, _| style);
     d.weigh(|_| annotation);
     d
-}
-
-/// Actual lettering bounds, including round stroke caps and accents, and the letters that are filled (Arabic's).
-fn text_bounds(prims: &[Prim]) -> Option<[f32; 4]> {
-    let mut bounds: Option<[f32; 4]> = None;
-    let mut take = |&(x, y): &(f32, f32), r: f32| {
-        bounds = Some(match bounds {
-            None => [x - r, y - r, x + r, y + r],
-            Some(b) => [b[0].min(x - r), b[1].min(y - r), b[2].max(x + r), b[3].max(y + r)],
-        });
-    };
-    for p in prims {
-        match p {
-            Prim::Line { pts, width, .. } => pts.iter().for_each(|p| take(p, width / 2.0)),
-            Prim::Fill { rings, .. } => rings.iter().flatten().for_each(|p| take(p, 0.0)),
-            Prim::Image { .. } => {}
-        }
-    }
-    bounds
-}
-
-/// Keep the centroid label unless it conflicts with a visible room tag. Move only the property
-/// lettering above conflicting tags, with a paper-sized gap; no model or room anchor is edited.
-/// Room bounds run from bottom to top, so one pass also clears rooms met on the way up.
-fn property_label(d: &mut Drawing, m: &Model, pl: &crate::masterplan::PropertyLine, rooms: &[[f32; 4]]) {
-    let from = d.prims.len();
-    let ring = pl.ring();
-    let (x, y) = d.view.px(geom::centroid(&ring));
-    let height = d.px(10.0);
-    d.text(&pl.name, (x, y - height), height, INK);
-    let (area, unit) = m.units.area(geom::area(&ring).abs());
-    d.text(&format!("{area:.2} {unit}"), (x, y + height), height, INK);
-    let Some(mut b) = text_bounds(&d.prims[from..]) else { return };
-    let gap = d.px(4.0).max(2.0);
-    let mut dy = 0.0;
-    for r in rooms {
-        if b[0] < r[2] + gap && r[0] < b[2] + gap && b[1] < r[3] + gap && r[1] < b[3] + gap {
-            let shift = r[1] - gap - b[3];
-            b[1] += shift;
-            b[3] += shift;
-            dy += shift;
-        }
-    }
-    if dy != 0.0 {
-        for p in &mut d.prims[from..] {
-            *p = p.clone().moved(0.0, dy);
-        }
-    }
 }
 
 /// A reinforcing bar seen from above: its line, with each point once after another, thin; a bar that stands, a dot as thick as it
@@ -4467,7 +4416,6 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
             }
         }
     }
-    let mut room_labels = Vec::new();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         d.owner = Some(id);
         match e {
@@ -4520,9 +4468,6 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
                 d.text(&r.number, (x, y), 10.0, INK);
                 d.text(&area, (x, y + 14.0), 10.0, INK);
                 d.grow(from, (x, y));
-                if let Some(bounds) = text_bounds(&d.prims[from..]) {
-                    room_labels.push(bounds);
-                }
             }
             // A shaft the plane cuts: its outline, and a cross.
             Element::Shaft(sh) => {
@@ -4591,17 +4536,6 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
     }
     // Its images on the foreground layer, in front of the model.
     images(&mut d, m, key, crate::raster::DrawLayer::Foreground, Some(&look));
-    // Property text waits for room bounds, independent of element creation order. Hidden,
-    // other-level and cropped-out room tags never take space here.
-    room_labels.sort_by(|a, b| b[3].total_cmp(&a[3]));
-    for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
-        if let Element::PropertyLine(pl) = e
-            && pl.level == level
-        {
-            d.owner = Some(id);
-            property_label(&mut d, m, pl, &room_labels);
-        }
-    }
     d.model_under_regions(None);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
@@ -7175,7 +7109,11 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
-    let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
+    // A property line's tag has its name over its area; any other is one line.
+    let lines: Vec<&str> =
+        if matches!(m.elements.get(t.host), Some(Element::PropertyLine(_))) { text.lines().collect() } else { vec![text.as_str()] };
+    let half = 10.0 * lines.len().saturating_sub(1) as f32;
+    let (w, h) = ((lines.iter().map(|l| font::width(l, 10.0)).fold(0.0, f32::max) / 2.0 + 5.0).max(8.0), 8.0 + half);
     let ring = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
     } else {
@@ -7186,7 +7124,9 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text(&text, (x, y), 10.0, INK);
+    for (i, line) in lines.iter().enumerate() {
+        d.text(line, (x, y - half + 20.0 * i as f32), 10.0, INK);
+    }
     d.grow(from, (x, y));
 }
 

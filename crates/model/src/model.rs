@@ -8555,13 +8555,19 @@ impl Model {
     }
 
     /// What a tag shows: the field of its host it names (as a schedule shows it, in the project's units), `?` while that has no
-    /// value (a door's mark before it has one).
+    /// value (a door's mark before it has one). A property line's, unless it names a field, is its name and, on a line of its own,
+    /// its area.
     pub fn tag_text(&self, t: &Tag) -> String {
         self.tag_text_with(t, &crate::rooms::Rooms::new(self))
     }
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if let (None, Some(Element::PropertyLine(pl))) = (&t.label, self.elements.get(t.host)) {
+            let (area, unit) = self.units.area(pl.area());
+            let area = format!("{area:.2} {unit}");
+            return if pl.name.trim().is_empty() { area } else { format!("{}\n{area}", pl.name) };
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
