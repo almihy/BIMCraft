@@ -58,6 +58,8 @@ pub enum Kind {
     /// A named set of parameters for `reinforce`, for one kind of host.
     ReinforcementPreset,
     DimensionType,
+    /// A spot coordinate type: how a spot coordinate draws and reads.
+    SpotCoordinateType,
     /// A voltage the electrical settings define, with the band a device may read within.
     Voltage,
     /// A distribution system, which names the voltages it supplies.
@@ -66,6 +68,16 @@ pub enum Kind {
     WireType,
     /// A title block a sheet may be drawn with.
     TitleBlock,
+    /// A dictionary project parameters came from.
+    Dictionary,
+    /// A location: one position of the building in the shared coordinates.
+    Location,
+    /// The Project Base Point or the Survey Point.
+    CoordinatePoint,
+    /// A print set: views and sheets printed together.
+    PrintSet,
+    /// A publishing set: print sets in folders, each written as a format.
+    PublishSet,
 }
 
 impl Kind {
@@ -96,10 +108,16 @@ impl Kind {
             Kind::TextType => "text type".into(),
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
+            Kind::SpotCoordinateType => "spot coordinate type".into(),
             Kind::Voltage => "voltage".into(),
             Kind::DistributionSystem => "distribution system".into(),
             Kind::WireType => "wire type".into(),
             Kind::TitleBlock => "title block".into(),
+            Kind::Dictionary => "parameter dictionary".into(),
+            Kind::Location => ui_msg!("location").into(),
+            Kind::CoordinatePoint => "coordinate point".into(),
+            Kind::PrintSet => ui_msg!("print set").into(),
+            Kind::PublishSet => ui_msg!("publishing set").into(),
         }
     }
 
@@ -112,6 +130,7 @@ impl Kind {
             "image" => Kind::Image,
             "family" => Kind::Family,
             "parameter" => Kind::Parameter,
+            "dictionary" => Kind::Dictionary,
             "view-filter" => Kind::ViewFilter,
             "view-template" => Kind::ViewTemplate,
             "phase" => Kind::Phase,
@@ -128,10 +147,15 @@ impl Kind {
             "text-type" => Kind::TextType,
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
+            "spot-coordinate-type" => Kind::SpotCoordinateType,
             "voltage" => Kind::Voltage,
             "distribution-system" => Kind::DistributionSystem,
             "wire-type" => Kind::WireType,
             "title-block" => Kind::TitleBlock,
+            "location" => Kind::Location,
+            "coordinate-point" => Kind::CoordinatePoint,
+            "print-set" => Kind::PrintSet,
+            "publish-set" => Kind::PublishSet,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -164,10 +188,16 @@ impl fmt::Display for Kind {
             Kind::TextType => f.write_str("text-type"),
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
+            Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
             Kind::Voltage => f.write_str("voltage"),
             Kind::DistributionSystem => f.write_str("distribution-system"),
             Kind::WireType => f.write_str("wire-type"),
             Kind::TitleBlock => f.write_str("title-block"),
+            Kind::Dictionary => f.write_str("dictionary"),
+            Kind::Location => f.write_str("location"),
+            Kind::CoordinatePoint => f.write_str("coordinate-point"),
+            Kind::PrintSet => f.write_str("print-set"),
+            Kind::PublishSet => f.write_str("publish-set"),
         }
     }
 }
@@ -230,6 +260,24 @@ impl HasPart for crate::family::Form {
     }
 }
 
+impl HasPart for crate::family::RefPlane {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+impl HasPart for crate::family::RefLine {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+impl HasPart for crate::family::FamilyDimension {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
 impl HasPart for crate::family::Connector {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -254,6 +302,7 @@ impl HasPart for crate::model::SplitLine {
     }
 }
 
+<<<<<<< HEAD
 impl HasPart for crate::family::Reference {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -272,6 +321,21 @@ impl HasPart for crate::family::Nested {
     }
 }
 
+||||||| 445c3dcfb
+=======
+impl HasPart for crate::family::NestedFamily {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+impl HasPart for crate::family::NestedInstance {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+>>>>>>> bim-par-upstream-moved-s1b
 impl HasPart for crate::family::Symbol {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -687,6 +751,8 @@ impl Model {
                 "roof" => self.types.roof.remove(name).is_some(),
                 "ceiling" => self.types.ceiling.remove(name).is_some(),
                 "railing" => self.types.railing.remove(name).is_some(),
+                "room" => self.types.room.remove(name).is_some(),
+                "stair" => self.types.stair.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
@@ -740,6 +806,8 @@ impl Model {
                 "roof" => mv(&mut self.types.roof, from, to),
                 "ceiling" => mv(&mut self.types.ceiling, from, to),
                 "railing" => mv(&mut self.types.railing, from, to),
+                "room" => mv(&mut self.types.room, from, to),
+                "stair" => mv(&mut self.types.stair, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
@@ -838,6 +906,8 @@ impl Model {
         add(Kind::Type("roof".into()), &mut t.roof.keys());
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
+        add(Kind::Type("room".into()), &mut t.room.keys());
+        add(Kind::Type("stair".into()), &mut t.stair.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
@@ -852,6 +922,7 @@ impl Model {
         add(Kind::Image, &mut self.image_types.keys());
         add(Kind::Family, &mut self.families.keys());
         add(Kind::Parameter, &mut self.parameters.keys());
+        add(Kind::Dictionary, &mut self.dictionaries.keys());
         add(Kind::ViewFilter, &mut self.view_filters.keys());
         add(Kind::ViewTemplate, &mut self.view_templates.keys());
         add(Kind::Phase, &mut self.phases.iter());
@@ -873,10 +944,16 @@ impl Model {
         add(Kind::TextType, &mut self.text_types.keys());
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
+        add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
         add(Kind::Voltage, &mut self.voltages.keys());
         add(Kind::DistributionSystem, &mut self.distribution_systems.keys());
         add(Kind::WireType, &mut self.wire_types.keys());
         add(Kind::TitleBlock, &mut self.title_blocks.keys());
+        add(Kind::Location, &mut std::iter::once(&self.coordinates.active).chain(self.coordinates.sites.keys()));
+        let points = crate::coordinates::Point::ALL.map(|p| p.name().to_string());
+        add(Kind::CoordinatePoint, &mut points.iter());
+        add(Kind::PrintSet, &mut self.print_sets.keys());
+        add(Kind::PublishSet, &mut self.publish_sets.keys());
         out
     }
 
@@ -986,11 +1063,22 @@ impl Model {
         }
         for (n, f) in &self.families {
             add("form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)).collect());
+            add("sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))).collect());
             add("symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)).collect());
             add("connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)).collect());
+<<<<<<< HEAD
             add("reference", "family", n, f.references.iter().map(|x| (x.id, x.guid)).collect());
             add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
             add("nested", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
+||||||| 445c3dcfb
+=======
+            // A family's datums hold the GUIDs every family's do, and are no parts of the library.
+            add("plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)).collect());
+            add("line", "family", n, f.lines.iter().map(|x| (x.id, x.guid)).collect());
+            add("dimension", "family", n, f.dimensions.iter().map(|x| (x.id, x.guid)).collect());
+            add("nested family", "family", n, f.nested.iter().map(|x| (x.id, x.guid)).collect());
+            add("nested instance", "family", n, f.nested_instances.iter().map(|x| (x.id, x.guid)).collect());
+>>>>>>> bim-par-upstream-moved-s1b
         }
         for (n, g) in &self.detail_groups {
             add("member", "detail group", n, g.members.iter().map(|x| (x.id, x.guid)).collect());
@@ -1124,12 +1212,38 @@ impl Model {
             x.layers.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
         }
         for f in self.families.values_mut() {
+            let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
+            let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
             f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
             f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
             f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+<<<<<<< HEAD
             f.references.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
             f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
             f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+||||||| 445c3dcfb
+=======
+            // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
+            let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());
+            f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| give(&mut x.id, &mut x.guid));
+            f.lines.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+            f.dimensions.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+            f.nested.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+            f.nested_instances.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
+            let moved = |old: &[Guid], new: Vec<Guid>| -> Vec<(Guid, Guid)> {
+                old.iter().zip(new).filter(|(a, b)| !a.is_nil() && **a != *b).map(|(a, b)| (*a, b)).collect()
+            };
+            let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
+            let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
+            f.rehost(&planes, &lines);
+            // A dimension measuring to a form or a sketch line given another GUID (a copy's) measures to it still.
+            let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+            parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+            if !parts.is_empty() {
+                f.resolve_dimension_refs(&parts);
+            }
+>>>>>>> bim-par-upstream-moved-s1b
         }
         for g in self.detail_groups.values_mut() {
             g.members.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
@@ -1304,6 +1418,12 @@ impl Model {
         let keep: std::collections::BTreeSet<&(Kind, String)> = now.iter().collect();
         let gone: Vec<Id> =
             self.library.entries().filter(|(_, e)| !keep.contains(&(e.kind.clone(), e.name.clone()))).map(|(id, _)| id).collect();
+        // A type's values of project parameters go with it.
+        let gone_guids: Vec<Guid> =
+            gone.iter().filter_map(|id| self.library.entries().find(|(i, _)| i == id).map(|(_, e)| e.guid)).collect();
+        for q in self.parameters.values_mut().filter(|q| !q.type_values.is_empty()) {
+            q.type_values.retain(|g, _| !gone_guids.contains(g));
+        }
         for id in gone {
             self.library.remove(id);
         }
@@ -1344,11 +1464,22 @@ impl Model {
         }
         for f in self.families.values_mut() {
             f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+<<<<<<< HEAD
             f.references.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+||||||| 445c3dcfb
+=======
+            // A plane's and a line's GUIDs stay: the forms and lines drawn on them name them by it.
+            f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
+            f.lines.iter_mut().for_each(|x| x.id = 0);
+            f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.nested_instances.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+>>>>>>> bim-par-upstream-moved-s1b
         }
         for g in self.detail_groups.values_mut() {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1507,14 +1638,37 @@ impl crate::model::Element {
             Element::Ceiling(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Roof(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Room(x) => f(&Kind::Type(category), &mut x.type_name),
+            // A stair of no type names none.
+            Element::Stair(x) if !x.type_name.is_empty() => f(&Kind::Type(category), &mut x.type_name),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => f(&Kind::Type(category), &mut c.type_name),
             run_arm!(r) => f(&Kind::Type(category), &mut r.type_name),
             Element::Door(o) | Element::Window(o) => match &mut o.family {
                 Some(family) => family_and_type(family, &mut o.type_name, f),
                 None => f(&Kind::Type(category), &mut o.type_name),
             },
-            Element::Component(c) => family_and_type(&mut c.family, &mut c.type_name, f),
+            Element::Circuit(c) => {
+                for v in c.voltages_mut() {
+                    f(&Kind::Voltage, v);
+                }
+                if let Some(w) = &mut c.wires {
+                    for t in w.wire_types_mut() {
+                        f(&Kind::WireType, t);
+                    }
+                }
+            }
+            Element::Component(c) => {
+                family_and_type(&mut c.family, &mut c.type_name, f);
+                if let Some(d) = c.panel.as_mut().and_then(|p| p.distribution.as_mut()) {
+                    f(&Kind::DistributionSystem, d);
+                }
+            }
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
+            Element::Tag(t) => {
+                if let Some(label) = &mut t.label {
+                    f(&Kind::Parameter, label);
+                }
+            }
             Element::DetailLine(l) => f(&Kind::LineStyle, &mut l.style),
             Element::DetailGroup(g) => f(&Kind::DetailGroup, &mut g.type_name),
             Element::RepeatingDetail(r) => f(&Kind::DetailGroup, &mut r.type_name),
@@ -1534,6 +1688,11 @@ impl crate::model::Element {
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             // Neither the built-in one nor none is an entry of the library.
             Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
+            Element::Spot(sp) => {
+                if let Some(t) = &mut sp.type_name {
+                    f(&Kind::SpotCoordinateType, t);
+                }
+            }
             Element::Schedule(sc) => {
                 let mut fields: Vec<&mut String> =
                     sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
@@ -1574,6 +1733,9 @@ impl Model {
         for e in self.elements.values_mut() {
             e.lib_refs_mut(f);
         }
+        for d in self.parameters.values_mut().filter_map(|p| p.dictionary.as_mut()) {
+            f(&Kind::Dictionary, d);
+        }
         let t = &mut *self.types;
         let layers = t
             .wall
@@ -1588,6 +1750,7 @@ impl Model {
         for r in t.runs.values_mut().flat_map(|x| x.values_mut()).filter(|r| !r.material.is_empty()) {
             f(&Kind::Material, &mut r.material);
         }
+<<<<<<< HEAD
         // A curtain wall type names its panel type and its mullion types; they name their materials.
         for c in t.wall.values_mut().filter_map(|x| x.curtain.as_mut()) {
             if !c.panel.is_empty() {
@@ -1603,6 +1766,18 @@ impl Model {
         for name in materials.filter(|n| !n.is_empty()) {
             f(&Kind::Material, name);
         }
+||||||| 445c3dcfb
+=======
+        // A room type's floor and ceiling are types of the project's.
+        for r in t.room.values_mut() {
+            if let Some(floor) = &mut r.floor {
+                f(&Kind::Type("floor".into()), floor);
+            }
+            if let Some(ceiling) = &mut r.ceiling {
+                f(&Kind::Type("ceiling".into()), ceiling);
+            }
+        }
+>>>>>>> bim-par-upstream-moved-s1b
         for m in self.materials.values_mut() {
             if let Some(tx) = m.texture.as_mut().filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
@@ -1640,6 +1815,10 @@ impl Model {
             for p in [&mut x.cut_pattern, &mut x.surface_pattern].into_iter().flatten() {
                 f(&Kind::FillPattern, p);
             }
+        }
+        f(&Kind::Location, &mut self.coordinates.active);
+        for e in self.publish_sets.values_mut().flat_map(|s| &mut s.folders).flat_map(|x| &mut x.entries) {
+            f(&Kind::PrintSet, &mut e.print_set);
         }
         for d in self.distribution_systems.values_mut() {
             for v in d.voltages_mut() {
@@ -1927,7 +2106,17 @@ impl Model {
                 *name = g.to_string();
             }
         });
+<<<<<<< HEAD
         self.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
+||||||| 445c3dcfb
+        m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
+        serde_json::to_string_pretty(&m).map_err(|e| e.to_string())
+=======
+        m.rekey_params(&|n| lib.guid(&Kind::Parameter, n).map(|g| g.to_string()));
+        // Compact, its elements written on every core (`bimc::json`): pretty JSON made a file a third bigger, and slower to read.
+        let elements = std::mem::take(&mut m.elements);
+        crate::bimc::json(&m, &elements)
+>>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// What a file's GUIDs name, named again: what [`Model::refs_to_file`] did, undone.

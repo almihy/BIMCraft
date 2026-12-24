@@ -18,7 +18,15 @@ bimcraft-geom = { workspace = true }
 bimcraft-i18n = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# Autosave's snapshots are written beside the project and renamed into place.
+# Picture exports: JPEG and JPEG XL (`export/formats/picture.rs`).
+zune-jpegxl = { workspace = true }
+zune-core = { workspace = true }
+jpeg-encoder = { workspace = true }
+# The EPSG systems a place is found by (`places.rs`).
+crs-definitions = { workspace = true }
+
+# Autosave's snapshots and an export's file are written beside where they go and renamed into place.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tempfile = { workspace = true }
 
 # The tests read back the pictures and PDFs the commands write.
@@ -27,3 +35,8 @@ tiny-skia = { workspace = true }
 flate2 = { workspace = true }
 png = "0.18"
 image = { workspace = true }
+# Decodes the JPEG and JPEG XL pictures exports write, to check them.
+zune-jpeg = { workspace = true }
+jxl-oxide = { version = "0.12", default-features = false }
+# A counting allocator, as the apps have, for the test of reads held to the memory that's free (`tests/memory_budget.rs`).
+cap = { workspace = true }

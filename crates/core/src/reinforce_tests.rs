@@ -168,6 +168,24 @@ fn reinforcing_again_replaces_its_bars_and_leaves_the_ones_drawn_by_hand() {
 }
 
 #[test]
+fn reinforcing_again_replaces_a_pinned_bar_and_its_pin_goes_with_it() {
+    let mut s = Session::new();
+    let host = beam(&mut s);
+    let spec = json!({"host": host, "cover": 25, "bottom": {"count": 3, "diameter": 16}, "stirrup": {"diameter": 5, "spacing": 150}});
+    let first = ids(&run(&mut s, "reinforce", spec.clone()));
+    run(&mut s, "pin", json!({"ids": [first[0]]}));
+    // The bars a rule made are the rule's: armed again, the pinned one is replaced as the rest, and no pin is left naming it.
+    let again = run(&mut s, "reinforce", spec);
+    assert_eq!(again["removed"].as_u64(), Some(44));
+    assert!(s.model.elements.get(first[0]).is_none(), "the pinned bar is replaced as the others");
+    assert!(s.model.pinned.is_empty(), "its pin goes with it");
+    s.model.check().unwrap();
+    // Undo puts it back, pinned.
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.is_pinned(first[0]));
+}
+
+#[test]
 fn a_beam_that_cannot_hold_what_it_is_told_is_refused_and_says_what_to_change() {
     let mut s = Session::new();
     let host = beam(&mut s);
@@ -465,7 +483,7 @@ fn hostile_parameters_for_every_kind_of_host_are_refused_or_made_never_a_crash()
     s.model_mut()
         .types
         .footing
-        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, identity: Default::default() });
+        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, identity: Default::default(), profile: None });
     let round_column =
         run(&mut s, "structural_column", json!({"at": [9000, 0], "type": "Concrete Round 400", "height": 3000}))["id"].as_u64().unwrap();
     let round_footing = run(&mut s, "footing", json!({"at": [9000, 5000], "type": "Round 1000"}))["id"].as_u64().unwrap();
@@ -654,7 +672,7 @@ use crate::prim::{Prim, View};
 use crate::render::{self, Drawing};
 
 fn plan_view() -> View {
-    View { scale: 0.1, cx: 3000.0, cy: 2000.0, width: 1400, height: 800 }
+    View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: 2000.0, width: 1400, height: 800 }
 }
 
 /// What a drawing draws of element `id`.
@@ -880,7 +898,7 @@ fn a_round_footing_gets_a_mesh_whose_bars_stop_at_its_circle() {
     s.model_mut()
         .types
         .footing
-        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, identity: Default::default() });
+        .insert("Round 1000".into(), crate::model::ColumnType { width: 1000.0, depth: 1000.0, round: true, identity: Default::default(), profile: None });
     let host = run(&mut s, "footing", json!({"at": [3000, 3000], "type": "Round 1000"}))["id"].as_u64().unwrap();
     run(
         &mut s,

@@ -5,8 +5,9 @@
 // The crates under it, by the paths its modules have always named them by (`crate::model`, `crate::geom`).
 pub use bimcraft_geom::{geom, skeleton, step, triangulation};
 pub use bimcraft_model::{
-    curtain, family, graphics, ids, ifc_classes, library, massing, masterplan, model, phasing, quantities, rebar, rooms, runs, schedule,
-    stairs, walls,
+    adaptive, boundary, codes, coordinates, curtain, electrical, export, family, files, graphics, hosting, ids, ifc_classes, library,
+    massing, masterplan, memory, model, parameters, phasing, profiles, progress, project_info, quantities, rebar, rooms, runs, schedule,
+    solids, stairs, walls,
 };
 
 pub mod ifc;

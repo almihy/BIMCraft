@@ -12,10 +12,19 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bimcraft_core::element_json_with;
+<<<<<<< HEAD
 use bimcraft_core::family::{Kind as Holds, Val};
 use bimcraft_core::model::{
     DOOR_THICKNESS, Element, Function, Guid, Id, Layer, Location, Model, PARAMETER_CATEGORIES, ParameterKind, Pattern,
 };
+||||||| 445c3dcfb
+use bimcraft_core::family::{Kind as Holds, Val};
+use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, PARAMETER_CATEGORIES, ParameterKind, Pattern};
+=======
+use bimcraft_core::family::{Kind as Holds, Under, Val};
+use bimcraft_core::library::Kind as LibKind;
+use bimcraft_core::model::{Element, Function, Guid, Id, Layer, Location, Model, ParameterKind, Pattern, ProjectParameter, Scope};
+>>>>>>> bim-par-upstream-moved-s1b
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::{Increments, Snaps};
@@ -29,7 +38,7 @@ use serde_json::{Value, json};
 
 use crate::icons::{self, Icon};
 use crate::lang::{self, t, tf};
-use crate::style::pal;
+use crate::style::{GuideStyle, pal};
 use crate::typeprops::{self, Head, Naming};
 use crate::{BimApp, Sheet, Status, Tool};
 
@@ -129,6 +138,16 @@ fn relevant(e: &Value, key: &str) -> bool {
 /// `{key: val}` for `modify`, nested through the dots: modify merges into fields that are objects.
 fn nested(key: &str, val: Value) -> Value {
     key.rsplit('.').fold(val, |v, k| json!({ k: v }))
+}
+
+/// The rows only a work plane-based family's components show, and the one only the others' do: as Revit's, both show their
+/// height over their level as Elevation from Level.
+const WORK_PLANE_ROWS: [&str; 3] = ["Schedule Level", "Work Plane", "Offset from Host"];
+const LEVEL_ROWS: [&str; 1] = ["Level"];
+
+/// Whether row `label` shows for components that are (`based`) or aren't of work plane-based families.
+fn work_plane_row(label: &str, based: bool) -> bool {
+    if based { !LEVEL_ROWS.contains(&label) } else { !WORK_PLANE_ROWS.contains(&label) }
 }
 
 fn rows(category: &str) -> &'static [Row] {
@@ -279,6 +298,12 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
         ],
+        "propertyline" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Identity Data", "name", "Name", Text),
+            ("Dimensions", "points", msg!("Boundary"), Outline),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+        ],
         "grid" => &[("Identity Data", "name", "Name", Text), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)],
         "dimension" => &[
             ("Dimensions", "values", "Value", Values),
@@ -299,6 +324,15 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "at", "Location", Point),
         ],
         "spot" => &[
+            ("Dimensions", "elevation", "Elevation", LengthShown),
+            ("Other", "host", msg!("Host"), Link),
+            ("Other", "at", "Location", Point),
+        ],
+        "spotcoordinate" => &[
+            ("Graphics", "leader", msg!("Leader"), Flag),
+            ("Graphics", "shoulder", msg!("Has Shoulder"), Flag),
+            ("Dimensions", "north", msg!("North / South"), LengthShown),
+            ("Dimensions", "east", msg!("East / West"), LengthShown),
             ("Dimensions", "elevation", "Elevation", LengthShown),
             ("Other", "host", msg!("Host"), Link),
             ("Other", "at", "Location", Point),
@@ -349,20 +383,36 @@ fn rows(category: &str) -> &'static [Row] {
         "viewport" => &[
             ("Identity Data", "title", "View Name", Shown),
             ("Graphics", "scale", msg!("View Scale (1 : n)"), Number),
+            ("Graphics", "follow_scale", msg!("Follow View Scale"), Flag),
             ("Other", "at", "Location", PaperPoint),
         ],
+        // As Revit's: a work plane-based family's level is its Schedule Level, its height over it its Elevation from Level
+        // (read only on a plane, which it follows), then what it is on and how far off it; another's, its Level and its
+        // Elevation from Level (`work_plane_row`).
         "component" => &[
             ("Constraints", "level", "Level", Level),
+<<<<<<< HEAD
             ("Constraints", "offset", "Height Offset From Level", Length),
             ("Constraints", "moves_with_nearby", msg!("Moves With Nearby Elements"), Flag),
+||||||| 445c3dcfb
+            ("Constraints", "offset", "Height Offset From Level", Length),
+=======
+            ("Constraints", "level", msg!("Schedule Level"), Level),
+            ("Constraints", "offset", msg!("Elevation from Level"), Length),
+            ("Constraints", "work_plane", "Work Plane", Shown),
+            ("Constraints", "offset_from_host", msg!("Offset from Host"), Length),
+>>>>>>> bim-par-upstream-moved-s1b
             ("Other", "at", "Location", Point),
             ("Other", "angle", "Rotation (°)", Number),
         ],
         "column" | "structuralcolumn" => &[
             ("Constraints", "level", msg!("Base Level"), Level),
             ("Constraints", "base_offset", "Base Offset", Length),
+            ("Constraints", "attach_base", "Base is Attached", Attached),
             ("Constraints", "top_level", msg!("Top Level"), TopLevel),
+            ("Constraints", "top_offset", "Top Offset", Length),
             ("Constraints", "height", "Unconnected Height", Height),
+            ("Constraints", "attach_top", "Top is Attached", Attached),
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
             ("Other", "at", "Location", Point),
             ("Other", "angle", "Rotation (°)", Number),
@@ -389,11 +439,24 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "level", "Base Level", Level),
             ("Constraints", "top_level", "Top Level", TopLevel),
             ("Constraints", "height", "Unconnected Height", Height),
+            ("Constraints", "base_offset", msg!("Base Offset"), Length),
+            ("Constraints", "top_offset", msg!("Top Offset"), Length),
+            (
+                "Constraints",
+                "line",
+                msg!("Location Line"),
+                Choice(&[("left", "Run: Left"), ("centre", "Run: Center"), ("right", "Run: Right")]),
+            ),
+            ("Constraints", "offset", msg!("Location Line Offset"), Length),
+            ("Constraints", "multistorey", msg!("Multistorey"), Flag),
+            ("Dimensions", "lock_going", msg!("Lock Tread Depth"), Flag),
             ("Dimensions", "width", msg!("Actual Run Width"), Length),
+            ("Dimensions", "spiral.radius", msg!("Spiral Radius"), LengthIf),
             ("Dimensions", "riser", msg!("Maximum Riser Height"), Length),
             ("Dimensions", "tread", msg!("Actual Tread Depth"), Length),
             ("Dimensions", "risers", msg!("Actual Number of Risers"), Shown),
             ("Dimensions", "riser_height", msg!("Actual Riser Height"), LengthShown),
+            ("Dimensions", "code_check", msg!("Building Code"), Shown),
             ("Other", "start", "Start", Point),
         ],
         "ramp" => &[
@@ -524,6 +587,67 @@ fn rows_of(m: &Model, category: &str, ids: &[Id]) -> &'static [Row] {
 }
 
 /// Type `name` of `category` as the project's JSON holds it: `types` is the project's `Types` as JSON.
+/// How wide and tall a wall type's sample is in the Type Selector's list.
+const LAYERS: egui::Vec2 = vec2(40.0, 16.0);
+
+/// Whether wall type `name` is a curtain wall's: a pattern of panels and mullions, not layers. Read from what the type
+/// writes, a `curtain` pattern, so it needs nothing but that key.
+fn curtain_type(model: &Model, name: &str) -> bool {
+    model.types.wall.get(name).and_then(|t| serde_json::to_value(t).ok()).is_some_and(|v| is_curtain_json(&v))
+}
+
+/// Whether a wall type as JSON holds a curtain wall's pattern.
+fn is_curtain_json(v: &Value) -> bool {
+    !v.get("curtain").is_none_or(Value::is_null)
+}
+
+/// The Type Selector's list of wall types, `names` kept in their order: curtain walls under a heading of their own so they
+/// don't mix with the rest, and only then a heading on the rest.
+fn type_sections(names: &[String], curtain: impl Fn(&str) -> bool) -> Vec<(Option<&'static str>, Vec<String>)> {
+    let (curtains, walls): (Vec<String>, Vec<String>) = names.iter().cloned().partition(|n| curtain(n));
+    if curtains.is_empty() {
+        return vec![(None, walls)];
+    }
+    vec![(Some(msg!("Walls")), walls), (Some(msg!("Curtain Walls")), curtains)]
+}
+
+/// What share of a wall type's thickness each of its layers takes, in its material's colour, from one face to the other. One
+/// band, its colour unknown, for a type with no layers or thickness.
+pub(crate) fn layer_bands(model: &Model, name: &str) -> Vec<(f32, Option<[u8; 3]>)> {
+    let layers = model.types.wall.get(name).map_or(&[][..], |t| t.layers.as_slice());
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    if layers.is_empty() || total.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        return vec![(1.0, None)];
+    }
+    layers.iter().map(|l| ((l.thickness / total) as f32, model.materials.get(&l.material).map(|m| m.color))).collect()
+}
+
+/// Wall type `name` as its section shows it, in `rect`: its layers side by side; a curtain wall's panels between mullions.
+fn wall_type_sample(ui: &Ui, rect: Rect, model: &Model, name: &str) {
+    let p = ui.painter();
+    let line = Stroke::new(1.0, pal().muted);
+    if curtain_type(model, name) {
+        p.rect_filled(rect, 0.0, pal().select_fill);
+        for f in [1.0 / 3.0, 2.0 / 3.0] {
+            let x = rect.left() + rect.width() * f;
+            p.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], line);
+        }
+    } else {
+        let mut x = rect.left();
+        for (share, colour) in layer_bands(model, name) {
+            let wide = share * rect.width();
+            let fill = colour.map_or(pal().control, |[r, g, b]| egui::Color32::from_rgb(r, g, b));
+            let band = Rect::from_min_size(egui::pos2(x, rect.top()), vec2(wide, rect.height()));
+            p.rect_filled(band, 0.0, fill);
+            if x > rect.left() {
+                p.line_segment([band.left_top(), band.left_bottom()], line);
+            }
+            x += wide;
+        }
+    }
+    p.rect_stroke(rect, 0.0, line, StrokeKind::Inside);
+}
+
 fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
     let of = match category {
         "structuralcolumn" => &types["structural_column"],
@@ -538,6 +662,7 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
 fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static str)] {
     const C: &str = msg!("Construction");
     const D: &str = msg!("Dimensions");
+    const F: &str = msg!("Finishes");
     match category {
         "wall" => &[(C, "thickness", msg!("Width"))],
         "floor" => &[(C, "thickness", msg!("Default Thickness"))],
@@ -548,6 +673,21 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "roof" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
         "railing" => &[(C, "height", msg!("Height")), (C, "spacing", msg!("Baluster Spacing"))],
+        "stair" => &[
+            (C, "waist", msg!("Monolithic Slab Thickness")),
+            (C, "tread_thickness", msg!("Tread Thickness")),
+            (C, "riser_thickness", msg!("Riser Thickness")),
+            (C, "nosing", msg!("Nosing Length")),
+            (C, "stringer_width", msg!("Stringer Width")),
+            (C, "stringer_depth", msg!("Stringer Depth")),
+            (C, "carriage_width", msg!("Middle Stringer Width")),
+            (C, "carriage_depth", msg!("Middle Stringer Depth")),
+            (C, "post", msg!("Spiral Post Diameter")),
+            (F, "tread_cover", msg!("Tread Cover Thickness")),
+            (F, "riser_cover", msg!("Riser Cover Thickness")),
+            (F, "cover_nosing", msg!("Cover Nosing")),
+            (F, "cover_side", msg!("Cover Side Overhang")),
+        ],
         _ => &[],
     }
 }
@@ -579,7 +719,7 @@ fn icon(category: &str) -> Icon {
         "duct" => Icon::CableTray,
         "conduit" => Icon::Conduit,
         "cabletray" => Icon::CableTray,
-        "wire" => Icon::Wire,
+        "wire" | "circuit" => Icon::Wire,
         "downconductor" => Icon::DownConductor,
         "groundconductor" => Icon::GroundConductor,
         "cable" => Icon::Cabling,
@@ -603,6 +743,7 @@ fn icon(category: &str) -> Icon {
         "line" => Icon::Line,
         "region" => Icon::FilledRegion,
         "spot" => Icon::Spot,
+        "spotcoordinate" => Icon::SpotCoordinate,
         "view3d" => Icon::View3D,
         "pointcloud" => Icon::PointCloud,
         "cadimport" => Icon::ImportCad,
@@ -628,6 +769,40 @@ pub(crate) fn number(s: &str) -> Option<f64> {
 }
 
 /// A value of `kind` as the palette shows it, lengths and areas in `units`.
+/// An area parameter's value, m² in the model, in the project's units.
+fn area_shown(v: &Value, units: Units) -> String {
+    v.as_f64().map_or_else(String::new, |x| format!("{:.2}", units.area(x * 1e6).0))
+}
+
+/// An area typed in the project's units, as the m² it is in the model.
+fn area_parsed(s: &str, units: Units) -> Result<Value, String> {
+    let per_m2 = units.area(1e6).0;
+    number(s).map(|x| json!(x / per_m2)).ok_or_else(|| tf("`{}` is not a number", &[s]))
+}
+
+/// A project parameter's value of `kind` as a field shows it: lengths and areas in `units`. Not for yes or no, a checkbox.
+pub(crate) fn parameter_shown(kind: ParameterKind, v: &Value, units: Units) -> String {
+    match kind {
+        ParameterKind::Area => area_shown(v, units),
+        ParameterKind::Length => shown(Length, v, units),
+        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => shown(Number, v, units),
+        ParameterKind::Text | ParameterKind::YesNo => shown(Text, v, units),
+    }
+}
+
+/// What was typed for a project parameter of `kind`, as the value commands take; blank, none.
+pub(crate) fn parameter_parsed(kind: ParameterKind, typed: &str, units: Units) -> Result<Value, String> {
+    if typed.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    match kind {
+        ParameterKind::Area => area_parsed(typed, units),
+        ParameterKind::Length => parse(Length, typed, units),
+        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => parse(Number, typed, units),
+        ParameterKind::Text | ParameterKind::YesNo => parse(Text, typed, units),
+    }
+}
+
 fn shown(kind: Kind, v: &Value, units: Units) -> String {
     let each = |f: &dyn Fn(f64) -> String| match v {
         Value::Array(a) => a.iter().filter_map(Value::as_f64).map(f).collect::<Vec<_>>().join(", "),
@@ -689,6 +864,21 @@ pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, o
     picked
 }
 
+/// [`combo`] of line styles: each row with a sample of the line its style draws (`linestyles::style_row`); `options` that
+/// aren't a style (Invisible) have none.
+fn style_combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, options: &[String], model: &Model) -> Option<String> {
+    let mut picked = None;
+    let c = ComboBox::from_id_salt(salt).selected_text(current).width(ui.available_width()).truncate().show_ui(ui, |ui| {
+        for o in options {
+            if crate::linestyles::style_row(ui, model, model.line_styles.get(o), o == current, o) && o != current {
+                picked = Some(o.clone());
+            }
+        }
+    });
+    c.response.labelled_by(label);
+    picked
+}
+
 /// A button across a value cell, as wide as the drop-downs beside it, its text centred: Edit…, a view template's name.
 pub(crate) fn wide_button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     framed(ui, |ui| ui.add_sized([ui.available_width(), ui.spacing().interact_size.y], Button::new(text).truncate()))
@@ -706,7 +896,7 @@ pub(crate) fn framed<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 /// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
-fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
+pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
     let category = model.elements.get(id).map_or("element", |e| e.category());
     let text = format!("{} {id}", lang::category(category, false));
     let r = ui.link(&text);
@@ -873,7 +1063,119 @@ fn function_name(f: Function) -> &'static str {
 }
 
 /// A type's parameter as typed: its group, its field, its label, the text.
-type TypeField = (&'static str, &'static str, &'static str, String);
+pub(crate) type TypeField = (&'static str, &'static str, &'static str, String);
+
+/// A type's value of one of the project's type parameters, as typed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TypeValue {
+    name: String,
+    kind: ParameterKind,
+    group: String,
+    read_only: bool,
+    was: String,
+    typed: String,
+}
+
+/// The palette's groups for what a family's parameter holds, by the names [`BimApp::component_parameters`] lists.
+/// A parameter's value as the palette and Type Properties show it.
+fn value_shown(kind: ParameterKind, v: &Value, units: Units) -> String {
+    match kind {
+        ParameterKind::YesNo if v.as_bool().unwrap_or(false) => t("Yes").to_string(),
+        ParameterKind::YesNo => t("No").to_string(),
+        ParameterKind::Length => shown(Length, v, units),
+        ParameterKind::Area => area_shown(v, units),
+        ParameterKind::Text => shown(Text, v, units),
+        _ => shown(Number, v, units),
+    }
+}
+
+/// The project's type parameters for types of `category`, with what the type `guid` holds of each.
+fn type_values(m: &Model, category: &str, guid: Option<Guid>) -> Vec<TypeValue> {
+    m.parameters
+        .iter()
+        .filter(|(_, p)| p.scope == Scope::Type && p.categories.iter().any(|c| c == category))
+        .map(|(n, p)| {
+            let v = guid.and_then(|g| p.type_values.get(&g)).cloned().unwrap_or(Value::Null);
+            let typed = match p.kind {
+                ParameterKind::YesNo => (if v.as_bool().unwrap_or(false) { "1" } else { "0" }).to_string(),
+                ParameterKind::Area => area_shown(&v, m.units),
+                ParameterKind::Length => shown(Length, &v, m.units),
+                ParameterKind::Text => shown(Text, &v, m.units),
+                _ => shown(Number, &v, m.units),
+            };
+            TypeValue {
+                name: n.clone(),
+                kind: p.kind,
+                group: p.group.as_ref().map(|u| u.label().to_string()).unwrap_or_default(),
+                read_only: p.read_only,
+                was: typed.clone(),
+                typed,
+            }
+        })
+        .collect()
+}
+
+/// The rows of a Type Properties table for `values`, each under its group, or Project Parameters.
+fn type_value_rows(tb: &mut typeprops::Table, values: &mut [TypeValue], units: Units) {
+    let mut groups: Vec<String> = values.iter().map(|v| v.group.clone()).collect();
+    groups.sort();
+    groups.dedup();
+    for g in groups {
+        tb.group(if g.is_empty() { "Project Parameters" } else { g.as_str() });
+        for v in values.iter_mut().filter(|v| v.group == g) {
+            match v.kind {
+                _ if v.read_only && v.kind == ParameterKind::YesNo => tb.shown(&v.name, t(if v.typed == "1" { "Yes" } else { "No" })),
+                _ if v.read_only => tb.shown(&v.name, &v.typed),
+                ParameterKind::YesNo => {
+                    let mut on = v.typed == "1";
+                    tb.check(&v.name, &mut on);
+                    v.typed = (if on { "1" } else { "0" }).to_string();
+                }
+                ParameterKind::Length => tb.text(&v.name, &mut v.typed, units.name()),
+                _ => tb.text(&v.name, &mut v.typed, ""),
+            }
+        }
+    }
+}
+
+/// What `type_parameter` takes for the values changed: emptied, a value is taken away. Or why one isn't what it holds.
+fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::Map<String, Value>, String> {
+    let mut out = serde_json::Map::new();
+    for v in values.iter().filter(|v| v.typed != v.was && !v.read_only) {
+        let value = match v.kind {
+            _ if v.typed.trim().is_empty() => Value::Null,
+            ParameterKind::YesNo => json!(v.typed == "1"),
+            ParameterKind::Area => area_parsed(&v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
+            ParameterKind::Length => parse(Length, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
+            ParameterKind::Text => json!(v.typed),
+            _ => parse(Number, &v.typed, units).map_err(|e| format!("{}: {e}", v.name))?,
+        };
+        out.insert(v.name.clone(), value);
+    }
+    Ok(out)
+}
+
+impl BimApp {
+    /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
+    fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
+        if let [(id, p)] = commands.as_slice() {
+            return self.run_for_type(id, p.clone(), error);
+        }
+        // Through the funnel, so a guest's change goes to the host as one undo step there too.
+        match self.exec_batch("Type Properties", &commands) {
+            Ok(_) => {
+                self.status = Status::default();
+                *error = None;
+                true
+            }
+            Err(e) => {
+                self.status = Status { text: e.clone(), error: true };
+                *error = Some(e);
+                false
+            }
+        }
+    }
+}
 
 /// A type's identity data as typed (Revit's Identity Data group): each field's key, its label and its text.
 type IdentityField = (&'static str, &'static str, String);
@@ -955,6 +1257,7 @@ pub(crate) struct TypeDialog {
     layers_were: Vec<LayerRow>,
     /// A run type's section: whether it is round (then it has a diameter and no depth) and what it is made of ("" for nothing).
     shape: Option<(bool, String)>,
+<<<<<<< HEAD
     /// Its identity data, as typed and as it was: changed, they make the type's.
     identity: Vec<IdentityField>,
     identity_were: Vec<IdentityField>,
@@ -965,7 +1268,110 @@ pub(crate) struct TypeDialog {
     /// has these and its identity data, and none of the rest.
     curtain: Option<crate::curtain::Form>,
     curtain_was: Option<crate::curtain::Form>,
+||||||| 445c3dcfb
+=======
+    /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
+    pub(crate) room: Option<RoomRows>,
+    /// The type's values of the project's type parameters, as typed.
+    project: Vec<TypeValue>,
+    /// A stair type's rules and how its stairs show in plan.
+    stair: Option<crate::stairtype::StairDraft>,
+>>>>>>> bim-par-upstream-moved-s1b
 }
+
+/// A room type's parameters, as picked and typed: the floor type and the ceiling type its rooms have of their own ("" for
+/// none) and how far from the room's level each is, and the colour its rooms are filled with on plans, while `fill` is on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RoomRows {
+    pub(crate) floor: String,
+    pub(crate) floor_offset: String,
+    pub(crate) ceiling: String,
+    pub(crate) ceiling_offset: String,
+    pub(crate) fill: bool,
+    pub(crate) colour: [u8; 3],
+}
+
+/// The colours a room type's fill is picked from, beside any other.
+const SWATCHES: [(&str, [u8; 3]); 5] = [
+    (msg!("Sand"), [239, 227, 200]),
+    (msg!("Sage"), [214, 229, 210]),
+    (msg!("Sky"), [211, 227, 244]),
+    (msg!("Rose"), [241, 217, 214]),
+    (msg!("Lilac"), [226, 218, 240]),
+];
+
+impl RoomRows {
+    fn new(m: &Model, name: &str) -> RoomRows {
+        let t = m.types.room.get(name).cloned().unwrap_or_default();
+        RoomRows {
+            floor: t.floor.unwrap_or_default(),
+            floor_offset: m.units.length(t.floor_offset),
+            ceiling: t.ceiling.unwrap_or_default(),
+            ceiling_offset: m.units.length(t.ceiling_offset),
+            fill: t.colour.is_some(),
+            colour: t.colour.unwrap_or(SWATCHES[0].1),
+        }
+    }
+
+    /// Its rows in the table, under `group`: the finishes its rooms have, or how they look on plans.
+    fn rows(&mut self, tb: &mut typeprops::Table, group: &str, m: &Model) {
+        let none = t("None").to_string();
+        if group == ROOM_FINISHES {
+            let parts = [
+                (msg!("Floor"), msg!("Floor Offset"), "floor", &mut self.floor, &mut self.floor_offset),
+                (msg!("Ceiling"), msg!("Ceiling Height"), "ceiling", &mut self.ceiling, &mut self.ceiling_offset),
+            ];
+            for (label, offset, category, of, typed) in parts {
+                let options: Vec<String> =
+                    std::iter::once(none.clone()).chain(m.type_names(category).into_iter().map(String::from)).collect();
+                let mut shown = if of.is_empty() { none.clone() } else { of.clone() };
+                tb.pick(t(label), &mut shown, &options);
+                *of = if shown == none { String::new() } else { shown };
+                // No floor, no offset to give it.
+                if !of.is_empty() {
+                    tb.text(t(offset), typed, m.units.name());
+                }
+            }
+        } else if group == GRAPHICS {
+            tb.check(t("Colour on plans"), &mut self.fill);
+            let (fill, colour) = (&mut self.fill, &mut self.colour);
+            tb.row(t("Colour"), |ui, l| {
+                for (label, c) in SWATCHES {
+                    let (rect, r) = ui.allocate_exact_size(vec2(24.0, 18.0), Sense::click());
+                    let on = *fill && *colour == c;
+                    r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                    let edge = if on { Stroke::new(2.0, pal().accent_ink) } else { Stroke::new(1.0, pal().border) };
+                    ui.painter().rect(rect, 4.0, egui::Color32::from_rgb(c[0], c[1], c[2]), edge, StrokeKind::Inside);
+                    if r.on_hover_text(t(label)).clicked() {
+                        (*fill, *colour) = (true, c);
+                    }
+                }
+                if ui.color_edit_button_srgb(colour).on_hover_text(t("Another colour")).labelled_by(l).changed() {
+                    *fill = true;
+                }
+            });
+        }
+    }
+
+    /// What the `type` command is given for them, or why an offset isn't a length.
+    fn params(&self, p: &mut Value, units: Units) -> Result<(), String> {
+        for (key, of, offset, label, typed) in [
+            ("floor", &self.floor, "floor_offset", msg!("Floor Offset"), &self.floor_offset),
+            ("ceiling", &self.ceiling, "ceiling_offset", msg!("Ceiling Height"), &self.ceiling_offset),
+        ] {
+            p[key] = if of.is_empty() { Value::Null } else { json!(of) };
+            if !of.is_empty() {
+                p[offset] = json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
+            }
+        }
+        p["colour"] = if self.fill { json!(self.colour) } else { Value::Null };
+        Ok(())
+    }
+}
+
+/// The groups a room type's parameters are under.
+const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
+const GRAPHICS: &str = msg!("Graphics");
 
 impl TypeDialog {
     pub(crate) fn new(m: &Model, category: &'static str, name: String, elements: Vec<Id>) -> TypeDialog {
@@ -974,6 +1380,7 @@ impl TypeDialog {
             let t = m.types.runs.get(category).and_then(|t| t.get(&name));
             (t.is_some_and(|t| t.round), t.map(|t| t.material.clone()).unwrap_or_default())
         });
+<<<<<<< HEAD
         let identity = identity_fields(m.identity_of(category, &name));
         // A curtain wall type has no layers: Revit's Curtain Wall Type Properties, never Edit Assembly.
         let curtain = crate::curtain::Form::of(m, category, &name);
@@ -995,6 +1402,35 @@ impl TypeDialog {
             identity_were: identity.clone(),
             identity,
         }
+||||||| 445c3dcfb
+        TypeDialog { category, name, elements, fields, naming: Naming::None, error: None, layers_were: layers.clone(), layers, shape }
+=======
+        let name_of = name.clone();
+        let project = type_values(m, category, m.library.guid(&LibKind::Type(category.to_string()), &name));
+        let stair = (category == "stair").then(|| crate::stairtype::StairDraft::new(m, &name_of));
+        TypeDialog {
+            category,
+            name,
+            elements,
+            fields,
+            naming: Naming::None,
+            error: None,
+            layers_were: layers.clone(),
+            layers,
+            shape,
+            room: (category == "room").then(|| RoomRows::new(m, &name_of)),
+            project,
+            stair,
+        }
+    }
+
+    /// What a stair type is built as, as the core names it (in tests, as the drop-down would set it).
+    #[cfg(test)]
+    pub(crate) fn set_construction(&mut self, to: &str) {
+        if let Some(st) = &mut self.stair {
+            st.set_construction(to);
+        }
+>>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -1005,6 +1441,7 @@ impl TypeDialog {
     /// A type's sizes, as typed: lengths in the project's units.
     fn fields(m: &Model, category: &str, name: &str) -> Vec<TypeField> {
         let types = serde_json::to_value(&m.types).unwrap_or_default();
+<<<<<<< HEAD
         let leaf = json!(DOOR_THICKNESS);
         type_rows(category)
             .iter()
@@ -1017,6 +1454,16 @@ impl TypeDialog {
                 (*g, *k, *l, shown(Length, v, m.units))
             })
             .collect()
+||||||| 445c3dcfb
+        type_rows(category).iter().map(|(g, k, l)| (*g, *k, *l, shown(Length, &type_json(&types, category, name)[k], m.units))).collect()
+=======
+        // A size the file leaves out (a finish of none) is 0.
+        let size = |k: &str| match &type_json(&types, category, name)[k] {
+            Value::Null => json!(0.0),
+            v => v.clone(),
+        };
+        type_rows(category).iter().map(|(g, k, l)| (*g, *k, *l, shown(Length, &size(k), m.units))).collect()
+>>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// A layered type's layers, as typed: one structure layer as thick as it, without any.
@@ -1055,21 +1502,31 @@ impl TypeDialog {
             p["layers"] = Value::Array(layers.collect::<Result<_, String>>()?);
         }
         let round = self.shape.as_ref().is_some_and(|(round, _)| *round);
-        for (_, key, label, typed) in
-            self.fields.iter().filter(|(_, key, ..)| !(layered && *key == "thickness") && !(round && *key == "depth"))
-        {
+        for (_, key, label, typed) in self.fields.iter().filter(|(_, key, ..)| {
+            !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
+        }) {
             p[*key] = json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
             p["round"] = json!(round);
             p["material"] = json!(material);
         }
+<<<<<<< HEAD
         if let Some(o) = p.as_object_mut() {
             o.extend(identity_params(&self.identity, &self.identity_were, duplicate)?);
             if let (Some(wall), Some(was)) = (&self.wall, &self.wall_was) {
                 o.extend(wall.params(was, units, copy, duplicate)?);
             }
         }
+||||||| 445c3dcfb
+=======
+        if let Some(room) = &self.room {
+            room.params(&mut p, units)?;
+        }
+        if let Some(stair) = &self.stair {
+            stair.params(&mut p, units)?;
+        }
+>>>>>>> bim-par-upstream-moved-s1b
         Ok(p)
     }
 }
@@ -1139,6 +1596,7 @@ impl BimApp {
             ([], Tool::Text, _) => Subject::New("text"),
             ([], Tool::DetailLine(_), _) => Subject::New("line"),
             ([], Tool::Spot | Tool::SpotSlope, _) => Subject::New("spot"),
+            ([], Tool::SpotCoordinate(_), _) => Subject::New("spotcoordinate"),
             ([], Tool::Tag, _) => Subject::New("tag"),
             ([], Tool::Section(_), _) => Subject::New("section"),
             ([], Tool::Elevation, _) => Subject::New("elevation"),
@@ -1162,7 +1620,8 @@ impl BimApp {
             ([], _, Sheet::Plan(level)) => Subject::Plan(level),
             ([], _, Sheet::Ceiling(_)) => Subject::CeilingPlan,
             ([], _, Sheet::View3D) => Subject::View3D,
-            ([], _, Sheet::Schedule(_) | Sheet::Table(_)) => Subject::Schedule,
+            // A family document's Properties are its own (`family_properties`).
+            ([], _, Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..)) => Subject::Schedule,
         }
     }
 
@@ -1277,6 +1736,10 @@ impl BimApp {
                 self.dimension_type_dialog = Some(crate::dimtypes::DimensionTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            if category == "spotcoordinate" {
+                self.spot_type_dialog = Some(crate::spots::SpotTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
             let pair = if category == "component" {
                 self.component_type()
             } else {
@@ -1294,6 +1757,16 @@ impl BimApp {
         if self.palette_filter.as_ref().is_some_and(|(_, picked_for)| *picked_for != self.selection) {
             self.palette_filter = None;
         }
+        // Site's points, picked in a view, are no elements: their own Properties.
+        if let Some(p) = self.selected_point() {
+            self.point_properties(ui, p);
+            return;
+        }
+        // Views picked in the Project Browser, several of them: what they share.
+        if self.selection.is_empty() && self.browser_picked.len() > 1 {
+            self.picked_views_properties(ui);
+            return;
+        }
         let model = Arc::clone(&self.session.model);
         let subject = self.subject();
         // A camera view picked on a plan: its Properties are its camera's, the same panel the 3D tab shows for it.
@@ -1303,6 +1776,7 @@ impl BimApp {
         };
         let active_3d = self.active_3d();
         self.type_selector(ui, &model, subject);
+        self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
@@ -1361,17 +1835,33 @@ impl BimApp {
             });
         });
         ui.add_space(4.0);
+<<<<<<< HEAD
         self.room_colour(ui, &model);
+||||||| 445c3dcfb
+        self.layer_picture(ui, &model);
+        self.opening_picker(ui, &model);
+        self.room_colour(ui, &model);
+=======
+        if let Subject::Element(id) = subject {
+            self.connected_finishes(ui, &model, id);
+        }
+        self.layer_picture(ui, &model);
+        self.opening_picker(ui, &model);
+>>>>>>> bim-par-upstream-moved-s1b
         self.floor_slope(ui, &model);
         self.sketch_slope(ui);
         if !ids.is_empty() {
             self.element_warnings(ui, &ids);
             self.parameters(ui, &model, &ids, rows);
             if let Subject::Element(id) = subject {
+                self.stair_turns(ui, &model, id);
+                self.stair_flights(ui, &model, id);
                 self.ties(ui, &model, id);
             }
             self.site_properties(ui, &model, &ids);
             self.component_parameters(ui, &model, &ids);
+            self.panel_parameters(ui, &model, &ids);
+            self.circuit_parameters(ui, &model, &ids);
             self.project_parameters(ui, &model, &ids);
             self.sheet_title_block(ui, &model, &ids);
             self.element_phasing(ui, &model, &ids);
@@ -1404,6 +1894,164 @@ impl BimApp {
         }
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
+    }
+
+<<<<<<< HEAD
+    /// The colour the rooms the palette shows are filled with on plans: swatches, none first, and any other colour; the one they
+    /// share is ringed, and a pick sets it through `modify`.
+    fn room_colour(&mut self, ui: &mut Ui, model: &Model) {
+        const SWATCHES: [(&str, Option<[u8; 3]>); 6] = [
+            (msg!("No fill"), None),
+            (msg!("Sand"), Some([239, 227, 200])),
+            (msg!("Sage"), Some([214, 229, 210])),
+            (msg!("Sky"), Some([211, 227, 244])),
+            (msg!("Rose"), Some([241, 217, 214])),
+            (msg!("Lilac"), Some([226, 218, 240])),
+        ];
+        let ids = self.palette_ids();
+        let colour = |id: &Id| match model.elements.get(id) {
+            Some(Element::Room(r)) => Some(r.colour),
+            _ => None,
+        };
+        let Some(colours) = ids.iter().map(colour).collect::<Option<Vec<_>>>().filter(|c| !c.is_empty()) else { return };
+        let shared = colours.first().copied().filter(|c| colours.iter().all(|d| d == c));
+        ui.label(RichText::new(t("Colour on plans")).strong());
+        let mut pick = None;
+        ui.horizontal(|ui| {
+            for (label, c) in SWATCHES {
+                let (rect, r) = ui.allocate_exact_size(vec2(28.0, 22.0), Sense::click());
+                let on = shared == Some(c);
+                r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                let fill = c.map_or(pal().surface, |[red, green, blue]| egui::Color32::from_rgb(red, green, blue));
+                let edge = if on { Stroke::new(2.0, pal().accent_ink) } else { Stroke::new(1.0, pal().border) };
+                ui.painter().rect(rect, 4.0, fill, edge, StrokeKind::Inside);
+                if c.is_none() {
+                    ui.painter().line_segment(
+                        [rect.left_bottom() + vec2(4.0, -4.0), rect.right_top() + vec2(-4.0, 4.0)],
+                        Stroke::new(1.0, pal().muted),
+                    );
+                }
+                if r.on_hover_text(t(label)).clicked() {
+                    pick = Some(c);
+                }
+            }
+            let mut rgb = shared.flatten().unwrap_or([239, 227, 200]);
+            if ui.color_edit_button_srgb(&mut rgb).on_hover_text(t("Another colour")).changed() {
+                pick = Some(Some(rgb));
+            }
+        });
+        if let Some(c) = pick {
+            self.run("modify", json!({"ids": ids, "colour": c}));
+        }
+    }
+
+||||||| 445c3dcfb
+    /// The layers of the type the palette shows, drawn to their thicknesses in their materials' colours: a wall's from its exterior
+    /// face to its interior one with its location line, where a click sets the line nearest it; a floor's, a roof's or a ceiling's
+    /// from the top down. Without layers, a type is one layer of its thickness.
+    fn layer_picture(&mut self, ui: &mut Ui, model: &Model) {
+        let Some((category, name, ids)) = self.type_subject() else { return };
+        let Some((.., thickness, layers)) = model.layered_types().find(|(c, n, ..)| *c == category && *n == name) else { return };
+        if !LAYERED.contains(&category) || thickness.is_nan() || thickness <= 0.0 {
+            return;
+        }
+        let colour = |l: &Layer| model.materials.get(&l.material).map(|m| egui::Color32::from_rgb(m.color[0], m.color[1], m.color[2]));
+        let bands: Vec<(egui::Color32, f64)> = match layers {
+            [] => vec![(pal().control, thickness)],
+            layers => layers.iter().map(|l| (colour(l).unwrap_or(pal().control), l.thickness)).collect(),
+        };
+        let wall = category == "wall";
+        let sense = if wall && !ids.is_empty() { Sense::click() } else { Sense::hover() };
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if wall { 40.0 } else { 64.0 }), sense);
+        let label = t(if wall { msg!("Wall layers") } else { msg!("Layers, top down") });
+        r.widget_info(|| WidgetInfo::labeled(if wall { WidgetType::Button } else { WidgetType::Label }, true, label));
+        let p = ui.painter();
+        let ink = Stroke::new(1.0, pal().icon);
+        let mut at = 0.0;
+        for (fill, t) in &bands {
+            let (a, b) = ((at / thickness) as f32, ((at + t) / thickness) as f32);
+            let band = match wall {
+                true => Rect::from_x_y_ranges(rect.left() + a * rect.width()..=rect.left() + b * rect.width(), rect.y_range()),
+                false => Rect::from_x_y_ranges(rect.x_range(), rect.top() + a * rect.height()..=rect.top() + b * rect.height()),
+            };
+            p.rect(band, 0.0, *fill, ink, StrokeKind::Inside);
+            at += t;
+        }
+        if !wall {
+            return;
+        }
+        // The line the selected walls share, dashed where it runs; a click puts it at the line nearest.
+        let depth = |loc: Location| bimcraft_core::walls::depth(thickness, layers, loc);
+        let x = |d: f64| rect.left() + (d / thickness) as f32 * rect.width();
+        let json = self.elements_json(model, &ids);
+        let shared: Vec<Location> = json.iter().map(|j| j["location"].as_str().and_then(Location::from_name).unwrap_or_default()).collect();
+        if let Some(&loc) = shared.first().filter(|l| shared.iter().all(|m| m == *l)) {
+            let line = [pos2(x(depth(loc)), rect.top() - 3.0), pos2(x(depth(loc)), rect.bottom() + 3.0)];
+            p.extend(Shape::dashed_line(&line, Stroke::new(2.0, pal().accent_ink), 4.0, 3.0));
+            ui.label(RichText::new(tf("Location line: {}", &[t(loc.label())])).color(pal().muted));
+        }
+        let r = r.on_hover_text(t("Click where the location line should run"));
+        if r.clicked()
+            && let Some(at) = r.interact_pointer_pos()
+        {
+            let d = f64::from((at.x - rect.left()) / rect.width()) * thickness;
+            let near = Location::ALL.into_iter().min_by(|a, b| (depth(*a) - d).abs().total_cmp(&(depth(*b) - d).abs()));
+            if let Some(loc) = near {
+                self.run("modify", json!({"ids": ids, "location": loc.name()}));
+            }
+        }
+    }
+
+    /// Which way the doors the palette shows open, as four plans of a door in its wall: as placed, its hand flipped, its facing
+    /// flipped, both. The one they share is lit; a click sets their `flip_hand` and `flip_facing` to another.
+    fn opening_picker(&mut self, ui: &mut Ui, model: &Model) {
+        let Some(("door", _, ids)) = self.type_subject() else { return };
+        if ids.is_empty() {
+            return;
+        }
+        let flag = |j: &Value, key: &str| j[key].as_bool().unwrap_or(false);
+        let now: Vec<(bool, bool)> =
+            self.elements_json(model, &ids).iter().map(|j| (flag(j, "flip_hand"), flag(j, "flip_facing"))).collect();
+        let shared = now.first().copied().filter(|f| now.iter().all(|g| g == f));
+        ui.label(RichText::new(t("Opens")).strong());
+        let mut pick = None;
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0;
+            for (label, hand, facing) in [
+                (msg!("As placed"), false, false),
+                (msg!("Flipped hand"), true, false),
+                (msg!("Flipped facing"), false, true),
+                (msg!("Flipped both"), true, true),
+            ] {
+                let (rect, r) = ui.allocate_exact_size(vec2(w, 46.0), Sense::click());
+                let on = shared == Some((hand, facing));
+                r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                let p = ui.painter();
+                let (fill, edge) = if on { (pal().select_fill, pal().accent) } else { (pal().surface, pal().border) };
+                p.rect(rect, 4.0, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+                // The wall across the tile with its opening in the middle; the leaf from its hinge and the arc it sweeps.
+                let ink = Stroke::new(1.5, if on { pal().accent_ink } else { pal().icon });
+                let (c, half) = (rect.center(), (w * 0.2).min(10.0));
+                let wall = Stroke::new(3.0, ink.color);
+                p.line_segment([pos2(rect.left() + 4.0, c.y), pos2(c.x - half, c.y)], wall);
+                p.line_segment([pos2(c.x + half, c.y), pos2(rect.right() - 4.0, c.y)], wall);
+                let (dx, sy) = (if hand { -1.0 } else { 1.0 }, if facing { 1.0 } else { -1.0 });
+                let hinge = pos2(c.x - dx * half, c.y);
+                let radius = 2.0 * half;
+                p.line_segment([hinge, hinge + vec2(0.0, sy * radius)], ink);
+                let arc = (0..=8).map(|k| {
+                    let a = k as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
+                    hinge + vec2(dx * radius * a.cos(), sy * radius * a.sin())
+                });
+                p.add(Shape::line(arc.collect(), Stroke::new(1.0, ink.color)));
+                if r.on_hover_text(t(label)).clicked() {
+                    pick = Some((hand, facing));
+                }
+            }
+        });
+        if let Some((hand, facing)) = pick {
+            self.run("modify", json!({"ids": ids, "flip_hand": hand, "flip_facing": facing}));
+        }
     }
 
     /// The colour the rooms the palette shows are filled with on plans: swatches, none first, and any other colour; the one they
@@ -1454,6 +2102,171 @@ impl BimApp {
         }
     }
 
+=======
+    /// Several views picked in the Project Browser: of one kind, its parameters, those they share filled in and a change
+    /// made to all of them; of several, how many of each.
+    fn picked_views_properties(&mut self, ui: &mut Ui) {
+        let model = Arc::clone(&self.session.model);
+        // Each one's kind, as the palette names it, its element and its rows.
+        let mut kinds: BTreeMap<&'static str, (Vec<Id>, Vec<&'static [Row]>)> = BTreeMap::new();
+        let mut other = 0;
+        for pick in &self.browser_picked {
+            let (kind, id, rows): (&'static str, Option<Id>, &'static [Row]) = match *pick {
+                crate::browser::Pick::View(Sheet::Plan(id)) => match model.plan_view(id) {
+                    Some(v) if v.parent.is_some() => (msg!("Floor Plans"), Some(id), PLAN_DEPENDENT),
+                    Some(_) => (msg!("Floor Plans"), Some(id), PLAN_VIEW),
+                    None => (msg!("Floor Plans"), Some(id), PLAN),
+                },
+                crate::browser::Pick::View(Sheet::Ceiling(id)) => (msg!("Ceiling Plans"), Some(id), &[]),
+                crate::browser::Pick::View(Sheet::Section(id)) => match model.elements.get(id).map(|e| e.category()) {
+                    Some("elevation") => (msg!("Elevations"), Some(id), rows("elevation")),
+                    _ => (msg!("Sections"), Some(id), rows("section")),
+                },
+                crate::browser::Pick::View(Sheet::Paper(id)) => (msg!("Sheets"), Some(id), rows("sheet")),
+                crate::browser::Pick::View(Sheet::Table(id)) => (msg!("Schedules"), Some(id), rows("schedule")),
+                crate::browser::Pick::View3D(Some(id)) => (msg!("3D Views"), Some(id), rows("view3d")),
+                _ => (msg!("Schedules"), None, &[]),
+            };
+            match id {
+                Some(id) => {
+                    let entry = kinds.entry(kind).or_default();
+                    entry.0.push(id);
+                    entry.1.push(rows);
+                }
+                None => other += 1,
+            }
+        }
+        let n = self.browser_picked.len();
+        if kinds.len() != 1 || other > 0 {
+            ui.label(tf("Multiple Categories ({})", &[&n.to_string()]));
+            ui.add_space(4.0);
+            for (kind, (ids, _)) in &kinds {
+                ui.label(RichText::new(format!("{} ({})", t(kind), ids.len())).color(pal().muted));
+            }
+            return;
+        }
+        let Some((kind, (ids, all_rows))) = kinds.into_iter().next() else { return };
+        ui.label(format!("{} ({})", t(kind), ids.len()));
+        ui.add_space(4.0);
+        // The rows every one of them has: a level's own plan and a plan view share most, not their level's.
+        let first = all_rows.first().copied().unwrap_or_default();
+        let shared: Vec<Row> = first.iter().copied().filter(|r| all_rows.iter().all(|rs| rs.iter().any(|o| o.1 == r.1))).collect();
+        if !shared.is_empty() {
+            self.parameters(ui, &model, &ids, &shared);
+        }
+        ui.add_space(8.0);
+        ui.with_layout(Layout::right_to_left(Align::Min), apply);
+    }
+
+    /// The layers of the type the palette shows, drawn to their thicknesses in their materials' colours: a wall's from its exterior
+    /// face to its interior one with its location line, where a click sets the line nearest it; a floor's, a roof's or a ceiling's
+    /// from the top down. Without layers, a type is one layer of its thickness.
+    fn layer_picture(&mut self, ui: &mut Ui, model: &Model) {
+        let Some((category, name, ids)) = self.type_subject() else { return };
+        let Some((.., thickness, layers)) = model.layered_types().find(|(c, n, ..)| *c == category && *n == name) else { return };
+        if !LAYERED.contains(&category) || thickness.is_nan() || thickness <= 0.0 {
+            return;
+        }
+        let colour = |l: &Layer| model.materials.get(&l.material).map(|m| egui::Color32::from_rgb(m.color[0], m.color[1], m.color[2]));
+        let bands: Vec<(egui::Color32, f64)> = match layers {
+            [] => vec![(pal().control, thickness)],
+            layers => layers.iter().map(|l| (colour(l).unwrap_or(pal().control), l.thickness)).collect(),
+        };
+        let wall = category == "wall";
+        let sense = if wall && !ids.is_empty() { Sense::click() } else { Sense::hover() };
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if wall { 40.0 } else { 64.0 }), sense);
+        let label = t(if wall { msg!("Wall layers") } else { msg!("Layers, top down") });
+        r.widget_info(|| WidgetInfo::labeled(if wall { WidgetType::Button } else { WidgetType::Label }, true, label));
+        let p = ui.painter();
+        let ink = Stroke::new(1.0, pal().icon);
+        let mut at = 0.0;
+        for (fill, t) in &bands {
+            let (a, b) = ((at / thickness) as f32, ((at + t) / thickness) as f32);
+            let band = match wall {
+                true => Rect::from_x_y_ranges(rect.left() + a * rect.width()..=rect.left() + b * rect.width(), rect.y_range()),
+                false => Rect::from_x_y_ranges(rect.x_range(), rect.top() + a * rect.height()..=rect.top() + b * rect.height()),
+            };
+            p.rect(band, 0.0, *fill, ink, StrokeKind::Inside);
+            at += t;
+        }
+        if !wall {
+            return;
+        }
+        // The line the selected walls share, dashed where it runs; a click puts it at the line nearest.
+        let depth = |loc: Location| bimcraft_core::walls::depth(thickness, layers, loc);
+        let x = |d: f64| rect.left() + (d / thickness) as f32 * rect.width();
+        let json = self.elements_json(model, &ids);
+        let shared: Vec<Location> = json.iter().map(|j| j["location"].as_str().and_then(Location::from_name).unwrap_or_default()).collect();
+        if let Some(&loc) = shared.first().filter(|l| shared.iter().all(|m| m == *l)) {
+            let line = [pos2(x(depth(loc)), rect.top() - 3.0), pos2(x(depth(loc)), rect.bottom() + 3.0)];
+            p.extend(Shape::dashed_line(&line, Stroke::new(2.0, pal().accent_ink), 4.0, 3.0));
+            ui.label(RichText::new(tf("Location line: {}", &[t(loc.label())])).color(pal().muted));
+        }
+        let r = r.on_hover_text(t("Click where the location line should run"));
+        if r.clicked()
+            && let Some(at) = r.interact_pointer_pos()
+        {
+            let d = f64::from((at.x - rect.left()) / rect.width()) * thickness;
+            let near = Location::ALL.into_iter().min_by(|a, b| (depth(*a) - d).abs().total_cmp(&(depth(*b) - d).abs()));
+            if let Some(loc) = near {
+                self.run("modify", json!({"ids": ids, "location": loc.name()}));
+            }
+        }
+    }
+
+    /// Which way the doors the palette shows open, as four plans of a door in its wall: as placed, its hand flipped, its facing
+    /// flipped, both. The one they share is lit; a click sets their `flip_hand` and `flip_facing` to another.
+    fn opening_picker(&mut self, ui: &mut Ui, model: &Model) {
+        let Some(("door", _, ids)) = self.type_subject() else { return };
+        if ids.is_empty() {
+            return;
+        }
+        let flag = |j: &Value, key: &str| j[key].as_bool().unwrap_or(false);
+        let now: Vec<(bool, bool)> =
+            self.elements_json(model, &ids).iter().map(|j| (flag(j, "flip_hand"), flag(j, "flip_facing"))).collect();
+        let shared = now.first().copied().filter(|f| now.iter().all(|g| g == f));
+        ui.label(RichText::new(t("Opens")).strong());
+        let mut pick = None;
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0;
+            for (label, hand, facing) in [
+                (msg!("As placed"), false, false),
+                (msg!("Flipped hand"), true, false),
+                (msg!("Flipped facing"), false, true),
+                (msg!("Flipped both"), true, true),
+            ] {
+                let (rect, r) = ui.allocate_exact_size(vec2(w, 46.0), Sense::click());
+                let on = shared == Some((hand, facing));
+                r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                let p = ui.painter();
+                let (fill, edge) = if on { (pal().select_fill, pal().accent) } else { (pal().surface, pal().border) };
+                p.rect(rect, 4.0, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+                // The wall across the tile with its opening in the middle; the leaf from its hinge and the arc it sweeps.
+                let ink = Stroke::new(1.5, if on { pal().accent_ink } else { pal().icon });
+                let (c, half) = (rect.center(), (w * 0.2).min(10.0));
+                let wall = Stroke::new(3.0, ink.color);
+                p.line_segment([pos2(rect.left() + 4.0, c.y), pos2(c.x - half, c.y)], wall);
+                p.line_segment([pos2(c.x + half, c.y), pos2(rect.right() - 4.0, c.y)], wall);
+                let (dx, sy) = (if hand { -1.0 } else { 1.0 }, if facing { 1.0 } else { -1.0 });
+                let hinge = pos2(c.x - dx * half, c.y);
+                let radius = 2.0 * half;
+                p.line_segment([hinge, hinge + vec2(0.0, sy * radius)], ink);
+                let arc = (0..=8).map(|k| {
+                    let a = k as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
+                    hinge + vec2(dx * radius * a.cos(), sy * radius * a.sin())
+                });
+                p.add(Shape::line(arc.collect(), Stroke::new(1.0, ink.color)));
+                if r.on_hover_text(t(label)).clicked() {
+                    pick = Some((hand, facing));
+                }
+            }
+        });
+        if let Some((hand, facing)) = pick {
+            self.run("modify", json!({"ids": ids, "flip_hand": hand, "flip_facing": facing}));
+        }
+    }
+
+>>>>>>> bim-par-upstream-moved-s1b
     /// The slope of the floors the palette shows: a short section of the slab at its angle from its slope arrow's tail, the
     /// angle written on it, and steps that set it through `modify`, as the Slope field does; one that falls keeps falling. A
     /// floor with no slope arrow is flat until one is drawn, which the Slope Arrow tool does.
@@ -1609,10 +2422,18 @@ impl BimApp {
                 || (subject == Subject::New("mullion") && model.types.mullion.is_empty());
             crate::curtain::names(model, category, unmade).into_iter().chain(pairs.iter().map(label)).collect()
         };
+<<<<<<< HEAD
         // A panel or a mullion its curtain wall placed is pinned, of the type the wall's type gives it: no other until it is
         // unpinned, as Revit's greyed Type Selector says.
         let placed = matches!(category, "curtainpanel" | "mullion") && self.palette_ids().iter().any(|id| model.is_pinned(*id));
         let enabled = !names.is_empty() && !placed;
+||||||| 445c3dcfb
+        let enabled = !names.is_empty();
+=======
+        // A floor or a ceiling that follows a room is of the type the room's type names.
+        let followed = matches!(subject, Subject::Element(_) | Subject::Elements(_)) && self.follows_a_room(&self.palette_ids());
+        let enabled = !names.is_empty() && !followed;
+>>>>>>> bim-par-upstream-moved-s1b
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
         r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, enabled, t("Type Selector")));
         let p = ui.painter();
@@ -1684,6 +2505,7 @@ impl BimApp {
         // the room on the selector's roomier side.
         let window = ui.ctx().content_rect();
         let room = (window.bottom() - rect.bottom()).max(rect.top() - window.top()) - 16.0;
+<<<<<<< HEAD
         Popup::menu(&r).width(rect.width()).show(|ui| {
             egui::ScrollArea::vertical().max_height(room.max(100.0)).show(ui, |ui| {
                 // Under the family each is of, where there are several: Basic Wall, then Curtain Wall.
@@ -1705,6 +2527,42 @@ impl BimApp {
                         if ui.selectable_label(false, &entry.0).clicked() {
                             swapped = Some(entry.clone());
                         }
+||||||| 445c3dcfb
+        Popup::menu(&r).width(rect.width()).show(|ui| {
+            egui::ScrollArea::vertical().max_height(room.max(100.0)).show(ui, |ui| {
+                for n in &names {
+                    if ui.selectable_label(current.as_ref() == Some(n), n).clicked() {
+                        picked = Some(n.clone());
+=======
+        // As wide as the selector, frame and all: what the list's width sets is the inside of its frame, and a long name is cut
+        // short rather than widen it.
+        let margin = ui.style().spacing.menu_margin.sum().x;
+        let inside = rect.width() - margin;
+        Popup::menu(&r).width(inside).show(|ui| {
+            ui.set_max_width(inside);
+            let walls = category == "wall";
+            let sections = if walls { type_sections(&names, |n| curtain_type(model, n)) } else { vec![(None, names.clone())] };
+            egui::ScrollArea::vertical().max_height(room.max(100.0)).auto_shrink([false, true]).show(ui, |ui| {
+                for (heading, names) in &sections {
+                    if let Some(h) = heading {
+                        ui.label(RichText::new(t(h)).small().strong().color(pal().muted));
+                    }
+                    for n in names {
+                        ui.horizontal(|ui| {
+                            let mut clicked = false;
+                            if walls {
+                                let (swatch, sample) = ui.allocate_exact_size(LAYERS, Sense::click());
+                                wall_type_sample(ui, swatch, model, n);
+                                clicked |= sample.clicked();
+                            }
+                            let row = egui::Button::selectable(current.as_ref() == Some(n), (n.as_str(), egui::Atom::grow())).truncate();
+                            let wide = ui.available_width();
+                            clicked |= ui.add_sized(vec2(wide, 22.0), row).on_hover_text(n.as_str()).clicked();
+                            if clicked {
+                                picked = Some(n.clone());
+                            }
+                        });
+>>>>>>> bim-par-upstream-moved-s1b
                     }
                 }
             });
@@ -1759,7 +2617,7 @@ impl BimApp {
         let v: serde_json::Map<String, Value> = rows
             .iter()
             .map(|r| (r.1, r.3))
-            .chain([("top_level", Shown), ("enclosed", Shown)])
+            .chain([("top_level", Shown), ("enclosed", Shown), ("host", Shown)])
             .map(|(k, kind)| {
                 let one = field_of(&first, k, kind);
                 let shared = all.iter().all(|e| field_of(e, k, kind) == one);
@@ -1771,6 +2629,11 @@ impl BimApp {
         // What an element points at is in its JSON as a GUID, or as an id for the one beside it.
         let id_of = |v: &Value| v.as_u64().or_else(|| v.as_str().and_then(Guid::parse).and_then(|g| model.elements.id(g)));
         let level_name = |v: &Value| id_of(v).and_then(|l| model.level(l)).map_or_else(String::new, |l| l.name.clone());
+        // Components all of work plane-based families show where they are on their work planes.
+        let based = ids.iter().all(|id| match model.elements.get(*id) {
+            Some(Element::Component(c)) => model.families.get(&c.family).is_some_and(|f| f.work_plane_based),
+            _ => false,
+        });
         let mut groups: Vec<&'static str> = Vec::new();
         for (g, ..) in rows {
             if !groups.contains(g) {
@@ -1783,9 +2646,13 @@ impl BimApp {
         let mut crop = None;
         // An element a link was clicked for: the selection.
         let mut select = None;
+        // A stair's sign clicked: the rules it is outside of, in a window of their own.
+        let mut findings = false;
         let units = model.units;
         // A note on a sheet sits in paper mm.
         let paper = matches!(model.elements.get(id), Some(Element::Text(n)) if model.sheet(n.view).is_some());
+        // A floor or a ceiling that follows a room: its level and offset are the room's, shown and not typed.
+        let followed = self.follows_a_room(ids);
         for group in groups {
             let open = !self.collapsed.contains(group);
             if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
@@ -1796,6 +2663,9 @@ impl BimApp {
             }
             grid(ui, ("properties", id, group), |ui| {
                 for &(_, key, label, kind) in rows.iter().filter(|r| r.0 == group) {
+                    if !work_plane_row(label, based) {
+                        continue;
+                    }
                     let val = &v[key];
                     // A length one element hasn't got (a straight wall's radius): no row.
                     if ids.len() == 1 && matches!(kind, LengthShown | LengthIf) && val.is_null() {
@@ -1806,12 +2676,35 @@ impl BimApp {
                     }
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
+                        Length if key == "offset" && !v["host"].is_null() => LengthShown,
                         Point if paper => PaperPoint,
+                        Length if followed && key == "offset" => LengthShown,
                         kind => kind,
                     };
                     let label = t(label);
                     let name = ui.label(label);
                     match kind {
+                        // A component's Work Plane, `Level : Level 1`: what it is on in the interface's words, its name as it is.
+                        Shown if key == "work_plane" => {
+                            let said = text(val);
+                            let said = said.split_once(" : ").map_or(said.clone(), |(what, name)| format!("{} : {name}", t(what)));
+                            ui.label(RichText::new(said).color(pal().muted));
+                        }
+                        // A stair outside its building code: how many rules, and a click lists them.
+                        Shown
+                            if key == "code_check"
+                                && ids.len() == 1
+                                && first["code_findings"].as_array().is_some_and(|f| !f.is_empty()) =>
+                        {
+                            let n = first["code_findings"].as_array().map_or(0, Vec::len);
+                            let said = if n == 1 { t("Outside 1 rule").to_string() } else { tf("Outside {} rules", &[&n.to_string()]) };
+                            let r = ui
+                                .add(Button::new(RichText::new(said).color(crate::codes::OUTSIDE)).small())
+                                .on_hover_text(t("Click to see which rules, and what would bring the stair inside them"));
+                            if r.clicked() {
+                                findings = true;
+                            }
+                        }
                         Shown => {
                             let said = text(val);
                             ui.label(RichText::new(t(&said)).color(pal().muted));
@@ -1846,6 +2739,9 @@ impl BimApp {
                             if r.labelled_by(name.id).changed() {
                                 change = Some((key, Ok(json!(on))));
                             }
+                        }
+                        Level if followed && key == "level" => {
+                            ui.label(RichText::new(level_name(val)).color(pal().muted));
                         }
                         Level => {
                             if let Some(l) = combo(ui, (id, key), name.id, &level_name(val), &levels) {
@@ -1887,7 +2783,7 @@ impl BimApp {
                         }
                         LineStyle => {
                             let options: Vec<String> = model.line_styles.keys().cloned().collect();
-                            if let Some(s) = combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options) {
+                            if let Some(s) = style_combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options, model) {
                                 change = Some((key, Ok(json!(s))));
                             }
                         }
@@ -1897,7 +2793,7 @@ impl BimApp {
                             let options: Vec<String> =
                                 std::iter::once(invisible.clone()).chain(model.line_styles.keys().cloned()).collect();
                             let now = val.as_str().map_or(invisible.clone(), str::to_string);
-                            if let Some(s) = combo(ui, (id, key), name.id, &now, &options) {
+                            if let Some(s) = style_combo(ui, (id, key), name.id, &now, &options, model) {
                                 change = Some((key, Ok(if s == invisible { Value::Null } else { json!(s) })));
                             }
                         }
@@ -1985,6 +2881,7 @@ impl BimApp {
         if let (Some(on), &[view]) = (crop, ids) {
             self.run("crop", if on { json!({"view": view}) } else { json!({"view": view, "region": null}) });
         }
+<<<<<<< HEAD
         // The survey point's and the project base point's coordinates, angle and clip are set as Revit sets them: the
         // shared coordinates relocated, the angle turned about the project base point (`base_point`).
         let point = match ids {
@@ -1995,6 +2892,12 @@ impl BimApp {
             },
             _ => None,
         };
+||||||| 445c3dcfb
+=======
+        if findings {
+            self.code_findings = Some(id);
+        }
+>>>>>>> bim-par-upstream-moved-s1b
         match change {
             Some((key, Ok(val))) if point.is_some() => {
                 let key = if key == "angle_to_true_north" { "angle" } else { key.strip_prefix("shared.").unwrap_or(key) };
@@ -2056,6 +2959,259 @@ impl BimApp {
         }
     }
 
+    /// A stair drawn along a path, part by part from its foot: each flight and landing and how wide it is, the one picked
+    /// on its own on the canvas first. A width typed is that part's own; empty, it is as wide as the stair.
+    fn stair_flights(&mut self, ui: &mut Ui, model: &Model, id: Id) {
+        let Some(Element::Stair(st)) = model.elements.get(id) else { return };
+        if st.path.is_empty() {
+            return;
+        }
+        let group = msg!("Flights and Landings");
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        let parts = bimcraft_core::stairs::stair_parts(st);
+        let picked = self.canvas.stair_part.filter(|(s, _)| *s == id).map(|(_, i)| i);
+        // The one picked first, then the rest in order.
+        let mut order: Vec<usize> = (0..parts.len()).collect();
+        if let Some(i) = picked.filter(|i| *i < parts.len()) {
+            order.retain(|j| *j != i);
+            order.insert(0, i);
+        }
+        let units = model.units;
+        let mut path = st.path.clone();
+        let (mut changed, mut failed) = (false, None);
+        grid(ui, ("stair-flights", id), |ui| {
+            let (mut flights, mut landings) = (0, 0);
+            let names: Vec<String> = parts
+                .iter()
+                .map(|p| {
+                    if p.landing {
+                        landings += 1;
+                        tf("Landing {}", &[&landings.to_string()])
+                    } else {
+                        flights += 1;
+                        tf("Flight {}", &[&flights.to_string()])
+                    }
+                })
+                .collect();
+            for i in order {
+                let (Some(part), Some(name)) = (parts.get(i), names.get(i)) else { continue };
+                let label = RichText::new(name).strong();
+                ui.label(if picked == Some(i) { label.color(pal().accent) } else { label });
+                ui.end_row();
+                let own = path.get(part.segs.0).and_then(|s| s.width);
+                let name = ui.label(t("Width")).on_hover_text(t("How wide this flight or landing is; empty for as wide as the stair"));
+                let now = own.map_or(String::new(), |w| units.length(w));
+                if let Some(typed) = self.field(ui, id, &format!("part-{i}-width"), now, name.id, &units.length(st.width)) {
+                    let width = match (typed.trim().is_empty(), units.parse(&typed)) {
+                        (true, _) => Some(None),
+                        (_, Some(x)) if x > 0.0 => Some(Some(x)),
+                        _ => {
+                            failed = Some(tf("`{}` is not a length", &[typed.trim()]));
+                            None
+                        }
+                    };
+                    if let Some(w) = width {
+                        for seg in path.iter_mut().take(part.segs.1 + 1).skip(part.segs.0) {
+                            seg.width = w;
+                        }
+                        changed = true;
+                    }
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(e) = failed {
+            self.status = Status { text: e, error: true };
+        } else if changed {
+            self.run("modify", json!({"id": id, "path": path}));
+        }
+    }
+
+    /// A stair's landings and turns, one after another going up: after how many risers, which way the next run goes,
+    /// whether the turn is winders and how many, and how long the landing is. A landing is added (where the longest run
+    /// is halved), taken away, or all of them placed as the building code asks.
+    fn stair_turns(&mut self, ui: &mut Ui, model: &Model, id: Id) {
+        use bimcraft_core::model::Landing;
+        let Some(Element::Stair(st)) = model.elements.get(id) else { return };
+        // A stair drawn along a path, by hand or as a spiral has its landings in what was drawn.
+        if !st.path.is_empty() || !st.sketch.is_empty() || st.spiral.is_some() {
+            return;
+        }
+        let group = msg!("Landings and Turns");
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        const TURNS: [(f64, &str); 5] =
+            [(0.0, "Straight On"), (90.0, "Left"), (-90.0, "Right"), (180.0, "Back, to the Left"), (-180.0, "Back, to the Right")];
+        let (n, each, _) = model.flight(st);
+        let rules = model.stair_rules();
+        let units = model.units;
+        let mut landings = st.landings.clone();
+        let mut changed = false;
+        let mut failed = None;
+        grid(ui, ("stair-turns", id), |ui| {
+            let mut gone = None;
+            for (i, l) in landings.iter_mut().enumerate() {
+                let nth = (i + 1).to_string();
+                ui.label(RichText::new(tf("Turn {}", &[&nth])).strong());
+                if ui.small_button(t("Remove")).on_hover_text(t("Take this landing away: the runs on its two sides become one")).clicked() {
+                    gone = Some(i);
+                }
+                ui.end_row();
+
+                let name = ui.label(t("After Risers"));
+                if let Some(typed) = self.field(ui, id, &format!("landing-{i}-at"), l.at.to_string(), name.id, "") {
+                    match number(&typed) {
+                        Some(x) => (l.at, changed) = (x.round(), true),
+                        None => failed = Some(tf("`{}` is not a number", &[&typed])),
+                    }
+                }
+                ui.end_row();
+
+                let name = ui.label(t("Next Run Goes"));
+                // A turn by an angle of its own reads as the angle, to the side it goes.
+                let own = if l.turn > 0.0 {
+                    tf("{}° to the Left", &[&l.turn.to_string()])
+                } else {
+                    tf("{}° to the Right", &[&(-l.turn).to_string()])
+                };
+                let now = TURNS.iter().find(|(a, _)| *a == l.turn).map_or(own, |(_, s)| t(s).to_string());
+                let options: Vec<String> = TURNS.iter().map(|(_, s)| t(s).to_string()).collect();
+                if let Some(picked) = combo(ui, (id, &format!("landing-{i}-turn")), name.id, &now, &options)
+                    && let Some((a, _)) = TURNS.iter().find(|(_, s)| t(s) == picked)
+                {
+                    l.turn = *a;
+                    if l.turn == 0.0 {
+                        (l.winders, l.balance) = (0, 0);
+                    }
+                    changed = true;
+                }
+                ui.end_row();
+
+                if l.turn != 0.0 && l.turn.abs() != 180.0 {
+                    let name = ui.label(t("Turn Angle")).on_hover_text(t("Degrees, 5 to 135: to the left, or with a minus to the right"));
+                    if let Some(typed) = self.field(ui, id, &format!("landing-{i}-angle"), l.turn.to_string(), name.id, "°") {
+                        match number(typed.trim().trim_end_matches('°')) {
+                            Some(x) => (l.turn, changed) = (x, true),
+                            None => failed = Some(tf("`{}` is not a number", &[&typed])),
+                        }
+                    }
+                    ui.end_row();
+                }
+                if l.turn != 0.0 {
+                    let name = ui.label(t("Winders")).on_hover_text(t("How many winder treads the turn is made of; 0 turns on a landing"));
+                    if let Some(typed) = self.field(ui, id, &format!("landing-{i}-winders"), l.winders.to_string(), name.id, "") {
+                        match typed.trim().parse::<u32>() {
+                            Ok(x) => {
+                                (l.winders, changed) = (x, true);
+                                if x == 0 {
+                                    l.balance = 0;
+                                }
+                            }
+                            Err(_) => failed = Some(tf("`{}` is not a number", &[&typed])),
+                        }
+                    }
+                    ui.end_row();
+                    if l.winders > 0 {
+                        let name = ui.label(t("Balanced Treads")).on_hover_text(t(
+                            "How many treads of the flight on each side the winders run into, so that none comes to a point; 0 fans them round the corner",
+                        ));
+                        if let Some(typed) = self.field(ui, id, &format!("landing-{i}-balance"), l.balance.to_string(), name.id, "") {
+                            match typed.trim().parse::<u32>() {
+                                Ok(x) => (l.balance, changed) = (x, true),
+                                Err(_) => failed = Some(tf("`{}` is not a number", &[&typed])),
+                            }
+                        }
+                        ui.end_row();
+                    } else {
+                        l.balance = 0;
+                    }
+                }
+                if l.winders == 0 && matches!(l.turn.abs(), 0.0 | 90.0 | 180.0) {
+                    let name = ui
+                        .label(t("Next Run Width"))
+                        .on_hover_text(t("How wide the run after this landing is; empty for as wide as the run before"));
+                    let now = if l.width > 0.0 { units.length(l.width) } else { String::new() };
+                    if let Some(typed) = self.field(ui, id, &format!("landing-{i}-width"), now, name.id, &units.length(st.width)) {
+                        match (typed.trim().is_empty(), units.parse(&typed)) {
+                            (true, _) => (l.width, changed) = (0.0, true),
+                            (_, Some(x)) => (l.width, changed) = (x, true),
+                            _ => failed = Some(tf("`{}` is not a length", &[typed.trim()])),
+                        }
+                    }
+                    ui.end_row();
+                } else {
+                    l.width = 0.0;
+                }
+                if l.winders == 0 {
+                    let name = ui
+                        .label(t("Landing Length"))
+                        .on_hover_text(t("Along the run that climbs onto it; empty for as deep as the stair is wide"));
+                    let now = if l.length > 0.0 { units.length(l.length) } else { String::new() };
+                    let hint = units.length(st.width);
+                    if let Some(typed) = self.field(ui, id, &format!("landing-{i}-length"), now, name.id, &hint) {
+                        match (typed.trim().is_empty(), units.parse(&typed)) {
+                            (true, _) => (l.length, changed) = (0.0, true),
+                            (_, Some(x)) => (l.length, changed) = (x, true),
+                            _ => failed = Some(tf("`{}` is not a length", &[typed.trim()])),
+                        }
+                    }
+                    ui.end_row();
+                }
+            }
+            if let Some(i) = gone {
+                landings.remove(i);
+                changed = true;
+            }
+            // A landing more, where the longest run is halved.
+            if wide_button(ui, t("Add Landing")).clicked() {
+                let mut ends: Vec<(f64, f64)> = Vec::new();
+                let mut from = 0.0;
+                for l in &landings {
+                    ends.push((from, l.at));
+                    from = l.at + f64::from(l.wound());
+                }
+                ends.push((from, f64::from(n)));
+                if let Some((a, b)) = ends.into_iter().max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0))) {
+                    let at = ((a + b) / 2.0).round();
+                    let length = rules.landing_length_for(st.width, each, st.tread);
+                    let place = landings.iter().position(|l| l.at > at).unwrap_or(landings.len());
+                    landings.insert(place, Landing { at, length, ..Landing::default() });
+                    changed = true;
+                }
+            }
+            // The landings the building code still asks of it, with the ones it has kept where they are.
+            if wide_button(ui, t("Add Landings Due"))
+                .on_hover_text(t(
+                    "Adds the landings the building code asks where a flight is too long; the landings it has stay as they are",
+                ))
+                .clicked()
+            {
+                let locks = bimcraft_core::codes::Locks { risers: true, tread: true, width: true, landings: false };
+                match bimcraft_core::codes::solve(model, st, locks).into_iter().find(|p| p.landings.len() > landings.len()) {
+                    Some(p) => (landings, changed) = (p.landings, true),
+                    None => failed = Some(t("No landing is due: every flight is within what the building code allows.").to_string()),
+                }
+            }
+            ui.end_row();
+        });
+        if let Some(e) = failed {
+            self.status = Status { text: e, error: true };
+        } else if changed {
+            self.run("modify", json!({"id": id, "landings": landings}));
+        }
+    }
+
     /// A text field that edits as the user types and commits once, when they press Enter or
     /// click away (Escape drops the edit): the text typed, if it changed.
     pub(crate) fn field(&mut self, ui: &mut Ui, id: Id, key: &str, current: String, label: UiId, hint: &str) -> Option<String> {
@@ -2097,6 +3253,7 @@ impl BimApp {
         };
         let (units, materials): (Units, Vec<String>) = (model.units, model.materials.keys().cloned().collect());
         let mut change: Option<(String, Result<Value, String>)> = None;
+<<<<<<< HEAD
         // Each under the group its family gives it (Revit's parameter group), else the one Revit gives what it holds.
         let group_of = |p: &&bimcraft_core::family::Parameter| -> String {
             p.group.clone().unwrap_or_else(|| {
@@ -2113,7 +3270,24 @@ impl BimApp {
         for g in f.parameters.iter().filter(|p| p.instance).map(|p| group_of(&p)) {
             if !groups.contains(&g) {
                 groups.push(g);
+||||||| 445c3dcfb
+        for (group, kinds) in [
+            ("Dimensions", &[Holds::Length, Holds::Number, Holds::Angle][..]),
+            (msg!("Materials and Finishes"), &[Holds::Material][..]),
+            ("Other", &[Holds::YesNo][..]),
+        ] {
+            let params: Vec<_> = f.parameters.iter().filter(|p| p.instance && kinds.contains(&p.kind)).collect();
+            if params.is_empty() {
+                continue;
+=======
+        // Revit's groups, then the family's own headings.
+        for g in Under::listed(f.parameters.iter().filter(|p| p.instance).map(|p| p.group())) {
+            let params: Vec<_> = f.parameters.iter().filter(|p| p.instance && p.group() == g).collect();
+            if params.is_empty() {
+                continue;
+>>>>>>> bim-par-upstream-moved-s1b
             }
+<<<<<<< HEAD
         }
         groups.sort_by_key(|g| ["Dimensions", "Materials and Finishes", "Other"].iter().position(|x| x == g).unwrap_or(3));
         for group_name in &groups {
@@ -2121,6 +3295,20 @@ impl BimApp {
             let open = !self.collapsed_groups.contains(group_name);
             if group_header(ui, t(group_name), open) && !self.collapsed_groups.remove(group_name) {
                 self.collapsed_groups.insert(group_name.clone());
+||||||| 445c3dcfb
+            let open = !self.collapsed.contains(group);
+            if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+                self.collapsed.insert(group);
+=======
+            // A heading of Revit's folds under its own name; one of the family's under a key kept for it.
+            let group: &'static str = match &g {
+                Under::Group(x) => x.label(),
+                Under::Own(s) => self.collapse_key(s),
+            };
+            let open = !self.collapsed.contains(group);
+            if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+                self.collapsed.insert(group);
+>>>>>>> bim-par-upstream-moved-s1b
             }
             let group = group_name.as_str();
             if !open {
@@ -2133,11 +3321,29 @@ impl BimApp {
                         let name = ui.label(&p.name);
                         let kind = if p.kind == Holds::Length { Length } else { Number };
                         match p.kind {
+<<<<<<< HEAD
                             _ if p.formula.is_some() => {
                                 let unit = p.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
                                 ui.label(RichText::new(format!("{}{unit}", shown(kind, &val, units))).color(pal().muted));
                             }
                             Holds::Text => {
+                                if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "")
+                                {
+                                    change = Some((p.name.clone(), Ok(json!(typed))));
+                                }
+||||||| 445c3dcfb
+                            _ if p.formula.is_some() => {
+                                ui.label(RichText::new(shown(kind, &val, units)).color(pal().muted));
+=======
+                            // What a formula works out, or a reporting parameter reads: shown, not typed.
+                            _ if p.formula.is_some() || p.reporting => {
+                                ui.label(RichText::new(shown(kind, &val, units)).color(pal().muted));
+>>>>>>> bim-par-upstream-moved-s1b
+                            }
+                            Holds::FamilyType => {
+                                ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
+                            }
+                            Holds::Text | Holds::Url => {
                                 if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "")
                                 {
                                     change = Some((p.name.clone(), Ok(json!(typed))));
@@ -2156,7 +3362,7 @@ impl BimApp {
                                     change = Some((p.name.clone(), Ok(json!(m))));
                                 }
                             }
-                            Holds::Length | Holds::Number | Holds::Angle => {
+                            Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
                                 if let Some(typed) = self.field(ui, id, &p.name, shown(kind, &val, units), name.id, "") {
                                     change = Some((p.name.clone(), parse(kind, &typed, units)));
                                 }
@@ -2176,28 +3382,14 @@ impl BimApp {
         }
     }
 
-    /// The selected elements' values of the project's parameters for their category, in a group of
-    /// their own: a field for each, a checkbox for yes or no. An edit sets them all; emptied, a
-    /// field takes their values away.
-    fn project_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(Element::category).collect();
-        let (Some(&id), Some(&cat)) = (ids.first(), cats.first()) else { return };
-        let params: Vec<(&String, ParameterKind)> = model
-            .parameters
-            .iter()
-            .filter(|(_, p)| cats.len() == 1 && p.categories.iter().any(|c| c == cat))
-            .map(|(n, p)| (n, p.kind))
-            .collect();
-        if params.is_empty() {
-            return;
-        }
-        // Blank across a selection may be values that differ, not none.
-        let value = |name: &str| -> Value {
-            let of = |i: &Id| model.elements.get(i).and_then(Element::params).and_then(|p| p.get(name)).cloned().unwrap_or(Value::Null);
-            let first = of(&id);
-            if ids.iter().all(|i| of(i) == first) { first } else { Value::Null }
-        };
-        let group = "Project Parameters";
+    /// A distribution board's electrical data, in a group of its own: its distribution system, its mains and the single-pole
+    /// breakers it takes, the board that supplies it and the ones it feeds. An edit goes through `panel`; a field emptied takes
+    /// its value away.
+    fn panel_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        let [id] = ids else { return };
+        let Some((id, board)) = bimcraft_core::electrical::board(model, *id) else { return };
+        let data = board.panel.clone().unwrap_or_default();
+        let group = "Electrical";
         let open = !self.collapsed.contains(group);
         if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
             self.collapsed.insert(group);
@@ -2205,6 +3397,7 @@ impl BimApp {
         if !open {
             return;
         }
+<<<<<<< HEAD
         let units = model.units;
         let mut change: Option<(String, Result<Value, String>)> = None;
         grid(ui, ("project-parameters", id), |ui| {
@@ -2218,27 +3411,280 @@ impl BimApp {
                         r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
                         if r.labelled_by(label.id).changed() {
                             change = Some((name.to_string(), Ok(json!(on))));
+||||||| 445c3dcfb
+        let units = model.units;
+        let mut change: Option<(String, Result<Value, String>)> = None;
+        grid(ui, ("project-parameters", id), |ui| {
+            for (name, kind) in &params {
+                let val = value(name);
+                let label = ui.label(name.as_str());
+                let field = match kind {
+                    ParameterKind::YesNo => {
+                        let mut on = val.as_bool().unwrap_or(false);
+                        let r = ui.checkbox(&mut on, "");
+                        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
+                        if r.labelled_by(label.id).changed() {
+                            change = Some((name.to_string(), Ok(json!(on))));
+=======
+        const NONE: &str = "—";
+        let systems: Vec<String> = std::iter::once(NONE.to_string()).chain(model.distribution_systems.keys().cloned()).collect();
+        // The other boards, each by what names it: its id and its type.
+        let boards: Vec<(Id, String)> = model
+            .elements
+            .iter()
+            .filter_map(|(i, _)| bimcraft_core::electrical::board(model, *i))
+            .filter(|(i, _)| *i != id)
+            .map(|(i, c)| (i, format!("{i} {}", c.type_name)))
+            .collect();
+        let upstream = data.supply_from.and_then(|g| model.elements.id(g));
+        let supplier = upstream.and_then(|u| boards.iter().find(|(i, _)| *i == u)).map_or_else(|| NONE.to_string(), |(_, n)| n.clone());
+        let supplies: Vec<String> = std::iter::once(NONE.to_string()).chain(boards.iter().map(|(_, n)| n.clone())).collect();
+        let feeds: Vec<String> = model.panel_feeds(id).iter().map(Id::to_string).collect();
+        let mut change: Option<(&str, Value)> = None;
+        Frame::new().inner_margin(Margin { left: 8, right: 0, top: 2, bottom: 6 }).show(ui, |ui| {
+            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            Grid::new(("panel-parameters", id)).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, |ui| {
+                let label = ui.label(t("Distribution System"));
+                let now = data.distribution.clone().unwrap_or_else(|| NONE.to_string());
+                if let Some(picked) = combo(ui, (id, "distribution"), label.id, &now, &systems) {
+                    change = Some(("distribution", json!(if picked == NONE { String::new() } else { picked })));
+                }
+                ui.end_row();
+                let label = ui.label(t("Mains"));
+                let now = data.mains.map_or_else(String::new, |a| format!("{a}"));
+                if let Some(typed) = self.field(ui, id, "mains", now, label.id, "A") {
+                    match typed.trim().replace(',', ".").parse::<f64>() {
+                        _ if typed.trim().is_empty() => change = Some(("mains", json!(""))),
+                        Ok(a) => change = Some(("mains", json!(a))),
+                        Err(_) => {
+                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]), error: true }
+>>>>>>> bim-par-upstream-moved-s1b
                         }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Max #1 Pole Breakers"));
+                let now = data.slots.map_or_else(String::new, |n| n.to_string());
+                if let Some(typed) = self.field(ui, id, "slots", now, label.id, "") {
+                    match typed.trim().parse::<u32>() {
+                        _ if typed.trim().is_empty() => change = Some(("slots", json!(""))),
+                        Ok(n) => change = Some(("slots", json!(n))),
+                        Err(_) => {
+                            self.status =
+                                Status { text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]), error: true }
+                        }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Supply From"));
+                if let Some(picked) = combo(ui, (id, "supply_from"), label.id, &supplier, &supplies) {
+                    let id_of = boards.iter().find(|(_, n)| *n == picked).map(|(i, _)| json!(i));
+                    change = Some(("supply_from", id_of.unwrap_or_else(|| json!(""))));
+                }
+                ui.end_row();
+                if !feeds.is_empty() {
+                    ui.label(t("Supplies"));
+                    ui.label(feeds.join(", "));
+                    ui.end_row();
+                }
+            });
+        });
+        if let Some((key, value)) = change {
+            self.run("panel", json!({"id": id, key: value}));
+        }
+    }
+
+    /// A selected circuit's parameters, edited through `circuit`: its number, breaker, poles, voltage and demand factor, with what
+    /// it loads (worked out from its devices) shown.
+    fn circuit_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        let [id] = ids else { return };
+        let Some(Element::Circuit(c)) = model.elements.get(id) else { return };
+        let group = "Electrical";
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        const NONE: &str = "—";
+        let id = *id;
+        let panel = model.elements.id(c.panel);
+        let board = panel.map_or_else(String::new, |b| b.to_string());
+        let there: Vec<String> = panel
+            .and_then(|b| bimcraft_core::electrical::board(model, b))
+            .and_then(|(_, b)| b.panel.as_ref()?.distribution.as_ref().and_then(|n| model.distribution_systems.get(n)))
+            .map(|s| s.voltage_names().cloned().collect())
+            .unwrap_or_default();
+        let voltages: Vec<String> = std::iter::once(NONE.to_string()).chain(there).collect();
+        let totals = bimcraft_core::electrical::circuit_totals(model, c);
+        let load = totals.as_ref().map_or_else(String::new, |x| format!("{} VA", text(&json!(x.installed_va))));
+        let current = totals.as_ref().map_or_else(String::new, |x| format!("{} A", text(&json!(x.current_a))));
+        let devices: Vec<String> = c.devices.iter().filter_map(|g| model.elements.id(*g)).map(|d| d.to_string()).collect();
+        let mut change: Option<(&str, Value)> = None;
+        Frame::new().inner_margin(Margin { left: 8, right: 0, top: 2, bottom: 6 }).show(ui, |ui| {
+            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            Grid::new(("circuit-parameters", id)).num_columns(2).striped(true).min_col_width(half).max_col_width(half).show(ui, |ui| {
+                let label = ui.label(t("Circuit Number"));
+                if let Some(typed) = self.field(ui, id, "number", c.number.to_string(), label.id, "") {
+                    match typed.trim().parse::<u32>() {
+                        Ok(n) => change = Some(("number", json!(n))),
+                        Err(_) => {
+                            self.status = Status { text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]), error: true }
+                        }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Name"));
+                if let Some(typed) = self.field(ui, id, "name", c.name.clone(), label.id, "") {
+                    change = Some(("name", json!(typed.trim())));
+                }
+                ui.end_row();
+                let label = ui.label(t("Rating"));
+                if let Some(typed) = self.field(ui, id, "rating", text(&json!(c.rating_a)), label.id, "A") {
+                    match number(&typed.replace(',', ".")) {
+                        Some(a) => change = Some(("rating", json!(a))),
+                        None => {
+                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]), error: true }
+                        }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Number of Poles"));
+                if let Some(typed) = self.field(ui, id, "poles", c.poles.to_string(), label.id, "") {
+                    match typed.trim().parse::<u8>() {
+                        Ok(n) => change = Some(("poles", json!(n))),
+                        Err(_) => {
+                            self.status =
+                                Status { text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]), error: true }
+                        }
+                    }
+                }
+                ui.end_row();
+                let label = ui.label(t("Voltage"));
+                let now = c.voltage.clone().unwrap_or_else(|| NONE.to_string());
+                if let Some(picked) = combo(ui, (id, "voltage"), label.id, &now, &voltages) {
+                    change = Some(("voltage", json!(if picked == NONE { String::new() } else { picked })));
+                }
+                ui.end_row();
+                let label = ui.label(t("Classification"));
+                if let Some(typed) = self.field(ui, id, "classification", c.classification.clone(), label.id, "") {
+                    change = Some(("classification", json!(typed.trim())));
+                }
+                ui.end_row();
+                let label = ui.label(t("Demand Factor"));
+                if let Some(typed) = self.field(ui, id, "demand_factor", text(&json!(c.demand_factor)), label.id, "") {
+                    match number(&typed.replace(',', ".")) {
+                        Some(f) => change = Some(("demand_factor", json!(f))),
+                        None => self.status = Status { text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]), error: true },
+                    }
+                }
+                ui.end_row();
+                for (name, value) in [
+                    (t("Panel"), board),
+                    (t("Load"), load),
+                    (t("Current"), current),
+                    (t("Devices"), if devices.is_empty() { t("None").to_string() } else { devices.join(", ") }),
+                ] {
+                    ui.label(name);
+                    ui.label(value);
+                    ui.end_row();
+                }
+            });
+        });
+        if let Some((key, value)) = change {
+            self.run("circuit", json!({"id": id, key: value}));
+        }
+    }
+
+    /// The selected elements' values of the project's parameters for their category, in a group of
+    /// their own: a field for each, a checkbox for yes or no. An edit sets them all; emptied, a
+    /// field takes their values away.
+    fn project_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(Element::category).collect();
+        let (Some(&id), Some(&cat)) = (ids.first(), cats.first()) else { return };
+        // Blank across a selection may be values that differ, not none.
+        let value = |name: &str| -> Value {
+            let of = |i: &Id| model.elements.get(i).and_then(Element::params).and_then(|p| p.get(name)).cloned().unwrap_or(Value::Null);
+            let first = of(&id);
+            if ids.iter().all(|i| of(i) == first) { first } else { Value::Null }
+        };
+        // Each group, its own name or Project Parameters. A type parameter's value is in Type Properties, and one a family has
+        // tied to it is the family's, above.
+        let familys = |n: &str| {
+            ids.iter().any(|i| {
+                let family = model.elements.get(i).and_then(Element::family).and_then(|(f, _)| model.families.get(f));
+                family.is_some_and(|f| f.parameters.iter().any(|q| q.name == n))
+            })
+        };
+        let mut groups: BTreeMap<&str, Vec<(&String, &ProjectParameter)>> = BTreeMap::new();
+        for (n, p) in &model.parameters {
+            if cats.len() == 1 && p.categories.iter().any(|c| c == cat) && p.scope == Scope::Instance && !familys(n) {
+                groups.entry(p.group.as_ref().map_or("Project Parameters", |u| u.label())).or_default().push((n, p));
+            }
+        }
+        let units = model.units;
+        for (group, params) in groups {
+            let key: &'static str = if group == "Project Parameters" { "Project Parameters" } else { self.collapse_key(group) };
+            let open = !self.collapsed.contains(key);
+            if group_header(ui, t(group), open) && !self.collapsed.remove(key) {
+                self.collapsed.insert(key);
+            }
+            if !open {
+                continue;
+            }
+            let mut change: Option<(String, Result<Value, String>)> = None;
+            grid(ui, ("project-parameters", id, group), |ui| {
+                for &(name, p) in &params {
+                    let val = value(name);
+                    let label = if p.description.is_empty() {
+                        ui.label(name.as_str())
+                    } else {
+                        ui.label(name.as_str()).on_hover_text(&p.description)
+                    };
+                    if p.read_only {
+                        // Shown, and changed only by a command.
+                        ui.add_enabled(false, egui::Label::new(value_shown(p.kind, &val, units)));
                         ui.end_row();
                         continue;
                     }
-                    ParameterKind::Length => Length,
-                    ParameterKind::Number => Number,
-                    ParameterKind::Text => Text,
-                };
-                if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, units), label.id, "") {
-                    let v = if typed.trim().is_empty() { Ok(Value::Null) } else { parse(field, &typed, units) };
-                    change = Some((name.to_string(), v));
+                    let field = match p.kind {
+                        ParameterKind::YesNo => {
+                            let mut on = val.as_bool().unwrap_or(false);
+                            let r = ui.checkbox(&mut on, "");
+                            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
+                            if r.labelled_by(label.id).changed() {
+                                change = Some((name.to_string(), Ok(json!(on))));
+                            }
+                            ui.end_row();
+                            continue;
+                        }
+                        ParameterKind::Area => {
+                            if let Some(typed) = self.field(ui, id, &format!("params.{name}"), area_shown(&val, units), label.id, "") {
+                                let v = if typed.trim().is_empty() { Ok(Value::Null) } else { area_parsed(&typed, units) };
+                                change = Some((name.to_string(), v));
+                            }
+                            ui.end_row();
+                            continue;
+                        }
+                        ParameterKind::Length => Length,
+                        ParameterKind::Number | ParameterKind::Integer | ParameterKind::Volume | ParameterKind::Angle => Number,
+                        ParameterKind::Text => Text,
+                    };
+                    if let Some(typed) = self.field(ui, id, &format!("params.{name}"), shown(field, &val, units), label.id, "") {
+                        let v = if typed.trim().is_empty() { Ok(Value::Null) } else { parse(field, &typed, units) };
+                        change = Some((name.to_string(), v));
+                    }
+                    ui.end_row();
                 }
-                ui.end_row();
+            });
+            match change {
+                Some((name, Ok(v))) => {
+                    self.run("modify", json!({"ids": ids, "params": {name: v}}));
+                }
+                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true },
+                None => {}
             }
-        });
-        match change {
-            Some((name, Ok(v))) => {
-                self.run("modify", json!({"ids": ids, "params": {name: v}}));
-            }
-            Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true },
-            None => {}
         }
     }
 
@@ -2303,6 +3749,16 @@ impl BimApp {
                 self.open_title_blocks(name.as_deref());
             }
         });
+    }
+
+    /// The name a group of a project's or a family's own keeps its folding under.
+    fn collapse_key(&mut self, group: &str) -> &'static str {
+        if let Some(k) = self.collapse_keys.iter().find(|k| **k == group) {
+            return k;
+        }
+        let k: &'static str = Box::leak(group.to_string().into_boxed_str());
+        self.collapse_keys.push(k);
+        k
     }
 
     /// A schedule view's own parameters, as Revit's palette has them: its name and category, and
@@ -2392,6 +3848,7 @@ impl BimApp {
                 let round = d.shape.as_ref().is_some_and(|(round, _)| *round);
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
+<<<<<<< HEAD
                 let wall = d.wall.is_some();
                 let extra = [
                     (layered, "Construction"),
@@ -2399,16 +3856,58 @@ impl BimApp {
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some() || wall, msg!("Materials and Finishes")),
                 ];
+||||||| 445c3dcfb
+                let extra =
+                    [(layered, "Construction"), (d.shape.is_some(), "Dimensions"), (d.shape.is_some(), msg!("Materials and Finishes"))];
+=======
+                let extra = [
+                    (layered, "Construction"),
+                    (d.shape.is_some(), "Dimensions"),
+                    (d.shape.is_some(), msg!("Materials and Finishes")),
+                    (d.room.is_some(), ROOM_FINISHES),
+                    (d.room.is_some(), GRAPHICS),
+                ];
+>>>>>>> bim-par-upstream-moved-s1b
                 for g in d.fields.iter().map(|f| f.0).chain(extra.iter().filter(|(on, _)| *on).map(|(_, g)| *g)) {
                     if !groups.contains(&g) {
                         groups.push(g);
                     }
                 }
+                // A stair type's sizes that do nothing as it is typed: greyed, with why.
+                let monolithic = d.category == "stair"
+                    && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| model.units.parse(&f.3)).is_some_and(|w| w > 0.0);
+                let slanted = d.stair.as_ref().is_some_and(|s| s.slanted());
+                let unused = |key: &str| -> Option<&'static str> {
+                    if d.category != "stair" {
+                        return None;
+                    }
+                    match key {
+                        "tread_thickness" | "riser_thickness" | "stringer_width" | "stringer_depth" | "carriage_width"
+                        | "carriage_depth"
+                            if monolithic =>
+                        {
+                            Some(msg!("Not used: a stair with a Monolithic Slab Thickness is one slab, with no treads, risers or stringers of their own"))
+                        }
+                        "nosing" if monolithic && !slanted => {
+                            Some(msg!("Used by a monolithic stair only with the Slanted Riser profile, as how far the riser leans back"))
+                        }
+                        _ => None,
+                    }
+                };
                 typeprops::table(ui, "type", below, |tb| {
+<<<<<<< HEAD
                     if let Some(form) = &mut d.curtain {
                         form.rows(tb, &model);
                         return identity_group(tb, &mut d.identity);
                     }
+||||||| 445c3dcfb
+=======
+                    // A stair type lays out its own table: the model, then the graphics.
+                    if let Some(stair) = &mut d.stair {
+                        stair.show(tb, &model, &mut d.fields);
+                        return;
+                    }
+>>>>>>> bim-par-upstream-moved-s1b
                     for g in groups {
                         tb.group(g);
                         for (_, key, label, typed) in d.fields.iter_mut().filter(|f| f.0 == g) {
@@ -2416,22 +3915,46 @@ impl BimApp {
                             if round && *key == "depth" {
                                 continue;
                             }
-                            tb.text(t(if round && *key == "width" { "Diameter" } else { label }), typed, model.units.name());
+                            let label = t(if round && *key == "width" { "Diameter" } else { label });
+                            match unused(key) {
+                                Some(why) => {
+                                    tb.row(label, |ui, l| {
+                                        ui.add_enabled(false, TextEdit::singleline(typed).desired_width(ui.available_width()))
+                                            .on_disabled_hover_text(t(why))
+                                            .labelled_by(l)
+                                    });
+                                }
+                                None => tb.text(label, typed, model.units.name()),
+                            }
                         }
                         match (g, &mut d.shape) {
                             ("Dimensions", Some((round, _))) => tb.check(t("Round"), round),
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }
+<<<<<<< HEAD
                         if let Some(w) = &mut d.wall {
                             wall_rows(tb, g, w, &model);
                         } else if g == "Construction" && layered {
+||||||| 445c3dcfb
+                        if g == "Construction" && layered {
+=======
+                        if let Some(room) = &mut d.room {
+                            room.rows(tb, g, &model);
+                        }
+                        if g == "Construction" && layered {
+>>>>>>> bim-par-upstream-moved-s1b
                             let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
                             let variable = matches!(d.category, "floor" | "roof");
                             tb.full(|ui| layer_editor(ui, &mut d.layers, model.units, &materials, (out, inward), variable));
                         }
                     }
+<<<<<<< HEAD
                     identity_group(tb, &mut d.identity);
+||||||| 445c3dcfb
+=======
+                    type_value_rows(tb, &mut d.project, model.units);
+>>>>>>> bim-par-upstream-moved-s1b
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -2467,14 +3990,37 @@ impl BimApp {
                     // A duplicate is round, and made of a material, as the type it copies is.
                     let types = serde_json::to_value(&model.types).unwrap_or_default();
                     let from = type_json(&types, d.category, &d.name);
+<<<<<<< HEAD
                     if d.shape.is_none() && d.curtain.is_none() {
+||||||| 445c3dcfb
+                    if d.shape.is_none() {
+=======
+                    // A structural duplicate carries its section, including a catalogue designation
+                    // only while the dimensions still match. The command validates resized plates.
+                    if let Some(profile) = from["profile"].as_object() {
+                        let same_size = ["width", "depth"].iter().all(|key| p[*key] == from[*key]);
+                        if same_size && let Some(name) = profile.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()) {
+                            p["profile"] = json!(name);
+                        } else {
+                            for key in ["shape", "web", "flange", "thickness", "radius", "turned"] {
+                                if let Some(value) = profile.get(key) {
+                                    p[key] = value.clone();
+                                }
+                            }
+                        }
+                    }
+                    if d.shape.is_none() {
+>>>>>>> bim-par-upstream-moved-s1b
                         for key in ["round", "material"] {
                             if !from[key].is_null() {
                                 p[key] = from[key].clone();
                             }
                         }
                     }
-                    self.run_for_type("type", p, &mut d.error)
+                    // A duplicate has the values the type it copies has.
+                    let copy = json!({"category": d.category, "type": d.name, "copy_to": new});
+                    let more = (!d.project.is_empty()).then_some(("type_parameter", copy));
+                    self.run_type_commands(std::iter::once(("type", p)).chain(more).collect(), &mut d.error)
                 }
                 Err(e) => {
                     d.error = Some(e);
@@ -2486,8 +4032,21 @@ impl BimApp {
             }
         }
         if apply || ok {
+<<<<<<< HEAD
             let applied = match d.params(&d.name, model.units, false, false) {
                 Ok(p) => self.run_for_type("type", p, &mut d.error),
+||||||| 445c3dcfb
+            let applied = match d.params(&d.name, model.units, false) {
+                Ok(p) => self.run_for_type("type", p, &mut d.error),
+=======
+            let values = type_value_changes(&d.project, model.units);
+            let applied = match d.params(&d.name, model.units, false).and_then(|p| Ok((p, values?))) {
+                Ok((p, values)) => {
+                    let set = json!({"category": d.category, "type": d.name, "values": values});
+                    let more = (!values.is_empty()).then_some(("type_parameter", set));
+                    self.run_type_commands(std::iter::once(("type", p)).chain(more).collect(), &mut d.error)
+                }
+>>>>>>> bim-par-upstream-moved-s1b
                 Err(e) => {
                     d.error = Some(e);
                     false
@@ -2862,6 +4421,7 @@ pub(crate) struct FamilyDialog {
     /// The components that were on the type when the dialog opened; OK puts them on the type shown.
     elements: Vec<Id>,
     /// Each type parameter: its name, what it holds, as typed, and whether a formula works it out.
+<<<<<<< HEAD
     fields: Vec<(String, Holds, String, bool)>,
     /// Each one as it was typed when the dialog showed the type: Apply and OK set only those changed since.
     fields_were: Vec<String>,
@@ -2873,10 +4433,17 @@ pub(crate) struct FamilyDialog {
     /// Its identity data, as typed and as it was.
     identity: Vec<IdentityField>,
     identity_were: Vec<IdentityField>,
+||||||| 445c3dcfb
+    fields: Vec<(String, Holds, String, bool)>,
+=======
+    fields: Vec<(String, Holds, String, bool, Under)>,
+>>>>>>> bim-par-upstream-moved-s1b
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
     error: Option<String>,
+    /// The type's values of the project's type parameters, as typed.
+    project: Vec<TypeValue>,
 }
 
 impl FamilyDialog {
@@ -2893,9 +4460,14 @@ impl FamilyDialog {
                     Some(Val::Text(t)) => t.clone(),
                     None => String::new(),
                 };
-                f.parameters.iter().filter(|p| !p.instance).map(|p| (p.name.clone(), p.kind, typed(p), p.formula.is_some())).collect()
+                f.parameters
+                    .iter()
+                    .filter(|p| !p.instance)
+                    .map(|p| (p.name.clone(), p.kind, typed(p), p.formula.is_some() || p.reporting, p.group()))
+                    .collect()
             })
             .unwrap_or_default();
+<<<<<<< HEAD
         let about = m
             .families
             .get(&family)
@@ -2922,6 +4494,16 @@ impl FamilyDialog {
             naming: Naming::None,
             error: None,
         }
+||||||| 445c3dcfb
+        FamilyDialog { family, name, elements, fields, naming: Naming::None, error: None }
+=======
+        // A family's parameter tied to a project's is the family's; the rest of the project's type parameters are as for any type.
+        let category = m.families.get(&family).map_or("component", |f| bimcraft_core::parameters::family_category(f.category));
+        let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
+        let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
+        let project = type_values(m, category, guid).into_iter().filter(|v| !own(&v.name)).collect();
+        FamilyDialog { family, name, elements, fields, naming: Naming::None, error: None, project }
+>>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -2933,13 +4515,27 @@ impl FamilyDialog {
     /// aren't what they hold: those changed since the dialog showed it, and for a copy (Duplicate) every one.
     fn params(&self, name: &str, units: Units, copy: bool) -> Result<Value, String> {
         let mut set = serde_json::Map::new();
+<<<<<<< HEAD
         let changed = |i: usize, typed: &String| copy || self.fields_were.get(i) != Some(typed);
         for (_, (key, kind, typed, _)) in self.fields.iter().enumerate().filter(|(i, f)| !f.3 && changed(*i, &f.2)) {
+||||||| 445c3dcfb
+        for (key, kind, typed, _) in self.fields.iter().filter(|f| !f.3) {
+=======
+        for (key, kind, typed, ..) in self.fields.iter().filter(|f| !f.3 && f.1 != Holds::FamilyType) {
+>>>>>>> bim-par-upstream-moved-s1b
             let v = match kind {
                 Holds::Length => json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?),
-                Holds::Number | Holds::Angle => json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?),
+                Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
+                    json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)
+                }
                 Holds::YesNo => json!(typed == "1"),
+<<<<<<< HEAD
                 Holds::Material | Holds::Text => json!(typed),
+||||||| 445c3dcfb
+                Holds::Material => json!(typed),
+=======
+                Holds::Material | Holds::Text | Holds::Url | Holds::FamilyType => json!(typed),
+>>>>>>> bim-par-upstream-moved-s1b
             };
             set.insert(key.clone(), v);
         }
@@ -2968,6 +4564,7 @@ impl BimApp {
                     rebuild = crate::editor::as_revit_offer(ui, why);
                 }
                 let below = typeprops::foot_height(ui, d.error.is_some());
+<<<<<<< HEAD
                 // Each parameter under the group its family gives it (Revit's parameter group), else the one Revit gives what
                 // it holds: lengths and angles are dimensions.
                 let by_kind = |kind: &Holds| match kind {
@@ -2989,7 +4586,26 @@ impl BimApp {
                     }
                 }
                 groups.sort_by_key(|g| ["Materials and Finishes", "Dimensions", "Other"].iter().position(|x| x == g).unwrap_or(3));
+||||||| 445c3dcfb
+                // Each parameter under the group Revit gives what it holds: lengths and angles are dimensions.
+                let group = |kind: &Holds| match kind {
+                    Holds::Length | Holds::Angle => "Dimensions",
+                    Holds::Material => msg!("Materials and Finishes"),
+                    Holds::Number | Holds::YesNo => "Other",
+                };
+                let mut groups: Vec<&str> = Vec::new();
+                for (_, kind, ..) in &d.fields {
+                    if !groups.contains(&group(kind)) {
+                        groups.push(group(kind));
+                    }
+                }
+                groups.sort_by_key(|g| ["Materials and Finishes", "Dimensions", "Other"].iter().position(|x| x == g));
+=======
+                // Each parameter under its group: its own, else the one its kind goes under.
+                let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+>>>>>>> bim-par-upstream-moved-s1b
                 typeprops::table(ui, "family-type", below, |tb| {
+<<<<<<< HEAD
                     for g in &groups {
                         tb.group(g);
                         for (i, (key, kind, typed, computed)) in d.fields.iter_mut().enumerate() {
@@ -2997,6 +4613,15 @@ impl BimApp {
                                 continue;
                             }
                             let unit = unit_at(i);
+||||||| 445c3dcfb
+                    for g in groups {
+                        tb.group(g);
+                        for (key, kind, typed, computed) in d.fields.iter_mut().filter(|f| group(&f.1) == g) {
+=======
+                    for g in groups {
+                        tb.group(g.label());
+                        for (key, kind, typed, computed, _) in d.fields.iter_mut().filter(|f| f.4 == g) {
+>>>>>>> bim-par-upstream-moved-s1b
                             match kind {
                                 // What a formula works out, shown as Revit greys it, with its unit.
                                 _ if *computed && !unit.is_empty() => tb.shown(key, &format!("{typed} {unit}")),
@@ -3009,12 +4634,26 @@ impl BimApp {
                                 Holds::Material => tb.pick(key, typed, &materials),
                                 Holds::Length => tb.text(key, typed, model.units.name()),
                                 Holds::Angle => tb.text(key, typed, "°"),
+<<<<<<< HEAD
                                 Holds::Number => tb.text(key, typed, &unit),
                                 Holds::Text => tb.text(key, typed, ""),
+||||||| 445c3dcfb
+                                Holds::Number => tb.text(key, typed, ""),
+=======
+                                Holds::Area => tb.text(key, typed, "mm²"),
+                                Holds::Volume => tb.text(key, typed, "mm³"),
+                                Holds::FamilyType => tb.shown(key, typed),
+                                Holds::Number | Holds::Integer | Holds::Text | Holds::Url => tb.text(key, typed, ""),
+>>>>>>> bim-par-upstream-moved-s1b
                             }
                         }
                     }
+<<<<<<< HEAD
                     identity_group(tb, &mut d.identity);
+||||||| 445c3dcfb
+=======
+                    type_value_rows(tb, &mut d.project, model.units);
+>>>>>>> bim-par-upstream-moved-s1b
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -3025,12 +4664,24 @@ impl BimApp {
         match asked {
             Some(Head::Switch(n)) => d.show(&model, n),
             Some(Head::Duplicate(new)) => {
+<<<<<<< HEAD
                 // The copy has the forms and symbols of the type it was made from, as Revit's Duplicate.
                 let made = match d.params(&new, model.units, true) {
                     Ok(mut p) => {
                         p["like"] = json!({&new: d.name});
                         self.run_for_type("family", p, &mut d.error)
                     }
+||||||| 445c3dcfb
+                let made = match d.params(&new, model.units) {
+                    Ok(p) => self.run_for_type("family", p, &mut d.error),
+=======
+                let made = match d.params(&new, model.units) {
+                    Ok(p) => {
+                        let copy = json!({"family": d.family, "type": d.name, "copy_to": new});
+                        let more = (!d.project.is_empty()).then_some(("type_parameter", copy));
+                        self.run_type_commands(std::iter::once(("family", p)).chain(more).collect(), &mut d.error)
+                    }
+>>>>>>> bim-par-upstream-moved-s1b
                     Err(e) => {
                         d.error = Some(e);
                         false
@@ -3056,8 +4707,21 @@ impl BimApp {
             d.show(&Arc::clone(&self.session.model), name);
         }
         if apply || ok {
+<<<<<<< HEAD
             let applied = match d.params(&d.name, model.units, false) {
                 Ok(p) => self.run_for_type("family", p, &mut d.error),
+||||||| 445c3dcfb
+            let applied = match d.params(&d.name, model.units) {
+                Ok(p) => self.run_for_type("family", p, &mut d.error),
+=======
+            let values = type_value_changes(&d.project, model.units);
+            let applied = match d.params(&d.name, model.units).and_then(|p| Ok((p, values?))) {
+                Ok((p, values)) => {
+                    let set = json!({"family": d.family, "type": d.name, "values": values});
+                    let more = (!values.is_empty()).then_some(("type_parameter", set));
+                    self.run_type_commands(std::iter::once(("family", p)).chain(more).collect(), &mut d.error)
+                }
+>>>>>>> bim-par-upstream-moved-s1b
                 Err(e) => {
                     d.error = Some(e);
                     false
@@ -3193,6 +4857,35 @@ impl BimApp {
                         }
                     });
                 });
+<<<<<<< HEAD
+||||||| 445c3dcfb
+                }
+                ui.separator();
+                ui.checkbox(&mut self.grid_snapping, t("Grid snapping"))
+                    .on_hover_text(t("Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"));
+=======
+                ui.horizontal(|ui| {
+                    let label = ui.label(t("Guide style"));
+                    ComboBox::from_id_salt("guide-style").selected_text(t(self.guide_style.name())).width(110.0).show_ui(ui, |ui| {
+                        for style in GuideStyle::ALL {
+                            ui.selectable_value(&mut self.guide_style, style, t(style.name()));
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id)
+                    .on_hover_text(t("Refined draws solid plum guides and a pill badge; Classic the dashed magenta and its squares"));
+                });
+                ui.checkbox(&mut s.guides_from_grids, t("Guides from grids"))
+                    .on_hover_text(t("A structural grid near the cursor lends its own line and direction; off, grids cast nothing"));
+                ui.checkbox(&mut s.mark_on_hover, t("Mark on hover (0.45 s)"))
+                    .on_hover_text(t("Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"));
+                ui.checkbox(&mut s.guides_from_whole_model, t("Guides from the whole model"))
+                    .on_hover_text(t("Find guides from every wall and corner in the model, not only the drawing's own context and marked references"));
+                }
+                ui.separator();
+                ui.checkbox(&mut self.grid_snapping, t("Grid snapping"))
+                    .on_hover_text(t("Applies to all views; snaps to the active view's enabled main grid or subgrid, even when hidden"));
+>>>>>>> bim-par-upstream-moved-s1b
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -3332,24 +5025,6 @@ impl BimApp {
     }
 }
 
-/// What a project parameter holds, as Project Parameters names it.
-const KINDS: [(ParameterKind, &str); 4] =
-    [(ParameterKind::Text, "Text"), (ParameterKind::Number, "Number"), (ParameterKind::Length, "Length"), (ParameterKind::YesNo, "Yes/No")];
-
-/// Manage > Project Parameters: the project's parameters, the one picked to edit, and its name as
-/// typed (a rename once typed in).
-pub(crate) struct ParametersDialog {
-    picked: String,
-    name: String,
-}
-
-impl ParametersDialog {
-    pub(crate) fn new(m: &Model) -> ParametersDialog {
-        let picked = m.parameters.keys().next().cloned().unwrap_or_default();
-        ParametersDialog { name: picked.clone(), picked }
-    }
-}
-
 /// View > Schedules > Schedule/Quantities: the category picked, and the name typed.
 #[derive(Default)]
 pub(crate) struct NewSchedule {
@@ -3434,6 +5109,7 @@ fn blank(kind: schedule::Kind) -> Value {
 }
 
 impl BimApp {
+<<<<<<< HEAD
     /// Manage > Project Parameters: each project parameter, what it holds and the categories it's
     /// for, as Revit's dialog has them. Each change is a `parameter` command, undone like any other.
     pub(crate) fn parameters_window(&mut self, ctx: &Context) {
@@ -3534,6 +5210,109 @@ impl BimApp {
         }
     }
 
+||||||| 445c3dcfb
+    /// Manage > Project Parameters: each project parameter, what it holds and the categories it's
+    /// for, as Revit's dialog has them. Each change is a `parameter` command, undone like any other.
+    pub(crate) fn parameters_window(&mut self, ctx: &Context) {
+        let Some(mut d) = self.parameters_dialog.take() else { return };
+        let model = Arc::clone(&self.session.model);
+        let (mut close, mut run, mut picked): (bool, Option<Value>, Option<String>) = (false, None, None);
+        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters")).width(460.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                Grid::new("parameter-head").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                    let l = ui.label(t("Parameter:"));
+                    ui.horizontal(|ui| {
+                        let c = ComboBox::from_id_salt("parameter-name").selected_text(&d.picked).width(200.0).show_ui(ui, |ui| {
+                            for name in model.parameters.keys() {
+                                if ui.selectable_label(*name == d.picked, name).clicked() {
+                                    picked = Some(name.clone());
+                                }
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                        if ui.button(t("New")).clicked() {
+                            let fresh = (1..)
+                                .map(|n| format!("{} {n}", t("Parameter")))
+                                .find(|n| !model.parameters.contains_key(n))
+                                .unwrap_or_default();
+                            run = Some(json!({"name": fresh, "categories": ["wall"]}));
+                            picked = Some(fresh);
+                        }
+                        if ui.add_enabled(model.parameters.contains_key(&d.picked), Button::new(t("Delete"))).clicked() {
+                            run = Some(json!({"name": d.picked, "delete": true}));
+                            picked = model.parameters.keys().find(|n| **n != d.picked).cloned().or_else(|| Some(String::new()));
+                        }
+                    });
+                    ui.end_row();
+                });
+                match model.parameters.get(&d.picked) {
+                    Some(p) => {
+                        ui.add_space(6.0);
+                        Grid::new("parameter").num_columns(2).striped(true).spacing(vec2(12.0, 6.0)).min_col_width(130.0).show(ui, |ui| {
+                            let l = ui.label(t("Name"));
+                            let r = ui.add(TextEdit::singleline(&mut d.name).desired_width(200.0)).labelled_by(l.id);
+                            if r.lost_focus() && !d.name.trim().is_empty() && d.name.trim() != d.picked {
+                                run = Some(json!({"name": d.picked, "rename": d.name.trim()}));
+                                picked = Some(d.name.trim().to_string());
+                            }
+                            ui.end_row();
+                            let l = ui.label(t("Type of Parameter"));
+                            let now = KINDS.iter().find(|(k, _)| *k == p.kind).map_or("Text", |(_, n)| n);
+                            let c = ComboBox::from_id_salt("parameter-kind").selected_text(t(now)).width(160.0).show_ui(ui, |ui| {
+                                for (k, label) in KINDS {
+                                    if ui.selectable_label(k == p.kind, t(label)).clicked() && k != p.kind {
+                                        run = Some(json!({"name": d.picked, "kind": k}));
+                                    }
+                                }
+                            });
+                            c.response.labelled_by(l.id);
+                            ui.end_row();
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(t("Categories")).strong());
+                        Grid::new("parameter-categories").num_columns(3).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
+                            for (i, cat) in PARAMETER_CATEGORIES.iter().enumerate() {
+                                let mut on = p.categories.iter().any(|c| c == cat);
+                                if ui.checkbox(&mut on, lang::category(cat, true)).changed() {
+                                    let mut list: Vec<&str> = p.categories.iter().map(String::as_str).filter(|c| c != cat).collect();
+                                    if on {
+                                        list.push(cat);
+                                    }
+                                    run = Some(json!({"name": d.picked, "categories": list}));
+                                }
+                                if i % 3 == 2 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                    }
+                    None => {
+                        ui.label(RichText::new(t("No project parameters yet: New makes one.")).color(pal().muted));
+                    }
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| close = ui.button(t("Close")).clicked());
+            });
+        });
+        if let Some(p) = run
+            && self.run("parameter", p).is_none()
+        {
+            picked = None;
+        }
+        if let Some(n) = picked {
+            (d.name, d.picked) = (n.clone(), n);
+        } else if !self.session.model.parameters.contains_key(&d.picked) {
+            d = ParametersDialog::new(&self.session.model);
+        }
+        if !(close || r.should_close()) {
+            self.parameters_dialog = Some(d);
+        }
+    }
+
+=======
+>>>>>>> bim-par-upstream-moved-s1b
     /// View > Schedules > Schedule/Quantities: a category and a name, and OK makes the schedule,
     /// opens it, and opens its properties on Fields.
     pub(crate) fn new_schedule_window(&mut self, ctx: &Context) {
@@ -3855,5 +5634,36 @@ impl BimApp {
         if !(close || r.should_close()) {
             self.schedule_dialog = Some(d);
         }
+    }
+}
+
+#[cfg(test)]
+mod type_list {
+    use super::*;
+
+    #[test]
+    fn curtain_walls_go_in_a_section_of_their_own_and_the_rest_keep_their_order() {
+        let names: Vec<String> = ["Generic", "Glazed", "Exterior", "Storefront"].map(String::from).to_vec();
+        let sections = type_sections(&names, |n| matches!(n, "Glazed" | "Storefront"));
+        assert_eq!(
+            sections,
+            vec![
+                (Some("Walls"), vec!["Generic".to_string(), "Exterior".to_string()]),
+                (Some("Curtain Walls"), vec!["Glazed".to_string(), "Storefront".to_string()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn with_no_curtain_wall_the_list_has_no_headings() {
+        let names: Vec<String> = ["Generic", "Exterior"].map(String::from).to_vec();
+        assert_eq!(type_sections(&names, |_| false), vec![(None, names.clone())]);
+    }
+
+    #[test]
+    fn a_wall_type_is_a_curtain_wall_s_when_it_writes_a_pattern() {
+        assert!(!is_curtain_json(&json!({"thickness": 200.0})));
+        assert!(!is_curtain_json(&json!({"thickness": 200.0, "curtain": null})));
+        assert!(is_curtain_json(&json!({"thickness": 200.0, "curtain": {"horizontal": {}}})));
     }
 }

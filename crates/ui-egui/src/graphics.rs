@@ -216,7 +216,7 @@ impl BimApp {
             }
             Sheet::Section(id) => Some(json!(id)),
             Sheet::View3D => Some(self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id))),
-            Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) => None,
+            Sheet::Paper(_) | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => None,
         }
     }
 
@@ -633,6 +633,7 @@ impl BimApp {
                     }
                 });
                 ui.end_row();
+<<<<<<< HEAD
                 // Revit's Wall Join Display, a plan's: it has a say at coarse detail only, and is grey at the others.
                 if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
                     let names = [msg!("Clean all wall joins"), msg!("Clean same type wall joins")];
@@ -649,6 +650,34 @@ impl BimApp {
                     });
                     ui.end_row();
                 }
+||||||| 445c3dcfb
+=======
+                // A plan's north: project north up, or true north, the plan turned on screen by the angle to it.
+                if matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
+                    use bimcraft_core::graphics::Orientation;
+                    let label = ui.label(t("Orientation"));
+                    let name = |o: Orientation| match o {
+                        Orientation::ProjectNorth => t("Project North"),
+                        Orientation::TrueNorth => t("True North"),
+                    };
+                    let mut now = own.orientation;
+                    egui::ComboBox::from_id_salt("view-orientation")
+                        .selected_text(name(now))
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            for o in [Orientation::ProjectNorth, Orientation::TrueNorth] {
+                                ui.selectable_value(&mut now, o, name(o));
+                            }
+                        })
+                        .response
+                        .labelled_by(label.id);
+                    if now != own.orientation {
+                        let o = if now == Orientation::TrueNorth { "true_north" } else { "project_north" };
+                        set = Some(("graphics", json!({"view": view, "orientation": o})));
+                    }
+                    ui.end_row();
+                }
+>>>>>>> bim-par-upstream-moved-s1b
             } else if self.sheet == Sheet::View3D {
                 let note = controlled(Group::Style);
                 let label = ui.label(t("Visual Style"));
@@ -656,6 +685,16 @@ impl BimApp {
                 ui.add_enabled_ui(note.is_none(), |ui| {
                     if let Some(v) = style_combo(ui, "visual-style", label.id, shown.style) {
                         set = Some(("visual_style", json!({"view": view, "style": v.name()})));
+                    }
+                });
+                ui.end_row();
+                // F8: the family forms the 3D view draws, as their Visibility Settings say.
+                let note = controlled(Group::Detail);
+                let label = ui.label(t("Detail Level"));
+                let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
+                ui.add_enabled_ui(note.is_none(), |ui| {
+                    if let Some(level) = detail_combo(ui, "detail-level-3d", label.id, shown.detail) {
+                        set = Some(("detail", json!({"view": view, "detail": level.name()})));
                     }
                 });
                 ui.end_row();
@@ -672,6 +711,46 @@ impl BimApp {
                     r.on_disabled_hover_text(note);
                 }
                 ui.end_row();
+            }
+            // How stairs show in a plan: by each one's type, or as this view says.
+            if let (Sheet::Plan(_), false) = (self.sheet, model.rare("stair").is_empty()) {
+                let note = controlled(Group::Categories);
+                let ways = crate::stairtype::plan_ways();
+                let now = shown.stairs;
+                for (i, (key, label)) in [
+                    ("below", msg!("Stairs on the Level Below")),
+                    ("same", msg!("Stairs on Their Own Level")),
+                    ("above", msg!("Stairs on the Level Above")),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let l = ui
+                        .label(t(label))
+                        .on_hover_text(t("How stairs show in this view. By Type follows each stair type's Floor Plan Display."));
+                    let current = now.map(|w| [w.below, w.same, w.above]).and_then(|w| w.get(i).copied());
+                    let said = current
+                        .and_then(|w| ways.iter().find(|(k, _)| *k == w).map(|(_, s)| t(s).to_string()))
+                        .unwrap_or_else(|| t("By Type").to_string());
+                    ui.add_enabled_ui(note.is_none(), |ui| {
+                        egui::ComboBox::from_id_salt(("stair-display", key))
+                            .selected_text(said)
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(current.is_none(), t("By Type")).clicked() {
+                                    set = Some(("stair_display", json!({"view": view, "by_type": true})));
+                                }
+                                for (w, name) in &ways {
+                                    if ui.selectable_label(current == Some(*w), t(name)).clicked() {
+                                        set = Some(("stair_display", json!({"view": view, key: w})));
+                                    }
+                                }
+                            })
+                            .response
+                            .labelled_by(l.id);
+                    });
+                    ui.end_row();
+                }
             }
             // A button naming the template, as Revit's: it opens the dialog to pick another, or none.
             ui.label(t("View Template"));
@@ -1726,9 +1805,24 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
     }
     if let Some(k) = &mut s.dash {
         let name = format!("{}: {}", t(section), t("Line dash"));
+<<<<<<< HEAD
         let c = crate::icons::combo(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
+||||||| 445c3dcfb
+        let c = ComboBox::from_id_salt(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
+=======
+        let c = ComboBox::from_id_salt(("vg-dash", section)).selected_text(t(dash_name(*k))).width(110.0).show_ui(ui, |ui| {
+            let ink = ui.visuals().text_color();
+>>>>>>> bim-par-upstream-moved-s1b
             for each in [Dash::Solid, Dash::Dashed, Dash::Dotted] {
-                ui.selectable_value(k, each, t(dash_name(each)));
+                // As the drawing dashes it: on and off, in mm of paper for the sample.
+                let segments: &[bimcraft_core::lines::Segment] = match each {
+                    Dash::Solid => &[],
+                    Dash::Dashed => &[bimcraft_core::lines::Segment::Dash(3.0), bimcraft_core::lines::Segment::Space(1.5)],
+                    Dash::Dotted => &[bimcraft_core::lines::Segment::Dot, bimcraft_core::lines::Segment::Space(1.2)],
+                };
+                if crate::linestyles::sample_row(ui, Some((segments, ink)), *k == each, t(dash_name(each))) {
+                    *k = each;
+                }
             }
         });
         c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));

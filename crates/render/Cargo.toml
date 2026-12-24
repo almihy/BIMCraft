@@ -12,11 +12,14 @@ workspace = true
 [dependencies]
 bimcraft-model = { workspace = true }
 bimcraft-i18n = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 tiny-skia = { workspace = true }
 flate2 = { workspace = true }
 rayon = { workspace = true }
 i_overlay = { workspace = true }
+# PDF, PDF/A among it (`pdf.rs`).
+krilla = { workspace = true }
 
 # As the model's: one build of the dependencies for every cargo command (crates/workspace-hack/CLAUDE.md).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

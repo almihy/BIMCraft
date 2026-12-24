@@ -36,7 +36,10 @@ cadcraft-doc = { workspace = true }
 cadcraft-dwg = { workspace = true }
 cadcraft-fonts = { workspace = true }
 
-# The browser's clock (Rust's std has none there): today's date on a title block.
+# The browser's clock (Rust's std has none there): today's date on a title block.# Shared coordinates to WGS84 (`crs.rs`).
+proj4rs = { workspace = true }
+crs-definitions = { workspace = true }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
 
@@ -45,6 +48,5 @@ js-sys = "0.3"
 # the browser's build, which is a release build of its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 bimcraft-workspace-hack = { path = "../workspace-hack" }
-
-[dev-dependencies]
+# A project saved goes through a file beside it, renamed into place (`bimc.rs`).
 tempfile = { workspace = true }

@@ -8,7 +8,8 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works and 
 
 - **Never crash.** No `unwrap`, `expect`, `panic!`, `todo!`, `unimplemented!` or `unreachable!` outside tests (the workspace
   lints deny them), and no `unsafe`. Parameters, files and MCP input are hostile: check that numbers are finite and in range,
-  and cap sizes (`MAX_POINTS`, `MAX_TEXT`, `MAX_COORD`, `MAX_FILE`). `Session::execute` runs every command under
+  and cap sizes (`MAX_POINTS`, `MAX_TEXT`, `MAX_COORD`); a whole file read is held to the memory the machine has free
+  (`memory.rs`), since running out of it is a crash nothing catches. `Session::execute` runs every command under
   `catch_unwind` and restores the model on any failure; `hostile_params_never_panic_or_break_the_model` sweeps every command.
 - **Everything is a command** (`ALL` in `crates/core/src/commands.rs`): an id after Revit's tool name, a Revit-style shortcut,
   a params doc written for agents, and a JSON `run`. The CLI, scripts and MCP all go through `Session::execute`, so new
@@ -39,9 +40,11 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works and 
   the model. Logic any front end needs (what a plan shows, what's under the cursor) belongs in the core: the canvas draws
   `render::draw` and picks with `Drawing::pick`. UI behaviour is tested with egui_kittest: clicks at model points
   (`BimApp::screen`), buttons by label, keys (`crates/ui-egui/src/tests.rs`).
-- **Only the desktop app phones home, and only through `crates/update`**; what comes from the network is hostile. A `BimApp`
-  starts with `updates: None`, so no test reaches the network. The checks are in
-  [crates/update/CLAUDE.md](crates/update/CLAUDE.md).
+- **Only the desktop app reaches the network, and only through the updater.** `crates/update` asks GitHub for the releases, at
+  start unless the user turned it off. It is no dependency of the core, the CLI or the MCP server, no other crate may use `ureq`,
+  and a test reads every manifest. What comes from the network is hostile. A `BimApp` starts with `updates: None`, so no test
+  reaches it. The checks are in [crates/update/CLAUDE.md](crates/update/CLAUDE.md). `crates/assistant` and `crates/cowork` are
+  not built ([assistant](docs/areas/assistant.md), [Co-Work](docs/areas/cowork.md)).
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
@@ -84,12 +87,15 @@ Every view has the right-click menu of `context.rs`: an item is an `Action`, off
 
 ## Module map
 
-One line per module: what it owns. Read the module's file and, for the areas it names, the write-up in `docs/areas/`.
+One line per module: what it owns. Read its file and, for the areas it names, the write-up in `docs/areas/`.
 
 `crates/core` (`bimcraft-core`, the top: the commands and the Session; notes: [crates/core/CLAUDE.md](crates/core/CLAUDE.md)). It re-exports every module of the crates below under its old path, so `bimcraft_core::model` and `crate::render` still name them:
 
 - `commands.rs`: every command (`ALL`): what the CLI, scripts and MCP run. `commands/clipboard.rs`: Copy to Clipboard and Paste. `commands/pin.rs`: Pin and Unpin. `commands/camera.rs`: cameras, and where 3D views were left. `engine.rs`: `Session`, which runs them (rollback, undo). `sync.rs`: live merge ([sync](docs/areas/sync.md)). `align.rs`: pickable alignment edges and the motion between lines. `json.rs`: an element's JSON as agents read it. `motion.rs`: elements moved, turned and mirrored. `merge.rs`: the model's half of live merge. `warnings.rs`: warnings ([warnings](docs/areas/warnings.md)). `camera.rs`: a 3D view's lens and display options. `bridge.rs`: the control port's protocol, which the window and `mcp --connect` share.
 - `tests.rs`, `mep_tests.rs`, `structure_tests.rs`, `eberick_tests.rs`, `reinforce_tests.rs`, `autosave_tests.rs`, `calc_tests/`, `model_tests/` (the model's modules' tests that need the Session): the engine driven through commands, as a front end drives it.
+- `handles.rs`: a selected wall's or column's handles in 3D. `elevation.rs`: elevations looking at a picked edge. `mesh_in.rs`: OBJ and glTF read as families ([families](docs/areas/families.md#imported-3d-models)). `shared_parameters.rs`: shared parameter files. `commands/parameters.rs`, `commands/project_info.rs`, `commands/work_plane.rs`: their commands ([parameters](docs/areas/parameters.md)). `room_finishes.rs`: a room's own floor and ceiling.
+- `export/`: the export engine, each format behind one trait (`formats/`); `publish.rs`: the Publisher's `publish` ([export](docs/areas/export.md)).
+- `places.rs`, `world.rs`: a map system found by place ([coordinates](docs/areas/coordinates.md)). `bath.rs`: volumes around a bath or shower (NBR 5410 item 9.1). `building_demand.rs`: a building's demand by a utility's or a country's method.
 
 `crates/model` (`bimcraft-model`: the model and everything that reads it, under the commands; notes: [crates/model/CLAUDE.md](crates/model/CLAUDE.md)):
 
@@ -109,14 +115,16 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `network.rs`: the `network` command, the pipe network worked out from pipes' ends and pipe connectors, never stored (nodes, edges, open ends, warnings).
 - `electrical.rs`: the electrical settings, the project's voltages, distribution systems and wire types (the `voltage`, `distribution_system` and `wire_type` commands; starter set in `data/electrical.json`; [structure and MEP](docs/areas/structure-and-mep.md)).
 - `timber.rs`: the `timber_framing` command, a straight isolated wall's studs, plates and clear bays round one window, read and never built ([structure and MEP](docs/areas/structure-and-mep.md)).
+- `convert/`: older and other files brought to today's shape. `bimc.rs`: a project's zip. `adaptive/`: adaptive families ([each module](docs/areas/adaptive-families.md)). `hosting.rs`: hosted components, reference planes ([families](docs/areas/families.md#where-the-code-lives)). `doors.rs`: sectional and roller equipment. `profiles.rs`: steel sections ([structure and MEP](docs/areas/structure-and-mep.md#steel-sections)). `codes.rs`: [building codes](docs/areas/building-codes.md). `boundary.rs`: property boundaries' bearings and check ([property boundaries](docs/areas/property-boundaries.md)).
+- `coordinates.rs`, `crs.rs`: the base points, the project's locations, shared coordinates and map systems; `spots.rs`: spot coordinates ([coordinates](docs/areas/coordinates.md)). `parameters.rs`, `parameters/table.rs`: project parameters, `.bimparams` dictionaries, parameter tables; `project_info.rs`: the project's information ([parameters](docs/areas/parameters.md)). `panel_schedule.rs`: panel schedules. `printset.rs`, `publish.rs`, `export/`: print and publishing sets, pages, file names and what an export asks ([export](docs/areas/export.md)). `elevation_mark.rs`: an elevation's mark.
 
-`crates/render` (`bimcraft-render`, above the model, beside IFC; its map: [crates/render/CLAUDE.md](crates/render/CLAUDE.md)): plans, sections and elevations (`render.rs`), the 3D view (`view3d.rs`, `view3d/gpu.rs`), 3D dimensions, the triad, snapping, sheets and their PDF, DXF and glTF out, Select by ID. Area: [views and graphics](docs/areas/views-and-graphics.md).
+`crates/render` (`bimcraft-render`, above the model, beside IFC; its map: [crates/render/CLAUDE.md](crates/render/CLAUDE.md)): plans, sections and elevations (`render.rs`), the 3D view (`view3d.rs`, `view3d/gpu.rs`), 3D dimensions, the triad, snapping, sheets and their PDF, DXF and glTF out, Select by ID, a family's views (`family_views.rs`), section box caps (`view3d/caps.rs`), PDF through krilla. Area: [views and graphics](docs/areas/views-and-graphics.md).
 
 `crates/ifc` (`bimcraft-ifc`, above the model; [notes](crates/ifc/CLAUDE.md)): IFC export (`ifc.rs`) and import (`import.rs`, `import/shapes.rs`; [IFC import](docs/areas/ifc-import.md)).
 
 `crates/site` (`bimcraft-site`, under the model; [notes](crates/site/CLAUDE.md)): the site's geometry (`site/`).
 
-`crates/geom` (`bimcraft-geom`, under the model; its map: [crates/geom/CLAUDE.md](crates/geom/CLAUDE.md)): plan and 3D maths, triangulation, the straight skeleton, solids, STEP and XLSX, units, languages, files, drawing primitives, lettering. `bimcraft-core` re-exports each module under its old path.
+`crates/geom` (`bimcraft-geom`, under the model; its map: [crates/geom/CLAUDE.md](crates/geom/CLAUDE.md)): plan and 3D maths, triangulation, the straight skeleton, solids, STEP and XLSX, units, languages, files (`files/extensions.rs`), drawing primitives, lettering, a read's memory budget and progress (`memory.rs`, `progress.rs`), `ods.rs`. `bimcraft-core` re-exports each module under its old path.
 
 `crates/mep-calc` (`bimcraft-mep-calc`, the MEP calculations by their standards, whose commands are the core's; map: [crates/mep-calc/CLAUDE.md](crates/mep-calc/CLAUDE.md)): NBR 5410's circuits, utilities' demand, NBR 5626, 8160 and 10844, IT 22.
 
@@ -124,11 +132,7 @@ Plugins: [notes](crates/plugin/CLAUDE.md), [sdk](crates/plugin-sdk/CLAUDE.md), [
 
 `crates/ui-egui` (`bimcraft-ui-egui`, a thin shell over the core; notes: [crates/ui-egui/CLAUDE.md](crates/ui-egui/CLAUDE.md); area: [the desktop](docs/areas/desktop.md)):
 
-- `lib.rs`: the app: ribbon, menus, tools, tabs, files. `canvas.rs`: the plan canvas (picks, tools, grips); `retained.rs`: its triangles kept on the card. `orbit.rs`: the 3D view; `gpu.rs` and `gpu.wgsl`: drawing it on the graphics card. `section.rs`, `paper.rs`: sections and sheets; `section_worker.rs`, `view_worker.rs`: views made off the interface's thread. `clipboard.rs`: Ctrl+C, Ctrl+V, the Paste list. `properties.rs`: the Properties palette. `assembly.rs`: Edit Assembly. `browser.rs`: the Project Browser. `checks.rs`: the Checks palette, a hosting page's checks of the model. `dock.rs`: docking palettes and floating views. `settings.rs`: File > Settings. `lineweights.rs`, `objectstyles.rs`, `linestyles.rs`, `fillpatterns.rs`: Manage > Line Weights, Object Styles, Line Styles and Fill Patterns. `site.rs`: the Massing & Site tab's site tools, their Properties and grips ([the site](docs/areas/site.md)). `sketch.rs`: sketch mode (Edit Boundary, Finish and Cancel); `sketch3d.rs`: the sketch in the 3D view, on its element's plane. `standards.rs`: Manage > Technical Standards. `shape.rs`: Shape Editing's actions, from a plan or the 3D view. `electrical.rs`: Manage > Electrical Settings. `notes.rs`: text notes written on the canvas, and Text Type Properties. `dimtypes.rs`: Dimension Type Properties. `pin.rs`: Pin and Unpin. `tempdimprops.rs`: Temporary Dimensions settings. `dimgrips.rs`: the grips of a selected dimension. `typeprops.rs`: the look every Type Properties dialog shares. `draw.rs`: the Draw panel and its Options Bar. `groups.rs`: Create Group, Place Detail Group, Repeating Detail, Ungroup. `start.rs`: the start page. `context.rs`: the right-click menu. `canvas/navigation.rs`: pan, zoom, wheel and trackpad; `selecting.rs`: select-first tools, Repeat, nudge. `find.rs`: Find (Ctrl+K), every tool and view by what is typed. `presets.rs`: the project's scale, the tools left out (Edit Tools) and named presets of the layout. `dialog.rs`: the file dialogs, on a thread of their own. `popup.rs`: movable dialog frames, scrolling forms and fixed bottom actions. `window.rs`: the window's size, kept and fitted to its screen. `control.rs`: the control port, agents working on the window's project.
-- `background_grid.rs`: the view/template grid editor and canvas layer.
-- `display.rs`: Graphic Display Options (GD), the 3D view's edges and ambient shadows.
-- `graphics.rs`, `templates.rs`, `footer.rs`, `phasing.rs`: Visibility/Graphics, View Templates (and Assign View Template), the view control bar, Phasing. `filter.rs`: Filter on the selection. `inquiry.rs`, `recent.rs`, `autosave.rs`, `updates.rs`, `revit.rs`: Manage > Inquiry, Open Recent, autosave and recovery, the update banner, Revit files.
-- `links.rs`: Link Model. `clouds.rs`: Insert > Point Cloud. `cad.rs`: Insert > Import CAD and Link CAD. `images.rs`: Import PDF, Image, Manage Images. `section_box.rs`: the 3D view's section box, its Properties and grips, and Linked 3D View. `triad.rs`: the 3D view's navigation triad. `spacemouse.rs`: the 3D mouse, read on a thread of its own, moving the active 3D view. `camera.rs`, `camgrips.rs`, `fly.rs`: a 3D view's camera in Properties, its cone and grips on a plan, and flying and framing a shot in it. `structure.rs`, `mep.rs`: the Structure tab and the discipline tabs. `reinforce.rs`: the Reinforce dialog. `editor.rs`, `favorites.rs`: the Family Editor and Favorites. `style.rs`: look and feel, the BIMCraft and Rev profiles, light and dark, theme presets and the user's accent, floating cards or compact. `ribbon.rs`: the ribbon's panels, their lists, and making them small and handing tools over to fit. `titlebar.rs`: the window's own title bar and frame. `icons.rs`: the icons, drawn in code (`--example icon_catalog` exports them); the list and the generated drawings are `crates/icons` ([notes](crates/icons/CLAUDE.md)). `lang.rs`: language selection and the interface PO catalogs; `lang/font.rs`: Chinese and Korean font support. `tests.rs`, `tests/`: the app driven as a user does.
+- Its module map, a line for each file, is in [crates/ui-egui/CLAUDE.md](crates/ui-egui/CLAUDE.md): a new module of the window adds its line there.
 
 `crates/workspace-hack` (no code; [notes](crates/workspace-hack/CLAUDE.md)): every feature the workspace turns on in the
 model's dependencies, so switching cargo commands doesn't rebuild the model.
@@ -137,6 +141,8 @@ model's dependencies, so switching cargo commands doesn't rebuild the model.
 `cargo i18n` extraction, merge and validation tools. Area: [translations](docs/areas/translations.md).
 
 `crates/update` (the updater, the only code that phones home; notes: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)): `updater.rs` the state the banner draws; `net.rs` HTTPS to GitHub; `detect.rs` which install this is; `install.rs` Windows, `appimage.rs` Linux, `macos.rs` macOS; `exec.rs`, `prefs.rs`, `testing.rs`.
+
+`crates/assistant`, `crates/cowork`: an AI chat and live sharing, kept in the tree and not built (`exclude` in `Cargo.toml`).
 
 `crates/rvt` (the Revit file reader, Apache-2.0 only; notes: [crates/rvt/CLAUDE.md](crates/rvt/CLAUDE.md); area: [Revit files](docs/areas/revit-import.md)): one module for each part of a file (`container`, `gzip`, `records`, `schema`, `inventory`) and for each element kind it imports (`walls`, `floors`, `roofs`, `columns`, `openings`, `rooms`, `pipes`, `ducts`, `framing`, `generic`), joined by `import.rs`.
 

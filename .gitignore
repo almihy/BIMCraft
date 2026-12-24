@@ -14,3 +14,6 @@ target/
 /web-demo/pkg
 /web-demo/node
 /web-demo/app
+
+# Headless UI visual-verification exports.
+/crates/ui-egui/target/

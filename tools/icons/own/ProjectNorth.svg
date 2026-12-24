@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Arqiflow's own drawing for BIMCraft's ProjectNorth icon, in lucide's style. -->
+  <path d="m12 5 4 11-4-2-4 2z"/>
+  <path d="M5 5a9.9 9.9 0 1 0 14 0"/>
+  <path d="M5 9.5V5H.8"/>
+</svg>

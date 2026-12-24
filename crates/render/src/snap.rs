@@ -7,10 +7,10 @@
 use bimcraft_i18n::ui_msg;
 
 use crate::curves::Curve;
-use crate::geom::{self, P2};
+use crate::geom::{self, P2, micron};
 use crate::graphics::Look;
-use crate::model::{Ceiling, Element, Floor, Id, Model, TOL};
-use crate::walls::Axis;
+use crate::model::{Ceiling, Element, Face, Floor, Id, Model, TOL};
+use crate::walls::{self, Axis};
 
 /// How far off a guide, degrees, a direction may be and still snap to it (less where guides lie
 /// closer together than that).
@@ -98,6 +98,7 @@ pub struct Snaps {
     pub alignment_guides: bool,
     /// Alignment snap tolerance in screen pixels (default 8.0 px).
     pub alignment_tolerance: f32,
+<<<<<<< HEAD
     /// The length a point with nothing to snap to steps by, mm; none or less for no steps.
     pub step: f64,
     /// Revit's dimension snap increments: a length counts from the last point picked in `step`s, and a direction from it
@@ -180,6 +181,22 @@ impl Increments {
         out.dedup();
         (!out.is_empty()).then_some(out)
     }
+||||||| 445c3dcfb
+=======
+    /// A stair snaps only at its location line's corners (its start, each corner of its path, its end), not at its risers,
+    /// sides and landings' edges: what the Stair tool asks while a stair is drafted, so it stays quick in a big project.
+    pub stair_corners: bool,
+    /// Whether structural grids near the cursor lend guides: on, and the grid is a reference only within reach.
+    pub guides_from_grids: bool,
+    /// Whether resting the pointer on a point or an edge marks it as a temporary snap reference.
+    pub mark_on_hover: bool,
+    /// Whether the guides are found across the whole model rather than in the drawing's own context: off, the
+    /// context is the chain, the wall it started on, the grids near the cursor and the marked references.
+    pub guides_from_whole_model: bool,
+    /// The wall face `Tab` chose under the pointer: while the pointer stays on that wall, a pick snaps to that face, whatever
+    /// line is nearest. None takes the nearest of the wall's three lines.
+    pub preferred_face: Option<(Id, Face)>,
+>>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Snaps {
@@ -199,10 +216,19 @@ impl Snaps {
             angle: 0.0,
             alignment_guides: false,
             alignment_tolerance: 8.0,
+<<<<<<< HEAD
             step: STEP,
             increments: false,
             corners: false,
             turn: 0,
+||||||| 445c3dcfb
+=======
+            stair_corners: false,
+            guides_from_grids: false,
+            mark_on_hover: false,
+            guides_from_whole_model: false,
+            preferred_face: None,
+>>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -242,10 +268,19 @@ impl Default for Snaps {
             angle: 15.0,
             alignment_guides: true,
             alignment_tolerance: 8.0,
+<<<<<<< HEAD
             step: STEP,
             increments: false,
             corners: false,
             turn: 0,
+||||||| 445c3dcfb
+=======
+            stair_corners: false,
+            guides_from_grids: true,
+            mark_on_hover: true,
+            guides_from_whole_model: false,
+            preferred_face: None,
+>>>>>>> bim-par-upstream-moved-s1b
         }
     }
 }
@@ -275,6 +310,9 @@ pub struct Found {
     /// The element it came from, by the id Select by ID finds it by: none for a sketch's own lines, the points picked so far,
     /// a scan, a guide's angle or nothing.
     pub source: Option<Id>,
+    /// Which line of a wall it landed on — its exterior face, its centre line or its interior face — when the snap is to a
+    /// wall's own line. None for every other snap, and for an arc, whose faces are arcs and not references.
+    pub face: Option<Face>,
 }
 
 /// `a` degrees turned into [0, 360).
@@ -292,22 +330,25 @@ fn round(p: P2, step: f64) -> P2 {
     P2((p.0 / step).round() * step, (p.1 / step).round() * step)
 }
 
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-fn micron(p: P2) -> P2 {
-    P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3)
-}
-
 /// What the plan of a level has to snap to.
 /// Each point, line and curve holds the element it comes from, none for a sketch's own lines.
 struct Scene<'a> {
     points: Vec<(P2, Kind, Option<Id>)>,
     /// Straight lines: walls' centre lines, and grids.
     lines: Vec<(P2, P2, Option<Id>)>,
+<<<<<<< HEAD
     /// The walls, with their thickness and their ids.
     walls: Vec<(Axis, f64, Id)>,
     /// The faces of the walls the cursor is at, and their cores' faces: lines a point lands on where it is nearer one than
     /// the wall's own line, as Revit's.
     faces: Vec<(P2, P2, Id)>,
+||||||| 445c3dcfb
+    /// The walls, with their thickness and their ids.
+    walls: Vec<(Axis, f64, Id)>,
+=======
+    /// The walls, with the exterior face's distance from the location line, their thickness and their ids.
+    walls: Vec<(Axis, f64, f64, Id)>,
+>>>>>>> bim-par-upstream-moved-s1b
     /// The detail lines near, of any shape.
     curves: Vec<(Curve, Option<Id>)>,
     /// Their chords near, each with its line's place in `curves`: crossed with other lines, never with their own.
@@ -358,7 +399,13 @@ impl<'a> Scene<'a> {
 
     /// What `level`'s plan has within `window` mm of `p`, but for what `look` hides: a cheap look at
     /// each element's extent first, so a plan of thousands of walls costs a few microseconds a wall.
+<<<<<<< HEAD
     fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: &[Id], faces: bool) -> Scene<'a> {
+||||||| 445c3dcfb
+    fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: Option<Id>) -> Scene<'a> {
+=======
+    fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: Option<Id>, stair_corners: bool) -> Scene<'a> {
+>>>>>>> bim-par-upstream-moved-s1b
         let mut s = Scene {
             points: Vec::new(),
             lines: Vec::new(),
@@ -394,12 +441,22 @@ impl<'a> Scene<'a> {
                     }
                 }
                 Element::DetailLine(l) if m.annotation_in(e, view) => s.curve(&l.curve, p, window, of),
+<<<<<<< HEAD
                 // A PDF's lines, Revit's Enable Snaps: their ends, middles and crossings, and the lines themselves.
                 Element::Image(im) if im.snaps && m.annotation_in(e, view) && look.draws_pdf_lines(&im.type_name) => {
                     if let Some((cad, ci)) = m.image_types.get(&im.type_name).and_then(|t| im.lines_placed(t, im.view)) {
                         cad_scene(&mut s, &cad, &ci, p, window, look.hidden_pdf_layers(&im.type_name), id);
                     }
                 }
+||||||| 445c3dcfb
+=======
+                // A section or an elevation snaps to the corners of a stair's steps, landings and stringers where it sees them.
+                Element::Stair(st) if !plan => {
+                    if let Some(v) = m.section(view) {
+                        section_stair(&mut s, m, v, st, p, window, of);
+                    }
+                }
+>>>>>>> bim-par-upstream-moved-s1b
                 // The rest is a plan's: a section has none of it.
                 _ if !plan => {}
                 // Annotation's anchors: where it is placed, and the points its leader or dimension line reaches.
@@ -469,6 +526,7 @@ impl<'a> Scene<'a> {
                         Some(c) => s.points.push((c, Kind::Centre, of)),
                         None => s.lines.push((a.start, a.end, of)),
                     }
+<<<<<<< HEAD
                     let thick = m.thickness(w);
                     s.walls.push((a, thick, id));
                     // A straight wall the cursor is at: its faces as its plan draws them, joined to the walls it meets, and
@@ -503,6 +561,11 @@ impl<'a> Scene<'a> {
                             s.faces.push((x, y, id));
                         }
                     }
+||||||| 445c3dcfb
+                    s.walls.push((a, m.thickness(w), id));
+=======
+                    s.walls.push((a, walls::faces(m, w).0, m.thickness(w), id));
+>>>>>>> bim-par-upstream-moved-s1b
                 }
                 Element::Grid(g) if near(&[g.start, g.end]) => {
                     s.points.extend([(g.start, Kind::Endpoint, of), (g.end, Kind::Endpoint, of)]);
@@ -567,18 +630,74 @@ impl<'a> Scene<'a> {
                 }
                 Element::Shaft(sh) if sh.level == level => s.points.extend(ring(&sh.boundary)),
                 Element::Mass(ms) if m.mass_cut_by(ms, cut) => s.points.extend(ring(&m.mass_outline(ms, cut))),
-                Element::Stair(st) if st.level == level && near(&[st.start]) => s.points.push((st.start, Kind::Endpoint, of)),
+                // Its sides, ends, risers and landings' edges, as a dimension finds them: their ends and middles, and the lines.
+                // Drafting a stair: only the corners of each one's location line.
+                Element::Stair(st) if st.level == level && stair_corners => s.points.extend(ring(&crate::stairs::line_corners(m, st))),
+                Element::Stair(st) if st.level == level => {
+                    let edges = crate::stairs::reference_edges(m, st);
+                    if !near(&edges.iter().flat_map(|(a, b)| [*a, *b]).chain([st.start]).collect::<Vec<_>>()) {
+                        continue;
+                    }
+                    s.points.push((st.start, Kind::Endpoint, of));
+                    for (a, b) in edges {
+                        s.segment(a, b, of);
+                    }
+                }
                 Element::Ramp(r) if r.level == level && near(&[r.start]) => s.points.push((r.start, Kind::Endpoint, of)),
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
+<<<<<<< HEAD
                 Element::CadImport(ci) if ci.level == level && !look.import_look(&ci.cad).is_some_and(|l| l.all.hidden) => {
                     if let Some(cad) = m.cads.get(&ci.cad) {
                         cad_scene(&mut s, cad, ci, p, window, look.hidden_layers(&ci.cad), id);
                     }
                 }
+||||||| 445c3dcfb
+                Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
+=======
+                Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
+                Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
+>>>>>>> bim-par-upstream-moved-s1b
                 _ => {}
             }
         }
         s
+    }
+}
+
+/// The corners of stair `st`'s parts as section or elevation `v` sees them, along its line from its start and up, within
+/// `window` of `p`, and their edges: what a spot elevation or a detail line drawn over a stair snaps to.
+fn section_stair(s: &mut Scene, m: &Model, v: &crate::model::Section, st: &crate::model::Stair, p: P2, window: f64, of: Option<Id>) {
+    let Some(parts) = crate::stairs::parts(m, st) else { return };
+    let u = (v.end - v.start).unit();
+    let look = v.looking();
+    let seen = |q: P2| {
+        let depth = (q - v.start).dot(look);
+        depth >= -TOL && depth <= v.depth.map_or(f64::INFINITY, |d| d + TOL)
+    };
+    let to_view = |q: P2, z: f64| P2((q - v.start).dot(u), z);
+    let near = |a: P2, b: P2| geom::dist_to_segment(p, a, b) <= window;
+    // Its corners and its lines; not their middles, which the short edges of a notch would crowd round each corner.
+    let edge = |s: &mut Scene, a: P2, b: P2| {
+        s.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of)]);
+        s.lines.push((a, b, of));
+    };
+    for (ring, bottom, top) in parts {
+        for (a, b) in geom::ring_edges(&ring) {
+            if !seen(a) && !seen(b) {
+                continue;
+            }
+            for plane in [&bottom, &top] {
+                let (a2, b2) = (to_view(a, plane.at(a)), to_view(b, plane.at(b)));
+                if near(a2, b2) && a2.dist(b2) > TOL {
+                    edge(s, a2, b2);
+                }
+            }
+            // The upright edge at its corner.
+            let (low, high) = (to_view(a, bottom.at(a)), to_view(a, top.at(a)));
+            if near(low, high) && low.dist(high) > TOL {
+                edge(s, low, high);
+            }
+        }
     }
 }
 
@@ -825,8 +944,44 @@ pub fn snap(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool
 #[allow(clippy::too_many_arguments)]
 pub fn snap_skipping(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, skip: &[Id]) -> Found {
     let look = Look::of(m, level);
+<<<<<<< HEAD
     let scene = Scene::of(m, level, p, reach.point.max(reach.line) + MAX_HALF_THICKNESS, &look, skip, true);
+||||||| 445c3dcfb
+    let scene = Scene::of(m, level, p, reach.point.max(reach.line) + MAX_HALF_THICKNESS, &look, None);
+=======
+    let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
+    let mut scene = Scene::of(m, level, p, window, &look, None, o.stair_corners);
+    // The faces of the walls near: a stair or a wall drawn along a room's side starts at its face, not at the wall's middle.
+    outlines(m, level, p, window, &look, None, false, &mut scene);
+>>>>>>> bim-par-upstream-moved-s1b
     solve(scene, p, reach, from, square, o, false)
+}
+
+/// Where a point picked at `p` lands among what is given, not a model's plan: `traces`, lines with no ends of their own (a
+/// reference plane's trace across a sketch's plane), crossed with each other and with the rest and taken nearest; `segments`,
+/// straight edges with their ends and middles (a form's edges seen on the plane); and `curves`, a sketch's own lines. The
+/// same switches, guides and order as [`snap`] and [`in_sketch`]: a family's sketch (F5) is drawn in its plane's own axes.
+#[allow(clippy::too_many_arguments)]
+pub fn among(
+    traces: &[(P2, P2)],
+    segments: &[(P2, P2)],
+    curves: &[Curve],
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+) -> Found {
+    let window = reach.point.max(reach.line);
+    let mut scene = Scene { points: Vec::new(), lines: Vec::new(), walls: Vec::new(), curves: Vec::new(), chords: Vec::new(), cloud: None };
+    scene.lines.extend(traces.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window).map(|(a, b)| (*a, *b, None)));
+    for (a, b) in segments.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= window) {
+        scene.segment(*a, *b, None);
+    }
+    for c in curves {
+        scene.curve(c, p, window, None);
+    }
+    solve(scene, p, reach, from, square, o, true)
 }
 
 /// A sketch's view and draft geometry. The element being edited is omitted so its old boundary cannot attract a grip.
@@ -849,6 +1004,7 @@ thread_local! {
 pub fn in_sketch(m: &Model, sk: Sketch<'_>, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps) -> Found {
     let look = Look::of(m, sk.view);
     let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
+<<<<<<< HEAD
     let mut scene = Scene::of(m, sk.view, p, window, &look, sk.editing.as_slice(), false);
     // The edges of what the plan builds, as the plan draws it: a section has none of them.
     if m.plan_level(sk.view).is_some() {
@@ -890,10 +1046,114 @@ pub fn in_sketch(m: &Model, sk: Sketch<'_>, p: P2, reach: Reach, from: &[P2], sq
             }
         }
     }
+||||||| 445c3dcfb
+    let mut scene = Scene::of(m, sk.view, p, window, &look, sk.editing);
+    // The edges of what the plan builds, as the plan draws it: a section has none of them.
+    if m.plan_level(sk.view).is_some() {
+        let level = m.guid(m.plan_level(sk.view).unwrap_or(sk.view));
+        let edge = |ring: &[P2]| geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(p, a, b)).fold(f64::INFINITY, f64::min);
+        let edges = |outline: &[P2], holes: &[Vec<P2>]| holes.iter().map(|h| edge(h)).fold(edge(outline), f64::min);
+        let mut near: Vec<(f64, Id)> = m
+            .elements
+            .iter()
+            .filter(|(id, _)| look.shows(**id) && sk.editing != Some(**id))
+            .filter_map(|(id, e)| match e {
+                Element::Wall(w) => {
+                    let d = crate::walls::Axis::of(w).distance(p, 0.0);
+                    (d <= window && m.cut_by(w, sk.view)).then_some((d, *id))
+                }
+                // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
+                Element::Floor(f) if f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
+                Element::Ceiling(c) if c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
+                _ => None,
+            })
+            .filter(|(d, _)| *d <= window)
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(MAX_OUTLINES);
+        // One index for all of them, so each wall's joins are found among the walls its height meets.
+        let index = near.iter().any(|(_, id)| matches!(m.elements.get(*id), Some(Element::Wall(_)))).then(|| crate::walls::Index::new(m));
+        for (_, id) in near {
+            #[cfg(test)]
+            BUILT.with(|n| n.set(n.get() + 1));
+            match m.elements.get(id) {
+                Some(Element::Wall(_)) => scene.polyline(&crate::walls::outline_in(m, id, index.as_ref()), true, Some(id)),
+                Some(Element::Floor(Floor { boundary, openings, .. }) | Element::Ceiling(Ceiling { boundary, openings, .. })) => {
+                    scene.polyline(boundary, true, Some(id));
+                    for hole in openings {
+                        scene.polyline(hole, true, Some(id));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+=======
+    let mut scene = Scene::of(m, sk.view, p, window, &look, sk.editing, o.stair_corners);
+    outlines(m, sk.view, p, window, &look, sk.editing, true, &mut scene);
+>>>>>>> bim-par-upstream-moved-s1b
     for l in sk.lines {
         scene.curve(&l.curve, p, window, None);
     }
     solve(scene, p, reach, from, square, o, true)
+}
+
+/// The outlines of what the plan of `view` builds near `p`, as the plan draws them, added to `scene`: the faces of the walls
+/// nearest it, and with `slabs` the edges of floors and ceilings too. A section has none of them.
+#[allow(clippy::too_many_arguments)]
+fn outlines(m: &Model, view: Id, p: P2, window: f64, look: &Look, editing: Option<Id>, slabs: bool, scene: &mut Scene) {
+    // A sketch takes every wall whose line is within `window`; a plan only those whose faces the cursor reaches.
+    let reach = window - MAX_HALF_THICKNESS;
+    if m.plan_level(view).is_none() {
+        return;
+    }
+    let level = m.guid(m.plan_level(view).unwrap_or(view));
+    let edge = |ring: &[P2]| geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(p, a, b)).fold(f64::INFINITY, f64::min);
+    let edges = |outline: &[P2], holes: &[Vec<P2>]| holes.iter().map(|h| edge(h)).fold(edge(outline), f64::min);
+    let mut near: Vec<(f64, Id)> = m
+        .elements
+        .iter()
+        .filter(|(id, _)| look.shows(**id) && editing != Some(**id))
+        .filter_map(|(id, e)| match e {
+            Element::Wall(w) => {
+                let d = crate::walls::Axis::of(w).distance(p, 0.0);
+                let within = if slabs { d <= window } else { d - m.thickness(w) / 2.0 <= reach };
+                (within && m.cut_by(w, view)).then_some((d, *id))
+            }
+            // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
+            Element::Floor(f) if slabs && f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
+            Element::Ceiling(c) if slabs && c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
+            _ => None,
+        })
+        .filter(|(d, _)| *d <= window)
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.truncate(MAX_OUTLINES);
+    // One index for all of them, so each wall's joins are found among the walls its height meets.
+    let index = near.iter().any(|(_, id)| matches!(m.elements.get(*id), Some(Element::Wall(_)))).then(|| crate::walls::Index::new(m));
+    for (_, id) in near {
+        #[cfg(test)]
+        BUILT.with(|n| n.set(n.get() + 1));
+        match m.elements.get(id) {
+            Some(Element::Wall(_)) => {
+                let ring = crate::walls::outline_in(m, id, index.as_ref());
+                if slabs {
+                    scene.polyline(&ring, true, Some(id));
+                } else {
+                    // In a plan its corners and faces, not their middles: a mitred end's middle is the wall's own end.
+                    scene.points.extend(ring.iter().map(|q| (*q, Kind::Endpoint, Some(id))));
+                    scene.lines.extend(geom::ring_edges(&ring).map(|(a, b)| (a, b, Some(id))));
+                }
+            }
+            Some(Element::Floor(Floor { boundary, openings, .. }) | Element::Ceiling(Ceiling { boundary, openings, .. })) => {
+                scene.polyline(boundary, true, Some(id));
+                for hole in openings {
+                    scene.polyline(hole, true, Some(id));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, nearest_lines: bool) -> Found {
@@ -910,9 +1170,21 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             (p.0, pinned) = (f.0, Some((false, f.0)));
         }
     }
+<<<<<<< HEAD
     // The walls whose faces are among the lines.
     let mut faced: Vec<Id> = scene.faces.iter().map(|(_, _, id)| *id).collect();
     faced.dedup();
+||||||| 445c3dcfb
+=======
+    // A wall face `Tab` chose holds the pick while the pointer stays on that wall, even at its ends where an end would
+    // otherwise win: a Tab that moved nothing you can see would be a Tab you cannot follow.
+    if o.nearest
+        && o.preferred_face.is_some()
+        && let Some(found) = wall_face_snap(&scene, o.preferred_face, p, reach.line)
+    {
+        return found;
+    }
+>>>>>>> bim-par-upstream-moved-s1b
     let by_distance = |a: &P2, b: &P2| a.dist(p).total_cmp(&b.dist(p));
     // The lines that pass near the cursor: what it can cross, or stand square to.
     let mut near: Vec<(P2, P2, Option<Id>)> =
@@ -968,14 +1240,14 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
     hits.dedup_by(|a, b| a.0.dist(b.0) <= TOL);
     let hit = turned(&hits, o.turn).copied();
     if let Some((at, kind, source)) = hit {
-        return Found { at, kind, guide: None, source };
+        return Found { at, kind, guide: None, source, face: None };
     }
     // Else a scan's point where the cut plane cuts it.
     if o.cloud
         && let Some((m, level, look)) = scene.cloud
         && let Some(at) = cloud_point(m, level, p, reach.point, look)
     {
-        return Found { at: micron(at), kind: Kind::Point, guide: None, source: None };
+        return Found { at: micron(at), kind: Kind::Point, guide: None, source: None, face: None };
     }
 
     // The foot of the perpendicular from the last point.
@@ -993,10 +1265,11 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             .min_by(|x, y| by_distance(&x.0, &y.0));
         if let Some((f, source)) = foot {
             let guide = Guide { from: l, angle: bearing(f - l), corner: corner_on(from, f - l) };
-            return Found { at: micron(f), kind: Kind::Perpendicular, guide: Some(guide), source };
+            return Found { at: micron(f), kind: Kind::Perpendicular, guide: Some(guide), source, face: None };
         }
     }
 
+<<<<<<< HEAD
     // A guide through the last point at the angle the cursor is nearest.
     if (1.0..=180.0).contains(&o.angle)
         && !(o.increments && o.corners)
@@ -1035,6 +1308,50 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
                 _ => Found { at: micron(l + u * long), kind: Kind::Angle, guide, source: None },
             };
         }
+||||||| 445c3dcfb
+    // A guide through the last point at the angle the cursor is nearest.
+    if (1.0..=180.0).contains(&o.angle)
+        && let Some(l) = last
+        && p.dist(l) > 2.0 * STEP
+    {
+        let d = p - l;
+        let tolerance = TOLERANCE.min(0.4 * o.angle);
+        let best = rays(from, o.angle)
+            .into_iter()
+            .map(|a| {
+                let u = P2(a.to_radians().cos(), a.to_radians().sin());
+                (a, u, u.dot(d), u.cross(d).abs())
+            })
+            .filter(|(_, _, along, perp)| *along > 0.0 && *perp <= reach.line && (perp / along).atan().to_degrees() <= tolerance)
+            .min_by(|x, y| x.3.total_cmp(&y.3));
+        if let Some((angle, u, along, _)) = best {
+            let guide = Some(Guide { from: l, angle, corner: corner_on(from, u) });
+            // Where it crosses a wall or a grid near the cursor.
+            let cross = near
+                .iter()
+                .filter_map(|&(a, b, of)| Some((ray_hit(l, u, a, b)?, of)))
+                .filter(|(q, _)| q.dist(p) <= reach.point)
+                .min_by(|x, y| by_distance(&x.0, &y.0));
+            // Else the grid point that lies on it, if one does, else as long as the nearest 10 mm.
+            let grid = round(p);
+            let on_grid = u.cross(grid - l).abs() <= 1e-3 && u.dot(grid - l) > 0.0;
+            return match cross {
+                Some((q, source)) if o.intersection => Found { at: micron(q), kind: Kind::Intersection, guide, source },
+                _ if on_grid => Found { at: grid, kind: Kind::Angle, guide, source: None },
+                _ => Found { at: micron(l + u * ((along / STEP).round().max(1.0) * STEP)), kind: Kind::Angle, guide, source: None },
+            };
+        }
+=======
+    let angle = angle_step(&near, p, reach, from, o);
+    // Shift's step is asked for, so it may take the pick from the geometry under the pointer; a passive 15° step may not.
+    if square && let Some(found) = angle {
+        return found;
+    }
+    // A passive step that crosses a wall or a line is an exact intersection, which outranks the face under it; its bare
+    // angle does not, and waits below the geometry.
+    if let Some(found) = angle.filter(|f| f.kind == Kind::Intersection) {
+        return found;
+>>>>>>> bim-par-upstream-moved-s1b
     }
 
     if nearest_lines && o.nearest {
@@ -1053,13 +1370,21 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             .filter(|(q, _)| q.dist(p) <= reach.line)
             .min_by(|x, y| by_distance(&x.0, &y.0));
         if let Some((at, source)) = nearest {
-            return Found { at: micron(at), kind: Kind::Nearest, guide: None, source };
+            return Found { at: micron(at), kind: Kind::Nearest, guide: None, source, face: None };
         }
     }
 
-    // A wall's centre line, to the nearest 10 mm along it from its start, else the nearest 10 mm.
+    // A wall is three references — its exterior face, its centre line and its interior face — and the pointer takes the
+    // nearest of them.
+    if o.nearest
+        && let Some(found) = wall_face_snap(&scene, None, p, reach.line)
+    {
+        return found;
+    }
+    // A line: the point of it nearest the cursor.
     if o.nearest {
         let on = scene
+<<<<<<< HEAD
             .walls
             .iter()
             .map(|(a, t, id)| (a, a.distance(p, 0.0) - t / 2.0, *id))
@@ -1116,15 +1441,30 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
         }
         // A line: the point of it nearest the cursor.
         let on = scene
+||||||| 445c3dcfb
+            .walls
+            .iter()
+            .map(|(a, t, id)| (a, a.distance(p, 0.0) - t / 2.0, *id))
+            .filter(|(_, d, _)| *d <= reach.line)
+            .min_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((a, _, id)) = on {
+            let at = micron(a.at((a.project(p).0 / STEP).round() * STEP, 0.0));
+            return Found { at, kind: Kind::Nearest, guide: None, source: Some(id) };
+        }
+        // A line: the point of it nearest the cursor.
+        let on = scene
+=======
+>>>>>>> bim-par-upstream-moved-s1b
             .curves
             .iter()
             .map(|(c, of)| (c, c.nearest(p), *of))
             .filter(|(_, (_, d), _)| *d <= reach.line)
             .min_by(|x, y| x.1.1.total_cmp(&y.1.1));
         if let Some((c, (t, _), source)) = on {
-            return Found { at: micron(c.at(t)), kind: Kind::Nearest, guide: None, source };
+            return Found { at: micron(c.at(t)), kind: Kind::Nearest, guide: None, source, face: None };
         }
     }
+<<<<<<< HEAD
     // With increments, as far from the last point as the nearest of them, the way the cursor lies; with none, where it is.
     if o.increments
         && let Some(l) = last
@@ -1140,12 +1480,103 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
     // Rounded, but not off the line a square step keeps to. An increment is a length from a point: the first point picked
     // has none to count from, and rounds as it always has.
     let mut at = round(p, if o.increments { STEP } else { step });
+||||||| 445c3dcfb
+    // Rounded, but not off the line a square step keeps to.
+    let mut at = round(p);
+=======
+    // A passive angle step comes after the geometry under the pointer: a wall's face or a line wins while the pointer is
+    // on it, and the step only takes a free point.
+    if let Some(found) = angle {
+        return found;
+    }
+    // Rounded, but not off the line a square step keeps to.
+    let mut at = round(p);
+>>>>>>> bim-par-upstream-moved-s1b
     match pinned {
         Some((true, y)) => at.1 = y,
         Some((false, x)) => at.0 = x,
         None => {}
     }
-    Found { at, kind: Kind::Free, guide: None, source: None }
+    Found { at, kind: Kind::Free, guide: None, source: None, face: None }
+}
+
+/// A guide through the last point at the angle the cursor is nearest, if `Snaps::angle` names steps and the cursor is
+/// within `TOLERANCE` of one: the point where that ray crosses a line near the cursor, else the nearest 10 mm along it.
+fn angle_step(near: &[(P2, P2, Option<Id>)], p: P2, reach: Reach, from: &[P2], o: &Snaps) -> Option<Found> {
+    let l = from.last().copied()?;
+    if !(1.0..=180.0).contains(&o.angle) || p.dist(l) <= 2.0 * STEP {
+        return None;
+    }
+    let d = p - l;
+    let tolerance = TOLERANCE.min(0.4 * o.angle);
+    let best = rays(from, o.angle)
+        .into_iter()
+        .map(|a| {
+            let u = P2(a.to_radians().cos(), a.to_radians().sin());
+            (a, u, u.dot(d), u.cross(d).abs())
+        })
+        .filter(|(_, _, along, perp)| *along > 0.0 && *perp <= reach.line && (perp / along).atan().to_degrees() <= tolerance)
+        .min_by(|x, y| x.3.total_cmp(&y.3));
+    let (angle, u, along, _) = best?;
+    let guide = Some(Guide { from: l, angle, corner: corner_on(from, u) });
+    // Where it crosses a wall or a grid near the cursor.
+    let cross = near
+        .iter()
+        .filter_map(|&(a, b, of)| Some((ray_hit(l, u, a, b)?, of)))
+        .filter(|(q, _)| q.dist(p) <= reach.point)
+        .min_by(|x, y| x.0.dist(p).total_cmp(&y.0.dist(p)));
+    // Else the grid point that lies on it, if one does, else as long as the nearest 10 mm.
+    let grid = round(p);
+    let on_grid = u.cross(grid - l).abs() <= 1e-3 && u.dot(grid - l) > 0.0;
+    Some(match cross {
+        Some((q, source)) if o.intersection => Found { at: micron(q), kind: Kind::Intersection, guide, source, face: None },
+        _ if on_grid => Found { at: grid, kind: Kind::Angle, guide, source: None, face: None },
+        _ => Found { at: micron(l + u * ((along / STEP).round().max(1.0) * STEP)), kind: Kind::Angle, guide, source: None, face: None },
+    })
+}
+
+/// Where a pick lands on a wall: its exterior face, its centre line or its interior face — `chosen` when `Tab` named one,
+/// else the one nearest the pointer — with the point rounded along it as a pick is. `None` when the pointer is off every
+/// wall: `reach` is how far outside a wall's body it still takes the pick. An arc has no reference faces, so it lends only
+/// its centre line.
+fn wall_face_snap(scene: &Scene, chosen: Option<(Id, Face)>, p: P2, reach: f64) -> Option<Found> {
+    let band = |w: &(Axis, f64, f64, Id)| w.0.distance(p, 0.0) - w.2 / 2.0;
+    let (a, ext, t, id) = scene.walls.iter().filter(|w| band(w) <= reach).min_by(|x, y| band(x).total_cmp(&band(y)))?;
+    // `Tab`'s choice holds while its wall is the one under the pointer: on the wall beside it, the nearest line wins again.
+    let chosen = chosen.filter(|(want, _)| want == id);
+    let (face, off) = match (chosen, a.centre()) {
+        // An arc's faces are arcs: its centre line is the only reference it lends.
+        (_, Some(_)) => (Face::Centre, 0.0),
+        (Some((_, face)), None) => (face, wall_face_offset(*ext, *t, face)),
+        (None, None) => nearest_face(*a, *ext, *t, p),
+    };
+    let s = (a.project(p).0 / STEP).round() * STEP;
+    Some(Found { at: micron(a.at(s, off)), kind: Kind::Nearest, guide: None, source: Some(*id), face: Some(face) })
+}
+
+/// How far a wall's `face` stands from its location line: its exterior face on the left, its interior face a thickness to
+/// the right, its centre line between them.
+fn wall_face_offset(ext: f64, t: f64, face: Face) -> f64 {
+    match face {
+        Face::Left => ext,
+        Face::Right => ext - t,
+        _ => ext - t / 2.0,
+    }
+}
+
+/// Which of `wall`'s three lines passes nearest `p`, with the offset of that line: the centre line first on a tie, so a
+/// wall whose faces cannot be told apart still takes the middle.
+fn nearest_face(wall: Axis, ext: f64, t: f64, p: P2) -> (Face, f64) {
+    let middle = wall_face_offset(ext, t, Face::Centre);
+    let mut best = (Face::Centre, middle, wall.distance(p, middle));
+    for face in [Face::Left, Face::Right] {
+        let off = wall_face_offset(ext, t, face);
+        let d = wall.distance(p, off);
+        if d < best.2 {
+            best = (face, off, d);
+        }
+    }
+    (best.0, best.1)
 }
 
 /// A length, its parts and its angle.

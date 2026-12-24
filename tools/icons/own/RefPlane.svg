@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Arqiflow's own drawing for BIMCraft's RefPlane icon, in lucide's style. -->
+  <path d="m3 21 3-3"/>
+  <path d="m9 15 3-3"/>
+  <path d="m15 9 1.5-1.5"/>
+  <circle cx="18.5" cy="5.5" r="2.5"/>
+</svg>

@@ -33,6 +33,7 @@ pub struct ObjectStyle {
 /// a heavier pen closes up); its grid lines are thin both ways.
 pub fn default_of(category: &str) -> ObjectStyle {
     match category {
+        "propertyline" => ObjectStyle { projection: Pen::MEDIUM, cut: Pen::MEDIUM },
         "mass" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "curtaingrid" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::PROJECTION },
         "curtainpanel" => ObjectStyle { projection: Pen::PROJECTION, cut: Pen::FINE },
@@ -57,12 +58,14 @@ impl ObjectStyle {
 /// An error saying what to fix, unless `category` is one Object Styles has: a model category views draw, or `component`, which
 /// stands for every family category that has none of its own.
 pub fn known(category: &str) -> Result<(), String> {
-    if MODEL.contains(&category) || category == COMPONENT {
+    if MODEL.contains(&category) || category == COMPONENT || model_sub(category).is_some() {
         Ok(())
     } else {
         Err(format!(
-            "`{category}` isn't a model category; Object Styles has: {} (and `{COMPONENT}`, for every family category)",
-            MODEL.join(", ")
+            "`{category}` isn't a model category; Object Styles has: {} (and `{COMPONENT}`, for every family category, and the \
+             subcategories {})",
+            MODEL.join(", "),
+            model_subs().collect::<Vec<_>>().join(", ")
         ))
     }
 }
@@ -70,12 +73,17 @@ pub fn known(category: &str) -> Result<(), String> {
 /// What `category` draws in when `styles` hold nothing of its own: for a family category, what `component` says of them all
 /// (a project from before the rows were split holds only that), else what a category starts with.
 pub fn inherited(styles: &BTreeMap<String, ObjectStyle>, category: &str) -> ObjectStyle {
+    // A subcategory draws in its category's pens until it has its own.
+    if let Some(sub) = model_sub(category) {
+        return styles.get(sub.parent).copied().unwrap_or_else(|| inherited(styles, sub.parent));
+    }
     match styles.get(COMPONENT) {
         Some(all) if COMPONENTS.contains(&category) => *all,
         _ => default_of(category),
     }
 }
 
+<<<<<<< HEAD
 /// What a family's subcategory draws in in this project, Revit's Object Style `Category/Subcategory`: the pens its lines are seen
 /// and cut in, their pattern (by name) and their colour; what it says nothing of is its category's. A family that comes into
 /// the project brings its subcategories' (as it names them), each unless the project has one of that name: Revit keeps the
@@ -121,6 +129,23 @@ impl SubcategoryStyle {
     }
 }
 
+||||||| 445c3dcfb
+=======
+/// The categories whose subcategories Object Styles has rows for, each drawing in its category's pens until it has its own:
+/// a door's and a window's (Doors > Opening). Rooms' are left as they were, Room Separation Lines a kind of element of its own.
+const STYLED_SUBS: [&str; 2] = ["door", "window"];
+
+/// The subcategory `key` is, when Object Styles has a row for it ([`STYLED_SUBS`]).
+pub fn model_sub(key: &str) -> Option<&'static crate::graphics::Sub> {
+    crate::graphics::sub(key).filter(|s| STYLED_SUBS.contains(&s.parent))
+}
+
+/// The keys of the subcategories Object Styles has rows for, in order.
+pub fn model_subs() -> impl Iterator<Item = &'static str> {
+    crate::graphics::SUBCATEGORIES.iter().filter(|s| STYLED_SUBS.contains(&s.parent)).map(|s| s.key)
+}
+
+>>>>>>> bim-par-upstream-moved-s1b
 impl Model {
     /// What subcategory `sub` of `category` draws in: the project's Object Style of `Category/Subcategory`; each of its pens it
     /// says nothing of is none (the category's, by [`BY_CATEGORY`]). None where the project has none.

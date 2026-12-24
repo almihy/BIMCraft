@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Arqiflow's own drawing for BIMCraft's StairCheck icon, in lucide's style. -->
+  <path d="M2 18h4v-5h4V8h4V3h4"/>
+  <path d="m13 18 3 3 6-6"/>
+</svg>

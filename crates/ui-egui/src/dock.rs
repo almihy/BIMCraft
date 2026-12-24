@@ -28,20 +28,63 @@ use crate::{BimApp, Sheet, icon_button_sized};
 pub enum Palette {
     Properties,
     Browser,
+<<<<<<< HEAD
     /// The hosting page's checks of the model (`checks.rs`): offered only in a window a page hosts.
     Checks,
+||||||| 445c3dcfb
+    /// BIMCraft's tools, in place of the ribbon: Rev, which has the ribbon, never shows it.
+    Tools,
+=======
+    /// BIMCraft's tools, in place of the ribbon: Rev, which has the ribbon, never shows it.
+    Tools,
+    /// The chat with a model that manages the project (`assistant.rs`): closed until the user opens it.
+    Assistant,
+>>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Palette {
+<<<<<<< HEAD
     /// The palettes every window has; a hosted one has the Checks too ([`BimApp::palettes`]).
     pub const ALL: [Palette; 2] = [Palette::Properties, Palette::Browser];
+||||||| 445c3dcfb
+    pub const ALL: [Palette; 3] = [Palette::Properties, Palette::Browser, Palette::Tools];
+=======
+    pub const ALL: [Palette; 4] = [Palette::Properties, Palette::Browser, Palette::Tools, Palette::Assistant];
+>>>>>>> bim-par-upstream-moved-s1b
 
     /// Its name: what its tab says (in the interface's language) and what the settings file keeps it as.
     pub fn name(self) -> &'static str {
         match self {
             Palette::Properties => "Properties",
             Palette::Browser => msg!("Project Browser"),
+<<<<<<< HEAD
             Palette::Checks => msg!("Checks"),
+||||||| 445c3dcfb
+            Palette::Tools => msg!("Tools"),
+        }
+    }
+
+    /// What its title and tab say in the profile this frame wears: BIMCraft calls Properties the Inspector and the Project
+    /// Browser the Navigator.
+    pub fn label(self) -> &'static str {
+        match (self, crate::style::rev()) {
+            (Palette::Properties, false) => msg!("Inspector"),
+            (Palette::Browser, false) => msg!("Navigator"),
+            _ => self.name(),
+=======
+            Palette::Tools => msg!("Tools"),
+            Palette::Assistant => msg!("Assistant"),
+        }
+    }
+
+    /// What its title and tab say in the profile this frame wears: BIMCraft calls Properties the Inspector and the Project
+    /// Browser the Navigator.
+    pub fn label(self) -> &'static str {
+        match (self, crate::style::rev()) {
+            (Palette::Properties, false) => msg!("Inspector"),
+            (Palette::Browser, false) => msg!("Navigator"),
+            _ => self.name(),
+>>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -316,7 +359,13 @@ impl Docking {
         match (on, self.shown(p)) {
             (true, false) => {
                 let side = self.home.get(&p).copied().unwrap_or(Side::Left);
-                self.put(p, Target::Side(side));
+                // A chat wants height: the Assistant opens as a tab of the Project Browser's stack, unless it was last put on another side.
+                match self.docked(Palette::Browser) {
+                    Some(b) if p == Palette::Assistant && self.home.get(&p).is_none_or(|s| *s == b) => {
+                        self.put(p, Target::With(Palette::Browser))
+                    }
+                    _ => self.put(p, Target::Side(side)),
+                }
             }
             (false, true) => self.take(p),
             _ => {}
@@ -392,7 +441,8 @@ impl Docking {
         }
         let closed: BTreeSet<Palette> = v["closed"].as_array().into_iter().flatten().filter_map(|n| Palette::named(n.as_str()?)).collect();
         for p in Palette::ALL {
-            if !d.shown(p) && !closed.contains(&p) {
+            // The Assistant opens when the user asks: a file from before it was added leaves it closed.
+            if !d.shown(p) && !closed.contains(&p) && p != Palette::Assistant {
                 // First on the left: a palette a file from before it holds nothing of stands where it would have.
                 d.put(p, Target::Side(Side::Left));
                 d.left.rotate_right(1);
@@ -594,11 +644,37 @@ impl BimApp {
         }
     }
 
+<<<<<<< HEAD
+||||||| 445c3dcfb
+    /// A palette's title: the Project Browser's names the project, as Revit's does.
+    fn palette_title(&self, p: Palette) -> String {
+        match p {
+            Palette::Properties | Palette::Tools => t(p.label()).to_string(),
+            Palette::Browser => format!("{} · {}", t(p.label()), self.session.model.name),
+        }
+    }
+
+=======
+    /// A palette's title: the Project Browser's names the project, as Revit's does.
+    fn palette_title(&self, p: Palette) -> String {
+        match p {
+            Palette::Properties | Palette::Tools | Palette::Assistant => t(p.label()).to_string(),
+            Palette::Browser => match self.active_family() {
+                Some(ed) => format!("{} · {}", t(p.label()), ed.title()),
+                _ => format!("{} · {}", t(p.label()), self.session.model.name),
+            },
+        }
+    }
+
+>>>>>>> bim-par-upstream-moved-s1b
     /// What a palette shows, under its title: as wide as where it's docked, its scroll bar at the edge.
     pub(crate) fn palette_body(&mut self, ui: &mut Ui, p: Palette) {
         // No wider than the palette: what is wider is cut, never pushes the card past its side (off the window, docked right).
         let scroll = egui::ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(0.0).max_width(ui.available_width());
         match p {
+            Palette::Properties if self.family_doc() => {
+                scroll.id_salt("family-properties").show(ui, |ui| Frame::new().inner_margin(8.0).show(ui, |ui| self.family_properties(ui)));
+            }
             Palette::Properties => {
                 scroll.id_salt("properties").show(ui, |ui| {
                     // The groups' header bars run from edge to edge of the palette, past the rows' margin.
@@ -607,8 +683,16 @@ impl BimApp {
                     ui.ctx().data_mut(|d| d.remove::<f32>(UiId::new(crate::properties::BLEED)));
                 });
             }
+            Palette::Browser if self.family_doc() => self.family_browser(ui),
             Palette::Browser => self.browser_palette(ui),
+<<<<<<< HEAD
             Palette::Checks => self.checks_palette(ui),
+||||||| 445c3dcfb
+            Palette::Tools => self.tool_column(ui),
+=======
+            Palette::Tools => self.tool_column(ui),
+            Palette::Assistant => self.assistant_palette(ui),
+>>>>>>> bim-par-upstream-moved-s1b
         }
     }
 

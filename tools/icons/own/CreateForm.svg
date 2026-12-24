@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Arqiflow's own drawing for BIMCraft's CreateForm icon, in lucide's style. -->
+  <path d="m2 17 10-4 10 4-10 4z"/>
+  <path d="M2 17v-6"/>
+  <path d="M22 17v-6"/>
+  <path d="M12 13V3"/>
+  <path d="m9 6 3-3 3 3"/>
+</svg>

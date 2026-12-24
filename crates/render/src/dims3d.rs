@@ -31,6 +31,108 @@ fn dist(a: P3, b: P3) -> f64 {
     dot(d, d).sqrt()
 }
 
+<<<<<<< HEAD
+||||||| 445c3dcfb
+/// The two points `d` measures between: its first reference's and its second's; to an edge, the foot of the square to it.
+pub fn measured(d: &Dimension3D) -> (P3, P3) {
+    ends(d.refs)
+}
+
+/// The two points a dimension of references `a` and `b` measures between, as [`measured`] says.
+pub fn ends([a, b]: [Ref3; 2]) -> (P3, P3) {
+    match (a.edge, b.edge) {
+        (_, Some(e)) => (a.at, foot(a.at, e)),
+        (Some(e), None) => (foot(b.at, e), b.at),
+        (None, None) => (a.at, b.at),
+    }
+}
+
+/// How long `d` is, mm.
+pub fn length(d: &Dimension3D) -> f64 {
+    let (p, q) = measured(d);
+    dist(p, q)
+}
+
+/// Where its line runs: from over its first point to over its second, moved square off them to pass through `d.at`.
+pub fn line(d: &Dimension3D) -> (P3, P3) {
+    let (p, q) = measured(d);
+    let u = unit(sub(q, p));
+    let off = sub(d.at, p);
+    let off = sub(off, mul(u, dot(off, u)));
+    (add(p, off), add(q, off))
+}
+
+=======
+/// The two points `d` measures between: its first reference's and its second's; to an edge, the foot of the square to it.
+pub fn measured(d: &Dimension3D) -> (P3, P3) {
+    ends(d.refs)
+}
+
+/// The two points a dimension of references `a` and `b` measures between, as [`measured`] says.
+pub fn ends([a, b]: [Ref3; 2]) -> (P3, P3) {
+    match (a.edge, b.edge) {
+        (_, Some(e)) => (a.at, foot(a.at, e)),
+        (Some(e), None) => (foot(b.at, e), b.at),
+        (None, None) => (a.at, b.at),
+    }
+}
+
+/// How long `d` is, mm.
+pub fn length(d: &Dimension3D) -> f64 {
+    let (p, q) = measured(d);
+    dist(p, q)
+}
+
+/// Where its line runs: from over its first point to over its second, moved square off them to pass through `d.at`.
+pub fn line(d: &Dimension3D) -> (P3, P3) {
+    let (p, q) = measured(d);
+    let u = unit(sub(q, p));
+    let off = sub(d.at, p);
+    let off = sub(off, mul(u, dot(off, u)));
+    (add(p, off), add(q, off))
+}
+
+/// How far apart `a` and `b` are, and how far from `a` to `b` along x, y and z: what the Measure tool reads in a 3D view. Each
+/// axis's is unsigned: it says how long, as a ruler does, and the picture says which way.
+pub fn reading(a: P3, b: P3) -> (f64, P3) {
+    let d = sub(b, a);
+    (dot(d, d).sqrt(), d.map(f64::abs))
+}
+
+/// What a chain of points measures, as the Measure tool reads it in a 3D view: how long it is end to end (and back to its start,
+/// `closed`), and, closed round three points or more that lie in one plane (within a millimetre), the area they enclose, mm².
+pub fn chain_reading(points: &[P3], closed: bool) -> (f64, Option<f64>) {
+    let n = points.len();
+    let edge = |i: usize| (points[i], points[(i + 1) % n]);
+    let edges = if closed { n } else { n.saturating_sub(1) };
+    let total = (0..edges)
+        .map(|i| {
+            let (a, b) = edge(i);
+            reading(a, b).0
+        })
+        .sum();
+    if !closed || n < 3 {
+        return (total, None);
+    }
+    // Newell's normal: its length is twice the area of a plane polygon, whichever way it faces.
+    let mut normal = [0.0; 3];
+    for i in 0..n {
+        let (a, b) = edge(i);
+        normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    let twice = dot(normal, normal).sqrt();
+    if !(twice.is_finite() && twice > 1e-9) {
+        return (total, None);
+    }
+    let unit = mul(normal, 1.0 / twice);
+    let off = dot(points[0], unit);
+    let planar = points.iter().all(|p| (dot(*p, unit) - off).abs() <= 1.0);
+    (total, planar.then_some(twice / 2.0))
+}
+
+>>>>>>> bim-par-upstream-moved-s1b
 /// Where a pick at pixel `at` through `cam` puts the line of a dimension from `p` to `q`: on the plane through them that
 /// faces the camera most. None where the view runs along it.
 pub fn line_through(cam: &Camera, p: P3, q: P3, at: (f64, f64)) -> Option<P3> {
@@ -207,3 +309,282 @@ pub fn pick(marks: &[Mark], at: (f64, f64), reach: f64) -> Option<Id> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(id, _)| id)
 }
+<<<<<<< HEAD
+||||||| 445c3dcfb
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::engine::Session;
+    use crate::view3d::Scene;
+
+    fn boxed() -> Session {
+        let mut s = Session::new();
+        s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
+        s
+    }
+
+    fn run(s: &mut Session, c: &str, p: Value) -> Value {
+        s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+    }
+
+    /// The south wall's outer top corners, its line 1500 mm south of them at the ground.
+    fn across_the_south_wall(s: &mut Session) -> Id {
+        let d = run(s, "dimension_3d", json!({"refs": [{"at": [-100, -100, 3000]}, {"at": [8100, -100, 3000]}], "at": [4000, -1600, 0]}));
+        assert_eq!(d["length"], 8200.0);
+        d["id"].as_u64().unwrap()
+    }
+
+    fn the(s: &Session, id: Id) -> &Dimension3D {
+        match s.model.elements.get(id) {
+            Some(Element::Dimension3D(d)) => d,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_dimension_in_a_3d_view_measures_between_points_or_square_to_an_edge_and_reports_its_length() {
+        let mut s = boxed();
+        let id = across_the_south_wall(&mut s);
+        let e = crate::element_json(&s.model, id);
+        assert_eq!((e["category"].as_str(), e["length"].as_f64()), (Some("dimension3d"), Some(8200.0)));
+        assert_eq!(s.model.elements.id(the(&s, id).view), s.model.default_3d(), "kept by the default 3D view, made for it");
+        // A point to an edge: square to the edge's line, the north wall's top.
+        let d = run(
+            &mut s,
+            "dimension_3d",
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [3000, 6000, 3000], "edge": [[0, 6000, 3000], [8000, 6000, 3000]]}], "at": [0, 3000, 4000]}),
+        );
+        assert_eq!(d["length"], 6708.2, "the hypotenuse of 6000 north and 3000 up");
+        // Two parallel edges: how far apart they are.
+        let d = run(
+            &mut s,
+            "dimension_3d",
+            json!({"refs": [{"at": [1000, 0, 3000], "edge": [[0, 0, 3000], [8000, 0, 3000]]}, {"at": [5000, 6000, 3000], "edge": [[0, 6000, 3000], [8000, 6000, 3000]]}],
+                   "at": [-500, 3000, 3000]}),
+        );
+        assert_eq!(d["length"], 6000.0);
+        // Refused: nothing between them, a plan as its view, a point out of the project.
+        let refused = [
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [0, 0, 0]}], "at": [0, 0, 100]}),
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [1000, 0, 0]}], "at": [0, 0, 100], "view": "Level 1"}),
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [1e12, 0, 0]}], "at": [0, 0, 100]}),
+            json!({"refs": [{"at": [0, 0, 0]}], "at": [0, 0, 100]}),
+        ];
+        let before = s.model.elements.len();
+        for p in refused {
+            assert!(s.execute("dimension_3d", &p).is_err(), "{p}");
+        }
+        assert_eq!(s.model.elements.len(), before);
+        // A move takes it along; its view deleted takes it too.
+        run(&mut s, "move", json!({"ids": [id], "by": [0, 1000]}));
+        assert_eq!(the(&s, id).refs[0].at, [-100.0, 900.0, 3000.0]);
+        let view = s.model.default_3d().unwrap();
+        run(&mut s, "delete", json!({"ids": [view]}));
+        assert!(s.model.elements.values().all(|e| !matches!(e, Element::Dimension3D(_))));
+    }
+
+    #[test]
+    fn its_line_and_number_are_painted_into_the_processors_picture_where_the_camera_sees_them() {
+        let mut s = boxed();
+        let id = across_the_south_wall(&mut s);
+        let m = &s.model;
+        let view = m.default_3d().unwrap();
+        let (scene, look) = (Scene::new(m), Look::of_3d(m));
+        let cam = scene.fit_in(crate::view3d::AZIMUTH, crate::view3d::ELEVATION, 800, 600, &look);
+        let (a, b) = line(the(&s, id));
+        // Its line, a third of the way along: off the model, where the picture is paper.
+        let along = add(a, mul(sub(b, a), 1.0 / 3.0));
+        for cam in [cam, cam.orbit(40.0, 10.0)] {
+            let mut image = scene.render_in(&cam, &[], &look);
+            let (x, y, _) = cam.project(along);
+            assert_eq!(image.color(x, y), Rgb(255, 255, 255), "nothing there before");
+            let marks = marks(m, view, &cam, &look, SCREEN);
+            assert!(marks.len() > 6, "witness lines, its line, ticks and letters: {}", marks.len());
+            paint(&mut image, &marks);
+            assert_eq!(image.color(x, y), Rgb(0, 0, 0), "its line, in its type's colour, where the camera sees it");
+            assert_eq!(pick(&marks, (x + 1.0, y - 1.0), 6.0), Some(id), "picked where it's drawn");
+        }
+        // The render of the view has it.
+        let with = run(&mut s, "render", json!({"view": "{3D}"}))["pngBase64"].as_str().map(String::from);
+        run(&mut s, "delete", json!({"ids": [id]}));
+        let without = run(&mut s, "render", json!({"view": "{3D}"}))["pngBase64"].as_str().map(String::from);
+        assert_ne!(with, without, "the 3D view's PNG draws it");
+        // Hidden with the Dimensions category in the view's Visibility/Graphics.
+        let id = across_the_south_wall(&mut s);
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["dimension"]}));
+        let m = &s.model;
+        assert!(marks(m, view, &cam, &Look::of_3d(m), SCREEN).iter().all(|mk| mk.owner != id));
+    }
+
+    #[test]
+    fn a_3d_views_dimension_prints_on_the_sheet_that_holds_the_view() {
+        let mut s = boxed();
+        let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
+        let id = across_the_south_wall(&mut s);
+        let view = s.model.default_3d().unwrap();
+        run(&mut s, "place", json!({"sheet": sheet, "view": view}));
+        let paper = crate::model::paper(&s.model.sheet(sheet).unwrap().size).unwrap();
+        // The sheet's lines, and the strokes of its PDF page.
+        let strokes = |s: &Session| {
+            let d = crate::sheet::draw(&s.model, sheet).unwrap();
+            let lines = d.prims.iter().filter(|p| matches!(p, crate::render::Prim::Line { .. })).count();
+            (lines, crate::pdf::contents(&d, paper).0.matches(" S\n").count())
+        };
+        let (lines, with) = strokes(&s);
+        run(&mut s, "delete", json!({"ids": [id]}));
+        let (fewer, without) = strokes(&s);
+        assert!(lines - fewer > 6, "its witness lines, line, ticks and letters on the sheet: {}", lines - fewer);
+        assert_eq!(with - without, lines - fewer, "each a stroke of the sheet's PDF");
+    }
+}
+=======
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::engine::Session;
+    use crate::view3d::Scene;
+
+    fn boxed() -> Session {
+        let mut s = Session::new();
+        s.script(r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#).unwrap();
+        s
+    }
+
+    fn run(s: &mut Session, c: &str, p: Value) -> Value {
+        s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+    }
+
+    /// The south wall's outer top corners, its line 1500 mm south of them at the ground.
+    fn across_the_south_wall(s: &mut Session) -> Id {
+        let d = run(s, "dimension_3d", json!({"refs": [{"at": [-100, -100, 3000]}, {"at": [8100, -100, 3000]}], "at": [4000, -1600, 0]}));
+        assert_eq!(d["length"], 8200.0);
+        d["id"].as_u64().unwrap()
+    }
+
+    fn the(s: &Session, id: Id) -> &Dimension3D {
+        match s.model.elements.get(id) {
+            Some(Element::Dimension3D(d)) => d,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_dimension_in_a_3d_view_measures_between_points_or_square_to_an_edge_and_reports_its_length() {
+        let mut s = boxed();
+        let id = across_the_south_wall(&mut s);
+        let e = crate::element_json(&s.model, id);
+        assert_eq!((e["category"].as_str(), e["length"].as_f64()), (Some("dimension3d"), Some(8200.0)));
+        assert_eq!(s.model.elements.id(the(&s, id).view), s.model.default_3d(), "kept by the default 3D view, made for it");
+        // A point to an edge: square to the edge's line, the north wall's top.
+        let d = run(
+            &mut s,
+            "dimension_3d",
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [3000, 6000, 3000], "edge": [[0, 6000, 3000], [8000, 6000, 3000]]}], "at": [0, 3000, 4000]}),
+        );
+        assert_eq!(d["length"], 6708.2, "the hypotenuse of 6000 north and 3000 up");
+        // Two parallel edges: how far apart they are.
+        let d = run(
+            &mut s,
+            "dimension_3d",
+            json!({"refs": [{"at": [1000, 0, 3000], "edge": [[0, 0, 3000], [8000, 0, 3000]]}, {"at": [5000, 6000, 3000], "edge": [[0, 6000, 3000], [8000, 6000, 3000]]}],
+                   "at": [-500, 3000, 3000]}),
+        );
+        assert_eq!(d["length"], 6000.0);
+        // Refused: nothing between them, a plan as its view, a point out of the project.
+        let refused = [
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [0, 0, 0]}], "at": [0, 0, 100]}),
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [1000, 0, 0]}], "at": [0, 0, 100], "view": "Level 1"}),
+            json!({"refs": [{"at": [0, 0, 0]}, {"at": [1e12, 0, 0]}], "at": [0, 0, 100]}),
+            json!({"refs": [{"at": [0, 0, 0]}], "at": [0, 0, 100]}),
+        ];
+        let before = s.model.elements.len();
+        for p in refused {
+            assert!(s.execute("dimension_3d", &p).is_err(), "{p}");
+        }
+        assert_eq!(s.model.elements.len(), before);
+        // A move takes it along; its view deleted takes it too.
+        run(&mut s, "move", json!({"ids": [id], "by": [0, 1000]}));
+        assert_eq!(the(&s, id).refs[0].at, [-100.0, 900.0, 3000.0]);
+        let view = s.model.default_3d().unwrap();
+        run(&mut s, "delete", json!({"ids": [view]}));
+        assert!(s.model.elements.values().all(|e| !matches!(e, Element::Dimension3D(_))));
+    }
+
+    #[test]
+    fn its_line_and_number_are_painted_into_the_processors_picture_where_the_camera_sees_them() {
+        let mut s = boxed();
+        let id = across_the_south_wall(&mut s);
+        let m = &s.model;
+        let view = m.default_3d().unwrap();
+        let (scene, look) = (Scene::new(m), Look::of_3d(m));
+        let cam = scene.fit_in(crate::view3d::AZIMUTH, crate::view3d::ELEVATION, 800, 600, &look);
+        let (a, b) = line(the(&s, id));
+        // Its line, a third of the way along: off the model, where the picture is paper.
+        let along = add(a, mul(sub(b, a), 1.0 / 3.0));
+        for cam in [cam, cam.orbit(40.0, 10.0)] {
+            let mut image = scene.render_in(&cam, &[], &look);
+            let (x, y, _) = cam.project(along);
+            assert_eq!(image.color(x, y), Rgb(255, 255, 255), "nothing there before");
+            let marks = marks(m, view, &cam, &look, SCREEN);
+            assert!(marks.len() > 6, "witness lines, its line, ticks and letters: {}", marks.len());
+            paint(&mut image, &marks);
+            assert_eq!(image.color(x, y), Rgb(0, 0, 0), "its line, in its type's colour, where the camera sees it");
+            assert_eq!(pick(&marks, (x + 1.0, y - 1.0), 6.0), Some(id), "picked where it's drawn");
+        }
+        // The render of the view has it.
+        let with = run(&mut s, "render", json!({"view": "{3D}"}))["pngBase64"].as_str().map(String::from);
+        run(&mut s, "delete", json!({"ids": [id]}));
+        let without = run(&mut s, "render", json!({"view": "{3D}"}))["pngBase64"].as_str().map(String::from);
+        assert_ne!(with, without, "the 3D view's PNG draws it");
+        // Hidden with the Dimensions category in the view's Visibility/Graphics.
+        let id = across_the_south_wall(&mut s);
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["dimension"]}));
+        let m = &s.model;
+        assert!(marks(m, view, &cam, &Look::of_3d(m), SCREEN).iter().all(|mk| mk.owner != id));
+    }
+
+    #[test]
+    fn a_3d_views_dimension_prints_on_the_sheet_that_holds_the_view() {
+        let mut s = boxed();
+        let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
+        let id = across_the_south_wall(&mut s);
+        let view = s.model.default_3d().unwrap();
+        run(&mut s, "place", json!({"sheet": sheet, "view": view}));
+        let paper = crate::model::paper(&s.model.sheet(sheet).unwrap().size).unwrap();
+        // The sheet's lines, and the strokes of its PDF page.
+        let strokes = |s: &Session| {
+            let d = crate::sheet::draw(&s.model, sheet).unwrap();
+            let lines = d.prims.iter().filter(|p| matches!(p, crate::render::Prim::Line { .. })).count();
+            (lines, crate::pdf::contents(&d, paper).0.lines().filter(|l| *l == "S").count())
+        };
+        let (lines, with) = strokes(&s);
+        run(&mut s, "delete", json!({"ids": [id]}));
+        let (fewer, without) = strokes(&s);
+        assert!(lines - fewer > 6, "its witness lines, line, ticks and letters on the sheet: {}", lines - fewer);
+        assert_eq!(with - without, lines - fewer, "each a stroke of the sheet's PDF");
+    }
+}
+
+#[cfg(test)]
+mod chain {
+    use super::chain_reading;
+
+    #[test]
+    fn a_closed_chain_in_one_plane_has_an_area_and_one_out_of_it_none() {
+        // A 4 m by 3 m rectangle up a wall: 14 m round, 12 m².
+        let wall = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 0.0, 3000.0], [0.0, 0.0, 3000.0]];
+        assert_eq!(chain_reading(&wall, false), (11000.0, None), "open: no area, and no way back");
+        let (total, area) = chain_reading(&wall, true);
+        assert_eq!(total, 14000.0);
+        assert!((area.unwrap_or_default() - 12e6).abs() < 1e-3);
+        let bent = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 500.0, 3000.0], [0.0, 0.0, 3000.0]];
+        assert_eq!(chain_reading(&bent, true).1, None, "not in one plane");
+    }
+}
+>>>>>>> bim-par-upstream-moved-s1b
