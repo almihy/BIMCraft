@@ -2,6 +2,7 @@
 use crate::geom::P2;
 use crate::geom::v3::{cross, dot};
 use crate::import::*;
+use crate::memory::Budget;
 use crate::model::{Element, Function, Layer, MAX_POINTS, Model};
 use crate::step::{self};
 
@@ -383,6 +384,37 @@ fn a_layer_of_no_thickness_is_a_membrane() {
 }
 
 #[test]
+fn a_slab_that_measures_no_thickness_comes_in_as_a_generic_slab_and_the_file_opens() {
+    // Half a millimetre thick, of layers that add up to nothing: no floor type can be made of it, so it comes in as a
+    // component that remembers it's a slab, with its body.
+    let file = layered(&holed("#35=IFCSLAB('f',$,'Slab',$,$,#6,#34,$,.FLOOR.);", 35), 35, "AXIS3", 0.0)
+        .replace("#32=IFCEXTRUDEDAREASOLID(#30,$,#31,200.)", "#32=IFCEXTRUDEDAREASOLID(#30,$,#31,0.5)")
+        .replace("IFCMATERIALLAYER(#80,150.", "IFCMATERIALLAYER(#80,0.")
+        .replace("IFCMATERIALLAYER(#81,50.", "IFCMATERIALLAYER(#81,0.");
+    let i = ifc(file.as_bytes(), "x").unwrap();
+    i.model.check().unwrap();
+    assert!(only(&i.model, "floor").is_empty());
+    assert_eq!(only(&i.model, "component").len(), 1);
+    assert!(i.model.families.values().any(|f| f.ifc.as_ref().is_some_and(|c| c.class == "IFCSLAB")));
+}
+
+#[test]
+fn a_slab_stepped_under_is_as_thick_as_it_holds_over_its_outline() {
+    let rect = |x0: f64, x1: f64, z: f64| vec![[x0, 0.0, z], [x1, 0.0, z], [x1, 4000.0, z], [x0, 4000.0, z]];
+    let outline = |x1: f64| vec![P2(0.0, 0.0), P2(x1, 0.0), P2(x1, 4000.0), P2(0.0, 4000.0)];
+    let mut faces = Vec::new();
+    prism(&mut faces, rect(0.0, 6000.0, 0.0), [0.0, 0.0, 200.0]);
+    assert!((mean_depth(&faces, &outline(6000.0), &[]) - 200.0).abs() < 1e-6);
+    // 60 thick over two thirds of it, 300 over the rest: 140 on average.
+    let mut faces = Vec::new();
+    prism(&mut faces, rect(0.0, 4000.0, 0.0), [0.0, 0.0, 60.0]);
+    prism(&mut faces, rect(4000.0, 6000.0, -240.0), [0.0, 0.0, 300.0]);
+    assert!((mean_depth(&faces, &outline(6000.0), &[]) - 140.0).abs() < 1e-6);
+    // Nothing to hold it over: no depth.
+    assert_eq!(mean_depth(&faces, &[], &[]), 0.0);
+}
+
+#[test]
 fn holes_in_a_roof_come_in_as_its_openings_or_as_the_shafts_through_it() {
     // The slab as a roof, then as the part of one: the opening voids it either way.
     let part = "#35=IFCSLAB('f',$,'Slab',$,$,#6,#34,$,.ROOF.);
@@ -406,10 +438,10 @@ fn from_step_names_elements_as_ifc_does() {
     let hash = seed(text);
     let parsed = step::parse(text).unwrap();
     let from_text = Model { uid: 0, ..ifc(text, "x").unwrap().model };
-    let from_file = Model { uid: 0, ..from_step(parsed, "x", hash).unwrap().model };
+    let from_file = Model { uid: 0, ..from_step(parsed, "x", hash, &Budget::none()).unwrap().model };
     assert_eq!(from_file, from_text);
     // The seed names the elements the file leaves unnamed: another seed is another model.
-    let other = Model { uid: 0, ..from_step(step::parse(text).unwrap(), "x", hash ^ 1).unwrap().model };
+    let other = Model { uid: 0, ..from_step(step::parse(text).unwrap(), "x", hash ^ 1, &Budget::none()).unwrap().model };
     assert_ne!(other, from_text);
 }
 

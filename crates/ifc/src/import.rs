@@ -16,28 +16,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-<<<<<<< HEAD
-use crate::family::{Category, Expr, Family, Form, IfcClass, MAX_TRIANGLES, Parameter};
-use crate::geom::v3::{P3, add, cross, dot, mul, sub, unit};
-||||||| 445c3dcfb
-use crate::commands::{micron, next_number, tidy};
-use crate::family::{Category, Expr, Family, Form, IfcClass, MAX_TRIANGLES, Parameter};
-=======
-use crate::commands::{micron, next_number, tidy};
 use crate::family::{
     Category, Connector, ConnectorKind, ConnectorSystem, Expr, Family, Flow, Form, IfcClass, Load, MAX_TRIANGLES, Parameter,
 };
->>>>>>> bim-par-upstream-moved-s1b
+use crate::geom::v3::{P3, add, cross, dot, mul, sub, unit};
 use crate::geom::{self, P2};
-<<<<<<< HEAD
 use crate::geom::{micron, tidy};
-use crate::model::next_number;
-||||||| 445c3dcfb
-use crate::library::Kind;
-=======
-use crate::library::Kind;
 use crate::memory::Budget;
->>>>>>> bim-par-upstream-moved-s1b
+use crate::model::next_number;
 use crate::model::{
     Ceiling, CeilingType, Classification, Column, ColumnType, Component, Element, Extrusion, FIRST_ID, Floor, FloorType, Function, Grid,
     Guid, Id, Justify, Landing, Layer, Level, Location, MAX_COORD, MAX_LAYERS, MAX_POINTS, MAX_PROJECT_PARAMETERS, MAX_TEXT, Mass, Model,
@@ -1396,9 +1382,16 @@ fn georeference(r: &Reader, ids: &[u64]) -> Option<crate::model::Georeference> {
     let label = |i: usize| text(crs.args.get(i)).map(clip);
     let (sin, cos) = rotation.to_radians().sin_cos();
     let (dx, dy) = (r.shift.0, r.shift.1);
+    // A survey's own shared coordinates, on no map anyone named, go out under a name of their own (`ifc::SHARED_CRS`).
+    let [shared, about] = crate::ifc::SHARED_CRS;
+    let (mut code, mut description) = (clip(text(crs.args.first())?), label(1));
+    if code == shared && description.as_deref() == Some(about) {
+        code.clear();
+        description = None;
+    }
     Some(crate::model::Georeference {
-        crs: clip(text(crs.args.first())?),
-        description: label(1),
+        crs: code,
+        description,
         geodetic_datum: label(2),
         vertical_datum: label(3),
         map_projection: label(4),
@@ -2002,16 +1995,10 @@ pub fn ifc(bytes: &[u8], name: &str) -> Result<Imported, String> {
 
 /// What `ifc` does, from a file already parsed: `seed` is the hash of the text it was parsed from,
 /// which names the elements the file leaves unnamed.
-<<<<<<< HEAD
-#[doc(hidden)]
-pub fn from_step(file: File, name: &str, seed: u64) -> Result<Imported, String> {
-||||||| 445c3dcfb
-pub(crate) fn from_step(file: File, name: &str, seed: u64) -> Result<Imported, String> {
-=======
 /// It stops with an error when the process has allocated past `budget` (`memory.rs`), checked at each element of the kinds a
 /// file holds many of.
-pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
->>>>>>> bim-par-upstream-moved-s1b
+#[doc(hidden)]
+pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<Imported, String> {
     if !file.schema.starts_with("IFC") {
         let schema = if file.schema.is_empty() { "no schema" } else { &file.schema };
         return Err(format!("this STEP file is in {schema}, not IFC"));
@@ -2455,14 +2442,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             base_offset: ((w.z.0 - elevation(w.level)) * 1000.0).round() / 1000.0,
             top_offset: 0.0,
             arc: w.arc,
-<<<<<<< HEAD
-            location: Default::default(),
-            drawn_on: None,
-||||||| 445c3dcfb
-            location: Default::default(),
-=======
             location: w.location.unwrap_or_default(),
->>>>>>> bim-par-upstream-moved-s1b
+            drawn_on: None,
             attach_top: None,
             attach_base: None,
             room_bounding: true,
@@ -3056,7 +3037,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         } else {
             &mut m.types.column
         };
-        let type_name = kind(types, &base, same, ColumnType { width: w, depth: d, round, identity: Default::default(), profile: profile.clone() });
+        let type_name =
+            kind(types, &base, same, ColumnType { width: w, depth: d, round, identity: Default::default(), profile: profile.clone() });
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
         let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
@@ -3147,19 +3129,12 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
         };
         let types = m.types.runs.entry(category.to_string()).or_default();
-<<<<<<< HEAD
         let type_name = kind(
             types,
             &base,
             same,
-            RunType { width: w, depth: d, round: found.round, material: material.clone(), identity: Default::default() },
+            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), identity: Default::default() },
         );
-||||||| 445c3dcfb
-        let type_name = kind(types, &base, same, RunType { width: w, depth: d, round: found.round, material: material.clone() });
-=======
-        let type_name =
-            kind(types, &base, same, RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone() });
->>>>>>> bim-par-upstream-moved-s1b
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
@@ -3463,21 +3438,6 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             }
             let level = level_for(id, z);
             let offset = ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
-<<<<<<< HEAD
-            let c = Component {
-                family,
-                type_name,
-                level,
-                at: micron(at),
-                angle,
-                offset,
-                mirrored,
-                moves_with_nearby: false,
-                params: BTreeMap::new(),
-            };
-||||||| 445c3dcfb
-            let c = Component { family, type_name, level, at: micron(at), angle, offset, mirrored, params: BTreeMap::new() };
-=======
             let c = Component {
                 adaptive: None,
                 family,
@@ -3487,11 +3447,11 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 angle,
                 offset,
                 mirrored,
+                moves_with_nearby: false,
                 params: BTreeMap::new(),
                 host: None,
                 panel: None,
             };
->>>>>>> bim-par-upstream-moved-s1b
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
             origin.entry(id).or_insert(cid);
@@ -3801,11 +3761,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             riser: climb / f64::from(risers),
             tread: (tread(&first) * 1000.0).round() / 1000.0,
             landings,
-<<<<<<< HEAD
             flights: Vec::new(),
             sketched: Vec::new(),
-||||||| 445c3dcfb
-=======
             line: Default::default(),
             offset: 0.0,
             spiral: None,
@@ -3817,7 +3774,6 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             top_offset: 0.0,
             lock_going: true,
             unsketched: None,
->>>>>>> bim-par-upstream-moved-s1b
         };
         let sid = m.insert(Element::Stair(stair));
         from.insert(sid, who(id));
@@ -4182,15 +4138,17 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         seen.insert(id);
     }
 
+    // What each property line holds of the project's parameters and phases, as JSON, by the curve it was made of.
+    let mut plot_held: Vec<(u64, &str)> = Vec::new();
     // Site footprint curves: only explicitly closed, horizontal curves are property boundaries.
     // Apply the site's placement and the reader's units/origin translation, as for other products.
     for site in named(&["IFCSITE"]) {
         let Some(x) = e(site) else { continue };
         let reps = r.reps(x);
         let curve_count: usize = reps.iter().filter(|(kind, _)| kind.eq_ignore_ascii_case("FootPrint")).map(|(_, items)| items.len()).sum();
-        // Borrow only the three recognized arrays (Names, Guids, Levels). A shared set may target many sites;
+        // Borrow only the four recognized arrays (Names, Guids, Levels, Params). A shared set may target many sites;
         // never clone arbitrary property bags or their reference/value lists for each target.
-        let mut metadata: [Option<&[V]>; 3] = [None; 3];
+        let mut metadata: [Option<&[V]>; 4] = [None; 4];
         for set in named(&["IFCRELDEFINESBYPROPERTIES"])
             .into_iter()
             .filter_map(e)
@@ -4209,6 +4167,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     Some("Names") => 0,
                     Some("Guids") => 1,
                     Some("Levels") => 2,
+                    Some("Params") => 3,
                     _ => continue,
                 };
                 if let Some(V::List(values)) = p.args.get(2)
@@ -4238,7 +4197,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             } else if !(3..=MAX_POINTS).contains(&points.len()) {
                 Some("boundary point count out of range".to_string())
             } else {
-                crate::site::check("site footprint", &points).err()
+                crate::boundary::check("site footprint", &points).err()
             };
             if let Some(reason) = reason {
                 skipped.push(format!("{}: footprint curve {}: {reason}", who(site), k + 1));
@@ -4249,7 +4208,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 .and_then(Guid::parse)
                 .and_then(|guid| {
                     storeys.iter().find_map(|(sid, _, _)| {
-                        (e(*sid).and_then(|x| text(x.args.first())).and_then(crate::ifc::expand) == Some(guid.as_u128()))
+                        (e(*sid).and_then(|x| text(x.args.first())).and_then(crate::ids::expand) == Some(guid.as_u128()))
                             .then(|| level_of.get(sid).copied())
                             .flatten()
                     })
@@ -4257,7 +4216,18 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 .or_else(|| levels.first().map(|(id, _)| *id))
                 .map(Guid::of_id)
                 .unwrap_or_default();
-            let pid = m.insert(Element::PropertyLine(crate::model::PropertyLine { name, level, points }));
+            let pid = m.insert(Element::PropertyLine(crate::masterplan::PropertyLine {
+                name,
+                level,
+                points: points.iter().map(|p| [p.0, p.1, 0.0]).collect(),
+                edges: Vec::new(),
+                params: BTreeMap::new(),
+            }));
+            if let Some(json) = value(3, k) {
+                // The curve's own, so that the line's values go to it alone among the site's.
+                elements_from.insert(item, vec![pid]);
+                plot_held.push((item, json));
+            }
             if let Some(guid) = value(1, k).and_then(Guid::parse).filter(|g| g.pending().is_none()) {
                 plot_guids.insert(pid, guid.as_u128());
             }
@@ -4503,15 +4473,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             break;
         }
     }
-<<<<<<< HEAD
-    // Each wall's `IsExternal`, by its product.
-    let mut external: Vec<(u64, bool)> = Vec::new();
-    'sets: for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
-        let Some(set) = reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
-||||||| 445c3dcfb
-    'sets: for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
-        let Some(set) = reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
-=======
+    // Each wall's `IsExternal`, by its product: what its own sets say, else its type's (and whether it is the type's).
+    let mut external: BTreeMap<u64, (bool, bool)> = BTreeMap::new();
     // The property sets: each product's own, then those its type object holds (`HasPropertySets`), for its occurrences.
     let mut occurrences: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     for (&occurrence, &ty) in &l.typed {
@@ -4526,7 +4489,6 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         occurrences.iter().filter_map(|(&ty, on)| Some(refs(e(ty)?.args.get(5)).into_iter().map(move |set| (set, on.clone(), true))));
     'sets: for (set, on, weak) in own.chain(held.flatten()) {
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
->>>>>>> bim-par-upstream-moved-s1b
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
         let ours = called == crate::ifc::PARAMETERS;
@@ -4540,9 +4502,8 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
         };
         for prop in refs(set.args.get(4)).into_iter().filter_map(e).filter(|x| x.name == "IFCPROPERTYSINGLEVALUE") {
             let Some(raw) = text(prop.args.first()) else { continue };
-<<<<<<< HEAD
             // A part of BIMCraft's own curtain wall says its wall's again: no parameter of its own.
-            if raw == "IsExternal" && refs(rel.args.get(4)).iter().all(|pid| own_parts.contains(pid)) {
+            if raw == "IsExternal" && on.iter().all(|pid| own_parts.contains(pid)) {
                 continue;
             }
             // A wall's `IsExternal` is its type's Function, set below, and no parameter.
@@ -4550,12 +4511,15 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 if let Some(V::Typed(_, v)) = prop.args.get(2)
                     && let V::Enum(b) = &**v
                 {
-                    external.extend(refs(rel.args.get(4)).into_iter().map(|pid| (pid, b == "T")));
+                    for &pid in &on {
+                        let said = external.entry(pid).or_insert((false, weak));
+                        if said.1 == weak {
+                            said.0 |= b == "T";
+                        }
+                    }
                 }
                 continue;
             }
-||||||| 445c3dcfb
-=======
             // What a stair is (its risers, its going), which it is made from, and the type of one BIMCraft wrote, which its own
             // set brings: no parameters of it. The rest of a stair's common sets (a fire rating, another program's type) is.
             if crate::ifc::stair_property(called, raw)
@@ -4563,7 +4527,6 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             {
                 continue;
             }
->>>>>>> bim-par-upstream-moved-s1b
             // `LoadBearing` is what makes a column or a floor structural, read above.
             let name = if ours { Some(raw.to_string()).filter(|n| crate::family::nameable(n)) } else { parameter_name(raw) };
             let Some(name) = name.filter(|n| ours || n != "LoadBearing") else { continue };
@@ -4647,11 +4610,41 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             }
         }
     }
+    // A property line's curve has no sets of its own: what `ifc::PROPERTY_LINES` says it holds. Its values of the project's
+    // parameters come in here, each of the kind the file's sets gave the parameter, else of the value's own; its phases and
+    // design option with the other elements', below.
+    let mut plot_phases: Vec<(u64, &str, String)> = Vec::new();
+    'plots: for (item, json) in plot_held {
+        budget.check()?;
+        let Ok(held) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(json) else {
+            skipped.push("a property line's parameter values: they can't be read".to_string());
+            continue;
+        };
+        for (name, value) in &held {
+            if let Some(key) = [phasing::CREATED, phasing::DEMOLISHED, phasing::OPTION].into_iter().find(|k| *k == name.as_str()) {
+                plot_phases.extend(value.as_str().map(|v| (item, key, clip(v))));
+                continue;
+            }
+            let known = m.parameters.get(name);
+            let kind = match (known, value) {
+                (Some(p), _) => p.kind,
+                (None, serde_json::Value::String(_)) => ParameterKind::Text,
+                (None, serde_json::Value::Bool(_)) => ParameterKind::YesNo,
+                (None, serde_json::Value::Number(_)) => ParameterKind::Number,
+                (None, _) => continue,
+            };
+            let classification = known.and_then(|p| p.classification.clone());
+            let how = How { classification: classification.as_ref(), ..How::default() };
+            if crate::family::nameable(name) && !put(&mut m, &mut skipped, &[item], name, kind, value, &how) {
+                break 'plots;
+            }
+        }
+    }
 
     // A wall type none of whose walls is external is an interior one (Revit's Function of the type); a type with an external
     // wall, or of which the file says nothing, stays exterior.
     let mut said: BTreeMap<String, bool> = BTreeMap::new();
-    for (pid, is) in external {
+    for (pid, (is, _)) in external {
         for id in elements_from.get(&pid).into_iter().flatten() {
             if let Some(Element::Wall(w)) = m.elements.get(id) {
                 *said.entry(w.type_name.clone()).or_insert(false) |= is;
@@ -4736,6 +4729,18 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                     }
                     _ => unknown += 1,
                 }
+            }
+        }
+    }
+    for (item, key, v) in &plot_phases {
+        for id in elements_from.get(item).into_iter().flatten() {
+            let known = if *key == phasing::OPTION { phasing::option_exists(&m, v) } else { phasing::index(&m, v).is_some() };
+            match m.elements.get_mut(id).and_then(Element::params_mut) {
+                Some(params) if known => {
+                    params.insert((*key).into(), json!(v));
+                    touched.push(*id);
+                }
+                _ => unknown += 1,
             }
         }
     }
