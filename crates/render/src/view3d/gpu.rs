@@ -444,18 +444,11 @@ impl Mesh {
                 return Ok(None);
             }
             if plain || look.shows(span.id) {
-<<<<<<< HEAD
-                // A family's form its Visibility Settings keep from the view's detail level is left out.
-                shown.extend(span.at.clone().filter(|i| scene.tris.get(*i).is_some_and(|t| look.draws_vis(t.vis))));
-||||||| 445c3dcfb
-                shown.extend(span.at.clone());
-=======
-                // A part the view hides, a stair's headroom unless it shows it, is left out of its element's run.
-                let part_shown = |i: &usize| {
-                    scene.tris.get(*i).is_some_and(|t| (plain || look.shows_part(t.owner, t.part)) && look.forms_show(t.vis, false))
-                };
+                // A part the view hides, a stair's headroom unless it shows it, is left out of its element's run, and so is a
+                // family's form its Visibility Settings keep from the view's detail level.
+                let part_shown =
+                    |i: &usize| scene.tris.get(*i).is_some_and(|t| (plain || look.shows_part(t.owner, t.part)) && look.draws_vis(t.vis));
                 shown.extend(span.at.clone().filter(part_shown));
->>>>>>> bim-par-upstream-moved-s1b
                 let view = if plain { 0 } else { look.transparency(span.id) };
                 for (a, t) in
                     alphas.get_mut(span.at.clone()).unwrap_or_default().iter_mut().zip(scene.tris.get(span.at.clone()).unwrap_or_default())
@@ -737,15 +730,7 @@ impl Mesh {
                 if k % 8192 == 0 && cancelled() {
                     return Ok(None);
                 }
-<<<<<<< HEAD
                 let Some(t) = scene.tris.get(i).filter(|t| look.draws(t)) else { continue };
-||||||| 445c3dcfb
-                let Some(t) = scene.tris.get(i).filter(|t| look.shows(t.owner)) else { continue };
-=======
-                let Some(t) = scene.tris.get(i).filter(|t| look.shows_part(t.owner, t.part) && look.forms_show(t.vis, false)) else {
-                    continue;
-                };
->>>>>>> bim-par-upstream-moved-s1b
                 let owner = owner_of(&mut mesh, t.owner, 0);
                 mesh.wires.push(Wire { ends, owner, face: face_at(i) });
             }

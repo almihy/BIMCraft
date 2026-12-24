@@ -167,7 +167,7 @@ pub fn surface_at(m: &Model, level: Guid, at: P2) -> (Option<Guid>, f64) {
 /// The rings in plan of a stair's or a ramp's runs and landings whose heights reach between `lo` and `hi`.
 fn flight_rings(m: &Model, e: &Element, lo: f64, hi: f64) -> Vec<Vec<P2>> {
     let Some(l) = crate::stairs::layout(m, e) else { return Vec::new() };
-    let mut out: Vec<Vec<P2>> = l.runs.iter().filter(|r| r.z.0.min(r.z.1) < hi && r.z.0.max(r.z.1) > lo).map(|r| r.ring(l.width)).collect();
+    let mut out: Vec<Vec<P2>> = l.runs.iter().filter(|r| r.z.0.min(r.z.1) < hi && r.z.0.max(r.z.1) > lo).map(|r| r.ring()).collect();
     out.extend(l.pads.iter().filter(|p| p.z > lo && p.z < hi).map(|p| p.ring.clone()));
     out
 }
@@ -181,13 +181,13 @@ fn ramp_ends(m: &Model, r: &crate::model::Ramp, z: f64) -> Vec<((P2, P2), P2)> {
     if (base - z).abs() < 1.0
         && let Some(first) = l.runs.first()
     {
-        let ring = first.ring(l.width);
+        let ring = first.ring();
         out.push(((ring[0], ring[3]), first.u * -1.0));
     }
     if (top - z).abs() < 1.0
         && let Some(last) = l.runs.last()
     {
-        let ring = last.ring(l.width);
+        let ring = last.ring();
         out.push(((ring[1], ring[2]), last.u));
     }
     out
@@ -599,7 +599,7 @@ pub fn run(m: &Model, park: Id) -> Option<Laid> {
     let mut free: BTreeMap<String, Vec<Id>> = BTreeMap::new();
     for (id, placed) in &r.replace {
         // Where and how, but not its number: a bay that comes back where it was keeps its id.
-        let at: String = placed.rsplitn(2, ',').nth(1).unwrap_or(placed).to_string();
+        let at: String = placed.rsplit_once(',').map_or(placed.as_str(), |x| x.0).to_string();
         free.entry(at).or_default().push(*id);
     }
     let mut reused: BTreeSet<Id> = BTreeSet::new();
@@ -633,10 +633,13 @@ pub fn run(m: &Model, park: Id) -> Option<Laid> {
                 mirrored,
                 moves_with_nearby: false,
                 params,
+                adaptive: None,
+                host: None,
+                panel: None,
             };
             let placed = placed_of(m.language, &c);
             c.params.insert(PLACED.into(), json!(placed));
-            let at_key = placed.rsplitn(2, ',').nth(1).unwrap_or(&placed).to_string();
+            let at_key = placed.rsplit_once(',').map_or(placed.as_str(), |x| x.0).to_string();
             let id = free.get_mut(&at_key).and_then(Vec::pop);
             if let Some(id) = id {
                 reused.insert(id);
@@ -697,9 +700,7 @@ fn plan_box(m: &Model, e: &Element) -> Option<[f64; 4]> {
         Element::Mass(ms) => ms.boundary.clone(),
         Element::SubDivision(sd) => sd.boundary.clone(),
         Element::Site(s) => s.outline.iter().flat_map(|p| p.outer.clone()).collect(),
-        Element::Stair(_) | Element::Ramp(_) => {
-            crate::stairs::layout(m, e).map(|l| l.runs.iter().flat_map(|r| r.ring(l.width)).collect())?
-        }
+        Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map(|l| l.runs.iter().flat_map(|r| r.ring()).collect())?,
         _ => return None,
     };
     let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
@@ -827,7 +828,7 @@ pub fn keep(m: &Model, before: &Model) -> Vec<Update> {
         }
         if let Some(Element::Component(c)) = before.elements.get(*id)
             && let Some(by) = by_of(&c.params)
-            && c.params.get(PLACED).is_some()
+            && c.params.contains_key(PLACED)
         {
             removed.entry(by.to_string()).or_default().push(c.at);
         }
@@ -911,12 +912,17 @@ pub fn apply(m: &mut Model, updates: Vec<Update>) {
                 for id in remove {
                     m.elements.remove(id);
                 }
-                for (id, e) in put {
-                    match id {
-                        Some(id) => {
+                // What a conversion lays has GUIDs of the car park's, the same in every copy of the project.
+                let seed = crate::convert::converting().then(|| m.guid(park));
+                for (n, (id, e)) in (0u64..).zip(put) {
+                    match (id, seed) {
+                        (Some(id), _) => {
                             m.elements.insert(id, e);
                         }
-                        None => {
+                        (None, Some(seed)) => {
+                            m.insert_from(seed, n, e);
+                        }
+                        (None, None) => {
                             m.insert(e);
                         }
                     }
@@ -954,7 +960,7 @@ pub fn run_now(m: &mut Model, park: Id) -> Option<Value> {
 }
 
 /// Every car park laid out again (a file from before, read).
-pub fn run_all(m: &mut Model) {
+pub(crate) fn run_all(m: &mut Model) {
     let parks: Vec<Id> =
         m.elements.iter().filter(|(_, e)| matches!(e, Element::Site(s) if s.kind == "car_park")).map(|(id, _)| *id).collect();
     for park in parks {
@@ -969,9 +975,8 @@ pub const CONVERTED: &[(&str, &str)] =
 
 /// The masterplan's ramps, parking stalls and parking bands of a file from before (format 26 or older) made what Revit
 /// has (docs/parking-ramps-plan.md): each ramp an `Element::Ramp` along its path from its foot, each stall and each of a
-/// band's bays a Parking Space, a band's aisle a drive aisle on the ground; then every car park laid out again, its bays
-/// the person took out kept out. Whether the project's families changed (a family loaded, a type made).
-pub fn convert(m: &mut Model) -> bool {
+/// band's bays a Parking Space, a band's aisle a drive aisle on the ground. The car parks are laid out after it ([`run_all`]).
+pub fn convert(m: &mut Model) {
     let olds: Vec<(Id, Guid, crate::masterplan::Site)> = m
         .elements
         .with_guids()
@@ -980,7 +985,6 @@ pub fn convert(m: &mut Model) -> bool {
             _ => None,
         })
         .collect();
-    let families = m.families.clone();
     for (id, guid, s) in olds {
         let made: Vec<Element> = match s.kind.as_str() {
             "ramp" => ramp_of(m, &s).into_iter().collect(),
@@ -988,17 +992,15 @@ pub fn convert(m: &mut Model) -> bool {
             _ => band_of(m, &s),
         };
         m.elements.remove(id);
-        for (k, e) in made.into_iter().enumerate() {
+        for (k, e) in (0u64..).zip(made) {
             // The first takes the old element's id and GUID, so what pointed at it points at it still.
             if k == 0 {
                 let _ = m.elements.insert_as(id, guid, e);
             } else {
-                m.insert(e);
+                m.insert_from(guid, k, e);
             }
         }
     }
-    run_all(m);
-    m.families != families
 }
 
 fn path_of(s: &crate::masterplan::Site) -> Vec<[f64; 3]> {
@@ -1091,6 +1093,7 @@ fn bay_type(m: &mut Model, base: &str, w: f64, d: f64, a: f64) -> Option<(String
     Some((family, name))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bay_element(
     m: &mut Model,
     s: &crate::masterplan::Site,
@@ -1117,6 +1120,9 @@ fn bay_element(
         mirrored,
         moves_with_nearby: false,
         params,
+        adaptive: None,
+        host: None,
+        panel: None,
     }))
 }
 

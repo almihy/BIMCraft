@@ -579,6 +579,7 @@ fn lines_of(prefix: char, rule: &GridRule, set: &GridSet, extent: f64, widths: [
 
 /// The hand-made grid lines of the wall whose GUID is `host`: each one's GUID and where it is, vertical ones and then
 /// horizontal ones.
+#[allow(clippy::type_complexity)]
 fn manual_lines(m: &Model, host: Guid) -> (Vec<(Guid, f64)>, Vec<(Guid, f64)>) {
     let (mut u, mut v) = (Vec::new(), Vec::new());
     for id in m.hosted_by(host) {
@@ -1142,7 +1143,7 @@ pub fn apply(m: &mut Model, up: Update) {
 
 // ====================================================================== where they are
 /// A panel's or a mullion's wall: its id, the wall and its location line.
-pub fn host<'a>(m: &'a Model, host: Guid) -> Option<(Id, &'a Wall, Axis)> {
+pub fn host(m: &Model, host: Guid) -> Option<(Id, &Wall, Axis)> {
     let id = m.elements.id(host)?;
     let w = m.wall(id)?;
     Some((id, w, Axis::of(w)))
@@ -1170,6 +1171,7 @@ pub fn panel_face(m: &Model, p: &Panel) -> Option<([[f64; 3]; 4], P2, f64)> {
 /// A mullion in the model: the two ends of its middle line (x, y, z), the way its width runs (a unit vector in plan for a
 /// vertical one; straight up, `None`, for a horizontal one), the way its depth runs (out of the wall, in plan), and its
 /// type. A horizontal one on a curved wall is straight from end to end. None when its wall or type is gone.
+#[allow(clippy::type_complexity)]
 pub fn mullion_line<'a>(m: &'a Model, x: &Mullion) -> Option<([f64; 3], [f64; 3], Option<P2>, P2, &'a MullionType)> {
     let t = m.types.mullion.get(&x.type_name)?;
     let (_, w, axis) = host(m, x.host)?;
@@ -1645,7 +1647,6 @@ pub fn reverse(grid: &mut WallGrid) {
         Justification::Center => set.offset = -set.offset + 0.0,
     }
 }
-
 
 /// Where the curtain wall `cw` cuts the basic wall `host`, as Revit's Automatically Embed: its type embeds, it stands at
 /// heights the host has, and its line runs inside the host's body along the host's line (a straight one along a straight

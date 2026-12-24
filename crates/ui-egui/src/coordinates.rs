@@ -18,8 +18,8 @@ use bimcraft_core::places::{self, Kind as PlaceKind, Place, Suggestion};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{
-    Align, Button, ComboBox, Context, CornerRadius, DragValue, Frame as UiFrame, Grid, Id as UiId, Layout, Margin, RichText, ScrollArea,
-    Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Button, Context, CornerRadius, DragValue, Frame as UiFrame, Grid, Id as UiId, Layout, Margin, RichText, ScrollArea, Sense,
+    Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -553,7 +553,7 @@ fn summary(ui: &mut Ui, d: &mut CoordinatesDialog) {
                     let label = ui.label(RichText::new(t("Active location")).color(pal().muted));
                     let names: Vec<String> = d.rows.iter().map(|r| r.name.clone()).collect();
                     let shown = names.get(d.active).cloned().unwrap_or_default();
-                    let c = ComboBox::from_id_salt("coordinates-active").selected_text(RichText::new(shown).strong()).width(200.0).show_ui(
+                    let c = crate::icons::combo("coordinates-active").selected_text(RichText::new(shown).strong()).width(200.0).show_ui(
                         ui,
                         |ui| {
                             for (i, n) in names.iter().enumerate() {
@@ -1171,7 +1171,7 @@ fn convert_tab(ui: &mut Ui, d: &mut CoordinatesDialog) {
     let combo = |ui: &mut Ui, salt: &str, label: &str, value: &mut Frame| {
         let l = ui.label(t(label));
         let shown = FRAMES.iter().find(|(f, _)| f == value).map_or("", |(_, n)| t(n));
-        let c = ComboBox::from_id_salt(salt).selected_text(shown).width(220.0).show_ui(ui, |ui| {
+        let c = crate::icons::combo(salt).selected_text(shown).width(220.0).show_ui(ui, |ui| {
             for (f, n) in FRAMES {
                 ui.selectable_value(value, f, t(n));
             }
@@ -1410,7 +1410,7 @@ impl BimApp {
     /// Site's points the 3D view shows (as its Visibility/Graphics says), and where each is.
     pub(crate) fn points_in_3d(&self) -> Vec<(Point, [f64; 3])> {
         let m = &self.session.model;
-        let Some(v) = m.default_3d() else { return Vec::new() };
+        let Some(v) = self.active_3d() else { return Vec::new() };
         let Some(g) = bimcraft_core::graphics::graphics_of(m, v) else { return Vec::new() };
         let g = g.resolved(m);
         Point::ALL.into_iter().filter(|p| !g.hides(p.subcategory())).map(|p| (p, p.at(&m.coordinates))).collect()
@@ -1425,7 +1425,8 @@ impl BimApp {
     }
 
     /// The selected point moved by `by` (dragged, or the Move tool): the Project Base Point alone, nothing else moving; the
-    /// Survey Point as its clip says (`survey_moves`); the Internal Origin never. Whether the selection was a point.
+    /// Survey Point as its clip says (clipped, the shared coordinates go with it); the Internal Origin never. Whether the
+    /// selection was a point.
     pub(crate) fn move_point(&mut self, by: P2) -> bool {
         let Some(p) = self.selected_point() else { return false };
         let at = p.at(&self.session.model.coordinates);
@@ -1433,10 +1434,10 @@ impl BimApp {
         true
     }
 
-    /// Point `p` put at internal `to`, mm, by the `coordinates` command.
+    /// Point `p` put at internal `to`, mm, by the `base_point` command, which moves the Survey Point as its clip says. A pinned
+    /// point stays.
     pub(crate) fn place_point(&mut self, p: Point, to: [f64; 3]) {
-        let how = if self.survey_moves == Move::System { "system" } else { "point" };
-        match p {
+        let which = match p {
             Point::Internal => {
                 self.status = Status {
                     text: t(
@@ -1444,15 +1445,16 @@ impl BimApp {
                     )
                     .into(),
                     error: true,
-                }
+                };
+                return;
             }
-            Point::Base => {
-                self.run("coordinates", json!({"base": to}));
-            }
-            Point::Survey => {
-                self.run("coordinates", json!({"survey": to, "move": how}));
-            }
+            Point::Base => "project",
+            Point::Survey => "survey",
+        };
+        if p.id(&self.session.model).is_some_and(|id| self.refuse_pinned_ids(&[id])) {
+            return;
         }
+        self.run("base_point", json!({"which": which, "at": [to[0], to[1]], "elevation": to[2]}));
     }
 
     /// Manage > Location (LO): the window, on the project's coordinates as they are.
@@ -1468,12 +1470,12 @@ impl BimApp {
     }
 
     /// Properties for a point picked in a view: its name; where it is, internal (typed, it moves; the Internal Origin's
-    /// fixed) and shared (in the map's unit); the angle to true north at the Project Base Point; the Survey Point's clip.
+    /// fixed), and its latitude and longitude on a map. The Internal Origin's shared coordinates too: the other two points'
+    /// are typed in the rows under these, with the angle to true north and the Survey Point's clip (`properties`).
     pub(crate) fn point_properties(&mut self, ui: &mut Ui, p: Point) {
         let m = Arc::clone(&self.session.model);
-        let co = &m.coordinates;
         let units = m.units;
-        let at = p.at(co);
+        let at = p.at(&m.coordinates);
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
             crate::icons::paint(ui.painter(), crate::icons::Icon::Coordinates, rect, pal().icon);
@@ -1503,12 +1505,14 @@ impl BimApp {
                 None => (1000.0, "m".into()),
             };
             let shared = m.frames().to_shared(at);
-            ui.label(RichText::new(t("Shared")).strong());
-            ui.end_row();
-            for (k, label) in [msg!("E/W"), msg!("N/S"), msg!("Elev")].iter().enumerate() {
-                ui.label(t(label));
-                ui.label(RichText::new(shown(shared[k], &grid)).monospace());
+            if p == Point::Internal {
+                ui.label(RichText::new(t("Shared")).strong());
                 ui.end_row();
+                for (k, label) in [msg!("E/W"), msg!("N/S"), msg!("Elev")].iter().enumerate() {
+                    ui.label(t(label));
+                    ui.label(RichText::new(shown(shared[k], &grid)).monospace());
+                    ui.end_row();
+                }
             }
             if let Some(i) = &map
                 && let Ok((lon, lat)) = crs::to_wgs84(i.code, shared[0], shared[1])
@@ -1517,24 +1521,7 @@ impl BimApp {
                 ui.label(RichText::new(format!("{lat:.6}°, {lon:.6}°")).monospace());
                 ui.end_row();
             }
-            if p == Point::Base {
-                ui.label(t("Angle to True North"));
-                let mut a = m.site().rotation;
-                if angle_field(ui, &mut a, t("Point angle to true north").to_string()) {
-                    self.run("location", json!({"name": co.active, "angle": a}));
-                }
-                ui.end_row();
-            }
         });
-        if p == Point::Survey {
-            ui.add_space(6.0);
-            ui.label(RichText::new(t("When it moves")).strong());
-            for (how, label) in [(Move::Point, msg!("Move the point only")), (Move::System, msg!("Move the shared coordinates with it"))] {
-                if ui.radio(self.survey_moves == how, t(label)).clicked() {
-                    self.survey_moves = how;
-                }
-            }
-        }
         if moved && to.iter().all(|v| v.is_finite()) {
             self.place_point(p, to);
         }

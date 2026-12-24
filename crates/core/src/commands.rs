@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
+use crate::coordinates::{Move, Point};
 use crate::engine::{Command, Files, Run, Session};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
@@ -21,33 +22,15 @@ use crate::language::Language;
 use crate::library::Kind as LibKind;
 use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
-<<<<<<< HEAD
 use crate::masterplan;
-||||||| 445c3dcfb
-=======
 use crate::memory;
->>>>>>> bim-par-upstream-moved-s1b
 use crate::model::{
     CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DimKind, Dimension, Dimension3D,
-<<<<<<< HEAD
-    Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, Id, Key, Landing, Layer, Level, Line, Location, MAX_COORD,
-    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
-    Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3, Reference,
-    Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, TREAD,
-    Tag, Unbound, View3D, Viewport, Wall, WallType, paper,
-||||||| 445c3dcfb
-    Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, Id, Key, Landing, Layer, Level, Line, Location, MAX_COORD,
-    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
-    Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3, Reference,
-    Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Section, SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, TREAD,
-    Tag, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
-=======
     Element, End, Extrusion, Face, Facing, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, Level, Line, Location,
     MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind,
-    Pattern, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, RAMP_SLOPE, RAMP_WIDTH, Railing, RailingType, Ramp, Rebar,
-    Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side,
-    Spot, Stair, TOL, Tag, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
->>>>>>> bim-par-upstream-moved-s1b
+    Pattern, Perspective, PlanView, PointCloud, ProjectParameter, RAMP_SLOPE, RAMP_WIDTH, RISER, Railing, RailingType, Ramp, Rebar, Ref3,
+    Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, Side, Spot,
+    Stair, TOL, TREAD, Tag, Unbound, View3D, Viewport, Wall, WallType, paper,
 };
 use crate::paint;
 use crate::phasing;
@@ -59,7 +42,9 @@ use crate::walls::{self, Axis, stacked};
 use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
-mod work_plane; mod parameters; mod project_info;
+mod parameters;
+mod project_info;
+mod work_plane;
 
 type R = Result<Value, String>;
 
@@ -206,31 +191,19 @@ other_files(
         "link",
         "Link Model",
         &["LK"],
-<<<<<<< HEAD
-        "{path | text, name?, at?: [x, y], angle?: degrees} another project (.bimcraft or .ifc) shown in this one as a reference that \
-||||||| 445c3dcfb
-        "{path, name?, at?: [x, y], angle?: degrees} another project (.bimcraft or .ifc) shown in this one as a reference that \
-=======
-        "{path, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
+        "{path | text, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
          shown in this one as a reference that \
->>>>>>> bim-par-upstream-moved-s1b
          can't be edited, as Revit's Link Revit: its walls, floors, roofs, columns, stairs and the rest of what it builds are \
          drawn in the plans, sections and 3D views, halftone, and snapped to; nothing of it is selected, scheduled, checked or \
          exported. It stands with its origin at `at` (default [0, 0]) turned `angle` about it; its levels stand at their own \
          elevations, on this project's levels at the same height. `path` is read now and again by `reload`, and kept as given: \
-<<<<<<< HEAD
-         a relative one is relative to this project's file. `name` defaults to the file's. Or `text`, a .bimcraft project's own \
-         text, for a front end that keeps its projects with no files (Arqiflow's site): it is read once and kept by no file, \
-         `reload` and `open` can't read it again, and linked again under the same `name` it takes the place of that link from \
-         text (`replaced`). Returns `id`, `name`, `elements`",
-||||||| 445c3dcfb
-         a relative one is relative to this project's file. `name` defaults to the file's. Returns `id`, `name`, `elements`",
-=======
          a relative one is relative to this project's file. `name` defaults to the file's. `by: base` puts its Project Base Point \
          on this project's (turned `angle` about it, and raised to it); `by: shared` stands it where its shared coordinates say \
          (its active location, or `location`), by this project's active location: worked out each time it is drawn, never \
-         written into its file. Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
->>>>>>> bim-par-upstream-moved-s1b
+         written into its file. Or `text`, a .bimcraft project's own \
+         text, for a front end that keeps its projects with no files (Arqiflow's site): it is read once and kept by no file, \
+         `reload` and `open` can't read it again, and linked again under the same `name` it takes the place of that link from \
+         text (`replaced`). Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
         link_model,
         Files::Read,
     )
@@ -253,7 +226,7 @@ other_files(
          shared (the map's coordinates themselves), with the active location's IfcMapConversion and IfcProjectedCRS, true north, \
          and the site's latitude and longitude where the project has a CRS; .glb exports the default 3D view's scene as \
          glTF 2.0 (metres, y up, a node for each element named by its id, GUID and category in `extras`; returns `elements` and \
-         `triangles`); .svg or .png exports the lowest level's plan; .dxf writes a view as DXF (AutoCAD 2018) in the model's own          coordinates (`view`: a level's, plan view's, section's or elevation's name or id, the lowest level's plan when left out;          `units`: mm (default), cm, m, in or ft; `coordinates`: project (default), survey (the survey point's east and north added,          the project's axes kept) or shared (Revit's shared coordinates, turned to true north); `layers`: {standard layer name: the name to write instead}) — each element's lines and solid          hatches on the layer its category names (A-WALL, A-DOOR, A-GLAZ, A-FLOR, C-PROP, C-ROAD, L-PAVE, L-PLNT-LAWN…), lettering          as lines on A-ANNO-TEXT; returns `layers`, `entities` and `notes`; .pdf prints every sheet, a page each",
+         `triangles`); .svg or .png exports the lowest level's plan; .dxf writes a view as DXF (AutoCAD 2018) in the model's own coordinates (`view`: a level's, plan view's, section's or elevation's name or id, the lowest level's plan when left out; `units`: mm (default), cm, m, in or ft; `coordinates`: project (default), survey (the survey point's east and north added, the project's axes kept) or shared (Revit's shared coordinates, turned to true north); `layers`: {standard layer name: the name to write instead}) — each element's lines and solid hatches on the layer its category names (A-WALL, A-DOOR, A-GLAZ, A-FLOR, C-PROP, C-ROAD, L-PAVE, L-PLNT-LAWN…), lettering as lines on A-ANNO-TEXT; returns `layers`, `entities` and `notes`; .pdf prints every sheet, a page each",
         save,
         Files::Write,
     ),
@@ -461,7 +434,7 @@ other_files(
          `length` it says. Points in the view's terms (plan mm). A pinned element is not scaled. Returns {scaled, factor}",
         images::scale_elements,
     ),
-    edit(
+    edit_files(
         "manage_images",
         "Manage Images",
         &[],
@@ -473,6 +446,7 @@ other_files(
          image, so its instances stay where they are; a page that came in before its layers were kept comes in with them now \
          (`reloaded`: {image, lines, layers, drawn}). `import_pdf` or `import_image` with `image` places one again",
         images::manage_images,
+        Files::Conditional,
     )
     .menu("Manage > Manage Images"),
     edit(
@@ -586,25 +560,15 @@ other_files(
         "door",
         ui_msg!("Door"),
         &["DR"],
-<<<<<<< HEAD
         "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, toward?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; `toward` [x,y]: the door swings to the side of the wall that point is \
+         or in `wall` centred `offset` mm from its start; without `level`, prefer the lowest level at or above elevation 0 \
+         whose plan cuts a wall there, then the highest below 0; `toward` [x,y]: the door swings to the side of the wall that point is \
          on (the desktop sends the cursor), and `flip_facing` then flips it from there; without it, it swings to the wall's \
          left (start to end), `flip_facing` to its right, hinged on the jamb toward the wall's start, `flip_hand` its end \
          (`elements` says back its `to_room`, the room it swings into as it is placed, kept through its flips as Revit's, \
          `swings_into`, its `hinge` and `swing`); with `family`, a door family's `type` (its first by default), \
-         which sizes the opening and draws the door; it may rise past a low wall's top, as Revit lets it",
-||||||| 445c3dcfb
-        "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; with `family`, a door family's `type` (its first by default), \
-         which sizes the opening and draws the door; it may rise past a low wall's top, as Revit lets it",
-=======
-        "{at: [x,y] | wall: id, offset?, type?, family?, level?, mark?, flip_facing?, flip_hand?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; without `level`, prefer the lowest level at or above elevation 0 \
-         whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it",
->>>>>>> bim-par-upstream-moved-s1b
         door,
     )
     .menu("Architecture > Door"),
@@ -612,7 +576,7 @@ other_files(
         "wall_opening",
         "Wall Opening",
         &[],
-        "{wall, offset? | at?: [x, y], width, height, base_offset?} a rectangle cut through a wall from face to face, as Revit's          Wall Opening (Architecture > Opening > Wall; Rectangular Straight Wall Opening): `width` mm wide along the wall, its          middle `offset` mm along the wall's location line from its start (or where `at`, a point in plan, is along it),          standing `base_offset` mm (0) over the wall's base level `height` mm tall (Revit's Base Offset and Unconnected          Height). A curved wall is cut across, square to its line. It is hosted by the wall: deleted with it, sliding along          it with `move`, going with it when it moves, is copied or split, and `modify` changes its `offset`, `width`,          `base_offset` and `height`. A curtain wall has no body to cut and is refused. `elements` (category `wallopening`)          gives its `host`, `at` (its middle in plan), `from` and `to` (mm along the wall), `bottom` and `top` (elevations,          mm). Returns {id, host, offset}",
+        "{wall, offset? | at?: [x, y], width, height, base_offset?} a rectangle cut through a wall from face to face, as Revit's Wall Opening (Architecture > Opening > Wall; Rectangular Straight Wall Opening): `width` mm wide along the wall, its middle `offset` mm along the wall's location line from its start (or where `at`, a point in plan, is along it), standing `base_offset` mm (0) over the wall's base level `height` mm tall (Revit's Base Offset and Unconnected Height). A curved wall is cut across, square to its line. It is hosted by the wall: deleted with it, sliding along it with `move`, going with it when it moves, is copied or split, and `modify` changes its `offset`, `width`, `base_offset` and `height`. A curtain wall has no body to cut and is refused. `elements` (category `wallopening`) gives its `host`, `at` (its middle in plan), `from` and `to` (mm along the wall), `bottom` and `top` (elevations, mm). Returns {id, host, offset}",
         wall_opening,
     )
     .menu("Architecture > Opening"),
@@ -832,7 +796,7 @@ other_files(
         "property_line",
         "Property Line",
         &["PL"],
-        "{points: [[x, y] or [x, y, bulge], …] | table: [{distance, bearing, type?: line|arc, radius?, side?: L|R}, …] | cad: {id, \
+        "{points: [[x, y] or [x, y, bulge], …] | sketch: [line, …] | table: [{distance, bearing, type?: line|arc, radius?, side?: L|R}, …] | cad: {id, \
          entities?, layers?, box?}, start?: [x, y], edges?, level?, name?} Revit's Property Line (with `table`, its Edit Table: \
          from `start`, each segment's distance and survey bearing against true north, N 45°30'00\" E or an azimuth in degrees; \
          an arc's chord, radius and side; closed by a last segment where it doesn't, its `closure` returned); `edges` each \
@@ -841,8 +805,9 @@ other_files(
          the plot's boundary through `points`, \
          closed (the last joins the first), an arc where a point gives the bulge of the piece from it to the next (DXF's: \
          the tangent of a quarter of its angle, positive counter-clockwise), or along the one closed outline a pick of a CAD \
-         import's lines makes (`cad`, as `cad_outlines` takes it; on the import's level unless `level` says). Drawn dash-dot \
-         in plan. Returns `id`, its \
+         import's lines makes (`cad`, as `cad_outlines` takes it; on the import's level unless `level` says), or through \
+         `sketch`, lines and arcs drawn in any order that make one loop. Drawn dash-dot \
+         in plan; named Property Line 1, 2… when no `name` is given. Returns `id`, its `name`, its \
          `area_m2` (its arcs' exactly), `buildable_area_m2`, `closure` where a table didn't close, and `element`",
         property_line,
     ),
@@ -921,7 +886,7 @@ other_files(
         &[],
         "{toposolid?, link? | source?, replace?, phase?} Revit's Graded Region: the existing ground copied in as the proposed ground, \
          a toposolid of its own (the lowest toposolid when `toposolid` doesn't name one): of this project, of the linked model \
-         `link` (loaded), or of the project `source` (its text); on the level of the same name here (else the nearest), at the same \
+         `link` (loaded), or of the project `source` (its text, or the name of a file given to the session); on the level of the same name here (else the nearest), at the same \
          height. Made in `phase` (the last by default); a copy of this project's toposolid demolishes it in that phase. With \
          `replace`, an existing proposed ground takes the existing ground again (its id, type, excavations and sub-divisions \
          kept). It keeps the existing ground as it was taken, and its cut and fill against it (Revit 2026's: within its outline, \
@@ -933,7 +898,7 @@ other_files(
         "Base Point",
         &[],
         "{which?: survey|project, at?: [x,y], elevation?, east?, north?, height?, angle?, clipped?} Revit's Survey Point and Project \
-         Base Point (made at the origin when missing). Moved (`at`, `elevation`): the survey point clipped takes the shared \
+         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; not in plan while it is pinned): the survey point clipped takes the shared \
          coordinates with it, unclipped it moves alone and reads where it is; the project base point moves alone. `east`, \
          `north`, `height` (mm): the survey point's shared coordinates; on the project base point, the project relocated on the \
          survey so it reads them (Specify Coordinates at a Point). `angle` (the project base point's Angle to True North, \
@@ -1006,7 +971,7 @@ other_files(
         "property_line_edit",
         "Edit Property Line",
         &[],
-        "{id, points? | table?, start?, name?, edges?, level?} changes a property line: its points anew, or its table (as \
+        "{id, points? | sketch? | table?, start?, name?, edges?, level?} changes a property line: its points anew, or its table (as \
          `property_line` takes it), its name, its level, and its edges' setbacks (`edges`: a list one a segment, or {index: \
          edge}; each {setback?, kind?: street|side|rear|corner, street?, street_width?}, null clearing one). Returns `id`, \
          `area_m2`, `buildable_area_m2`, `closure` where a table didn't close, `element`",
@@ -1073,23 +1038,11 @@ other_files(
         "room",
         ui_msg!("Room"),
         &["RM"],
-<<<<<<< HEAD
-        "{point: [x,y], level?, name?, number?, occupancy?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls \
+        "{point: [x,y], level?, type?, name?, number?, occupancy?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls \
          and the room separation lines around the point (walls the level's `computation_height` cuts; separation lines \
          whatever their height). `occupancy` is Revit's Occupancy, what the room is used for (bedroom, office, kitchen; also \
          `modify {id, occupancy}`): what reads a room's use reads it, and its name only when it is empty. Placed where nothing encloses it, or in a space another room has (two rooms of a phase can't share one; the first \
          keeps it, and a room of a later phase in the space of one demolished before it has it, as Revit's), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
-||||||| 445c3dcfb
-        "{point: [x,y], level?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
-         room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
-         height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
-         keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
-=======
-        "{point: [x,y], level?, type?, name?, number?, top_level?, limit_offset?, base_offset?, frozen?} bounded by the walls and the \
-         room separation lines around the point (walls the level's `computation_height` cuts; separation lines whatever their \
-         height). Placed where nothing encloses it, or in a space another room has (two rooms can't share one; the first \
-         keeps it), it is placed unbounded, a 1000 mm square, and the reply has a `warning`. Its height is Revit's: from \
->>>>>>> bim-par-upstream-moved-s1b
          `base_offset` mm over its level (0) up to `limit_offset` mm over its upper limit `top_level` (null: Not Bounded, \
          over its own level). Unless given, 300 mm under the level above (`top_level` that level, `limit_offset` -300), or \
          with none above, not bounded and 2500 mm tall. `elements` gives its `unbounded_height` and `volume_m3`, its area \
@@ -1100,18 +1053,6 @@ other_files(
         room,
     )
     .menu("Architecture > Room"),
-    edit(
-        "property_line",
-        ui_msg!("Property Line"),
-        &[],
-        "{points: [[x,y],…], name?, level?} a named closed property boundary (mm), on the lowest level unless given. \
-         A repeated closing point is accepted. The outline must be simple, without crossings, spikes or repeated corners. \
-         Plans draw a dash-dot boundary with its name and area. `elements` gives area_m2, perimeter_m and segments \
-         (length in mm, bearing in survey quadrants, azimuth clockwise from north: the map's, turned by the georeference's \
-         `rotation`; without one, the project's +y). Schedules list name, area and perimeter. \
-         IFC writes closed curves in the site's FootPrint. Returns id, name, area_m2",
-        property_line,
-    ),
     edit(
         "room_separator",
         "Room Separator",
@@ -1453,21 +1394,6 @@ other_files(
         "stair",
         ui_msg!("Stair"),
         &[],
-<<<<<<< HEAD
-        "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?}, …], \
-         railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
-         as many risers as keep each at most `riser` mm (180), treads `tread` deep (280), `width` wide (1000). One straight \
-         run, as long as that makes it; or with landings (each as deep as the stair is wide) after `at` risers, the next run \
-         going on as `turn` says: 0 straight on, 90 or -90 turned left or right, 180 or -180 back beside it, to its left or right. \
-         Or, as Revit's stair by component, `runs` [{start, end, width?, risers}, …] (then no `start`): each straight run          drawn from the middle of its first riser to the middle of its last, `width` wide (the stair's), with `risers` risers,          in the order they climb, the rise shared out evenly over all of them, its treads its length over one riser fewer          (`tread` says the stair's); and `landings` [{outline: [[x,y], …]}, …], each sketched in plan, at the top of the run          before it: two runs side by side with a landing across their ends, a well between them, are a stair with two          flights. With `railings`, a railing down each side too",
-||||||| 445c3dcfb
-        "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?}, …], \
-         railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
-         as many risers as keep each at most `riser` mm (180), treads `tread` deep (280), `width` wide (1000). One straight \
-         run, as long as that makes it; or with landings (each as deep as the stair is wide) after `at` risers, the next run \
-         going on as `turn` says: 0 straight on, 90 or -90 turned left or right, 180 or -180 back beside it, to its left or right. \
-         With `railings`, a railing down each side too",
-=======
         "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?, winders?, balance?, length?, width?}, …], \
          line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
          as many risers as keep each at most `riser` mm, treads `tread` deep (the project's building code's, 180 and 280 with \
@@ -1505,7 +1431,7 @@ other_files(
          length; the last flight has the risers left over, however long it is drawn, and what is drawn past the top is left \
          out. Where two flights meet at a corner, the corner is a landing, or with `winders` on the second, winders. A stair \
          with a `path` has no `landings`: its location line (`line`, `offset`) is the path. \
-         `edges`: [{landing, normal, by}, …] moves edges of its landings that no step stands on (the free end of a          landing, its outer side): of the `landing`th landing from the foot (0 first), the edge facing `normal` degrees round          from the way the stair starts, `by` mm outward (negative, inward).          With `sketch`: [{riser: [[x,y],[x,y]], outline?: [[x,y],…]}, …] the stair is drawn by hand and needs no `start`: each \
+         `edges`: [{landing, normal, by}, …] moves edges of its landings that no step stands on (the free end of a landing, its outer side): of the `landing`th landing from the foot (0 first), the edge facing `normal` degrees round from the way the stair starts, `by` mm outward (negative, inward). With `sketch`: [{riser: [[x,y],[x,y]], outline?: [[x,y],…]}, …] the stair is drawn by hand and needs no `start`: each \
          riser a line from its left end to its right, from the first up, as many risers as are drawn; the tread after a riser \
          is the ground between it and the next, or its `outline` (a landing round a corner). `stair_check` measures what is drawn. \
          `base_offset` stands its foot that far below its level, `top_offset` its top that far below its `top_level` (a stair \
@@ -1515,8 +1441,7 @@ other_files(
          `multistorey`: with a `top_level` several levels up, it is the stair of its first storey and stands again on each \
          level on the way, each storey with the risers its own height asks and the landings after the same share of them; \
          `stair_check` says how far the storeys' risers differ. \
-         With `railings`, a railing down each side too",
->>>>>>> bim-par-upstream-moved-s1b
+         Or, as Revit's stair by component, `runs` [{start, end, width?, risers}, …] (then no `start`): each straight run drawn from the middle of its first riser to the middle of its last, `width` wide (the stair's), with `risers` risers, in the order they climb, the rise shared out evenly over all of them, its treads its length over one riser fewer (`tread` says the stair's); and `landings` [{outline: [[x,y], …]}, …], each sketched in plan, at the top of the run before it: two runs side by side with a landing across their ends, a well between them, are a stair with two flights. With `railings`, a railing down each side too",
         stair,
     )
     .menu("Architecture > Stair"),
@@ -1590,20 +1515,12 @@ other_files(
          horizontal (its lines must run square to it); angular: the angle between two references that meet, on the side \
          of `at`; radial: a round column's, curved wall's, circle's or arc's radius, toward `at`; diameter: the same \
          across, through its centre; arc_length: how long a curved wall's centre line or face, or an arc, is along it \
-<<<<<<< HEAD
-         (all of it, or with two point refs after it, between them), its line an arc through `at`. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), `corecentre`, `coreleft` or `coreright` (its core's centre line, exterior face or interior face: the core runs \
-         from its first structure layer to its last, and a wall with no core of its own refuses these), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-||||||| 445c3dcfb
-         (all of it, or with two point refs after it, between them), its line an arc through `at`. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-=======
          (all of it, or with two point refs after it, between them), its line an arc through `at`. With `id`, it edits that \
          dimension instead: `refs` replaces them (two at least, no duplicates; its locks and segment texts follow the pairs \
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
          `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
->>>>>>> bim-par-upstream-moved-s1b
+         start-to-end direction), `corecentre`, `coreleft` or `coreright` (its core's centre line, exterior face or interior face: the core runs \
+         from its first structure layer to its last, and a wall with no core of its own refuses these), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
          south), or its start or end cap (west or east); a round column has only its two centre lines (radial: its edge); \
@@ -1908,27 +1825,14 @@ other_files(
         "detail",
         "Detail Level",
         &[],
-<<<<<<< HEAD
-        "{view, detail?: coarse | medium | fine, wall_joins?: all | same-type} how much a plan, a section, an elevation or a 3D view (`{3D}` or by name) \
-         draws: coarse, one poché and openings as their gaps (a door of the project's own type still its leaf and swing, as \
-         Revit's); medium, compound layers with the lines between them and an opening's leaf, swing and glass; fine (the \
-         default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols that say which detail \
-         levels draw them (`show`) are drawn at those, in every kind of view. `wall_joins` is Revit's Wall Join Display, for \
-         coarse detail: `all` (the default) shows no line where walls join, `same-type` shows one between walls of two types. \
-         Without `detail` it only says what the view has",
-||||||| 445c3dcfb
-        "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
-         glass; fine (the default), the layers' patterns and a floor's surface pattern too. Without `detail` it only says what \
-         the view has",
-=======
-        "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
+        "{view, detail?: coarse | medium | fine, wall_joins?: all | same-type} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
+         poché and openings as their gaps (a door of the project's own type still its leaf and swing, as Revit's); medium, compound layers with the lines between them and an opening's leaf, swing and \
          glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols with \
          Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every view. A 3D view (`{3D}` \
          for the default one, made when its level first changes) has a detail level too, which only those settings read. \
+         `wall_joins` is Revit's Wall Join Display, for \
+         coarse detail: `all` (the default) shows no line where walls join, `same-type` shows one between walls of two types. \
          Without `detail` it only says what the view has",
->>>>>>> bim-par-upstream-moved-s1b
         view_detail,
     ),
     edit(
@@ -1965,18 +1869,9 @@ other_files(
         "type",
         "Edit Type",
         &[],
-<<<<<<< HEAD
-        "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation?, thickness? | width?, depth?, round?, \
-         material? | height?, spacing?, type_mark?, description?, manufacturer?, model?, fire_rating?, cost?, keynote?, assembly_code?, url?, type_comments?} creates the type, or changes it everywhere it's used. A column's, a structural column's or \
-||||||| 445c3dcfb
-        "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material? | height?, spacing?} creates the type, or changes it everywhere it's used. A column's, a structural column's or \
-=======
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius? | height?, spacing? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?} creates the type, or changes it everywhere it's used. \
+         cabletray|wire|downconductor|groundconductor|cable, name, thickness? | width?, height?, sill?, operation?, thickness? | width?, depth?, round?, \
+         material?, profile?, shape?, web?, flange?, radius? | height?, spacing? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?, type_mark?, description?, manufacturer?, model?, fire_rating?, cost?, keynote?, assembly_code?, url?, type_comments?} creates the type, or changes it everywhere it's used. \
          A room type may name a `floor` type and a `ceiling` type (null, none; a new project's Standard has neither): each of its \
          rooms then has a floor (its top `floor_offset` mm over the room's level, 0) and a ceiling (its underside \
          `ceiling_offset` mm over it, 2600) of its own, made when the room is bounded and kept along its boundary at the walls' \
@@ -1984,10 +1879,14 @@ other_files(
          as they are until it is enclosed again, and a frozen room's stay as it was frozen. At the centre lines that is a second \
          boundary found for each level a command changes. See `room_finish`. A room type's `colour` ([red, green, blue], or null \
          for none) fills its rooms on plans and styles their spaces in IFC. A column's, a structural column's or \
->>>>>>> bim-par-upstream-moved-s1b
          a footing's type is a `width` by `depth`, or `round` (`width` across); a run's (a beam's, a pipe's, a cable tray's…) too, \
-<<<<<<< HEAD
-         made of a `material` of the library. A door type's `thickness` is its leaf's, as Revit's door Thickness (none, or `null` to clear it, 50 mm as Revit's \
+         made of a `material` of the library. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
+         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
+         `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
+         a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
+         removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
+         Catalogue beams default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
+         assumes steel at 7850 kg/m³). A door type's `thickness` is its leaf's, as Revit's door Thickness (none, or `null` to clear it, 50 mm as Revit's \
          Single-Flush), which plans draw the leaf as and 3D views and IFC build; a window type has none. A wall type may have `layers` [{function?: structure|\
          substrate|thermal|finish|finish2|membrane, material?, thickness, wraps?, structural?, priority?}, …] from its exterior side in, as \
          the rows of Revit's Edit Assembly (functions Structure [1], Substrate [2], Thermal/Air Layer [3], Finish 1 [4] `finish`, \
@@ -2001,21 +1900,6 @@ other_files(
          Structural Material. A wall type's `function` is interior|exterior|foundation|retaining|soffit|core-shaft (exterior \
          unless given); `coarse_fill` (a fill pattern's name, see `fill_pattern`; null for none) and `coarse_color` [r, g, b] \
          are what a plan of coarse detail fills it with. Each is kept when not given. A ceiling type may \
-||||||| 445c3dcfb
-         made of a `material` of the library. A wall type may have `layers` [{function?: structure|\
-         substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
-         its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
-=======
-         made of a `material` of the library. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
-         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
-         `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
-         a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
-         removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
-         Catalogue beams default to Metal. Schedules expose Profile, Section Area (cm²), Weight per Metre (kg/m), Weight (kg; \
-         assumes steel at 7850 kg/m³). A wall type may have `layers` [{function?: structure|\
-         substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
-         its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
->>>>>>> bim-par-upstream-moved-s1b
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
          rail over what it runs along) and `spacing` (its balusters' centres, 0 for none). Floor, roof and ceiling types may \
          have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). Any type also has \
@@ -2151,7 +2035,7 @@ other_files(
         "Parameter List",
         "{} every project parameter with its id, GUID, whether it is shared (from a dictionary), its settings and what uses it \
          (values, schedules, view filters, tags, calculated fields); the dictionaries in use and the category mapping kept",
-        crate::parameters::list,
+        parameters::list,
     ),
     edit(
         "parameter_batch",
@@ -2161,7 +2045,7 @@ other_files(
          prefix?, suffix?, find?, replace?}], dry_run?: true} several changes to project parameters, all or none and one undo step. \
          A duplicate is a parameter of its own, with its own GUID; its values don't come with it. `dry_run` says what would be done \
          and changes nothing",
-        crate::parameters::batch,
+        parameters::batch,
     ),
     edit_files(
         "parameter_import",
@@ -2177,7 +2061,7 @@ other_files(
          with the project; `broad` lists those that land on a wider category (all components). `categories` is for rows that name none, \
          as a shared parameter file's. A file adds categories unless `replace_categories`. A conflict stops the import unless \
          `skip_conflicts`. No element's values come from the file",
-        crate::parameters::import,
+        parameters::import,
         Files::Read,
     ),
     other_files(
@@ -2185,7 +2069,7 @@ other_files(
         "Export Parameters",
         "{path, names?: [..], definitions?: [..], name?, version?} the project's parameters, those named, or the `definitions` given, to a .xlsx or .csv table or a .bimparams \
          dictionary (with its `name` and `version`). Definitions only, not values. Revit's shared parameter .txt is read, not written",
-        crate::parameters::export,
+        parameters::export,
         Files::Write,
     ),
     other_files(
@@ -2197,7 +2081,7 @@ other_files(
          gets a GUID; another GUID under a name the file has stops it unless `skip_conflicts`. `merge` takes in other files of any kind \
          `parameter_import` reads. A change counts up its `revision` and dates it `changed`. `version` is a label of the team's own. \
          Answers what the file now holds",
-        crate::parameters::dictionary,
+        parameters::dictionary,
         Files::Write,
     ),
     edit_files(
@@ -2207,7 +2091,7 @@ other_files(
         "{path} or {name, remove: true}: a dictionary's file loaded in the project, which remembers it and saves it as part of the \
          project; several can be. Nothing comes into the project until `parameter_import`. A dictionary moved is found by its GUID, and \
          takes its new path; another dictionary of a name already loaded is refused. `remove` is refused while a parameter comes from it",
-        crate::parameters::dictionary_mount,
+        parameters::dictionary_mount,
         // The dictionary's file, read when `path` names it; `remove` reads none.
         Files::Conditional,
     ),
@@ -2218,7 +2102,7 @@ other_files(
         "{from, into, overwrite?: true} parameter `from`'s values, and the schedules, filters, tags and formulas that name it, moved to \
          `into`, of the same kind; `from` goes, and files holding its GUID mean `into` from then on. Elements holding both with different \
          values stop it unless `overwrite` takes `from`'s",
-        crate::parameters::merge,
+        parameters::merge,
     ),
     edit(
         "parameter_purge",
@@ -2226,7 +2110,7 @@ other_files(
         &[],
         "{dry_run?: true} takes out the project parameters nothing uses (no value, schedule, view filter, tag or calculated field); \
          answers the names",
-        crate::parameters::purge,
+        parameters::purge,
     ),
     edit(
         "family_parameter_transfer",
@@ -2234,7 +2118,7 @@ other_files(
         &[],
         "{from, to: [families], names: [..], prefix?, suffix?, find?, replace?} a family's parameters copied to other families, with the \
          parameters their formulas read, optionally renamed. A name a family has already is skipped and listed",
-        crate::parameters::family_transfer,
+        parameters::family_transfer,
     ),
     edit(
         "family_parameter_add",
@@ -2244,7 +2128,7 @@ other_files(
          definition?: GUID}]} new parameters added to each family, all or none. A type parameter's `value` is every type's until a type \
          sets its own. `definition` ties it to a dictionary's or a project parameter's GUID, so a family's and the project's are one \
          parameter. A name a family has already is skipped and listed",
-        crate::parameters::family_add,
+        parameters::family_add,
     ),
     edit(
         "type_parameter",
@@ -2253,7 +2137,7 @@ other_files(
         "{category, type, values?: {parameter: value | null}, copy_to?: type} or {family, type, ...}: a type's values of the project's \
          type parameters (scope `type`), which every element of the type reads; null takes one away. `copy_to` gives another type of \
          the same category the values this one has. With neither, answers the values it has",
-        crate::parameters::type_parameter,
+        parameters::type_parameter,
     ),
     edit(
         "project_info",
@@ -2265,7 +2149,7 @@ other_files(
          parameters for category `project` (null takes one away), as `modify` does on its element. With nothing, answers what it holds: \
          {id (none until something is set), name, the fields, params}. Sheets' title blocks show the number, client, status and issue \
          date; IFC writes the status as the project's phase, the building's name and address, and the rest in property sets",
-        crate::project_info::project_info,
+        project_info::project_info,
     )
     .menu("Manage > Project Information"),
     edit_files(
@@ -2273,17 +2157,6 @@ other_files(
         "Load Family",
         &[],
         "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window, parameters?: [{name, kind?: length|number|\
-<<<<<<< HEAD
-         angle|yesno|material|text, instance?, value?, formula?, unit?, group?}], types?: {type: {parameter: value}}, forms?: [{plane?: xy|xz|yz, \
-         profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, \
-         void?, show?: {coarse?, medium?, fine?, plan?, front?, side?, plan_top?, plan_cut?}, types?: [type, …], outline?: [[x, y], …], subcategory?}], \
-         symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, \
-         view?: plan|front|side, show?: {coarse?, medium?, fine?}, types?: [type, …], subcategory?}], form?: {id | guid, …a \
-||||||| 445c3dcfb
-         angle|yesno|material, instance?, value?, formula?}], types?: {type: {parameter: value}}, forms?: [{plane?: xy|xz|yz, \
-         profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, \
-         void?}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?}], form?: {id | guid, …a \
-=======
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -2296,7 +2169,6 @@ other_files(
          looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right} | dot?: {centre: [x, y], radius}, visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
->>>>>>> bim-par-upstream-moved-s1b
          form's fields}, symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
@@ -2315,19 +2187,6 @@ other_files(
          opened from IFC remembers: `IFCPLATE`, `CURTAIN_PANEL`; one IFC4 lacks goes out as a proxy that names it), \
          connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
          domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
-<<<<<<< HEAD
-         voltage?, load_va?, power_factor?, classification?}], source?: {library?, version?, app?, category?, file?}, host?: \
-         level|wall|floor|ceiling|roof|face|none, subcategories?: [{name, color?: [r, g, b], material?}], cut?: {width, height}, \
-         flips?: {hand?, facing?}, materials?: {name: {color: [r, g, b], transparency?}}, like?: {new type: type}, rename?, \
-         references?: [{name, axis: x|y|z, at, is_reference?, origin?}], dimensions?: [{refs: [name, …], label?, locked?, eq?, \
-         value?, sense?, kind?}], nested?: [{family, type, at: [x, y, z], rotation?, mirrored?, params?: {name: value}, visible?, \
-         types?, show?}], catalog?: {columns, rows}, revit?: <Revit's definition, as Arqiflow's exporter writes it>, \
-         delete?: true, dry_run?, path?, keep_values?, rebuild?: true|[type, …], save?} a family of \
-         the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .json file at `path` (a \
-||||||| 445c3dcfb
-         voltage?, load_va?, power_factor?, classification?}], rename?, delete?: true, dry_run?, path?, save?} a family of \
-         the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .json file at `path` (a \
-=======
          voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
          shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
@@ -2340,9 +2199,18 @@ other_files(
          a reply's `options` has them all), rename?, delete?: true, dry_run?, path?, definition?, save?, overwrite?: no|version|version_and_values, \
          shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
          delete_nested?: [names], nested_instances?: [...], nested_instance?: {id | guid?, family, type, host?, at?: [x, y], offset?, \
-         angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs]} a family of \
+         angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs], \
+         source?: {library?, version?, app?, category?, file?}, host?: level|wall|floor|ceiling|roof|face|none, \
+         subcategories?: [{name, color?: [r, g, b], material?}], cut?: {width, height}, flips?: {hand?, facing?}, \
+         materials?: {name: {color: [r, g, b], transparency?}}, like?: {new type: type}, \
+         references?: [{name, axis: x|y|z, at, is_reference?, origin?}], catalog?: {columns, rows}, \
+         revit?: <Revit's definition, as Arqiflow's exporter writes it>, keep_values?, rebuild?: true|[type, …], \
+         and the shorthands: a parameter's unit?; a form's show?: {coarse?, medium?, fine?, plan?, front?, side?, plan_top?, plan_cut?}, \
+         types?: [type, …], outline?: [[x, y], …] and subcategory?; a symbol's view?: plan|front|side, show?, types? and subcategory?; \
+         dimensions?: [{refs: [name, …], label?, locked?, eq?, value?, sense?, kind?}] and nested?: [{family, type, at: [x, y, z], \
+         rotation?, mirrored?, params?: {name: value}, visible?, types?, show?}], each told from the family's own by what is in it} \
+         a family of \
          the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .bimf file (or the .json of earlier versions) at `path` (a \
->>>>>>> bim-par-upstream-moved-s1b
          family as `inspect` shows it, with its `name`). Without `name` it lists the project's families, each its category and \
          how many types, forms and symbols it has; with only a `name` it reads one — its definition, each of its types' \
          parameter values worked out, and `warnings` — and changes nothing: no undo step, no file. `dry_run` reads a change the \
@@ -2389,19 +2257,12 @@ other_files(
          `invalid_dimensions` is `delete` (a reload's Delete Dimension(s)); a file opened leaves it out. `solve` reads, for a \
          type, where its planes, forms' ends and sketches' lines go and each dimension's lengths, and changes nothing. Every reply carries `warnings`: what's \
          worth knowing and doesn't stop the change (a void cutting no solid, a form outside the opening or thicker than its \
-<<<<<<< HEAD
          wall, a door's or window's plan with no symbols, a door's leaf drawn shut in plan beside its swing). A form's `show` is \
          Revit's Visibility Settings, each true unless it says false: the detail levels that draw it, whether plans draw it \
          (`plan`; `plan_cut` where the cut plane passes through it), and views along its y (`front`) or x (`side`); none, \
          every one. A door's leaf, shut in its opening, takes `show: {plan: false}`, and its plan draws it open with symbols, \
          as Revit's door families do: a `line` round the panel, square to the wall from its hinge on the face it swings to, as \
-         long as the leaf and as thick, and the `arc` its free edge sweeps, both `show: {}` so every detail level draws them. Its forms are profiles drawn in its own axes (x along a component's \
-         angle, y to its left, z up from its base) and swept: `xy` up from `from` to `to`, `xz` along y, `yz` along x. With an \
-||||||| 445c3dcfb
-         wall, a door's or window's plan with no symbols). Its forms are profiles drawn in its own axes (x along a component's \
-         angle, y to its left, z up from its base) and swept: `xy` up from `from` to `to`, `xz` along y, `yz` along x. With an \
-=======
-         wall, a door's or window's plan with no symbols). `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
+         long as the leaf and as thick, and the `arc` its free edge sweeps, both `show: {}` so every detail level draws them. `definition` is a family as such a file holds it, given in place of `path` and loaded as the file would be (read strictly). On `path` or `definition`, `overwrite` chooses `no` (keep the project family), \
          `version` (replace the definition, retaining compatible values) or `version_and_values` (also use incoming values). \
          Omitted: legacy merge. Project-only types and instance overrides stay; incoming formulas replace the old ones. \
          Nested families (T6a): `nest` loads a family (a file or a definition) into this one, carried whole inside it; one it \
@@ -2435,7 +2296,6 @@ other_files(
          dimension may set instead), within `min` and `max` if given (a value past them is refused, naming them). What is drawn \
          on a pivoted line or plane, nested instances too, turns with it. Give a new plane or line a `guid` of your own to host forms on it in the same command; a plane or line a \
          form or line is drawn on can't be deleted, and the datums can't be moved, changed or deleted. With an \
->>>>>>> bim-par-upstream-moved-s1b
          `axis`, a line in that plane, the profile is turned about it instead, `from` to `to` degrees (up to 360, right-handed \
          from the axis' first point toward its second; it can't cross the axis): a pipe, a bowl, a lamp shade. A form's profile is its \
          `sketch`, as Revit's Create Extrusion draws it: lines (`start` to `end`), arcs (`turn` degrees counter-clockwise from \
@@ -2489,8 +2349,7 @@ other_files(
          reads), a parameter's `unit` and `group` (Properties and Type Properties list it under its group). `materials` adds \
          each the project has none of by that name (the project's own wins); `like` gives a type made in `types` the forms and \
          symbols of the type it was made like (Type Properties' Duplicate), and a type renamed (`rename_type`) or taken away \
-         is renamed in or taken out of the forms' and symbols' `types` (what was of it alone goes with it). A project using \
-         `types`, `show`, a symbol's `view`, `outline`, `cut` or a text parameter is written as format 22. A family from Revit \
+         is renamed in or taken out of the forms' and symbols' `types` (what was of it alone goes with it). A family from Revit \
          stays parametric: `revit` (Revit's definition; also read from a file, and a whole export package at `path` is taken: its \
          `family`, its `definition` and its `nested_families`, each loaded first, a shared one into the project and one that \
          isn't held by the family it is in, `embedded`; and its `place`, the type to place, given back; its `subcategories` may \
@@ -2518,8 +2377,7 @@ other_files(
          new version's types as they come, translates and checks them, then gives each type the project already had the \
          project's values back (its own, else its parameter's; formulas and instance parameters aside): a type they change is \
          `edited` and regenerates at them, all in one undo step, and the reply's `kept` says which values of which types. \
-         Without it a type keeps what the new version doesn't say (\"... and its parameter values\" says them all). Written as \
-         format 23",
+         Without it a type keeps what the new version doesn't say (\"... and its parameter values\" says them all)",
         family,
         Files::Conditional,
     )
@@ -2540,7 +2398,7 @@ other_files(
     other(
         "family_library",
         "Load Family: BIMCraft's Families",
-        "{name?, set?: bimcraft|arei, category?, language?: en|pt|es|…} BIMCraft's own families, which Load Family offers beside          a firm's: `bimcraft` the furniture, casework, fixtures, doors and windows a new project starts with (named in          `language`, the project's unless given), `arei` the AREI/RGIE plan symbols (`symbol_set`). Without `name` it lists them,          each its `name`, `set`, `category`, `types` (their names) and whether the project has a family of that name          (`loaded`), filtered by `set` and `category`; with `name` it replies that one's definition as a `family {path}` file          holds it (`family`, its `name` in it), to load with `family`. It only reads: no undo step, nothing in the project changes",
+        "{name?, set?: bimcraft|arei, category?, language?: en|pt|es|…} BIMCraft's own families, which Load Family offers beside a firm's: `bimcraft` the furniture, casework, fixtures, doors and windows a new project starts with (named in `language`, the project's unless given), `arei` the AREI/RGIE plan symbols (`symbol_set`). Without `name` it lists them, each its `name`, `set`, `category`, `types` (their names) and whether the project has a family of that name (`loaded`), filtered by `set` and `category`; with `name` it replies that one's definition as a `family {path}` file holds it (`family`, its `name` in it), to load with `family`. It only reads: no undo step, nothing in the project changes",
         family_library,
     ),
     edit(
@@ -2571,26 +2429,19 @@ other_files(
         "flip",
         "Flip",
         &[],
-<<<<<<< HEAD
-        "{ids: [wall | door | window,…], hand?, facing?, step?} turns walls round about their location lines, as Revit's flip arrows \
+        "{ids: [wall | stair | door | window,…], hand?, facing?, step?} turns walls round about their location lines, as Revit's flip arrows \
          do: their exterior sides go to the other side, their doors and windows stay where they are. A door or window in `ids` \
          is flipped on its own: `hand` puts its hinge on the other jamb, `facing` its swing (a window's face) to the wall's \
-         other side; with neither given, its facing flips (`facing: false` leaves it). `hand` and `facing` apply to the doors and windows listed, not to a wall's. `step: true` is Revit's Space: each door listed takes one step through its four ways          (facing, hand, facing back, hand back) from its own state, and each window as a door; not with `hand` or `facing`.          A door's or window's From Room and To Room stay as they were, as Revit's: `flip_from_to_room` swaps them",
-||||||| 445c3dcfb
-        "{ids: [wall,…]} turns walls round about their location lines, as Revit's flip arrows do: their exterior sides go to the \
-         other side, their doors and windows stay where they are",
-=======
-        "{ids: [wall | stair,…]} turns walls round about their location lines, as Revit's flip arrows do: their exterior sides go to the \
-         other side, their doors and windows stay where they are. A stair climbs the other way: from where its top was, down the \
+         other side; with neither given, its facing flips (`facing: false` leaves it). `hand` and `facing` apply to the doors and windows listed, not to a wall's. `step: true` is Revit's Space: each door listed takes one step through its four ways (facing, hand, facing back, hand back) from its own state, and each window as a door; not with `hand` or `facing`. A door's or window's From Room and To Room stay as they were, as Revit's: `flip_from_to_room` swaps them. \
+         A stair climbs the other way: from where its top was, down the \
          same runs, landings and winders, to where its foot was",
->>>>>>> bim-par-upstream-moved-s1b
         flip,
     ),
     edit(
         "flip_from_to_room",
         ui_msg!("Flip From/To Room"),
         &[],
-        "{ids: [door | window,…]} swaps the From Room and To Room of each door and window listed, as Revit's Flip From/To          Room: each is set when it is placed (a door's To Room the room it swings into, a window's the one it faces) and          keeps to its sides of the wall through `flip`, so a door flipped to swing the other way still has its rooms as          placed until this swaps them. Its swing and hand don't change; `elements` says the rooms back as `from_room` and          `to_room`, and a door's `swings_into`, the room it opens into now",
+        "{ids: [door | window,…]} swaps the From Room and To Room of each door and window listed, as Revit's Flip From/To Room: each is set when it is placed (a door's To Room the room it swings into, a window's the one it faces) and keeps to its sides of the wall through `flip`, so a door flipped to swing the other way still has its rooms as placed until this swaps them. Its swing and hand don't change; `elements` says the rooms back as `from_room` and `to_room`, and a door's `swings_into`, the room it opens into now",
         flip_from_to_room,
     ),
     edit(
@@ -2613,22 +2464,6 @@ other_files(
         "{from: id, ids: [id,…]} gives the elements in `ids` the type of `from` (and, for components, its family), as Revit's Match \
          Properties does; only elements of `from`'s category take it, the rest come back in `skipped`. Returns {modified, skipped}",
         match_properties,
-    ),
-    edit(
-        "pin",
-        ui_msg!("Pin"),
-        &["PN"],
-        "{ids: [id,…]} pins elements where they are: `move`, `rotate`, `mirror`, `align`, `delete`, `flip`, `split`, \
-         `corner`, `trim_extend`, `fillet`, `offset` with `copy` false and the detail line tools refuse them until `unpin`. \
-         A pinned element is marked `pinned` in `elements` and kept in the file. Returns {pinned: [ids]}",
-        pin,
-    ),
-    edit(
-        "unpin",
-        ui_msg!("Unpin"),
-        &["UP"],
-        "{ids: [id,…]} unpins elements that `pin` pinned, so they can be moved, drawn or deleted again; returns {unpinned: [ids]}",
-        unpin,
     ),
     edit(
         "align",
@@ -2688,14 +2523,13 @@ other_files(
     other(
         "wall_chain",
         ui_msg!("Wall Chain"),
-        "{id} reads the walls that meet end to end with wall `id`, as Revit's Tab over a wall chains them, and changes nothing:          walls on one level whose ends meet, and the walls those meet in turn (a room's four walls, a run round a curve); a wall          that refuses joins (`join` false) stands alone. Returns {id, ids, count}: `ids` the chain in id order, `id` among them;          give `ids` to `move`, `copy`, `delete` or `modify` to work the whole run",
+        "{id} reads the walls that meet end to end with wall `id`, as Revit's Tab over a wall chains them, and changes nothing: walls on one level whose ends meet, and the walls those meet in turn (a room's four walls, a run round a curve); a wall that refuses joins (`join` false) stands alone. Returns {id, ids, count}: `ids` the chain in id order, `id` among them; give `ids` to `move`, `copy`, `delete` or `modify` to work the whole run",
         wall_chain,
     ),
     edit(
         "move",
         ui_msg!("Move"),
         &["MV"],
-<<<<<<< HEAD
         "{ids: [id,…], by: [dx, dy], end?: start|end, joined?: false, node?: [x, y], disjoin?: true} moves elements in plan; \
          walls joined to a moved wall \
          stretch to stay joined, and doors and windows slide along their walls. With `disjoin` (the Move tool's Disjoin) the \
@@ -2703,21 +2537,13 @@ other_files(
          they land. With `end`, only that end of one wall, one run or one grid \
          moves, and the walls joined there follow it; with `joined: false` a wall's end moves alone, as Revit's Drag Wall End \
          does: what was joined there stays and leaves the join. With `node`, the ends at that point of every wall in `ids` move \
-         together, and the walls not in `ids` stay. A pinned element is not moved (Revit's \"Can't move pinned element.\"): `unpin` it first",
-||||||| 445c3dcfb
-        "{ids: [id,…], by: [dx, dy], end?: start|end} moves elements in plan; walls joined to a moved wall stretch to stay \
-         joined, and doors and windows slide along their walls. With `end`, only that end of one wall or one run moves",
-=======
-        "{ids: [id,…], by: [dx, dy], end?: start|end} moves elements in plan; walls joined to a moved wall stretch to stay \
-         joined, and doors and windows slide along their walls. With `end`, only that end of one wall or one run moves. One \
+         together, and the walls not in `ids` stay. A pinned element is not moved (Revit's \"Can't move pinned element.\"): `unpin` it first. One \
          section or elevation takes `end` as the part its grips in plan move: `line` (the line it starts at, the way it \
          looks), `start` or `end` (an end along the line, while it is cropped), `far` (its far clip, changing `depth`) and, \
          an elevation, `mark` (its mark alone, anywhere: past its reference it turns round and its line comes over)",
->>>>>>> bim-par-upstream-moved-s1b
         move_elements,
     ),
     edit(
-<<<<<<< HEAD
         "pin",
         ui_msg!("Pin"),
         &["PN"],
@@ -2736,28 +2562,28 @@ other_files(
         "curtain_grid",
         "Curtain Grid",
         &[],
-        "{wall, vertical, at} | {wall, point: [x, y]} | {wall, z} | {wall, lines: [{vertical, at} | {point} | {z}, …]} adds grid lines to          curtain wall `wall` by hand, as Revit's Curtain Grid tool: `vertical: true`, a line that stands `at` mm along the wall's          location line from its start; `vertical: false`, one that lies `at` mm over the wall's base. Or by place: `point`          [x, y] in plan puts a standing line through the nearest place on the wall, `z` (an elevation in the model, mm) a lying          one at that height; `lines` adds several at once. Each line crosses the whole wall and every panel it passes is split in          two (Revit's All Segments; One Segment and All Except Picked are not built yet: remove the segments not wanted with          `add_remove_segments`). A line outside the wall, or within 1 mm of a line already there, is refused. Returns {ids: the          new lines (elements of category `curtaingrid`), wall, panels: the wall's panels now}. A line made here is moved with          `modify {id, at}` (a standing one with `move` too: it slides along its wall) and taken away with `delete`, its panels          joining again. The lines a curtain wall type lays out (its Vertical Grid and Horizontal Grid) are not elements yet:          change them through the type (`type`, `curtain`) or the wall's own Number, Justification and Offset (`modify`, `curtain`)",
+        "{wall, vertical, at} | {wall, point: [x, y]} | {wall, z} | {wall, lines: [{vertical, at} | {point} | {z}, …]} adds grid lines to curtain wall `wall` by hand, as Revit's Curtain Grid tool: `vertical: true`, a line that stands `at` mm along the wall's location line from its start; `vertical: false`, one that lies `at` mm over the wall's base. Or by place: `point` [x, y] in plan puts a standing line through the nearest place on the wall, `z` (an elevation in the model, mm) a lying one at that height; `lines` adds several at once. Each line crosses the whole wall and every panel it passes is split in two (Revit's All Segments; One Segment and All Except Picked are not built yet: remove the segments not wanted with `add_remove_segments`). A line outside the wall, or within 1 mm of a line already there, is refused. Returns {ids: the new lines (elements of category `curtaingrid`), wall, panels: the wall's panels now}. A line made here is moved with `modify {id, at}` (a standing one with `move` too: it slides along its wall) and taken away with `delete`, its panels joining again. The lines a curtain wall type lays out (its Vertical Grid and Horizontal Grid) are not elements yet: change them through the type (`type`, `curtain`) or the wall's own Number, Justification and Offset (`modify`, `curtain`)",
         curtain::curtain_grid,
     ),
     edit(
         "add_remove_segments",
         "Add/Remove Segments",
         &[],
-        "{wall, at: [s, z] | point: [x, y], z?, vertical?, remove?: true, segments?: [[s, z], …]} removes a segment of a curtain          wall's grid line so the panels either side of it become one, or puts it back, as Revit's Add/Remove Segments. A segment          is the part of a grid line between two lines that cross it, named by a place near it: `at` [s, z] (mm along the wall          from its start, mm over its base; the middle of the edge between the two panels is the surest), or `point` [x, y] in          plan with `z` (an elevation in the model; the wall's base when not given). The line nearest the place is taken,          standing or lying; `vertical` says which when both are as near. `remove: false` puts a removed segment back. `segments`          names several, changed together. A border's segment is refused, and so is a change that would leave a panel that is          not a rectangle (an L, or a segment left standing inside a panel): the error lists the places to give together in          `segments`. A mullion on a removed segment goes with it. The joined panel is the lower left one of the two, with its          type. Returns {wall, removed | restored: [[s, z], …], panels: the wall's panels now}",
+        "{wall, at: [s, z] | point: [x, y], z?, vertical?, remove?: true, segments?: [[s, z], …]} removes a segment of a curtain wall's grid line so the panels either side of it become one, or puts it back, as Revit's Add/Remove Segments. A segment is the part of a grid line between two lines that cross it, named by a place near it: `at` [s, z] (mm along the wall from its start, mm over its base; the middle of the edge between the two panels is the surest), or `point` [x, y] in plan with `z` (an elevation in the model; the wall's base when not given). The line nearest the place is taken, standing or lying; `vertical` says which when both are as near. `remove: false` puts a removed segment back. `segments` names several, changed together. A border's segment is refused, and so is a change that would leave a panel that is not a rectangle (an L, or a segment left standing inside a panel): the error lists the places to give together in `segments`. A mullion on a removed segment goes with it. The joined panel is the lower left one of the two, with its type. Returns {wall, removed | restored: [[s, z], …], panels: the wall's panels now}",
         curtain::add_remove_segments,
     ),
     edit(
         "mullion",
         "Mullion",
         &[],
-        "{wall, type?, on?: grid_line | segment | all, at: [s, z] | point: [x, y], z?, vertical?} puts mullions on a curtain          wall's grid lines, as Revit's Mullion tool: `on: grid_line` (the default; Revit's Grid Line) on every segment of the          line nearest the place, `segment` (Grid Line Segment) on the one segment there, `all` (All Grid Lines; no place          needed) on every segment of every line, the wall's four borders too. The place is `at` [s, z] (mm along the wall from          its start, mm over its base) or `point` [x, y] in plan with `z` (an elevation; the wall's base when not given);          `vertical` says whether the line meant stands or lies when both are as near. `type` is one of the project's mullion          types (`type`, category `mullion`; the default is `50 x 150mm`, made with the other starter types when the project          has none). A segment that has a mullion keeps it, and a removed segment gets none. A mullion put on here is not          pinned: it keeps its type whatever the wall's type says, changes type with `modify {id, type}` and goes with          `delete`. Returns {ids: the mullions put on, skipped: segments that had one, wall, type}",
+        "{wall, type?, on?: grid_line | segment | all, at: [s, z] | point: [x, y], z?, vertical?} puts mullions on a curtain wall's grid lines, as Revit's Mullion tool: `on: grid_line` (the default; Revit's Grid Line) on every segment of the line nearest the place, `segment` (Grid Line Segment) on the one segment there, `all` (All Grid Lines; no place needed) on every segment of every line, the wall's four borders too. The place is `at` [s, z] (mm along the wall from its start, mm over its base) or `point` [x, y] in plan with `z` (an elevation; the wall's base when not given); `vertical` says whether the line meant stands or lies when both are as near. `type` is one of the project's mullion types (`type`, category `mullion`; the default is `50 x 150mm`, made with the other starter types when the project has none). A segment that has a mullion keeps it, and a removed segment gets none. A mullion put on here is not pinned: it keeps its type whatever the wall's type says, changes type with `modify {id, type}` and goes with `delete`. Returns {ids: the mullions put on, skipped: segments that had one, wall, type}",
         curtain::mullion,
     ),
     edit(
         "curtain_door",
         "Curtain Wall Door",
         &[],
-        "{panel, type?, family?, flip_facing?, flip_hand?, mark?} | {wall, at: [s, z] | point: [x, y], z?, …} swaps a panel of a          curtain wall for a door, a storefront's entrance: what Revit does when a panel is unpinned and a door picked in the          Type Selector, in one step (the panel may be pinned). `panel` is the panel's id (`elements` with category          `curtainpanel`); or name its cell by a place inside it: `wall` with `at` [s, z] (mm along the wall from its start, mm          over its base) or `point` [x, y] in plan with `z` (an elevation; the wall's base when not given). The door is an          ordinary door (category `door`: schedules, tags, From/To Room, `flip`, IFC's IfcDoor) of `type`, one of the project's          door types (the default one when not given), or of a door `family` and its `type`; but it fills its cell: its width          and height are the cell's, whatever its type says (a family's door keeps its own size, at the middle of the cell's          bottom), and it goes where its cell goes when the grid changes. So it is not moved along the wall: move a grid line,          or delete it and swap another panel. The mullions round the cell stay (delete the one under it with `delete` for a          threshold-free entrance). `delete` the door and the cell has its panel again; a door whose cell is removed goes to          the cell that holds its place, and goes with the grid when the wall is given a basic type. A window in a curtain          wall is not built yet. Returns {id, wall, panel_key, offset, sill, width, height, mark}",
+        "{panel, type?, family?, flip_facing?, flip_hand?, mark?} | {wall, at: [s, z] | point: [x, y], z?, …} swaps a panel of a curtain wall for a door, a storefront's entrance: what Revit does when a panel is unpinned and a door picked in the Type Selector, in one step (the panel may be pinned). `panel` is the panel's id (`elements` with category `curtainpanel`); or name its cell by a place inside it: `wall` with `at` [s, z] (mm along the wall from its start, mm over its base) or `point` [x, y] in plan with `z` (an elevation; the wall's base when not given). The door is an ordinary door (category `door`: schedules, tags, From/To Room, `flip`, IFC's IfcDoor) of `type`, one of the project's door types (the default one when not given), or of a door `family` and its `type`; but it fills its cell: its width and height are the cell's, whatever its type says (a family's door keeps its own size, at the middle of the cell's bottom), and it goes where its cell goes when the grid changes. So it is not moved along the wall: move a grid line, or delete it and swap another panel. The mullions round the cell stay (delete the one under it with `delete` for a threshold-free entrance). `delete` the door and the cell has its panel again; a door whose cell is removed goes to the cell that holds its place, and goes with the grid when the wall is given a basic type. A window in a curtain wall is not built yet. Returns {id, wall, panel_key, offset, sill, width, height, mark}",
         curtain::curtain_door,
     ),
     edit(
@@ -2790,8 +2616,6 @@ other_files(
         pin::unpin,
     ),
     edit(
-||||||| 445c3dcfb
-=======
         "wall_length",
         ui_msg!("Wall Length"),
         &[],
@@ -2801,7 +2625,6 @@ other_files(
         wall_length,
     ),
     edit(
->>>>>>> bim-par-upstream-moved-s1b
         "copy",
         msg!("Copy"),
         &["CO"],
@@ -2842,7 +2665,7 @@ other_files(
          let go, a room with no walls round it up there is unbounded); `left_out` says what was not pasted and why (an \
          annotation belongs to its view; a stair, a ramp, a CAD import, a site element or a room separation line where no \
          level stands at the height it would move to, as they have no offset to be raised by; a door or window that falls \
-         on no wall). `views` (by name, id, GUID or a sheet's number) is Revit's Aligned to Selected Views: the annotation copied (dimensions,          tags, notes, detail lines, filled regions, detail groups, spot elevations) is put at the same place in each view given          that is of the kind it was copied in (a plan for a plan, a section for a section parallel to it, a sheet for a sheet); a dimension or          tag goes only into plans of its own level; a model element among them goes to the level of each plan given, as `levels`          does (not to its own level: `left_out` says so), and is left out of any other kind of view; with no annotation among what \n         is pasted it is refused, as Revit offers Selected Views only for view-specific elements: paste model elements to `levels`. \n         `views` goes with no other way to place, only `by`.          Returns {ids, pasted: [{level?, view?, name?, ids}], notes, left_out}",
+         on no wall). `views` (by name, id, GUID or a sheet's number) is Revit's Aligned to Selected Views: the annotation copied (dimensions, tags, notes, detail lines, filled regions, detail groups, spot elevations) is put at the same place in each view given that is of the kind it was copied in (a plan for a plan, a section for a section parallel to it, a sheet for a sheet); a dimension or tag goes only into plans of its own level; a model element among them goes to the level of each plan given, as `levels` does (not to its own level: `left_out` says so), and is left out of any other kind of view; with no annotation among what is pasted it is refused, as Revit offers Selected Views only for view-specific elements: paste model elements to `levels`. `views` goes with no other way to place, only `by`. Returns {ids, pasted: [{level?, view?, name?, ids}], notes, left_out}",
         clipboard::paste,
     ),
     edit(
@@ -2956,22 +2779,14 @@ other_files(
         "delete",
         "Delete",
         &["DE"],
-<<<<<<< HEAD
-        "{ids: [id,…]} a pinned element is refused (\"Pinned objects were not deleted. To delete them, unpin them before using \
+        "{ids: [id,…], keep_finishes?} a pinned element is refused (\"Pinned objects were not deleted. To delete them, unpin them before using \
          Delete.\"; the error names them): `unpin` it or leave it out. Deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
          spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted. A curtain wall takes its \
          panels, mullions and grid lines (all in `deleted`). A mullion deleted stays gone from its wall (`mullion` puts one back); \
          one its wall's type placed is pinned, so `unpin` it first. A curtain panel is not deleted, as in Revit: change its type \
          to an empty one, or join it to its neighbour with `add_remove_segments`. A curtain grid line drawn by hand goes, and \
-         the panels either side join",
-||||||| 445c3dcfb
-        "{ids: [id,…]} deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
-         spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted",
-=======
-        "{ids: [id,…], keep_finishes?} deleting a wall deletes its doors and windows, deleting those their tags; a view takes its notes and \
-         spot elevations, and what a spot elevation reads takes it; dimensions lose what's deleted. A room takes the floor and \
+         the panels either side join. A room takes the floor and \
          the ceiling connected to it (see `room_finish`), unless `keep_finishes`: then they stay, as ordinary ones",
->>>>>>> bim-par-upstream-moved-s1b
         delete,
     ),
     edit(
@@ -3228,20 +3043,12 @@ other_files(
          (`projection`) and where a view cuts it (`cut`), in every plan and section; a view's Visibility/Graphics overrides \
          them. A category given keeps the pen it isn't given. The rest of an element's lines keep their own: a compound \
          wall's layers, a door's jambs, a stair's walk line. `reset` goes back to what a project starts with (cut pen 10 and \
-<<<<<<< HEAD
          seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). `subcategories` sets what a family's \
          subcategory (the rows under their category, as `door/Frame/Mullion`) draws in: its line weights (1 to 16; null, its \
          category's), colour, line pattern (one of the project's) and material (one of the project's); each it isn't given \
          stays, null takes it back to none, and `reset` leaves them. Without any, it says each model category's, `own` \
-         whether the project has set it apart, and `subcategories`, each with its own settings (none where it has none)",
-||||||| 445c3dcfb
-         seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
-         category's, `own` whether the project has set it apart",
-=======
-         seen pen 4; a door's and a window's cut 6, a railing seen 6, a mass 4 both). Without either, it says each model \
-         category's, `own` whether the project has set it apart. A door's and a window's subcategory `dooropening` and \
+         whether the project has set it apart, and `subcategories`, each with its own settings (none where it has none). A door's and a window's subcategory `dooropening` and \
          `windowopening` (the swing, the opening lines) are rows too, drawing in their category's pens until given their own",
->>>>>>> bim-par-upstream-moved-s1b
         object_styles,
     )
     .menu("Manage > Object Styles"),
@@ -3277,7 +3084,8 @@ other_files(
          from the map's east (`rotation`, degrees counterclockwise: true north east of project north) and a distance on the map \
          over the same in the project (`scale`, 1 as it starts; in plan only, heights stay true). It is the active site: \
          `location` names it and keeps others, and says it at the Survey Point. Any field makes one; what isn't given keeps its \
-         value. `clear` takes it away. With nothing, it says it (null for none). A projected EPSG code this version knows is the \
+         value. `clear` takes away the map system and what is known of it, and leaves the numbers, which are the shared \
+         coordinates (`coordinates {reset}` clears those). With nothing, it says it (null for none). A projected EPSG code this version knows is the \
          site's map system: it names itself as the description, and WGS84 (`convert_coordinates`, `location`'s `latitude` and \
          `longitude`) and a map unit other than the metre go through it. `search` (with `limit`, 20 by default) finds systems \
          whose code it is or whose name has all its words (`found`), and the countries and cities it names (`places`: \
@@ -3421,10 +3229,15 @@ other_files(
          without being wrong, each with a `rule`, a `severity`, a `message` saying what to change, and the `elements` \
          it is about (ids, and `guids`). Rules: `openings_overlap` (doors or windows that overlap in a wall), \
          `opening_past_wall` (wider than the wall's run or past its end), `opening_outside_height` (a sill under the \
-         wall's base or at or over its top), `walls_overlap`, `identical_instances` (the same element twice in one \
+         wall's base or at or over its top), `stair_top_under_foot` (a stair by its runs whose top is at or under its \
+         foot), `walls_overlap`, `identical_instances` (the same element twice in one \
          place), `wall_off_axis` (a wall or grid less than a degree off an axis), `room_not_enclosed`, \
          `room_redundant`, `device_no_connector`, `duplicate_type_mark` (types of one category sharing a Type Mark; its \
-         `elements` are empty, the types' library GUIDs are its `guids`). The project is never refused for these: every command that makes \
+         `elements` are empty, the types' library GUIDs are its `guids`), `property_line_crosses` (a property line whose \
+         boundary crosses itself or lies along itself), `family_fault` (a family with a fault that a change to it would be \
+         refused for; its `elements` are empty, the family's library GUID is its `guids`), `component_off_face` (a component \
+         its host's face no longer reaches), `circuit_no_devices` (a circuit with none, a spare: a note), `circuit_over_wire` \
+         (a circuit's breaker rated over what its hot wire carries). The project is never refused for these: every command that makes \
          one returns it in its result as `new_warnings`. Filter by `rule`, `severity` or an `element` (id or GUID) it \
          is about.",
         review_warnings,
@@ -4015,25 +3828,312 @@ other_files(
     other(
         "elements",
         ui_msg!("Elements"),
-<<<<<<< HEAD
-        "{category?, level?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
-         never changed), fields and derived values (length, height, area_m2…); what an element points at (its level, host, \
-         view…) it holds by GUID. A door or window has `from_room` and `to_room`, as Revit's From Room and To Room: the room          on each side of its wall ({id, guid, number, name}; null outside every room, or a room not in the project's last          phase), on the sides its `to_room_side` (left or right of its wall, start to end) says. They are set as it is          placed (a door's To Room the room it swings into; a window's the one it faces, its exterior, as Revit's, so a window          faced out has its room as `from_room`) and keep to their sides through `flip`, as Revit's; `flip_from_to_room`          swaps them. A door also has `swings_into` (the room it opens into now, whatever its From and To Room say), `swing`          (left or right: the side of its wall, looking from the wall's start to its end, it swings to), `hinge` ([x, y]: its          hinged jamb on the face it swings to, as plans draw it; a double door's toward the wall's start, a sliding or          folding one's the jamb it slides or folds toward) and, of a project's own type, its leaf's `thickness`. Check          these after placing a door with `flip_facing` and `flip_hand`. Wherever a command takes an element, its id or its          GUID will do",
-||||||| 445c3dcfb
-        "{category?, level?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
-         never changed), fields and derived values (length, height, area_m2…); what an element points at (its level, host, \
-         view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do",
-=======
         "{category?, level?, field?, value?, limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
-         view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
+         view…) it holds by GUID. A door or window has `from_room` and `to_room`, as Revit's From Room and To Room: the room on each side of its wall ({id, guid, number, name}; null outside every room, or a room not in the project's last phase), on the sides its `to_room_side` (left or right of its wall, start to end) says. They are set as it is placed (a door's To Room the room it swings into; a window's the one it faces, its exterior, as Revit's, so a window faced out has its room as `from_room`) and keep to their sides through `flip`, as Revit's; `flip_from_to_room` swaps them. A door also has `swings_into` (the room it opens into now, whatever its From and To Room say), `swing` (left or right: the side of its wall, looking from the wall's start to its end, it swings to), `hinge` ([x, y]: its hinged jamb on the face it swings to, as plans draw it; a double door's toward the wall's start, a sliding or folding one's the jamb it slides or folds toward) and, of a project's own type, its leaf's `thickness`. Check these after placing a door with `flip_facing` and `flip_hand`. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
          schedule has (`Type`, `Mark`, a project parameter), and `value` what it holds: text in any case, a number (mm, m² for \
          an area), yes or no, or `\"\"` for text holding none; without `value`, those holding one (a yes or no reads no when unset)",
->>>>>>> bim-par-upstream-moved-s1b
         elements,
     ),
 ];
+
+#[cfg(test)]
+mod command_list_tests {
+    use serde_json::json;
+
+    use super::ALL;
+    use crate::engine::Session;
+
+    #[test]
+    fn every_command_listed_is_answered() {
+        for c in ALL {
+            // The two samples are many storeys when none are said; one says as much here.
+            let params = if matches!(c.id, "tower" | "highrise") { json!({"storeys": 1}) } else { json!({}) };
+            let answer = Session::new().execute(c.id, &params);
+            assert!(!answer.as_ref().is_err_and(|e| e.starts_with("unknown command")), "{}: {answer:?}", c.id);
+        }
+    }
+
+    #[test]
+    fn the_commands_are_these() {
+        const NAMES: [&str; 270] = [
+            "adaptive_capture",
+            "adaptive_evaluate",
+            "adaptive_move",
+            "adaptive_place",
+            "add_point",
+            "add_remove_segments",
+            "add_split_line",
+            "align",
+            "arrange",
+            "array",
+            "autosave",
+            "base_point",
+            "bath_volumes",
+            "beam",
+            "building_code",
+            "building_code_export",
+            "building_code_import",
+            "building_demand",
+            "cable_tray",
+            "cabling",
+            "cad_layers",
+            "cad_outlines",
+            "cad_query",
+            "cad_read",
+            "camera",
+            "car_park",
+            "car_park_run",
+            "ceiling",
+            "circuit",
+            "column",
+            "compare_crosscheck",
+            "component",
+            "conduit",
+            "conduit_fill",
+            "convert_coordinates",
+            "convert_spline",
+            "coordinates",
+            "copy",
+            "copy_to_clipboard",
+            "corner",
+            "create_group",
+            "crop",
+            "curtain_door",
+            "curtain_grid",
+            "delete",
+            "delete_type",
+            "demand",
+            "demand_factors",
+            "detail",
+            "detail_group",
+            "detail_line",
+            "dictionary",
+            "dictionary_mount",
+            "dimension",
+            "dimension_3d",
+            "dimension_constraint",
+            "dimension_segment",
+            "dimension_text",
+            "dimension_text_move",
+            "dimension_type",
+            "dimension_value",
+            "distribution_system",
+            "door",
+            "dormer",
+            "down_conductor",
+            "dps_check",
+            "dr_check",
+            "drain_size",
+            "duct",
+            "duplicate_view",
+            "edit_boundary",
+            "edit_shape",
+            "edit_work_plane",
+            "elements",
+            "elevation",
+            "excavate",
+            "explode",
+            "export",
+            "export_crosscheck",
+            "export_fill_patterns",
+            "export_formats",
+            "falls",
+            "family",
+            "family_library",
+            "family_parameter_add",
+            "family_parameter_transfer",
+            "favorite",
+            "fill_pattern",
+            "filled_region",
+            "filled_region_type",
+            "fillet",
+            "filter",
+            "filter_selection",
+            "flip",
+            "flip_from_to_room",
+            "floor",
+            "floor_by_face",
+            "footing",
+            "georeference",
+            "graded_region",
+            "graphic_display_options",
+            "graphics",
+            "grid",
+            "ground_conductor",
+            "group_type",
+            "highrise",
+            "hydrant_size",
+            "ids_of",
+            "import_cad",
+            "import_fill_patterns",
+            "import_image",
+            "import_mesh",
+            "import_pdf",
+            "insert",
+            "inspect",
+            "join_polyline",
+            "language",
+            "level",
+            "library",
+            "line_pattern",
+            "line_style",
+            "line_weights",
+            "linework",
+            "link",
+            "load_points",
+            "location",
+            "make_fill_pattern",
+            "manage_images",
+            "mass",
+            "mass_floors",
+            "match_properties",
+            "material",
+            "measure",
+            "mirror",
+            "modify",
+            "move",
+            "mullion",
+            "network",
+            "new",
+            "object_styles",
+            "offset",
+            "open",
+            "option",
+            "paint",
+            "panel",
+            "panel_schedule",
+            "parameter",
+            "parameter_batch",
+            "parameter_export",
+            "parameter_import",
+            "parameter_list",
+            "parameter_merge",
+            "parameter_purge",
+            "parking_component",
+            "paste",
+            "pdf_pages",
+            "perspective",
+            "phase",
+            "phase_filter",
+            "pin",
+            "pipe",
+            "place",
+            "planting",
+            "point_cloud",
+            "print_set",
+            "project_info",
+            "property_line",
+            "property_line_edit",
+            "property_line_table",
+            "publish",
+            "publish_set",
+            "purge",
+            "railing",
+            "ramp",
+            "rebar",
+            "recover",
+            "redo",
+            "reference_plane",
+            "reinforce",
+            "reinforcement_preset",
+            "reload",
+            "reload_cad",
+            "remove_excavation",
+            "remove_point",
+            "rename_type",
+            "render",
+            "repeating_detail",
+            "reservoir_size",
+            "reset_shape",
+            "road",
+            "roof",
+            "roof_by_face",
+            "room",
+            "room_area",
+            "room_finish",
+            "room_separator",
+            "rotate",
+            "rotate_project_north",
+            "save",
+            "scale",
+            "scale_elements",
+            "schedule",
+            "section",
+            "section_box",
+            "select_by_id",
+            "shaft",
+            "shared_parameters",
+            "sheet",
+            "show_mass",
+            "site",
+            "site_component",
+            "site_edit",
+            "site_figures",
+            "site_kinds",
+            "sketch",
+            "specify_coordinates",
+            "split",
+            "spot",
+            "spot_coordinate",
+            "spot_coordinate_type",
+            "spot_slope",
+            "stair",
+            "stair_check",
+            "stair_display",
+            "stair_opening",
+            "stair_sketch",
+            "stair_solve",
+            "stair_storeys",
+            "standard",
+            "storm_size",
+            "strip_footing",
+            "structural_column",
+            "sub_division",
+            "symbol_set",
+            "tag",
+            "template",
+            "temporary_dimension_settings",
+            "temporary_dimensions",
+            "text",
+            "text_type",
+            "timber_framing",
+            "title_block",
+            "title_values",
+            "toposolid",
+            "tower",
+            "trim_extend",
+            "type",
+            "type_parameter",
+            "undo",
+            "ungroup",
+            "units",
+            "unpin",
+            "update_by_face",
+            "vent_size",
+            "vertex",
+            "view_orientation",
+            "visual_style",
+            "voltage",
+            "wall",
+            "wall_by_face",
+            "wall_chain",
+            "wall_join",
+            "wall_length",
+            "wall_opening",
+            "warnings",
+            "water_size",
+            "window",
+            "wire",
+            "wire_type",
+            "work_plane",
+        ];
+        let mut listed: Vec<&str> = ALL.iter().map(|c| c.id).collect();
+        listed.sort_unstable();
+        assert_eq!(listed, NAMES);
+    }
+}
 
 // ---------- parameters ----------
 
@@ -4364,763 +4464,12 @@ fn next_grid_name(m: &Model) -> String {
     }
 }
 
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// An element as agents read it: its fields (what it points at by GUID) plus its `id`, its `guid` and derived values.
-pub fn element_json(m: &Model, id: Id) -> Value {
-    element_json_with(m, id, &crate::rooms::Rooms::new(m))
-}
-
-/// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
-pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let Some(e) = m.elements.get(id) else { return Value::Null };
-    let mut extra = Map::new();
-    extra.insert("id".into(), json!(id));
-    extra.insert("guid".into(), json!(m.guid(id)));
-    // Room Bounding, which a file leaves out while it is on.
-    if let Element::Wall(Wall { room_bounding, .. })
-    | Element::Column(Column { room_bounding, .. })
-    | Element::StructuralColumn(Column { room_bounding, .. }) = e
-    {
-        extra.insert("room_bounding".into(), json!(room_bounding));
-    }
-    // Its type's and its family's GUIDs, beside their names.
-    e.clone().lib_refs_mut(&mut |kind, name| {
-        let key = match kind {
-            LibKind::Type(_) => "type_guid",
-            LibKind::Family => "family_guid",
-            _ => return,
-        };
-        if let Some(g) = m.library.guid(kind, name) {
-            extra.insert(key.into(), json!(g));
-        }
-    });
-    // The room a component stands in, as Revit's Room parameter: by GUID, with its number and name for schedules and tags.
-    if let Element::Component(c) = e
-        && let Some(id) = rooms.room_at(c.level, c.at)
-        && let Some(Element::Room(r)) = m.elements.get(id)
-    {
-        extra.insert("room".into(), json!(m.guid(id)));
-        extra.insert("room_number".into(), json!(r.number));
-        extra.insert("room_name".into(), json!(r.name));
-    }
-    match e {
-        Element::CadImport(ci) => {
-            if let Some(cad) = m.cads.get(&ci.cad) {
-                extra.insert("source".into(), json!(cad.source()));
-                extra.insert("entities".into(), json!(cad.dxf().entities.len()));
-                extra.insert("layers".into(), json!(cad.dxf().layers.len()));
-                extra.insert("unit".into(), json!(cad.dxf().unit));
-                if let Some(path) = cad.path() {
-                    extra.insert("linked".into(), json!(path));
-                }
-            }
-            if let Some(b) = m.cad_box(id) {
-                extra.insert("extents".into(), json!(b));
-            }
-        }
-        Element::RoomSeparator(rs) => {
-            extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
-        }
-        Element::Rebar(rb) => {
-            let length = rebar::length(&rb.path);
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("weight_kg".into(), json!((rebar::weight_kg(rb.diameter, length) * 1000.0).round() / 1000.0));
-        }
-        Element::PointCloud(pc) => {
-            if let Some(cloud) = m.clouds.get(&pc.cloud) {
-                extra.insert("points".into(), json!(cloud.len()));
-                extra.insert("source".into(), json!(cloud.source()));
-                if !cloud.stations().is_empty() {
-                    extra.insert("stations".into(), json!(cloud.stations()));
-                }
-            }
-        }
-        Element::Wall(w) => {
-            let axis = Axis::of(w);
-            extra.insert("length".into(), json!(hundredth(axis.length() * 1e4) / 1e4));
-            extra.insert("height".into(), json!(hundredth(m.top_z(w) - m.base_z(w))));
-            extra.insert("thickness".into(), json!(m.thickness(w)));
-            if let Some(r) = axis.radius() {
-                extra.insert("radius".into(), json!(hundredth(r)));
-            }
-        }
-        Element::Door(o) | Element::Window(o) => {
-            if let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("height".into(), json!(t.height));
-                if let Some(op) = t.operation {
-                    extra.insert("operation".into(), json!(op.name()));
-                }
-                extra.insert("level".into(), json!(w.level));
-                extra.insert("at".into(), json!(m.anchor(id)));
-                // Of a family: every parameter's value, worked out.
-                if let Some(v) = o
-                    .family
-                    .as_ref()
-                    .and_then(|n| m.families.get(n))
-                    .and_then(|f| f.values_in(&o.type_name, &o.params, m.thickness(w)).ok())
-                {
-                    extra.insert("values".into(), values_json(v));
-                }
-            }
-        }
-        Element::Dimension(d) => {
-            extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
-            extra.insert("labels".into(), json!(m.dimension_labels(d)));
-        }
-        // Every parameter's value, worked out, and how high it reaches over its base.
-        Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
-                extra.insert("values".into(), values_json(v));
-            }
-            // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
-            // stands: none for a family with none.
-            let cs = m.component_connectors(cp);
-            if !cs.is_empty() {
-                extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
-            }
-            let base = m.elevation(cp.level) + cp.offset;
-            let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
-            extra.insert("height".into(), json!(hundredth(top - base)));
-        }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
-            let (bottom, top) = m.span(col.level, col.base_offset, col.top_level, col.height);
-            extra.insert("height".into(), json!(top - bottom));
-            if let Some(t) = m.column_type(e) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-            }
-        }
-        // Its section, how long it runs along its axis, and the heights of its centre line's ends.
-        crate::model::run_arm!(_) => {
-            if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                extra.insert("length".into(), json!(hundredth(g.length())));
-                extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
-            }
-        }
-        Element::Stair(st) => {
-            let (n, each, length) = m.flight(st);
-            let (bottom, top) = m.span(st.level, 0.0, st.top_level, st.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("risers".into(), json!(n));
-            extra.insert("riser_height".into(), json!(hundredth(each)));
-            extra.insert("length".into(), json!(length));
-            runs(&mut extra, &stairs::stair(m, st));
-        }
-        Element::Ramp(r) => {
-            let (bottom, top) = m.span(r.level, 0.0, r.top_level, r.height);
-            let l = stairs::ramp(m, r);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("length".into(), json!(hundredth(l.runs.iter().map(|r| r.length).sum())));
-            runs(&mut extra, &l);
-        }
-        Element::Railing(rl) => {
-            let path: Vec<P2> = stairs::railing(m, rl).into_iter().map(|(p, _)| micron(p)).collect();
-            extra.insert("path".into(), json!(path));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| t.height)));
-        }
-        Element::Roof(r) => {
-            let faces = m.roof_faces(r).unwrap_or_default();
-            let ridge = faces
-                .iter()
-                .flat_map(|(loops, p)| loops.iter().flatten().map(|q| p.at(*q)))
-                .fold(m.elevation(r.level) + r.offset, f64::max);
-            let outline = m.roof_outline(r);
-            let courtyards: f64 = r.courtyards.iter().map(|c| geom::area(c).abs()).sum();
-            extra.insert("ridge".into(), json!(hundredth(ridge)));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&outline).abs() - courtyards)));
-            extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
-        }
-        Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("paper".into(), json!(paper(&sh.size)));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some(tb) = m.title_blocks.get(&sh.title_block) {
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
-            }
-            let on: Vec<Id> =
-                m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
-            extra.insert("viewports".into(), json!(on));
-        }
-        Element::Viewport(v) => {
-            extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
-        }
-        Element::Section(v) | Element::Elevation(v) => {
-            let l = v.looking();
-            extra.insert("length".into(), json!(v.start.dist(v.end)));
-            // `+ 0.0`: no `-0`.
-            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-        }
-        Element::Tag(t) => {
-            extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
-        }
-        // Areas less the openings and shafts through them.
-        Element::Floor(f) => {
-            let left: f64 = m.floor_slabs(f).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
-            // What it holds, less its openings and the shafts through it: under a variable layer, less where its top falls.
-            extra.insert("volume_m3".into(), json!((m.floor_volume(f) / 1e6).round() / 1e3));
-            // How high its top is, at its lowest and its highest, its shape's points too.
-            extra.insert("top".into(), top_range(m, f));
-            // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
-            extra.insert("pattern_origin".into(), json!(f.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(f.pattern_angle));
-        }
-        Element::Ceiling(cl) => {
-            let left: f64 = m.ceiling_slabs(cl).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            if let Some(t) = m.types.ceiling.get(&cl.type_name) {
-                extra.insert("thickness".into(), json!(t.thickness));
-                extra.insert("grid".into(), json!(t.grid));
-            }
-        }
-        Element::Shaft(sh) => {
-            let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&sh.boundary).abs())));
-        }
-        Element::Mass(ms) => {
-            let (area, height, volume) = mass_size(m, ms);
-            extra.insert("area_m2".into(), json!(area));
-            extra.insert("height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(volume));
-            let gross: f64 = m.mass_slices(ms).iter().map(|(_, z, _)| geom::area(&m.mass_outline(ms, *z)).abs()).sum();
-            extra.insert("gross_floor_area_m2".into(), json!(m2(gross)));
-            extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
-        }
-        Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
-            if let Err(Unbound::Shared(other)) = bound {
-                extra.insert("shares_space_with".into(), json!(other));
-            }
-            let region = bound.ok();
-            extra.insert("enclosed".into(), json!(region.is_some()));
-            extra.insert("area_m2".into(), json!(region.as_ref().map_or(0.0, |g| m2(g.area()))));
-            extra.insert("perimeter_m".into(), json!(region.as_ref().map_or(0.0, |g| (g.perimeter() / 10.0).round() / 100.0)));
-            let height = m.room_height(r);
-            extra.insert("unbounded_height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
-        }
-        Element::Text(n) => {
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
-        }
-        Element::DetailGroup(g) => {
-            extra.insert("members".into(), json!(m.detail_groups.get(&g.type_name).map_or(0, |t| t.members.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::RepeatingDetail(r) => {
-            extra.insert("count".into(), json!(r.places().map_or(0, |v| v.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::FilledRegion(r) => {
-            let area = sketch::solve(&r.sketch).map_or(0.0, |p| p.area());
-            extra.insert("area_m2".into(), json!(m2(area)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("pattern_origin".into(), json!(r.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(r.pattern_angle));
-        }
-        Element::DetailLine(l) => {
-            let length = l.curve.length();
-            extra.insert("shape".into(), json!(l.curve.kind()));
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.slope => {
-            let read = m.spot_slope(sp);
-            extra.insert("slope".into(), json!(read.map(|(f, _)| hundredth(f))));
-            extra.insert("toward".into(), json!(read.and_then(|(_, d)| d).map(|d| [hundredth(d.0), hundredth(d.1)])));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) => {
-            extra.insert("elevation".into(), json!(m.spot_value(sp).map(hundredth)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Link(l) => {
-            extra.insert("loaded".into(), json!(m.loaded.contains_key(&l.path)));
-            extra.insert("elements".into(), json!(m.loaded.get(&l.path).map(|o| o.elements.len())));
-        }
-        // Its Computation Height, which its JSON leaves out at the usual 1200 mm.
-        Element::Level(l) => {
-            extra.insert("computation_height".into(), json!(l.computation_height));
-        }
-        Element::Dimension3D(d) => {
-            extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
-        }
-        Element::Grid(_) | Element::Schedule(_) | Element::View3D(_) | Element::PlanView(_) => {}
-    }
-    let mut v = serde_json::to_value(e).unwrap_or_default();
-    if let Some(o) = v.as_object_mut() {
-        o.extend(extra);
-    }
-    v
-}
-
-=======
-/// An element as agents read it: its fields (what it points at by GUID) plus its `id`, its `guid` and derived values.
-pub fn element_json(m: &Model, id: Id) -> Value {
-    element_json_with(m, id, &crate::rooms::Rooms::new(m))
-}
-
-/// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
-pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let Some(e) = m.elements.get(id) else { return Value::Null };
-    let mut extra = Map::new();
-    extra.insert("id".into(), json!(id));
-    extra.insert("guid".into(), json!(m.guid(id)));
-    // Room Bounding, which a file leaves out while it is on.
-    if let Element::Wall(Wall { room_bounding, .. })
-    | Element::Column(Column { room_bounding, .. })
-    | Element::StructuralColumn(Column { room_bounding, .. }) = e
-    {
-        extra.insert("room_bounding".into(), json!(room_bounding));
-    }
-    // Its family's OmniClass number and title, where it has one.
-    if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
-        extra.insert("omniclass".into(), json!(o));
-    }
-    if m.is_pinned(id) {
-        extra.insert("pinned".into(), json!(true));
-    }
-    // Its type's and its family's GUIDs, beside their names.
-    e.clone().lib_refs_mut(&mut |kind, name| {
-        let key = match kind {
-            LibKind::Type(_) => "type_guid",
-            LibKind::Family => "family_guid",
-            _ => return,
-        };
-        if let Some(g) = m.library.guid(kind, name) {
-            extra.insert(key.into(), json!(g));
-        }
-    });
-    // The room a component is in, as Revit's Room parameter (`Rooms::component`: its family's room calculation point, else its
-    // insertion point, in a room's volume): by GUID, with its number and name for schedules and tags; left out outside every room.
-    if let Element::Component(c) = e
-        && let Some(id) = rooms.component(c)
-        && let Some(Element::Room(r)) = m.elements.get(id)
-    {
-        extra.insert("room".into(), json!(m.guid(id)));
-        extra.insert("room_number".into(), json!(r.number));
-        extra.insert("room_name".into(), json!(r.name));
-    }
-    // What a board's circuits load: worked out from them, never saved.
-    if let Some(t) = crate::electrical::board_totals(m, id) {
-        extra.insert("installed_va".into(), json!(t.installed_va));
-        extra.insert("demand_va".into(), json!(t.demand_va));
-        if let Some(a) = t.current_a {
-            extra.insert("current_a".into(), json!(a));
-        }
-    }
-    // A distribution board's data, by the names of Revit's parameters, which schedules and agents read it by.
-    if let Element::Component(Component { panel: Some(p), .. }) = e {
-        if let Some(d) = &p.distribution {
-            extra.insert("distribution_system".into(), json!(d));
-        }
-        if let Some(a) = p.mains {
-            extra.insert("mains".into(), json!(a));
-        }
-        if let Some(n) = p.slots {
-            extra.insert("slots".into(), json!(n));
-        }
-        if let Some(g) = p.supply_from {
-            extra.insert("supply_from".into(), json!(g));
-        }
-    }
-    match e {
-        Element::CadImport(ci) => {
-            if let Some(cad) = m.cads.get(&ci.cad) {
-                extra.insert("source".into(), json!(cad.source()));
-                extra.insert("entities".into(), json!(cad.dxf().entities.len()));
-                extra.insert("layers".into(), json!(cad.dxf().layers.len()));
-                extra.insert("unit".into(), json!(cad.dxf().unit));
-                if let Some(path) = cad.path() {
-                    extra.insert("linked".into(), json!(path));
-                }
-            }
-            if let Some(b) = m.cad_box(id) {
-                extra.insert("extents".into(), json!(b));
-            }
-        }
-        Element::PropertyLine(pl) => {
-            extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
-            extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
-            // From north on the map, where the project lies on one turned.
-            let rotation = m.georeference.as_ref().map_or(0.0, |g| g.rotation);
-            let segments: Vec<Value> = geom::ring_edges(&pl.points)
-                .map(|(a, b)| {
-                    let (bearing, azimuth) = crate::site::bearing(a, b, rotation);
-                    json!({"from": a, "to": b, "length": hundredth(a.dist(b)), "bearing": bearing, "azimuth": azimuth})
-                })
-                .collect();
-            extra.insert("segments".into(), json!(segments));
-        }
-        Element::RoomSeparator(rs) => {
-            extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
-        }
-        Element::Rebar(rb) => {
-            let length = rebar::length(&rb.path);
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("weight_kg".into(), json!((rebar::weight_kg(rb.diameter, length) * 1000.0).round() / 1000.0));
-        }
-        Element::PointCloud(pc) => {
-            if let Some(cloud) = m.clouds.get(&pc.cloud) {
-                extra.insert("points".into(), json!(cloud.len()));
-                extra.insert("source".into(), json!(cloud.source()));
-                if !cloud.stations().is_empty() {
-                    extra.insert("stations".into(), json!(cloud.stations()));
-                }
-            }
-        }
-        Element::Wall(w) => {
-            let axis = Axis::of(w);
-            extra.insert("length".into(), json!(hundredth(axis.length() * 1e4) / 1e4));
-            extra.insert("height".into(), json!(hundredth(m.top_z(w) - m.base_z(w))));
-            extra.insert("thickness".into(), json!(m.thickness(w)));
-            if let Some(r) = axis.radius() {
-                extra.insert("radius".into(), json!(hundredth(r)));
-            }
-        }
-        Element::Door(o) | Element::Window(o) => {
-            if let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("height".into(), json!(t.height));
-                if let Some(op) = t.operation {
-                    extra.insert("operation".into(), json!(op.name()));
-                }
-                extra.insert("level".into(), json!(w.level));
-                extra.insert("at".into(), json!(m.anchor(id)));
-                // Of a family: every parameter's value, worked out.
-                if let Some(v) = o
-                    .family
-                    .as_ref()
-                    .and_then(|n| m.families.get(n))
-                    .and_then(|f| f.values_in(&o.type_name, &o.params, m.thickness(w)).ok())
-                {
-                    extra.insert("values".into(), values_json(v));
-                }
-            }
-        }
-        Element::Dimension(d) => {
-            extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
-            extra.insert("labels".into(), json!(m.dimension_labels(d)));
-        }
-        // Every parameter's value, worked out, and how high it reaches over its base.
-        Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
-                extra.insert("values".into(), values_json(v));
-            }
-            // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
-            // stands: none for a family with none.
-            let cs = m.component_connectors(cp);
-            if !cs.is_empty() {
-                extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
-            }
-            let base = m.elevation(cp.level) + cp.offset;
-            let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
-            extra.insert("height".into(), json!(hundredth(top - base)));
-            // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
-            extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
-            extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
-            // What it is hosted on, a face's element or a reference plane (Revit's Host); none on a level.
-            if let Some(h) = cp.host {
-                extra.insert("host_element".into(), json!(h.host.guid()));
-            }
-            shared_at(m, &mut extra, cp.at, base);
-        }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
-            let (bottom, top) = m.column_span(e);
-            extra.insert("height".into(), json!(top - bottom));
-            shared_at(m, &mut extra, col.at, bottom);
-            if let Some(t) = m.column_type(e) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                if let Some(pr) = &t.profile {
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), top - bottom, true);
-                }
-            }
-        }
-        // Its section, how long it runs along its axis, and the heights of its centre line's ends.
-        crate::model::run_arm!(_) => {
-            if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                extra.insert("length".into(), json!(hundredth(g.length())));
-                extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
-                if let Some(pr) = &t.profile {
-                    // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
-                    let steel = t.material.is_empty() || t.material == m.language.word("Metal");
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
-                }
-            }
-        }
-        Element::Stair(st) => {
-            let (n, each, length) = m.flight(st);
-            let (bottom, top) = m.stair_span(st);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("risers".into(), json!(n));
-            extra.insert("riser_height".into(), json!(hundredth(each)));
-            extra.insert("length".into(), json!(length));
-            // Where it is outside the project's building code, in words: a sign for whoever reads its properties.
-            // Whether it stands on each level on its way (always said, so a front end can switch it); and its storeys.
-            extra.insert("multistorey".into(), json!(st.multistorey));
-            // Its location line and how far it stands from it, said when they are the usual ones too.
-            extra.insert("line".into(), json!(st.line));
-            extra.insert("offset".into(), json!(st.offset));
-            extra.insert("base_offset".into(), json!(st.base_offset));
-            extra.insert("top_offset".into(), json!(st.top_offset));
-            extra.insert("lock_going".into(), json!(st.lock_going));
-            if st.multistorey {
-                let storeys: Vec<Value> = (m.storeys(st).into_iter())
-                    .map(|(level, base, rise)| {
-                        let (n, each, _) = m.flight_of(st, rise);
-                        json!({"level": level, "elevation": base, "risers": n, "riser_height": hundredth(each)})
-                    })
-                    .collect();
-                extra.insert("storeys".into(), json!(storeys));
-            }
-            // In short, and each finding of its own: a front end lists them.
-            let outside = crate::codes::stair_findings(m, st);
-            let said = match outside.len() {
-                0 => "Inside the rules".to_string(),
-                1 => "Outside 1 rule".to_string(),
-                n => format!("Outside {n} rules"),
-            };
-            extra.insert("code_check".into(), json!(said));
-            if !outside.is_empty() {
-                extra.insert("code_findings".into(), json!(outside));
-            }
-            runs(&mut extra, &stairs::stair(m, st));
-        }
-        Element::Ramp(r) => {
-            let (bottom, top) = m.span(r.level, 0.0, r.top_level, r.height);
-            let l = stairs::ramp(m, r);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("length".into(), json!(hundredth(l.runs.iter().map(|r| r.length).sum())));
-            runs(&mut extra, &l);
-        }
-        Element::Railing(rl) => {
-            let path: Vec<P2> = stairs::railing(m, rl).into_iter().map(|(p, _)| micron(p)).collect();
-            extra.insert("path".into(), json!(path));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| t.height)));
-        }
-        Element::Roof(r) => {
-            let faces = m.roof_faces(r).unwrap_or_default();
-            let ridge = faces
-                .iter()
-                .flat_map(|(loops, p)| loops.iter().flatten().map(|q| p.at(*q)))
-                .fold(m.elevation(r.level) + r.offset, f64::max);
-            let outline = m.roof_outline(r);
-            let courtyards: f64 = r.courtyards.iter().map(|c| geom::area(c).abs()).sum();
-            extra.insert("ridge".into(), json!(hundredth(ridge)));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&outline).abs() - courtyards)));
-            extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
-        }
-        Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("paper".into(), json!(paper(&sh.size)));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some(tb) = m.title_blocks.get(&sh.title_block) {
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
-            }
-            let on: Vec<Id> =
-                m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
-            extra.insert("viewports".into(), json!(on));
-        }
-        Element::Viewport(v) => {
-            extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
-            extra.insert("follow_scale".into(), json!(v.follow_scale));
-        }
-        Element::Section(v) | Element::Elevation(v) => {
-            let l = v.looking();
-            extra.insert("length".into(), json!(v.start.dist(v.end)));
-            // `+ 0.0`: no `-0`.
-            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-        }
-        Element::Tag(t) => {
-            extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
-        }
-        // Areas less the openings and shafts through them.
-        Element::Floor(f) => {
-            let left: f64 = m.floor_slabs(f).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
-            // What it holds, less its openings and the shafts through it: under a variable layer, less where its top falls.
-            extra.insert("volume_m3".into(), json!((m.floor_volume(f) / 1e6).round() / 1e3));
-            // How high its top is, at its lowest and its highest, its shape's points too.
-            extra.insert("top".into(), top_range(m, f));
-            // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
-            extra.insert("pattern_origin".into(), json!(f.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(f.pattern_angle));
-            // The room it follows, when it is a room's own.
-            if let Some((room, _)) = m.finish_of(id) {
-                extra.insert("room".into(), json!(room));
-            }
-        }
-        Element::Ceiling(cl) => {
-            let left: f64 = m.ceiling_slabs(cl).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            if let Some(t) = m.types.ceiling.get(&cl.type_name) {
-                extra.insert("thickness".into(), json!(t.thickness));
-                extra.insert("grid".into(), json!(t.grid));
-            }
-            if let Some((room, _)) = m.finish_of(id) {
-                extra.insert("room".into(), json!(room));
-            }
-        }
-        Element::Shaft(sh) => {
-            let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&sh.boundary).abs())));
-        }
-        Element::Mass(ms) => {
-            let (area, height, volume) = mass_size(m, ms);
-            extra.insert("area_m2".into(), json!(area));
-            extra.insert("height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(volume));
-            let gross: f64 = m.mass_slices(ms).iter().map(|(_, z, _)| geom::area(&m.mass_outline(ms, *z)).abs()).sum();
-            extra.insert("gross_floor_area_m2".into(), json!(m2(gross)));
-            extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
-        }
-        Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
-            if let Err(Unbound::Shared(other)) = bound {
-                extra.insert("shares_space_with".into(), json!(other));
-            }
-            let region = bound.ok();
-            extra.insert("enclosed".into(), json!(region.is_some()));
-            extra.insert("area_m2".into(), json!(region.as_ref().map_or(0.0, |g| m2(g.area()))));
-            extra.insert("perimeter_m".into(), json!(region.as_ref().map_or(0.0, |g| (g.perimeter() / 10.0).round() / 100.0)));
-            let height = m.room_height(r);
-            extra.insert("unbounded_height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
-        }
-        Element::Text(n) => {
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
-        }
-        Element::DetailGroup(g) => {
-            extra.insert("members".into(), json!(m.detail_groups.get(&g.type_name).map_or(0, |t| t.members.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::RepeatingDetail(r) => {
-            extra.insert("count".into(), json!(r.places().map_or(0, |v| v.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::FilledRegion(r) => {
-            let area = sketch::solve(&r.sketch).map_or(0.0, |p| p.area());
-            extra.insert("area_m2".into(), json!(m2(area)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("pattern_origin".into(), json!(r.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(r.pattern_angle));
-        }
-        Element::DetailLine(l) => {
-            let length = l.curve.length();
-            extra.insert("shape".into(), json!(l.curve.kind()));
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.slope => {
-            let read = m.spot_slope(sp);
-            extra.insert("slope".into(), json!(read.map(|(f, _)| hundredth(f))));
-            extra.insert("toward".into(), json!(read.and_then(|(_, d)| d).map(|d| [hundredth(d.0), hundredth(d.1)])));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.coordinate => {
-            let read = m.spot_coordinate_reads(sp);
-            extra.insert("east".into(), json!(read.map(|r| hundredth(r.east))));
-            extra.insert("north".into(), json!(read.map(|r| hundredth(r.north))));
-            extra.insert("elevation".into(), json!(read.and_then(|r| r.elevation).map(hundredth)));
-            extra.insert("text".into(), json!(m.spot_coordinate_text(sp)));
-            extra.insert(
-                "type".into(),
-                json!(sp.type_name.clone().or_else(|| crate::spots::default_type(&m.spot_coordinate_types, sp.origin).cloned())),
-            );
-            extra.insert("leader".into(), json!(sp.leader));
-            extra.insert("shoulder".into(), json!(sp.shoulder));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) => {
-            extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Link(l) => {
-            extra.insert("loaded".into(), json!(m.loaded.contains_key(&l.path)));
-            extra.insert("elements".into(), json!(m.loaded.get(&l.path).map(|o| o.elements.len())));
-        }
-        // Its Computation Height, which its JSON leaves out at the usual 1200 mm.
-        Element::Level(l) => {
-            extra.insert("computation_height".into(), json!(l.computation_height));
-            extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
-        }
-        Element::Dimension3D(d) => {
-            extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
-        }
-        Element::Circuit(c) => {
-            extra.insert("panel_id".into(), json!(m.elements.id(c.panel)));
-            extra.insert("device_ids".into(), json!(c.devices.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<Id>>()));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("demand_factor".into(), json!(c.demand_factor));
-            if let Ok((name, v)) = crate::electrical::circuit_voltage(m, c) {
-                extra.insert("voltage_name".into(), json!(name));
-                extra.insert("voltage_v".into(), json!(v.nominal));
-            }
-            if let Some(t) = crate::electrical::circuit_totals(m, c) {
-                extra.insert("installed_va".into(), json!(t.installed_va));
-                extra.insert("demand_va".into(), json!(t.demand_va));
-                extra.insert("current_a".into(), json!(t.current_a));
-                extra.insert("pole_va".into(), json!(t.pole_va));
-            }
-        }
-        Element::PanelSchedule(ps) => {
-            if let Some(b) = m.elements.id(ps.panel) {
-                extra.insert("panel_id".into(), json!(b));
-                extra.insert("slots".into(), json!(crate::electrical::slot_count(m, b)));
-            }
-        }
-        Element::Grid(_)
-        | Element::RefPlane(_)
-        | Element::Schedule(_)
-        | Element::View3D(_)
-        | Element::PlanView(_)
-        | Element::ProjectInfo(_) => {}
-    }
-    let mut v = serde_json::to_value(e).unwrap_or_default();
-    if let Some(o) = v.as_object_mut() {
-        o.extend(extra);
-    }
-    v
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 // ---------- files and history ----------
 
 /// Project and family files this large or larger (a project's JSON, inflated) are refused when nothing measures memory
-/// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON.
-const MAX_FILE: u64 = 1 << 30;
+/// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON. In a browser the page
+/// has 4 GB in all, and running out of it loses the open project's unsaved work: 256 MiB there, about 2 GB to read.
+const MAX_FILE: u64 = if cfg!(target_arch = "wasm32") { 256 << 20 } else { 1 << 30 };
 
 /// IFC files this large or larger are refused when nothing measures memory. Reading one peaks at about 12 to 14 times its size
 /// ([`memory::IFC`]), so one just under 512 MiB stays under about 8 GB.
@@ -5138,7 +4487,7 @@ mod max_file_tests {
 
     #[test]
     fn an_ifc_file_may_be_twice_as_large_as_a_project_so_issue_264s_opens() {
-        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family keeps its 256 MiB.
+        // Issue #264: an IFC file of 282,607,463 bytes was refused as too large; a project or a family has a limit of its own.
         assert!(max_file("ifc") > 282_607_463);
         assert_eq!(max_file("ifc"), 512 << 20);
         for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
@@ -5203,20 +4552,7 @@ fn with_links(s: &mut Session, mut reply: Value) -> Value {
 fn open_file(s: &mut Session, p: &Value) -> R {
     let c = "open";
     let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?);
-<<<<<<< HEAD
     let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let most = max_file(&ext(&path));
-    if size >= most {
-        return Err(bad(c, format!("{} is too large ({size} bytes; `open` takes one under {most})", path.display())));
-    }
-||||||| 445c3dcfb
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-    let most = max_file(&ext(&path));
-    if size >= most {
-        return Err(bad(c, format!("{} is too large ({size} bytes; `open` takes one under {most})", path.display())));
-    }
-=======
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
     let ifc = ext(&path) == "ifc";
     // Held to the memory the machine has free, where the app measures it; else to a fixed size.
     let budget = match memory::Budget::start(size, if ifc { memory::IFC } else { memory::PROJECT }) {
@@ -5237,18 +4573,9 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         }
     };
     let budget = budget.watched(progress.clone());
->>>>>>> bim-par-upstream-moved-s1b
     // IFC comes in as a new project: saving it asks where.
-<<<<<<< HEAD
-    if ext(&path) == "ifc" {
-        let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-||||||| 445c3dcfb
-    if ext(&path) == "ifc" {
-        let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-=======
     if ifc {
-        let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
->>>>>>> bim-par-upstream-moved-s1b
+        let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
         let file = crate::step::parse_within(&bytes, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let seed = crate::import::seed(&bytes);
@@ -5271,15 +4598,8 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         s.reset(i.model, None);
         return Ok(reply);
     }
-<<<<<<< HEAD
-    let text = s.files.given.read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let (mut m, left_out) = Model::read(&text).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
-||||||| 445c3dcfb
-    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let (mut m, left_out) = Model::read(&text).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
-=======
     stage(ui_msg!("Reading the file"));
-    let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     // A project in its container takes what its JSON does: held to the memory there is for that, or to the fixed size.
     let inflated = crate::bimc::is_zip(&bytes).then(|| crate::bimc::inflated_size(&bytes)).flatten();
     let budget = match inflated {
@@ -5302,7 +4622,6 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         Err(_) => bad(c, format!("{}: {e}", path.display())),
     })?;
     drop(text);
->>>>>>> bim-par-upstream-moved-s1b
     m.adopt_materials();
     // A project parameter named as a phase or a design option is held under is from before they were: it keeps its values, renamed.
     let mut renamed = BTreeMap::new();
@@ -5463,8 +4782,12 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(_) => ids_param(c, &other.model, p)?,
         None => Vec::new(),
     };
-<<<<<<< HEAD
-    let mut made = crate::insert::insert(s.model_mut(), &other.model, &ids).map_err(|e| bad(c, e))?;
+    let same: BTreeSet<String> = match p.get("same_parameters") {
+        v if absent(v) => BTreeSet::new(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
+        None => BTreeSet::new(),
+    };
+    let mut made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
     // A curtain wall brought in is laid out here, where its panels and mullions have this project's names: its hand-made
     // grid lines come with it, asked for or not, and what was done to its grid by hand is put where it was.
     let m = s.model_mut();
@@ -5494,16 +4817,6 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         crate::curtain::hand_to(m, here, &hand, &|s| s);
     }
     made.copies.retain(|id| m.elements.contains_key(id));
-||||||| 445c3dcfb
-    let made = crate::insert::insert(s.model_mut(), &other.model, &ids).map_err(|e| bad(c, e))?;
-=======
-    let same: BTreeSet<String> = match p.get("same_parameters") {
-        v if absent(v) => BTreeSet::new(),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
-        None => BTreeSet::new(),
-    };
-    let made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
->>>>>>> bim-par-upstream-moved-s1b
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
@@ -5554,18 +4867,41 @@ const LINK_TEXT: &str = crate::link::FROM_TEXT;
 
 /// A project's text, read as `open` reads a file: its own links are not followed.
 fn read_link_text(text: &str) -> Result<Arc<Model>, String> {
-    if text.len() as u64 >= MAX_FILE {
-        return Err(format!("the project's text is too large ({} bytes; a link takes one under {MAX_FILE})", text.len()));
-    }
-    let (mut m, _) = Model::read(text).map_err(|e| format!("`text` is not a BIMCraft project: {e}"))?;
+    // Held to the memory there is, or to the fixed size, as `open` holds a file.
+    let budget = match memory::Budget::start(text.len() as u64, memory::PROJECT).map_err(|e| format!("`text`: {e}"))? {
+        Some(budget) => budget,
+        None if text.len() as u64 >= MAX_FILE => {
+            return Err(format!("the project's text is too large ({} bytes; a link takes one under {MAX_FILE})", text.len()));
+        }
+        None => memory::Budget::none(),
+    };
+    let (mut m, _) = Model::read_within(text, &budget).map_err(|e| match budget.check() {
+        Ok(()) => format!("`text` is not a BIMCraft project: {e}"),
+        Err(_) => format!("`text`: {e}"),
+    })?;
     m.adopt_materials();
     m.sync_library();
     m.check().map_err(|e| format!("`text`: {e}"))?;
     Ok(Arc::new(m))
 }
 
-/// `link {text, name?, at?, angle?}`: a project given as its text. Linked again under a name a link from text already has,
-/// it takes that link's place: the newer text, and where it stands.
+/// How `p` asks the link of project `other` to stand: `by`, and by shared coordinates which of its locations it stands at.
+fn link_by(c: &str, p: &Value, other: &Model) -> Result<(crate::link::By, Option<String>), String> {
+    let by = match string(c, p, "by")? {
+        None => crate::link::By::Manual,
+        Some(b) => crate::link::By::parse(&b).ok_or_else(|| bad(c, format!("`by` is {}, not `{b}`", crate::link::By::NAMES)))?,
+    };
+    let location = name_param(c, p, "location")?;
+    if let Some(l) = &location
+        && other.site_named(l).is_none()
+    {
+        return Err(bad(c, format!("the linked project has no location `{l}`; it has {}", other.coordinates.names().join(", "))));
+    }
+    Ok((by, location))
+}
+
+/// `link {text, name?, at?, angle?, by?, location?}`: a project given as its text. Linked again under a name a link from text
+/// already has, it takes that link's place: the newer text, and where it stands.
 fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
     let c = "link";
     let other = read_link_text(text).map_err(|e| bad(c, e))?;
@@ -5573,13 +4909,15 @@ fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
     let path = format!("{LINK_TEXT}{name}");
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
+    let (by, location) = link_by(c, p, &other)?;
     let elements = other.elements.len();
     let there = s.model.elements.iter().find_map(|(id, e)| match e {
         Element::Link(l) if l.path == path => Some(*id),
         _ => None,
     });
     let m = s.model_mut();
-    let link = Element::Link(crate::model::Link { name: name.clone(), path: path.clone(), at, angle });
+    let link =
+        Element::Link(crate::model::Link { name: name.clone(), path: path.clone(), at, angle, by, location, raised: 0.0, placed: None });
     let id = match there {
         Some(id) => {
             m.elements.insert(id, link);
@@ -5614,16 +4952,7 @@ fn link_model(s: &mut Session, p: &Value) -> R {
     };
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
-    let by = match string(c, p, "by")? {
-        None => crate::link::By::Manual,
-        Some(b) => crate::link::By::parse(&b).ok_or_else(|| bad(c, format!("`by` is {}, not `{b}`", crate::link::By::NAMES)))?,
-    };
-    let location = name_param(c, p, "location")?;
-    if let Some(l) = &location
-        && other.site_named(l).is_none()
-    {
-        return Err(bad(c, format!("the linked project has no location `{l}`; it has {}", other.coordinates.names().join(", "))));
-    }
+    let (by, location) = link_by(c, p, &other)?;
     let elements = other.elements.len();
     let link = crate::model::Link { name: name.clone(), path: path.clone(), at, angle, by, location, raised: 0.0, placed: None };
     let (placed, turned, raised) = crate::link::placement(&s.model, &link, &other);
@@ -5683,14 +5012,7 @@ fn save(s: &mut Session, p: &Value) -> R {
     let format = ext(&path);
     let options = crate::export::Options { ifc_origin: ifc_origin(c, p)?, ..Default::default() };
     if format == "ifc" {
-<<<<<<< HEAD
-        let ifc = crate::ifc::export(&s.model).into_bytes();
-        s.files.write(&path, ifc).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-||||||| 445c3dcfb
-        std::fs::write(&path, crate::ifc::export(&s.model)).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-=======
         save_through(s, c, "ifc4", &[None], &options, &path)?;
->>>>>>> bim-par-upstream-moved-s1b
         return Ok(json!({"path": path, "format": "IFC4"}));
     }
     if format == "glb" {
@@ -5713,14 +5035,9 @@ fn save(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "there are no sheets to print; make one with `sheet` and `place` views on it"));
         }
         sheets.sort_by(|a, b| a.0.cmp(b.0));
-<<<<<<< HEAD
-        let pages: Vec<(&Drawing, P2)> = sheets.iter().map(|(_, d, p)| (d, *p)).collect();
-        let (bytes, count) = (pdf::pdf(&pages), pages.len());
-        drop(pages);
-        drop(sheets);
-        drop(seen);
-        s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": count}));
+        let ids: Vec<Option<Id>> = sheets.iter().map(|(_, id)| Some(*id)).collect();
+        let pages = save_through(s, c, "pdf", &ids, &options, &path)?;
+        return Ok(json!({"path": path, "format": "PDF", "pages": pages}));
     }
     if format == "dxf" {
         let seen = crate::link::seen(&s.model);
@@ -5729,15 +5046,6 @@ fn save(s: &mut Session, p: &Value) -> R {
         s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         info["path"] = json!(path);
         return Ok(info);
-||||||| 445c3dcfb
-        let pages: Vec<(&Drawing, P2)> = sheets.iter().map(|(_, d, p)| (d, *p)).collect();
-        std::fs::write(&path, pdf::pdf(&pages)).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": pages.len()}));
-=======
-        let ids: Vec<Option<Id>> = sheets.iter().map(|(_, id)| Some(*id)).collect();
-        let pages = save_through(s, c, "pdf", &ids, &options, &path)?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": pages}));
->>>>>>> bim-par-upstream-moved-s1b
     }
     if matches!(format.as_str(), "svg" | "png") {
         let level = level_param(c, &s.model, &json!({}), "view")?;
@@ -5745,33 +5053,33 @@ fn save(s: &mut Session, p: &Value) -> R {
         s.files.write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         return Ok(json!({"path": path, "format": format}));
     }
-<<<<<<< HEAD
-    let text = s.model.to_json().map_err(|e| bad(c, e))?;
     if s.files.keeps_writes() {
         // Written for the front end to take: no file on disk is the project's.
-        s.files.write(&path, text.into_bytes()).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        let compress = compresses(c, p, &path)?;
+        let text = s.model.to_json().map_err(|e| bad(c, e))?;
+        let bytes = if compress { crate::bimc::pack(&text, 6).map_err(|e| bad(c, e))? } else { text.into_bytes() };
+        s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "bimcraft"}));
     }
-    crate::autosave::atomic_write(&path, &text).map_err(|e| bad(c, e))?;
-||||||| 445c3dcfb
-    let text = s.model.to_json().map_err(|e| bad(c, e))?;
-    crate::autosave::atomic_write(&path, &text).map_err(|e| bad(c, e))?;
-=======
     let compressed = write_project(s, c, p, &path)?;
->>>>>>> bim-par-upstream-moved-s1b
     s.path = Some(path.clone());
     Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+}
+
+/// Whether `p` asks for the project's file zipped (`compress: true`); a `.json` never is.
+fn compresses(c: &str, p: &Value, path: &Path) -> Result<bool, String> {
+    match p.get("compress") {
+        v if absent(v) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b && ext(path) != "json"),
+        Some(v) => Err(bad(c, format!("`compress` is true or false, not {v}"))),
+        None => Ok(false),
+    }
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
 /// the path isn't a `.json`; whether it was.
 fn write_project(s: &Session, c: &str, p: &Value, path: &Path) -> Result<bool, String> {
-    let compress = match p.get("compress") {
-        v if absent(v) => false,
-        Some(Value::Bool(b)) => *b && ext(path) != "json",
-        Some(v) => return Err(bad(c, format!("`compress` is true or false, not {v}"))),
-        None => false,
-    };
+    let compress = compresses(c, p, path)?;
     let text = s.model.to_json().map_err(|e| bad(c, e))?;
     if compress {
         let bytes = crate::bimc::pack(&text, 6).map_err(|e| bad(c, e))?;
@@ -5794,7 +5102,7 @@ fn ifc_origin(c: &str, p: &Value) -> Result<crate::ifc::Origin, String> {
 /// `ids` (none: the project) written as the registry's `format` to the one file at `path`, as `save` writes its exports: the
 /// number of sources written.
 fn save_through(
-    s: &Session,
+    s: &mut Session,
     c: &str,
     format: &str,
     ids: &[Option<Id>],
@@ -5808,11 +5116,12 @@ fn save_through(
         .map(|id| crate::export::prepare_for(&s.model, &seen, *id, f.as_ref()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| bad(c, e))?;
-    let out = f.write(&prepared, options, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
-    let [out] = out.as_slice() else {
-        return Err(bad(c, format!("{} made {} files where one was asked for", f.label(), out.len())));
+    let mut out = f.write(&prepared, options, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let made = out.len();
+    let (Some(out), 1) = (out.pop(), made) else {
+        return Err(bad(c, format!("{} made {made} files where one was asked for", f.label())));
     };
-    std::fs::write(path, &out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    s.files.write(path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     Ok(prepared.len())
 }
 
@@ -5933,7 +5242,7 @@ fn export(s: &mut Session, p: &Value) -> R {
         },
         (None, None) => return Err(bad(c, "`path` (one file) or `folder` (a file each) is required")),
     };
-    let report = crate::export::run(&s.model, &s.exports, &job, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let report = crate::export::run(&s.model, &s.exports, &job, &crate::export::Ctx::quiet(), &mut s.files).map_err(|e| bad(c, e))?;
     if report.written.is_empty() {
         let why: Vec<String> = report.failed.iter().map(|f| format!("{}: {}", f.of, f.error)).collect();
         return Err(bad(c, format!("nothing was written; {}", why.join("; "))));
@@ -6108,7 +5417,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     } else {
         // A floor over its own footprint, so it stands on something and the picture has a ground.
         let mut box_ = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        for shape in family.shapes(&ty, &values) {
+        for shape in family.shapes(&values) {
             box_[0] = box_[0].min(shape.min[0]);
             box_[1] = box_[1].min(shape.min[1]);
             box_[2] = box_[2].max(shape.max[0]);
@@ -6239,7 +5548,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let mut image = scene.render_in(&cam, &[], &look);
         // What its section box cuts, filled.
         if look.section_box().is_some() {
-            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.default_3d(), &look), &[], &look);
+            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, three, &look), &[], &look);
         }
         // Its dimensions, over the picture.
         if let Some(v) = three {
@@ -6297,19 +5606,11 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     match string(c, p, "path")? {
         Some(path) => {
             let path = PathBuf::from(path);
-<<<<<<< HEAD
             s.files.write(&path, plan_bytes(&d, &path)?).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": level_name(m, level), "kind": kind}), &d.notes))
-||||||| 445c3dcfb
-            write_plan(&d, &path)?;
-            Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": level_name(m, level), "kind": kind}), &d.notes))
-=======
-            write_plan(&d, &path)?;
             Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": name, "kind": kind}), &d.notes))
         }
         None => {
             Ok(with_notes(json!({"pngBase64": base64(&render::png(&d)?), "width": w, "height": h, "view": name, "kind": kind}), &d.notes))
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 }
@@ -6408,7 +5709,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         } else {
             crate::schedule::to_csv(&t).into_bytes()
         };
-        std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
+        s.files.write(Path::new(&path), bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
     let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
@@ -6501,13 +5802,7 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-<<<<<<< HEAD
-    let views_own = ["hide_elements", "show_elements", "elements"];
-||||||| 445c3dcfb
-    let views_own = ["hide_elements", "show_elements", "elements", "layers"];
-=======
-    let views_own = ["hide_elements", "show_elements", "elements", "layers", "orientation"];
->>>>>>> bim-par-upstream-moved-s1b
+    let views_own = ["hide_elements", "show_elements", "elements", "orientation"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, imports, a phase and design options")));
     }
@@ -10015,13 +9310,13 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             return None;
         }
         let f = dir.join(rel);
-        (std::fs::metadata(&f).ok()?.len() <= crate::mesh_in::MAX_BYTES as u64).then(|| std::fs::read(f).ok()).flatten()
+        (s.files.given.size(&f).ok()? <= crate::mesh_in::MAX_BYTES as u64).then(|| s.files.given.read(&f).ok()).flatten()
     };
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+    let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     if size > crate::mesh_in::MAX_BYTES as u64 {
         return Err(bad(c, format!("{} is larger than {} MB", path.display(), crate::mesh_in::MAX_BYTES >> 20)));
     }
-    let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     let read = match format.as_str() {
         "obj" => {
             let mm = match string(c, p, "units")? {
@@ -10103,6 +9398,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             params: BTreeMap::new(),
             host: None,
             panel: None,
+            moves_with_nearby: false,
         }));
         families.push(name);
         components.push(id);
@@ -10286,17 +9582,11 @@ fn import_cad(s: &mut Session, p: &Value) -> R {
     if new {
         m.cads.insert(name.clone(), cad);
     }
-<<<<<<< HEAD
-    let id =
-        m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, stretch: 1.0, angle, view, hidden, colors }));
-||||||| 445c3dcfb
-    let id = m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, angle, view, hidden, colors }));
-=======
     if acquired.is_some() {
         m.set_site(site);
     }
-    let id = m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, angle, view, hidden, colors }));
->>>>>>> bim-par-upstream-moved-s1b
+    let id =
+        m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, stretch: 1.0, angle, view, hidden, colors }));
     let extents = m.cad_box(id);
     let mut reply = json!({
         "id": id, "cad": name, "source": source, "unit": unit, "scale": scale, "entities": entities, "layers": layers,
@@ -10756,35 +10046,6 @@ fn grid(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "name": name}))
 }
 
-fn property_line(s: &mut Session, p: &Value) -> R {
-    let c = "property_line";
-    only(c, p, &["points", "name", "level"])?;
-    let m = &s.model;
-    let level = level_param(c, m, p, "level")?;
-    let mut pts = points(c, p, "points")?;
-    if pts.len() > 3 && pts.first() == pts.last() {
-        pts.pop();
-    }
-    let name = match string(c, p, "name")? {
-        Some(n) => n,
-        None => {
-            let word = m.language.word(bimcraft_i18n::msg!("Property Line"));
-            let taken: BTreeSet<&str> = m
-                .elements
-                .values()
-                .filter_map(|e| match e {
-                    Element::PropertyLine(pl) => Some(pl.name.as_str()),
-                    _ => None,
-                })
-                .collect();
-            (1..).map(|k| format!("{word} {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
-        }
-    };
-    let area = m2(geom::area(&pts).abs());
-    let id = s.model_mut().insert(Element::PropertyLine(PropertyLine { name: name.clone(), level, points: pts }));
-    Ok(json!({"id": id, "name": name, "area_m2": area}))
-}
-
 fn room_separator(s: &mut Session, p: &Value) -> R {
     let c = "room_separator";
     let mut pts = points(c, p, "points")?;
@@ -11197,7 +10458,8 @@ fn publish(s: &mut Session, p: &Value) -> R {
     let set = s.model.publish_sets.get(&name).ok_or_else(|| bad(c, format!("there's no publishing set `{name}`")))?;
     let given = string(c, p, "folder")?.map(PathBuf::from);
     let root = set.root(s.path.as_deref(), given.as_deref()).map_err(|e| bad(c, e))?;
-    let report = crate::publish::run(&s.model, &s.exports, &name, &root, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let report =
+        crate::publish::run(&s.model, &s.exports, &name, &root, &crate::export::Ctx::quiet(), &mut s.files).map_err(|e| bad(c, e))?;
     if report.written.is_empty() {
         let why: Vec<String> = report.failed.iter().map(|f| format!("{}: {}", f.of, f.error)).collect();
         return Err(bad(c, format!("nothing was written; {}", why.join("; "))));
@@ -12252,48 +11514,32 @@ fn flip_from_to_room(s: &mut Session, p: &Value) -> R {
 fn flip(s: &mut Session, p: &Value) -> R {
     let c = "flip";
     let m = &s.model;
-<<<<<<< HEAD
     let all = ids_param(c, m, p)?;
     let hand = flag(c, p, "hand")?;
     let stepping = flag(c, p, "step")?;
     if stepping && (!absent(p.get("hand")) || !absent(p.get("facing"))) {
         return Err(bad(c, "`step` is the whole instruction: leave out `hand` and `facing`"));
-||||||| 445c3dcfb
-    let ids = ids_param(c, m, p)?;
-    if let Some(id) = ids.iter().find(|id| m.wall(**id).is_none()) {
-        return Err(bad(c, format!("{} {id} isn't a wall", m.elements.get(id).map_or("element", Element::category))));
-=======
-    let ids = ids_param(c, m, p)?;
-    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_)));
-    if let Some(id) = ids.iter().find(|id| m.wall(**id).is_none() && !stair(id)) {
-        return Err(bad(c, format!("{} {id} isn't a wall or a stair", m.elements.get(id).map_or("element", Element::category))));
->>>>>>> bim-par-upstream-moved-s1b
     }
-<<<<<<< HEAD
     // Only when `facing` is left out does a flip with no `hand` turn the facing: a `facing` said to be false is false.
     let facing = if absent(p.get("facing")) { !hand } else { flag(c, p, "facing")? };
     let opening = |id: &Id| matches!(m.elements.get(*id), Some(Element::Door(_) | Element::Window(_)));
-    if let Some(id) = all.iter().find(|id| m.wall(**id).is_none() && !opening(id)) {
+    let stair = |id: &Id| matches!(m.elements.get(*id), Some(Element::Stair(_)));
+    if let Some(id) = all.iter().find(|id| m.wall(**id).is_none() && !opening(id) && !stair(id)) {
         let what = m.elements.get(*id).map_or("element", Element::category);
-        return Err(bad(c, format!("{what} {id} isn't a wall, a door or a window")));
+        return Err(bad(c, format!("{what} {id} isn't a wall, a door, a window or a stair")));
     }
-    let (ids, openings): (Vec<Id>, Vec<Id>) = all.iter().partition(|id| m.wall(**id).is_some());
-||||||| 445c3dcfb
-=======
-    // A flipped wall's doors and windows turn round with it: a pinned one stops it.
-    let guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
-    let mut blocked = ids.clone();
-    blocked.extend(hosted_openings(m, &guids));
-    refuse_pinned(c, m, &blocked, "flip")?;
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
-    let flipped: BTreeMap<Id, Stair> = ids
-        .iter()
-        .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Stair(st)) => Some((*id, stairs::flipped(m, st)?)),
-            _ => None,
-        })
-        .collect();
->>>>>>> bim-par-upstream-moved-s1b
+    let mut flipped: BTreeMap<Id, Stair> = BTreeMap::new();
+    for id in &all {
+        if let Some(Element::Stair(st)) = m.elements.get(*id) {
+            let turned = stairs::flipped(m, st).ok_or_else(|| {
+                bad(c, format!("stair {id} can't be turned round: it has no run, or landings after only some of its runs"))
+            })?;
+            flipped.insert(*id, turned);
+        }
+    }
+    let ids: Vec<Id> = all.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
+    let openings: Vec<Id> = all.iter().copied().filter(opening).collect();
     let m = s.model_mut();
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
@@ -12394,7 +11640,10 @@ fn wall_opening(s: &mut Session, p: &Value) -> R {
     let h = id_opt(c, p, "wall")?.ok_or_else(|| bad(c, "`wall` is required: the wall to cut"))?;
     let w = m.wall(h).ok_or_else(|| bad(c, format!("{h} is not a wall")))?;
     if crate::curtain::is_curtain(m, w) {
-        return Err(bad(c, format!("wall {h} is a curtain wall, which has no body to cut: remove a panel's glass with an empty panel type instead")));
+        return Err(bad(
+            c,
+            format!("wall {h} is a curtain wall, which has no body to cut: remove a panel's glass with an empty panel type instead"),
+        ));
     }
     let offset = match (num(c, p, "offset")?, point_opt(c, p, "at")?) {
         (Some(o), _) => o,
@@ -12406,10 +11655,25 @@ fn wall_opening(s: &mut Session, p: &Value) -> R {
     let base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
     let length = Axis::of(w).length();
     if offset + width / 2.0 <= 0.0 || offset - width / 2.0 >= length {
-        return Err(bad(c, format!("from {} to {} mm along wall {h} is past its ends (it is {} mm long)", offset - width / 2.0, offset + width / 2.0, length.round())));
+        return Err(bad(
+            c,
+            format!(
+                "from {} to {} mm along wall {h} is past its ends (it is {} mm long)",
+                offset - width / 2.0,
+                offset + width / 2.0,
+                length.round()
+            ),
+        ));
     }
     let host = m.guid(h);
-    let id = s.model_mut().insert(Element::WallOpening(crate::model::WallOpening { host, offset, width, base_offset, height, params: Default::default() }));
+    let id = s.model_mut().insert(Element::WallOpening(crate::model::WallOpening {
+        host,
+        offset,
+        width,
+        base_offset,
+        height,
+        params: Default::default(),
+    }));
     Ok(json!({"id": id, "host": h, "offset": offset}))
 }
 
@@ -12434,22 +11698,11 @@ pub fn opening_of(m: &Model, p: &Value, is_door: bool) -> Result<Element, String
     build_opening(m, p, is_door).map(|o| if is_door { Element::Door(o) } else { Element::Window(o) })
 }
 
-<<<<<<< HEAD
 /// The family (if any), the type and the family's own sill that `p` asks a door or a window to be of: `family` with `type`
 /// (its first when not given), or `type` alone, one of the project's own (the default one when not given). `c` is the
 /// command asking.
 fn opening_kind(c: &str, m: &Model, p: &Value, is_door: bool) -> Result<(Option<String>, String, Option<f64>), String> {
     let what = if is_door { "door" } else { "window" };
-||||||| 445c3dcfb
-fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
-    let c = if is_door { "door" } else { "window" };
-    let types = if is_door { &m.types.door } else { &m.types.window };
-=======
-fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
-    let c = if is_door { "door" } else { "window" };
-    let requested_level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
-    let types = if is_door { &m.types.door } else { &m.types.window };
->>>>>>> bim-par-upstream-moved-s1b
     // Of a family's type, or one of the project's own.
     let family = string(c, p, "family")?;
     let (type_name, family_sill) = match &family {
@@ -12486,6 +11739,7 @@ fn next_mark(m: &Model, is_door: bool) -> String {
 
 fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
     let c = if is_door { "door" } else { "window" };
+    let requested_level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     let types = if is_door { &m.types.door } else { &m.types.window };
     let (family, type_name, family_sill) = opening_kind(c, m, p, is_door)?;
     let at = point_opt(c, p, "at")?;
@@ -12948,16 +12202,12 @@ fn room(s: &mut Session, p: &Value) -> R {
         })),
     };
     let mut r = Room::new(level, point, name, number.clone());
-<<<<<<< HEAD
     r.occupancy = string(c, p, "occupancy")?.unwrap_or_default();
-||||||| 445c3dcfb
-=======
     r.type_name = type_param(c, p, m, "room")?;
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
         return Err(bad(c, format!("there is no room type `{}` (there are: {}); `type` makes one", r.type_name, names.join(", "))));
     }
->>>>>>> bim-par-upstream-moved-s1b
     r.frozen = flag(c, p, "frozen")?;
     r.base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
     let limit_offset = num(c, p, "limit_offset")?;
@@ -13632,7 +12882,7 @@ fn dimension_constraint(s: &mut Session, p: &Value) -> R {
             if d.locked.iter().any(|l| (l.length - even).abs() > 0.01) {
                 return Err(bad(c, format!("dimension {id}'s locked segment keeps a length its equal segments can't all have")));
             }
-            crate::constraints::keep_more(s, &before, &[st[0].2.id, st[k].2.id])
+            crate::engine::keep_more(s, &before, &[st[0].2.id, st[k].2.id])
                 .map_err(|e| bad(c, format!("dimension {id} can't be equal: {e}")))?;
             let now = current_dimension(s, c, id)?;
             let (_, after) = s.model.stations(&now);
@@ -13816,15 +13066,6 @@ fn spot(s: &mut Session, p: &Value) -> R {
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
     Ok(json!({"id": id, "elevation": elevation, "host": host}))
-}
-
-/// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
-/// `shared_elevation`.
-fn shared_at(m: &Model, extra: &mut Map<String, Value>, at: P2, z: f64) {
-    let q = m.frames().to_shared([at.0, at.1, z]);
-    for (k, v) in ["shared_east", "shared_north", "shared_elevation"].into_iter().zip(q) {
-        extra.insert(k.into(), json!(hundredth(v)));
-    }
 }
 
 /// Whether a drawing whose file says it is drawn at `scale` mm to its unit, its middle at `middle` in that unit, looks like map
@@ -14160,25 +13401,6 @@ fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     Ok(json!({"ids": ids}))
 }
 
-/// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when it is
-/// `steel`, its weight per metre (kg/m) and its weight (kg) over `length` mm.
-fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
-    let name = if p.name.is_empty() {
-        let size = |x: f64| format!("{}", hundredth(x));
-        format!("{} {} x {}", p.shape.word(), size(depth), size(width))
-    } else {
-        p.name.clone()
-    };
-    let area = p.area(width, depth);
-    let per_metre = area * 1e-6 * crate::profiles::STEEL_DENSITY;
-    extra.insert("profile".into(), json!(name));
-    extra.insert("section_area_cm2".into(), json!(hundredth(area / 100.0)));
-    if steel {
-        extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
-        extra.insert("weight_kg".into(), json!(hundredth(per_metre * length / 1000.0)));
-    }
-}
-
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
 /// name it was given, before the elements of it are (a beam's in the library's steel). The command rolls it back with them.
 fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
@@ -14192,10 +13414,11 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     let m = s.model_mut();
     if category == "beam" {
         let material = steel_material(&m.language, &m.materials).unwrap_or_default();
-        let t = crate::model::RunType { width, depth, round: false, material, profile: Some(profile) };
+        let t = crate::model::RunType { width, depth, round: false, material, identity: Default::default(), profile: Some(profile) };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile) });
+        let t = ColumnType { width, depth, round: false, identity: Default::default(), profile: Some(profile) };
+        m.types.structural_column.insert(name.to_string(), t);
     }
 }
 
@@ -14295,11 +13518,17 @@ fn landings_param(c: &str, p: &Value) -> Result<Vec<Landing>, String> {
 /// when no `runs` is given.
 fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::StairRun>, Vec<Vec<P2>>), String> {
     let Some(given) = p.get("runs").filter(|v| !absent(Some(v))) else { return Ok((Vec::new(), Vec::new())) };
-    let a = given.as_array().filter(|a| (1..=100).contains(&a.len())).ok_or_else(|| bad(c, "`runs` is a list of 1 to 100 runs [{start, end, width?, risers}, …]"))?;
+    let a = given
+        .as_array()
+        .filter(|a| (1..=100).contains(&a.len()))
+        .ok_or_else(|| bad(c, "`runs` is a list of 1 to 100 runs [{start, end, width?, risers}, …]"))?;
     let mut runs = Vec::new();
     for (k, r) in a.iter().enumerate() {
         let at = |key: &str| r.get(key).and_then(point).ok_or_else(|| bad(c, format!("`runs` {k}: `{key}` [x, y] is required")));
-        let risers = r.get("risers").and_then(Value::as_u64).filter(|n| (1..=200).contains(n))
+        let risers = r
+            .get("risers")
+            .and_then(Value::as_u64)
+            .filter(|n| (1..=200).contains(n))
             .ok_or_else(|| bad(c, format!("`runs` {k}: `risers`, 1 to 200, is required")))?;
         let w = match r.get("width") {
             v if absent(v) => width,
@@ -14316,8 +13545,15 @@ fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::Stair
         v if absent(v) => {}
         Some(Value::Array(ls)) => {
             for (k, l) in ls.iter().enumerate() {
-                let ring = l.get("outline").and_then(Value::as_array).ok_or_else(|| bad(c, format!("`landings` {k}: a stair by its runs takes each landing as {{outline: [[x, y], …]}}")))?;
-                sketched.push(ring.iter().map(|q| point(q).ok_or_else(|| bad(c, format!("`landings` {k}: {q} is not a point [x, y] in mm")))).collect::<Result<Vec<_>, _>>()?);
+                let ring = l
+                    .get("outline")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| bad(c, format!("`landings` {k}: a stair by its runs takes each landing as {{outline: [[x, y], …]}}")))?;
+                sketched.push(
+                    ring.iter()
+                        .map(|q| point(q).ok_or_else(|| bad(c, format!("`landings` {k}: {q} is not a point [x, y] in mm"))))
+                        .collect::<Result<Vec<_>, _>>()?,
+                );
             }
         }
         Some(_) => return Err(bad(c, "`landings` is a list [{outline}, …]")),
@@ -14329,28 +13565,43 @@ fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::Stair
 fn stair(s: &mut Session, p: &Value) -> R {
     let c = "stair";
     let m = &s.model;
-<<<<<<< HEAD
     let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
     let (runs, sketched) = stair_runs(c, p, dim("width", STAIR_WIDTH)?)?;
     if let Some(first) = runs.first() {
         if !absent(p.get("start")) {
             return Err(bad(c, "a stair by its `runs` starts where its first run does: give `runs` or `start`, not both"));
         }
+        let others = ["sketch", "path", "spiral", "line", "offset", "edges", "lock_going"];
+        if let Some(key) = others.into_iter().find(|k| !absent(p.get(*k))) {
+            return Err(bad(c, format!("a stair by its `runs` is drawn by them: give `runs` or `{key}`, not both")));
+        }
         let level = level_param(c, m, p, "level")?;
         let (top_level, height) = top_param(c, m, p, level)?;
         let length = first.start.dist(first.end);
         let tread = if first.risers > 1 && length > TOL { length / f64::from(first.risers - 1) } else { TREAD };
         let st = Stair {
+            type_name: string(c, p, "type")?.unwrap_or_default(),
             params: Default::default(),
             level,
             top_level,
             height,
+            base_offset: dim("base_offset", 0.0)?,
+            top_offset: dim("top_offset", 0.0)?,
+            lock_going: true,
+            unsketched: None,
             start: first.start,
             angle: if length > TOL { degrees((first.end.1 - first.start.1).atan2(first.end.0 - first.start.0).to_degrees()) } else { 0.0 },
             width: first.width,
             riser: dim("riser", RISER)?,
             tread: dim("tread", (tread * 1000.0).round() / 1000.0)?,
             landings: Vec::new(),
+            line: Default::default(),
+            offset: 0.0,
+            spiral: None,
+            path: Vec::new(),
+            sketch: Vec::new(),
+            multistorey: flag(c, p, "multistorey")?,
+            edges: Vec::new(),
             flights: runs,
             sketched,
         };
@@ -14360,12 +13611,6 @@ fn stair(s: &mut Session, p: &Value) -> R {
         let railings = sides(c, s, p, id, level)?;
         return Ok(json!({"id": id, "risers": n, "riser": (each * 100.0).round() / 100.0, "length": length, "railings": railings}));
     }
-    let start = point_req(c, p, "start")?;
-    let angle = climb(c, p, start)?;
-||||||| 445c3dcfb
-    let start = point_req(c, p, "start")?;
-    let angle = climb(c, p, start)?;
-=======
     // Drawn by hand, it starts where its first riser is and goes toward its second.
     let sketch: Vec<crate::model::SketchStep> = match p.get("sketch") {
         v if absent(v) => Vec::new(),
@@ -14394,20 +13639,11 @@ fn stair(s: &mut Session, p: &Value) -> R {
         Some(first) if first.to.dist(start) > 1e-6 => degrees((first.to - start).1.atan2((first.to - start).0).to_degrees()),
         _ => angle,
     };
->>>>>>> bim-par-upstream-moved-s1b
     let level = level_param(c, m, p, "level")?;
     let (top_level, height) = top_param(c, m, p, level)?;
-<<<<<<< HEAD
-    let st = Stair {
-||||||| 445c3dcfb
-    let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
-    let st = Stair {
-=======
-    let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
     let auto = p.get("landings").and_then(Value::as_str) == Some("auto");
     let mut st = Stair {
         type_name: string(c, p, "type")?.unwrap_or_default(),
->>>>>>> bim-par-upstream-moved-s1b
         params: Default::default(),
         level,
         top_level,
@@ -14415,17 +13651,6 @@ fn stair(s: &mut Session, p: &Value) -> R {
         start,
         angle,
         width: dim("width", STAIR_WIDTH)?,
-<<<<<<< HEAD
-        riser: dim("riser", RISER)?,
-        tread: dim("tread", TREAD)?,
-        landings: landings_param(c, p)?,
-        flights: Vec::new(),
-        sketched: Vec::new(),
-||||||| 445c3dcfb
-        riser: dim("riser", RISER)?,
-        tread: dim("tread", TREAD)?,
-        landings: landings_param(c, p)?,
-=======
         riser: dim("riser", m.stair_rules().riser)?,
         tread: dim("tread", m.stair_rules().going)?,
         landings: if auto { Vec::new() } else { landings_param(c, p)? },
@@ -14456,7 +13681,8 @@ fn stair(s: &mut Session, p: &Value) -> R {
             Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`spiral` is {{radius, sweep?}}: {e}")))?),
             None => None,
         },
->>>>>>> bim-par-upstream-moved-s1b
+        flights: Vec::new(),
+        sketched: Vec::new(),
     };
     if auto {
         let (n, each, _) = m.flight(&st);
@@ -14897,19 +14123,12 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, the floor, ceiling, roof or shaft to edit, is required"))?;
     let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-<<<<<<< HEAD
     // A pinned element's outline is read as any other's; a re-sketch moves it, so it is refused with the move's failure
     // (Revit documents no wording of its own for this).
     let resketch = ["sketch", "boundary", "openings", "holes"].iter().any(|k| !absent(p.get(*k)));
     if let (true, Some(own)) = (resketch, m.elements.id(id)) {
         pin::refuse_pinned(c, m, &[own], pin::Held::Move)?;
     }
-||||||| 445c3dcfb
-=======
-    if let Some(lid) = m.elements.id(id) {
-        refuse_pinned(c, m, &[lid], "change")?;
-    }
->>>>>>> bim-par-upstream-moved-s1b
     if let Element::Roof(Roof { extrusion: Some(_), .. }) = e {
         return Err(bad(c, format!("{id} is an extrusion roof: change its profile, `modify` its `extrusion`")));
     }
@@ -15766,7 +14985,6 @@ fn visual_style(s: &mut Session, p: &Value) -> R {
 
 fn view_detail(s: &mut Session, p: &Value) -> R {
     let c = "detail";
-<<<<<<< HEAD
     // A 3D view has one too, as Revit's, which says which of a family's forms it draws; the default 3D view is made when it
     // is first changed, as `graphics` makes it.
     let is_3d = matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
@@ -15787,38 +15005,6 @@ fn view_detail(s: &mut Session, p: &Value) -> R {
         },
     };
     if let Some(level) = level {
-||||||| 445c3dcfb
-    let view = scaled_view(c, &s.model, p)?;
-    if let Some(level) = detail_param(c, p)? {
-=======
-    // A 3D view's (F8: which of a family's forms it draws): `{3D}` is the default 3D view, made when its level first changes.
-    let three_d = match p.get("view") {
-        Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D") => Some(s.model.default_3d()),
-        Some(_) => view_param(c, &s.model, p, false).ok().filter(|v| matches!(s.model.elements.get(v), Some(Element::View3D(_)))).map(Some),
-        None => None,
-    };
-    if let Some(view) = three_d {
-        let level = detail_param(c, p)?;
-        if let (Some(_), Some(v)) = (level, view) {
-            own_to_set(c, &s.model, v, Group::Detail, "detail level")?;
-        }
-        let has = |view: Option<Id>, m: &Model| {
-            view.and_then(|v| graphics::graphics_of(m, v)).map_or_else(Default::default, |g| g.resolved(m).detail)
-        };
-        let view = match (level, view) {
-            (Some(level), view) if level != has(view, &s.model) => {
-                let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(View3D::default_view())));
-                change_graphics(s, v, |g| g.detail = level);
-                Some(v)
-            }
-            (_, view) => view,
-        };
-        let m = &s.model;
-        return Ok(json!({"view": view, "name": view.and_then(|v| m.view_name(v)), "detail": has(view, m)}));
-    }
-    let view = scaled_view(c, &s.model, p)?;
-    if let Some(level) = detail_param(c, p)? {
->>>>>>> bim-par-upstream-moved-s1b
         own_to_set(c, &s.model, view, Group::Detail, "detail level")?;
         change_graphics(s, view, |g| g.detail = level);
     }
@@ -16433,7 +15619,13 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     // schedules' column of it, and filtering and sorting by it. A component's value of its family's
     // parameter of that name is its family's, and stays.
     let clear = |m: &mut Model, name: &str, gone: &[String]| {
-        let Model { families, elements, .. } = m;
+        let Model { families, elements, coordinates, .. } = m;
+        // The survey and base points hold theirs beside the elements.
+        for (cat, params) in [("surveypoint", &mut coordinates.survey_params), ("projectbasepoint", &mut coordinates.base_params)] {
+            if gone.iter().any(|g| g == cat) {
+                params.remove(name);
+            }
+        }
         for e in elements.values_mut() {
             if let Element::Schedule(sc) = e {
                 if gone.contains(&sc.category()) {
@@ -16498,11 +15690,13 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             .map_err(|_| bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno")))?;
         // Values of it: its categories' elements' own (a component's of its family's parameter of
         // that name aren't).
-        let Model { families, elements, .. } = &*m;
+        let Model { families, elements, coordinates, .. } = &*m;
+        let points = [("surveypoint", &coordinates.survey_params), ("projectbasepoint", &coordinates.base_params)];
         let valued = elements.values().any(|e| {
             let theirs = e.family().and_then(|(f, _)| families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == name));
             param.categories.iter().any(|k| k == e.category()) && !theirs && e.params().is_some_and(|ps| ps.contains_key(&name))
-        }) || !param.type_values.is_empty();
+        }) || points.iter().any(|(cat, ps)| param.categories.iter().any(|k| k == *cat) && ps.contains_key(&name))
+            || !param.type_values.is_empty();
         if kind != param.kind && valued {
             return Err(bad(c, format!("`{name}` has values of its kind; take them away before it holds another")));
         }
@@ -16608,6 +15802,14 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                     params.insert(to.clone(), v);
                 }
             }
+            let co = &mut m.coordinates;
+            for (cat, params) in [("surveypoint", &mut co.survey_params), ("projectbasepoint", &mut co.base_params)] {
+                if param.categories.iter().any(|k| k == cat)
+                    && let Some(v) = params.remove(&name)
+                {
+                    params.insert(to.clone(), v);
+                }
+            }
             to
         }
         None => name,
@@ -16651,6 +15853,8 @@ struct Patches {
     instances_deleted: Vec<Id>,
     /// The shared nested families a load asked about (the target had them otherwise).
     shared_asked: Vec<String>,
+    /// What reading a family loaded into it said: what of it was lost or can't hold.
+    said: Vec<String>,
 }
 
 /// A change to one component's (or family door's or window's) own values, which an edit of its family's parameters makes.
@@ -16879,20 +16083,510 @@ fn delete_parameter(
     Ok(())
 }
 
-/// A family to load from `v`: `{path}` (a family file) or `{definition}` (a family as a file holds it), read strictly; and
-/// the name it gives itself (`name`, else the file's, else the file's stem).
-fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<String>), String> {
+#[cfg(test)]
+#[path = "family_words_tests.rs"]
+mod family_words_tests;
+
+/// What only our own files and our own words say of a form or a symbol, beside what tells a form drawn on its corners.
+const OUR_FORM_WORDS: [&str; 12] = [
+    "path",
+    "section",
+    "section_end",
+    "section_holes",
+    "section_end_holes",
+    "holes",
+    "arcs",
+    "types",
+    "snapshot",
+    "subcategory",
+    "outline",
+    "show",
+];
+/// Those of [`OUR_FORM_WORDS`] that say its shape.
+const OUR_SHAPES: usize = 7;
+
+/// Whether `v` says any of `keys`.
+fn says(v: &Value, keys: &[&str]) -> bool {
+    keys.iter().any(|k| v.get(*k).is_some_and(|x| !x.is_null()))
+}
+
+/// The items of the list `fields` holds under `key`, none where it holds no list.
+fn items<'a>(fields: &'a Map<String, Value>, key: &str) -> impl Iterator<Item = &'a Value> {
+    fields.get(key).and_then(Value::as_array).into_iter().flatten()
+}
+
+/// Whether form `x` is a blend whose top is given by its corners.
+fn top_of_corners(x: &Value) -> bool {
+    x.get("top").and_then(Value::as_array).is_some_and(|t| t.iter().any(Value::is_array))
+}
+
+/// Whether item `n` of a `nested` list is a part placed, which names its family, and not a family held, which is one.
+fn is_part(n: &Value) -> bool {
+    n.get("family").is_some_and(Value::is_string)
+}
+
+/// Whether dimension `d` is between references by their names, as our families' were.
+fn between_names(d: &Value) -> bool {
+    d.get("refs").and_then(Value::as_array).is_some_and(|r| r.iter().any(Value::is_string))
+}
+
+/// Whether a family typed into a command holds a word only our families had: then all of it is read as one of ours.
+fn our_words(fields: &Map<String, Value>) -> bool {
+    // Said to be none, `null`, is said too.
+    ["references", "embedded"].iter().any(|k| fields.contains_key(*k))
+        || fields.get("source").is_some_and(Value::is_object)
+        || items(fields, "dimensions").any(between_names)
+        || items(fields, "nested").any(is_part)
+        || items(fields, "forms").any(|x| says(x, &OUR_FORM_WORDS) || top_of_corners(x) || x.get("cuts").is_some_and(Value::is_array))
+        || items(fields, "symbols").any(|y| says(y, &["show", "types", "snapshot", "subcategory"]))
+}
+
+/// Whether it is in a family's own shape of today, which is read as it stands whatever else it says.
+fn todays_words(fields: &Map<String, Value>) -> bool {
+    let drawn = ["host", "sketch", "visibility", "sweep", "twist", "cut_by", "uncut_by", "joined_by", "path3d", "pairing", "revit_cuts"];
+    ["planes", "ref_planes", "ref_plane", "lines", "ref_lines", "ref_line", "nested_instances", "nested_instance"]
+        .iter()
+        .any(|k| fields.get(*k).is_some_and(|v| !v.is_null()))
+        || items(fields, "forms").any(|x| says(x, &drawn) || x.get("cuts").is_some_and(Value::is_string))
+}
+
+/// `fields`, a family as one of our files may hold it, in the shape a family has today, and what of it was lost or can't hold.
+/// The GUIDs its parts are given are worked out from its `name`, so a file loaded twice, or into two projects, has the same.
+fn todays_shape(fields: &mut Map<String, Value>, name: &str) -> Vec<String> {
+    let guid = crate::library::stable_guid(0, Some(&LibKind::Family), name).as_u128();
+    let mut family = Value::Object(std::mem::take(fields));
+    let said = crate::convert::family::from_ours(&mut family, (guid >> 64) as u64 ^ guid as u64);
+    if let Value::Object(family) = family {
+        *fields = family;
+    }
+    said
+}
+
+/// The places in a list typed over `old` that say neither an id nor a GUID given those of the part they replace, so what is
+/// made from them keeps its own; one more than there were has a new GUID, never one another part of the family may hold. An `id` is
+/// the family's own where it is `typed`; a file's is another project's, so what says one is left as it is.
+fn keep_places<'a>(list: impl Iterator<Item = &'a mut Value>, old: &[(Id, Guid)], typed: bool) {
+    for (i, x) in list.enumerate() {
+        let Some(x) = x.as_object_mut() else { continue };
+        if x.get("guid").is_some_and(|g| !g.is_null()) || (!typed && x.get("id").is_some_and(|id| !id.is_null())) {
+            continue;
+        }
+        let was = match x.get("id").and_then(Value::as_u64) {
+            Some(id) => old.iter().find(|(o, _)| *o == id),
+            None => old.get(i),
+        };
+        let (id, guid) = was.filter(|(_, g)| !g.is_nil()).copied().unwrap_or_else(|| (0, Guid::new()));
+        if !crate::ids::unset(&id) {
+            x.insert("id".into(), json!(id));
+        }
+        x.insert("guid".into(), json!(guid));
+    }
+}
+
+/// The references `list` given over family `old` by their names, which its dimensions say: each keeps its plane's id and GUID
+/// wherever it is listed, and a new one has a new GUID. `typed` as [`keep_places`] has it.
+fn keep_references(list: &mut Value, old: &crate::family::Family, typed: bool) {
+    for r in list.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        if r.get("guid").is_some_and(|g| !g.is_null()) || (!typed && r.get("id").is_some_and(|id| !id.is_null())) {
+            continue;
+        }
+        let name = r.get("name").and_then(Value::as_str);
+        if let Some(q) = old.planes.iter().find(|q| !q.datum() && Some(q.name.as_str()) == name) {
+            r.insert("id".into(), json!(q.id));
+            r.insert("guid".into(), json!(q.guid));
+        } else {
+            r.insert("guid".into(), json!(Guid::new()));
+        }
+    }
+}
+
+/// The ids and GUIDs of the parts family `f` has under `key`, a list's name in our words.
+fn places(f: &crate::family::Family, key: &str) -> Vec<(Id, Guid)> {
+    match key {
+        "forms" => f.forms.iter().map(|x| (x.id, x.guid)).collect(),
+        "symbols" => f.symbols.iter().map(|x| (x.id, x.guid)).collect(),
+        "connectors" => f.connectors.iter().map(|x| (x.id, x.guid)).collect(),
+        "dimensions" => f.dimensions.iter().map(|x| (x.id, x.guid)).collect(),
+        _ => f.nested_instances.iter().map(|x| (x.id, x.guid)).collect(),
+    }
+}
+
+/// `fields`, family `name` as a file holds it, in a family's shape of today ([`todays_shape`]), and what reading it said. Loaded over
+/// `was`, the family of the name where it goes, each of its parts keeps the id and the GUID of the one at its place there.
+fn file_shape(c: &str, fields: &mut Map<String, Value>, name: &str, was: Option<&crate::family::Family>) -> Result<Vec<String>, String> {
+    // Always there in a family of today, whose parts are kept as it is loaded.
+    if fields.contains_key("planes") {
+        return Ok(todays_shape(fields, name));
+    }
+    if let Some(was) = was {
+        for key in ["forms", "symbols", "connectors", "dimensions", "nested"] {
+            // A dimension that isn't between planes is left out, and a family held is no part placed.
+            let counts = |x: &Value| match key {
+                "dimensions" => x.get("kind").is_none_or(|k| k == "linear"),
+                "nested" => is_part(x),
+                _ => true,
+            };
+            let list = fields.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten();
+            keep_places(list.filter(|x| counts(x)), &places(was, key), false);
+        }
+        if let Some(list) = fields.get_mut("references") {
+            keep_references(list, was, false);
+        }
+    }
+    // What today's shape has no word for, and would be lost where the file can't be read as one of ours.
+    let ours = items(fields, "references").next().is_some()
+        || fields.get("embedded").and_then(Value::as_object).is_some_and(|held| !held.is_empty())
+        || items(fields, "nested").any(is_part);
+    let said = todays_shape(fields, name);
+    if !fields.contains_key("planes") {
+        return if ours && !said.is_empty() { Err(bad(c, said.join("; "))) } else { Ok(said) };
+    }
+    // One of ours says Enable Cutting in Views only where it is on, and never says that a family is shared, which the project does.
+    fields.entry("cut_in_views").or_insert(Value::Null);
+    if was.is_some_and(|w| w.shared) {
+        fields.entry("shared").or_insert(json!(true));
+    }
+    Ok(said)
+}
+
+/// The parameters `list` as formulas over sizes read them: their names, values and formulas, each of a kind our families had.
+fn sizes(list: &Value) -> Value {
+    let mut out = Vec::new();
+    for q in list.as_array().into_iter().flatten() {
+        let kind = match q.get("kind").and_then(Value::as_str) {
+            Some("integer" | "area" | "volume") => json!("number"),
+            Some("url" | "familytype") => json!("text"),
+            Some(k) => json!(k),
+            None => Value::Null,
+        };
+        let mut kept = Map::new();
+        for key in ["name", "kind", "value", "formula", "instance"] {
+            let v = if key == "kind" { Some(&kind) } else { q.get(key) };
+            if let Some(v) = v.filter(|v| !v.is_null()) {
+                kept.insert(key.into(), v.clone());
+            }
+        }
+        out.push(Value::Object(kept));
+    }
+    Value::Array(out)
+}
+
+/// What a family typed over `was` is of, for our words to be read by: its category, the sizes its formulas read and its types.
+fn measured_by(c: &str, p: &Map<String, Value>, was: Option<&crate::family::Family>) -> Result<Map<String, Value>, String> {
+    let given = |k: &str| p.get(k).filter(|v| !v.is_null()).cloned();
+    let whole = was.cloned().unwrap_or_default();
+    let mut types = serde_json::to_value(&whole.types).map_err(|e| bad(c, e))?;
+    if let Some(v) = given("types") {
+        merge(&mut types, &v);
+    }
+    let parameters = match given("parameters") {
+        Some(v) => v,
+        None => serde_json::to_value(&whole.parameters).map_err(|e| bad(c, e))?,
+    };
+    let mut out = Map::new();
+    // Of its category, only whether it stands in a wall is asked.
+    let category = given("category").unwrap_or_else(|| json!(whole.category));
+    let hosted = matches!(category.as_str(), Some("door" | "window"));
+    out.insert("category".into(), if hosted { category } else { json!("generic") });
+    out.insert("parameters".into(), sizes(&parameters));
+    out.insert("types".into(), types);
+    out.insert("cuts_measured".into(), given("cuts_measured").unwrap_or_else(|| json!(whole.cuts_measured)));
+    Ok(out)
+}
+
+/// `list`, a `what` each, refused where one says a key it has not.
+fn known_keys(c: &str, list: &Value, what: &str, keys: &[&str]) -> Result<(), String> {
+    for (i, x) in list.as_array().into_iter().flatten().enumerate() {
+        let Some(x) = x.as_object() else { return Err(bad(c, format!("{what} {} is an object, not {x}", i + 1))) };
+        if let Some(k) = x.keys().find(|k| !keys.contains(&k.as_str())) {
+            return Err(bad(c, format!("{what} {}: unknown field `{k}`, expected one of {}", i + 1, keys.join(", "))));
+        }
+    }
+    Ok(())
+}
+
+/// What `p`, a family typed into the command, says in our words said in a family's own: its references as planes, the
+/// dimensions between them, its nested parts as instances, its forms drawn on planes. A family it is typed over (`m` has it) keeps what
+/// it doesn't say. What the reading said, where there was any of our words; none where there was none.
+fn typed(c: &str, m: &Model, p: &mut Map<String, Value>) -> Result<Option<Vec<String>>, String> {
+    let name = p.get("name").and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    let was = m.families.get(&name);
+    let ours = our_words(p) && !todays_words(p);
+    // A family sent back as it is read: its options lie flat in it, and its planes and lines have a file's names.
+    let whole = p.contains_key("planes");
+    let mut options = Map::new();
+    for key in crate::family::OPTION_KEYS {
+        // `shared` in words is what to do with the shared families a package nests, not the family's option.
+        if key == "shared" && !p.get(key).is_some_and(Value::is_boolean) {
+            continue;
+        }
+        if let Some(v) = p.remove(key) {
+            // Off was the category's own rule in our families.
+            options.insert(key.into(), if key == "cut_in_views" && !whole && v == json!(false) { Value::Null } else { v });
+        }
+    }
+    if !options.is_empty() {
+        if let Some(Value::Object(given)) = p.remove("options") {
+            options.extend(given);
+        }
+        p.insert("options".into(), Value::Object(options));
+    }
+    for (field, command) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
+        if let Some(value) = p.remove(field) {
+            p.entry(command).or_insert(value);
+        }
+    }
+    // One form or symbol patched.
+    let mut said = None;
+    if let Some(Value::Object(form)) = p.get("form") {
+        let mut form = form.clone();
+        let shape = p.get("form").is_some_and(|v| says(v, &OUR_FORM_WORDS[..OUR_SHAPES]) || top_of_corners(v));
+        if shape {
+            said = Some(form_patch(c, p, was, &mut form)?);
+        }
+        shown_words(&mut form);
+        p.insert("form".into(), Value::Object(form));
+    }
+    if let Some(Value::Object(symbol)) = p.get_mut("symbol") {
+        shown_words(symbol);
+    }
+    // The families it holds, each a whole one that may be typed in our words too.
+    for n in p.get_mut("nested").and_then(Value::as_array_mut).into_iter().flatten() {
+        let name = n.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+        if let Some(Value::Object(held)) = n.get_mut("family")
+            && our_words(held)
+            && !todays_words(held)
+        {
+            said.get_or_insert_default().extend(todays_shape(held, &name));
+        }
+    }
+    if ours {
+        said.get_or_insert_default().extend(in_our_words(c, &name, was, p)?);
+    } else {
+        // A form drawn on its plane may still say how it is seen as ours did.
+        for key in ["forms", "symbols"] {
+            let list = p.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten();
+            list.filter_map(Value::as_object_mut).for_each(shown_words);
+        }
+    }
+    if let Some(source) = p.remove("source") {
+        p.entry("provenance").or_insert(source);
+    }
+    Ok(said)
+}
+
+/// The lists `p` says in our words in a family's own shape ([`typed`]).
+fn in_our_words(c: &str, name: &str, was: Option<&crate::family::Family>, p: &mut Map<String, Value>) -> Result<Vec<String>, String> {
+    let mut old = measured_by(c, p, was)?;
+    // `null` takes the references away, as an empty list does.
+    let references = p.remove("references").map(|v| if v.is_null() { json!([]) } else { v });
+    // Those that say today's references are the family's as they are.
+    let refs = |d: &Value| d.get("refs").and_then(Value::as_array).is_some_and(|r| r.iter().any(Value::is_object));
+    let named = p.get("dimensions").is_some_and(|v| !v.is_null()) && !items(p, "dimensions").any(refs);
+    let parts = items(p, "nested").any(is_part);
+    let embedded = p.remove("embedded");
+    let own: Vec<&crate::family::RefPlane> = was.iter().flat_map(|f| &f.planes).filter(|q| !q.datum()).collect();
+    let mut names: BTreeSet<String> = own.iter().map(|q| q.name.clone()).collect();
+    if let Some(list) = &references {
+        known_keys(c, list, "reference", &["id", "guid", "name", "axis", "at", "is_reference", "origin"])?;
+        let mut list = list.clone();
+        if let Some(f) = was {
+            keep_references(&mut list, f, true);
+        }
+        names = list.as_array().into_iter().flatten().filter_map(|r| r.get("name")?.as_str().map(str::to_string)).collect();
+        old.insert("references".into(), list);
+    } else if named {
+        // Those the family has, for its dimensions to find by their names.
+        let stubs: Vec<Value> = own
+            .iter()
+            .filter_map(|q| {
+                let z = q.frame().z;
+                let k = (0..3).find(|k| z[*k].abs() > 1.0 - 1e-9)?;
+                let at = q.place.as_ref().map_or_else(|| json!(q.start[k]), |e| json!(e));
+                Some(json!({"guid": q.guid, "name": q.name, "axis": (["x", "y", "z"][k]), "at": at}))
+            })
+            .collect();
+        old.insert("references".into(), Value::Array(stubs));
+    }
+    if named && let Some(list) = p.get("dimensions") {
+        known_keys(c, list, "dimension", &["id", "guid", "kind", "refs", "label", "locked", "eq", "value", "sense"])?;
+        for (i, d) in list.as_array().into_iter().flatten().enumerate() {
+            for n in d.get("refs").and_then(Value::as_array).into_iter().flatten() {
+                if !n.as_str().is_some_and(|n| names.contains(n)) {
+                    return Err(bad(c, format!("dimension {}: there's no reference {n}", i + 1)));
+                }
+            }
+        }
+    }
+    if parts && let Some(list) = p.get("nested") {
+        let keys = [
+            "id", "guid", "family", "type", "at", "rotation", "mirrored", "params", "visible", "types", "show", "type_in", "axes", "scale",
+        ];
+        known_keys(c, list, "nested part", &keys)?;
+    }
+    let mut taken = Vec::new();
+    for (key, ours) in [("forms", true), ("symbols", true), ("dimensions", named), ("nested", parts)] {
+        if ours && let Some(mut list) = p.remove(key).filter(|v| !v.is_null()) {
+            if let Some(f) = was {
+                keep_places(list.as_array_mut().into_iter().flatten(), &places(f, key), true);
+            }
+            old.insert(key.into(), list);
+            taken.push(key);
+        }
+    }
+    if let Some(held) = embedded.clone().filter(|v| !v.is_null()) {
+        if !held.is_object() {
+            return Err(bad(c, format!("`embedded` is {{name: family}}, the families it holds, not {held}")));
+        }
+        old.insert("embedded".into(), held);
+    }
+    let said = todays_shape(&mut old, name);
+    if !old.contains_key("planes") {
+        return Err(bad(c, said.join("; ")));
+    }
+    let empty = || json!([]);
+    for key in ["forms", "symbols"] {
+        if taken.contains(&key) {
+            p.insert(key.into(), old.remove(key).unwrap_or_else(empty));
+        }
+    }
+    let unsolved = old.remove("unsolved");
+    if references.is_some() {
+        p.insert("ref_planes".into(), old.remove("planes").unwrap_or_else(empty));
+        p.insert("planes_in_order".into(), old.remove("planes_in_order").unwrap_or(json!(false)));
+    }
+    if references.is_some() || unsolved.is_some() {
+        p.insert("unsolved".into(), unsolved.unwrap_or(Value::Null));
+    }
+    if named {
+        p.insert("dimensions".into(), old.remove("dimensions").unwrap_or_else(empty));
+    }
+    if parts {
+        p.insert("nested_instances".into(), old.remove("nested_instances").unwrap_or_else(empty));
+    }
+    if embedded.is_some() {
+        p.insert("nested".into(), old.remove("nested").unwrap_or_else(empty));
+    }
+    Ok(said)
+}
+
+/// A form's or a symbol's patch in our words for how it is seen and what it cuts, in its own.
+fn shown_words(patch: &mut Map<String, Value>) {
+    if let Some(mut show) = patch.remove("show") {
+        if let Some(show) = show.as_object_mut() {
+            for (old, new) in [("front", "front_back"), ("side", "left_right")] {
+                if let Some(v) = show.remove(old) {
+                    show.insert(new.into(), v);
+                }
+            }
+        }
+        patch.insert("visibility".into(), show);
+    }
+    if patch.get("cuts").is_some_and(Value::is_array)
+        && let Some(cuts) = patch.remove("cuts")
+    {
+        patch.insert("revit_cuts".into(), cuts);
+    }
+}
+
+/// `patch`, one form of family `was` drawn again by its corners, its holes or its path in space: its shape as a form holds it. What
+/// it says nothing of, its plane, where it starts and ends, a revolve's axis and a blend's top, is the form's.
+fn form_patch(
+    c: &str,
+    p: &Map<String, Value>,
+    was: Option<&crate::family::Family>,
+    patch: &mut Map<String, Value>,
+) -> Result<Vec<String>, String> {
+    use crate::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, REF_LEVEL};
+    let key = patch.get("guid").or_else(|| patch.get("id")).and_then(|v| serde_json::from_value::<Guid>(v.clone()).ok());
+    let form = was.iter().flat_map(|f| &f.forms).find(|x| key.is_some_and(|k| x.guid == k || k.pending() == Some(x.id)));
+    let Some(form) = form else {
+        return Err(bad(c, "`form` needs the `id` or `guid` of one of the family's forms"));
+    };
+    let shapes = ["plane", "profile", "circle", "axis", "from", "to", "at", "top"];
+    let mut x: Map<String, Value> =
+        shapes.iter().chain(&OUR_FORM_WORDS[..OUR_SHAPES]).filter_map(|k| patch.remove(*k).map(|v| ((*k).to_string(), v))).collect();
+    let given = |x: &Map<String, Value>, k: &str| x.get(k).is_some_and(|v| !v.is_null());
+    if !["path", "profile", "circle"].iter().any(|k| given(&x, k)) {
+        return Err(bad(
+            c,
+            "`form`: a form drawn again by its corners says all of them: its `profile` or its `circle` beside its `holes`, its `arcs` or its `top`",
+        ));
+    }
+    if !given(&x, "path") {
+        if !given(&x, "plane") {
+            let plane = match form.host {
+                crate::family::PlaneRef::Plane(REF_LEVEL) => "xy",
+                crate::family::PlaneRef::Plane(CENTER_FRONT_BACK) => "xz",
+                crate::family::PlaneRef::Plane(CENTER_LEFT_RIGHT) => "yz",
+                _ => return Err(bad(c, "`form`: it is drawn on a plane of the family's own: say its `sketch`, or its `plane`")),
+            };
+            x.insert("plane".into(), json!(plane));
+        }
+        // Across x and z a form's normal runs against y, along which these words say where it starts and ends.
+        let front = form.host == crate::family::PlaneRef::Plane(CENTER_FRONT_BACK);
+        let (from, to) = if !front || form.sketch.iter().any(|l| l.axis) {
+            (form.from.clone(), form.to.clone())
+        } else if form.top.is_empty() {
+            (form.to.negated(), form.from.negated())
+        } else {
+            (form.from.negated(), form.to.negated())
+        };
+        for (k, e) in [("from", from), ("to", to)] {
+            if !given(&x, k) {
+                x.insert(k.into(), json!(e));
+            }
+        }
+        // Said to be none, `null`, it is a revolve or a blend no longer.
+        if !x.contains_key("axis")
+            && let Some(axis) = form.axis()
+        {
+            x.insert("axis".into(), json!(axis));
+            if !x.contains_key("at")
+                && let Some(at) = &form.at
+            {
+                x.insert("at".into(), json!(if front { at.negated() } else { at.clone() }));
+            }
+        }
+        if !x.contains_key("top") && !form.top.is_empty() {
+            let top = crate::family::Form { sketch: form.top.clone(), ..Default::default() }.corners();
+            let top = top.ok_or_else(|| bad(c, "`form`: it is a blend whose top isn't straight lines alone: say its `top` too"))?;
+            x.insert("top".into(), json!(top));
+        }
+    }
+    x.insert("guid".into(), json!(form.guid));
+    x.insert("void".into(), patch.get("void").cloned().unwrap_or_else(|| json!(form.void)));
+    let mut old = measured_by(c, p, was)?;
+    old.insert("forms".into(), json!([x]));
+    let said = todays_shape(&mut old, "");
+    let made = old.get("forms").and_then(|f| f.get(0)).filter(|_| old.contains_key("planes"));
+    let Some(made) = made else { return Err(bad(c, said.join("; "))) };
+    for k in ["host", "sketch", "from", "to", "top", "sweep", "at", "path3d", "pairing"] {
+        patch.insert(k.into(), made.get(k).cloned().unwrap_or(Value::Null));
+    }
+    Ok(said)
+}
+
+/// A family to load from `v`: `{path}` (a family file) or `{definition}` (a family as a file holds it), read strictly; the
+/// name it gives itself (`name`, else the file's, else the file's stem), and what reading it said. A file is brought to a family's
+/// shape of today first, a definition where it is typed in our words. `held`: the families it is loaded among.
+fn family_source(
+    c: &str,
+    given: &crate::files::Given,
+    v: &Value,
+    held: &[crate::family::NestedFamily],
+) -> Result<(crate::family::Family, Option<String>, Vec<String>), String> {
     let path = v.get("path").filter(|x| !x.is_null());
     let definition = v.get("definition").filter(|x| !x.is_null());
     let (mut fields, stem) = match (path, definition) {
         (Some(_), Some(_)) => return Err(bad(c, "`path` or `definition`, not both: the family loaded comes from one")),
         (Some(path), None) => {
             let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, "`path` is a file's path"))?);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+            let size = given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
             if size >= MAX_FILE {
                 return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
             }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = given.read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
@@ -16904,9 +16598,15 @@ fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<St
         (None, None) => return Err(bad(c, "the family to load: its `path` or its `definition`")),
     };
     let own = fields.remove("name").and_then(|n| n.as_str().map(str::to_string));
-    let family = serde_json::from_value(Value::Object(fields)).map_err(|e| bad(c, format!("the family loaded: {e}")))?;
     let name = v.get("name").and_then(Value::as_str).map(str::to_string).or(own).or(stem);
-    Ok((family, name))
+    let said = if path.is_some() || (our_words(&fields) && !todays_words(&fields)) {
+        let name = name.as_deref().unwrap_or_default().trim();
+        file_shape(c, &mut fields, name, crate::family::nested::find(held, name).map(|n| &n.family))?
+    } else {
+        Vec::new()
+    };
+    let family = serde_json::from_value(Value::Object(fields)).map_err(|e| bad(c, format!("the family loaded: {e}")))?;
+    Ok((family, name, said))
 }
 
 /// The answers to "Shared Family Already Loaded" a command gives: `{name: "project" | "family"}`.
@@ -16920,8 +16620,15 @@ fn shared_answers(c: &str, v: Option<&Value>) -> Result<BTreeMap<String, crate::
 
 /// Family `f`'s nested families and instances, as `p` asks: a family loaded into it (`nest`), the whole lists replaced
 /// (`nested`, `nested_instances`), an instance patched or added (`nested_instance`), some taken away (`delete_nested`,
-/// `delete_nested_instance`). `name` is the family's own, which it can't nest.
-fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, patches: &mut Patches) -> Result<(), String> {
+/// `delete_nested_instance`). `name` is the family's own, which it can't nest; `given`, the files a front end gave to read.
+fn nested_edits(
+    c: &str,
+    name: &str,
+    f: &mut crate::family::Family,
+    given: &crate::files::Given,
+    p: &Value,
+    patches: &mut Patches,
+) -> Result<(), String> {
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     if let Some(v) = p.get("nested").filter(|v| !v.is_null()) {
         let mut list: Vec<crate::family::NestedFamily> = serde_json::from_value(v.clone()).map_err(|e| field("nested", e))?;
@@ -16932,8 +16639,9 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
         if !v.is_object() {
             return Err(bad(c, "`nest` is {path | definition, name?, overwrite?, shared_nested?}: a family loaded into this one"));
         }
-        let (incoming, given) = family_source(c, v)?;
-        let nested_name = given.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        let (incoming, named, said) = family_source(c, given, v, &f.nested)?;
+        patches.said.extend(said);
+        let nested_name = named.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         let nested_name = nested_name.ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
         if nested_name == name || incoming.nests(name) {
             return Err(bad(c, format!("`{nested_name}`: a family can't be loaded into itself, nor into a family it nests")));
@@ -17019,77 +16727,41 @@ fn nested_edits(c: &str, name: &str, f: &mut crate::family::Family, p: &Value, p
     Ok(())
 }
 
-/// Explicit reloads retain part identities and project-only types. Instance overrides stay on their elements.
-pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::family::Family, keep_values: bool) -> crate::family::Family {
-    let compatible = |p: &crate::family::Parameter| {
-        old.parameters.iter().find(|q| {
-            q.name == p.name
-                && q.kind == p.kind
-                && q.instance == p.instance
-                && q.shared == p.shared
-                && !q.reporting
-                && !p.reporting
-                && q.of == p.of
-                && q.formula.is_none()
-                && p.formula.is_none()
-        })
-    };
-    // Keep incoming defaults on new types before replacing the family's defaults.
-    if keep_values {
-        for (name, values) in &mut incoming.types {
-            if !old.types.contains_key(name) {
-                for p in incoming.parameters.iter().filter(|p| !p.instance && !p.reporting && p.formula.is_none()) {
-                    values.entry(p.name.clone()).or_insert_with(|| p.value.clone());
-                }
-            }
-        }
-    }
-    for (name, values) in &old.types {
-        let only_in_project = !incoming.types.contains_key(name);
-        let target = incoming.types.entry(name.clone()).or_default();
-        if keep_values || only_in_project {
-            for p in incoming.parameters.iter().filter(|p| !p.instance) {
-                if let Some(q) = compatible(p) {
-                    target.insert(p.name.clone(), values.get(&p.name).unwrap_or(&q.value).clone());
-                }
-            }
-        }
-    }
-    if keep_values {
-        for p in &mut incoming.parameters {
-            if let Some(q) = compatible(p) {
-                p.value.clone_from(&q.value);
-            }
-        }
-    }
-    let mut old = old.clone();
-    crate::library::keep_parts(&mut old.forms, &mut incoming.forms);
-    old.forms.iter().zip(incoming.forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
-    crate::library::keep_parts(&mut old.symbols, &mut incoming.symbols);
-    crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
-    crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
-    crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
-    crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
-    crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
-    crate::library::keep_parts(&mut old.nested_instances, &mut incoming.nested_instances);
-    incoming
+/// How a family is loaded, beside what it holds.
+#[derive(Default)]
+struct Load {
+    /// Whether it comes from a file or a definition: what it says nothing of is not left from before.
+    loading: bool,
+    /// Over one of its name: whether the project's values of its types stay (Revit's "Overwrite the existing version") or its
+    /// own do ("... and its parameter values"); unsaid, what it holds is merged over the project's.
+    keep: Option<bool>,
+    /// Whether faults it was saved with are let by and said, as they are when a project opens.
+    held: bool,
+    /// What reading it said: what was lost, what can't hold.
+    said: Vec<String>,
+    /// Whether its dimensions were typed between references by their names, our words: one that says no `sense` measures toward +.
+    by_names: bool,
+    /// The line patterns it brought that can't be held, which it says of itself (`editable.untranslated`).
+    not_held: Vec<String>,
+    /// The answers to "Shared Family Already Loaded" (`shared_nested`), and the caller's `shared`.
+    answers: BTreeMap<String, crate::family::Keep>,
+    choices: SharedChoices,
+    /// The shared families a package nests that the project has otherwise, which a dry run says.
+    asks: Vec<String>,
+    /// The shared families a package nests, which are the project's by now.
+    brought: Vec<String>,
+    /// The project a dry run made with them.
+    beside: Option<Model>,
 }
 
 /// A project's families: read one (`family {name}` alone costs no undo step), change one, make one
 /// or take one away. The whole change is worked out and checked before the model is touched, so
 /// reading and `dry_run` leave the project as they found it, and a family [`Model::check`] would
 /// refuse is never put in it: every error it has comes back at once, its warnings with them.
+/// Our own words and files are told from a family's shape of today before they are read: a file's always, by the one rule of
+/// [`crate::convert::family::from_ours`]; what is typed only where it holds a word nothing else has ([`our_words`]).
 fn family(s: &mut Session, p: &Value) -> R {
     let c = "family";
-<<<<<<< HEAD
-    // Revit's Reload, "Overwrite the existing version": the types the project has keep its values of them.
-    let keep_values = flag(c, p, "keep_values")?;
-    // `keep_values: false` said: Revit's "... and its parameter values", each type it brings exactly as it brings it.
-    let take_values = p.get("keep_values") == Some(&Value::Bool(false));
-    // From a file: its fields under the name given, else its own, else the file's.
-||||||| 445c3dcfb
-    // From a file: its fields under the name given, else its own, else the file's.
-=======
     let overwrite = match p.get("overwrite") {
         None => None,
         Some(Value::String(v)) if matches!(v.as_str(), "no" | "version" | "version_and_values") => Some(v.clone()),
@@ -17104,257 +16776,360 @@ fn family(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`overwrite` is only for loading a family with `path` or `definition`"));
     }
     // The answers to "Shared Family Already Loaded" (`shared_nested`), the caller's as `overwrite` is; `shared` is the family's
-    // own option.
+    // own option, or in words what to do with every shared family it nests, or with each.
     let answers = shared_answers(c, p.get("shared_nested"))?;
+    let choices = shared_choices(c, p)?;
+    // Revit's Reload, "Overwrite the existing version": the types the project has keep its values of them.
+    let keep_values = flag(c, p, "keep_values")?;
+    // `keep_values: false` said: Revit's "... and its parameter values", each type it brings exactly as it brings it.
+    let take_values = p.get("keep_values") == Some(&Value::Bool(false));
+    if overwrite.is_some() && (keep_values || take_values) {
+        return Err(bad(c, "`overwrite` or `keep_values`, not both: they say the same thing"));
+    }
+    let keep = match overwrite.as_deref() {
+        Some("version") => Some(true),
+        Some("version_and_values") => Some(false),
+        _ => (keep_values || take_values).then_some(keep_values),
+    };
     // From a file, or a definition as a file holds it: its fields under the name given, else its own, else the file's.
->>>>>>> bim-par-upstream-moved-s1b
     let mut p = p.clone();
-<<<<<<< HEAD
-    // The shared families a package nests that the project has otherwise, which a dry run says.
-    let mut shared_asks: Vec<String> = Vec::new();
-    // A family file is the family as it was saved: what it says of its checks stands.
-    let from_file = p.get("path").is_some_and(|v| !v.is_null());
-    if let Some(path) = string(c, &p, "path")? {
-        let path = PathBuf::from(path);
-        let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        if size >= MAX_FILE {
-            return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-||||||| 445c3dcfb
-    if let Some(path) = string(c, &p, "path")? {
-        let path = PathBuf::from(path);
-        let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-        if size >= MAX_FILE {
-            return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-=======
-    let loaded = match (path, definition) {
+    let (mut fields, stem, from_file) = match (path, definition) {
         (Some(path), _) => {
             let path = PathBuf::from(path);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+            let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
             if size >= MAX_FILE {
                 return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
             }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = s.files.given.read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
             };
             let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            Some((fields, json!(stem)))
+            // An export package is `<family name>.arqiflow-family.json`.
+            let stem = stem.strip_suffix(".arqiflow-family").map(str::to_string).unwrap_or(stem);
+            (fields, json!(stem), true)
         }
-        // A command's own definition is read strictly, as any command's params are: a misspelled field is an error.
         (None, Some(definition)) => {
-            let Value::Object(mut fields) = definition.clone() else {
+            let Value::Object(fields) = definition.clone() else {
                 return Err(bad(c, "`definition` is a family as a family file holds it, an object"));
             };
-            let own = fields.remove("name");
-            serde_json::from_value::<crate::family::Family>(Value::Object(fields.clone()))
-                .map_err(|e| bad(c, format!("`definition`: {e}")))?;
-            if let Some(own) = own {
-                fields.insert("name".into(), own);
-            }
-            Some((fields, Value::Null))
+            (fields, Value::Null, false)
         }
-        (None, None) => None,
+        // Typed into the command.
+        (None, None) => {
+            let mut said = None;
+            let mut by_names = false;
+            if let Value::Object(typed_in) = &mut p {
+                by_names = items(typed_in, "dimensions").any(between_names);
+                said = typed(c, &s.model, typed_in)?;
+            }
+            // What came in our words, or with Revit's definition, is held as our files are: what they let by, it does.
+            let held = said.is_some() || p.get("revit").is_some_and(|v| !v.is_null());
+            return family_change(s, p, Load { keep, held, said: said.unwrap_or_default(), by_names, answers, choices, ..Load::default() });
+        }
     };
-    let loading = loaded.is_some();
-    if let Some((mut fields, stem)) = loaded {
-        let name = p.get("name").filter(|v| !v.is_null()).cloned().or_else(|| fields.remove("name")).unwrap_or(stem);
-        if !name.as_str().is_some_and(|n| !n.trim().is_empty()) {
-            return Err(bad(c, "`name` must be a nonempty family name"));
->>>>>>> bim-par-upstream-moved-s1b
-        }
-<<<<<<< HEAD
-        let text = s.files.given.read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
-        let Value::Object(mut fields) = loaded else {
-            return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
-        };
-        // The type the person picked to place, which the reply gives back: Load Family starts placing it.
-        let place = fields.remove("place").filter(|v| v.is_string());
-        // An export package (Arqiflow's): its `family`, its `definition` (Revit's, translated) and its nested families,
-        // each loaded first: a shared one into the project under its own name, one that isn't held by the family it is in.
-        if let Some(Value::Object(inner)) = fields.get("family").cloned() {
-            let definition = fields.get("definition").cloned().filter(|d| !d.is_null());
-            let nested = fields.get("nested_families").cloned();
-            // Revit's RPC plantings say so (`revit.rpc`): their 3D is a render placeholder.
-            let rpc = fields.get("revit").and_then(|r| r.get("rpc")).and_then(Value::as_bool) == Some(true);
-            // A shared one the project has otherwise is Revit's "Family Already Exists": the caller's `shared` says which
-            // to keep; unsaid, the load is refused and says which ask. A dry run says which would.
-            let choices = shared_choices(c, &p)?;
-            let dry = flag(c, &p, "dry_run")?;
-            let held = if dry {
-                let mut probe = Session::new();
-                *probe.model_mut() = (*s.model).clone();
-                let (_, asks) = load_nested(&mut probe, nested.as_ref(), definition.as_ref(), &choices)?;
-                shared_asks = asks;
-                BTreeMap::new()
-            } else {
-                let (held, asks) = load_nested(s, nested.as_ref(), definition.as_ref(), &choices)?;
-                if !asks.is_empty() {
-                    return Err(bad(
-                        c,
-                        format!(
-                            "the shared family {} it nests is in the project already, otherwise: say `shared`: {{name: \"overwrite\" (Revit's \"Overwrite the existing version\", the project's values of its types kept) | \"overwrite_values\" (\"... and its parameter values\") | \"existing\" (the project's kept)}}, or one of them for all",
-                            asks.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
-                        ),
-                    ));
-                }
-                held
-            };
-            fields = inner;
-            loadable(&mut fields);
-            if rpc {
-                fields.insert("rpc".into(), Value::Bool(true));
-            }
-            let own = held_by(definition.as_ref(), &held);
-            if !own.is_empty() {
-                fields.insert("embedded".into(), serde_json::to_value(own).map_err(|e| bad(c, e))?);
-            }
-            if let Some(d) = definition {
-                fields.insert("revit".into(), d);
-            }
-        }
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        // An export package is `<family name>.arqiflow-family.json`.
-        let stem = stem.strip_suffix(".arqiflow-family").map(str::to_string).unwrap_or(stem);
-        let name = p.get("name").filter(|v| !v.is_null()).cloned().or_else(|| fields.remove("name")).unwrap_or(json!(stem));
-||||||| 445c3dcfb
-        let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
-        let Value::Object(mut fields) = loaded else {
-            return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
-        };
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let name = p.get("name").filter(|v| !v.is_null()).cloned().or_else(|| fields.remove("name")).unwrap_or(json!(stem));
-=======
->>>>>>> bim-par-upstream-moved-s1b
-        // Only the family it holds: what a file says to rename or delete isn't for it to say.
-<<<<<<< HEAD
-        let mut family: Map<String, Value> = [
-            "category",
-            "kind",
-            "ifc",
-            "parameters",
-            "types",
-            "identity",
-            "forms",
-            "symbols",
-            "operation",
-            "connectors",
-            "source",
-            "host",
-            "subcategories",
-            "cut",
-            "flips",
-            "materials",
-            "like",
-            "references",
-            "dimensions",
-            "nested",
-            "embedded",
-            "catalog",
-            "check",
-            "editable",
-            "revit",
-            "rpc",
-            "cuts_measured",
-            "cut_in_views",
-            "line_patterns",
-        ]
-        .into_iter()
-        .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
-        .collect();
-||||||| 445c3dcfb
-        let mut family: Map<String, Value> =
-            ["category", "kind", "ifc", "parameters", "types", "forms", "symbols", "operation", "connectors"]
-                .into_iter()
-                .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
-                .collect();
-=======
-        let mut family: Map<String, Value> = [
-            "category",
-            "kind",
-            "ifc",
-            "parameters",
-            "types",
-            "forms",
-            "symbols",
-            "operation",
-            "connectors",
-            "adaptive",
-            "planes",
-            "lines",
-            "dimensions",
-            "nested",
-            "nested_instances",
-        ]
-        .into_iter()
-        .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
-        .collect();
-        // Keep file fields canonical until its replacement policy has built the incoming definition.
-        for key in crate::family::OPTION_KEYS {
-            if let Some(value) = fields.remove(key) {
-                family.insert(key.into(), value);
-            }
-        }
-        if let Some(policy) = &overwrite {
-            let name =
-                name.as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| bad(c, "`name` must be a nonempty family name"))?;
-            if let Some(old) = s.model.families.get(name) {
-                let incoming =
-                    if policy == "no" { old.clone() } else { serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))? };
-                if policy == "no" || incoming == *old {
-                    let (_, warnings) = old.problems(&|m| s.model.materials.contains_key(m));
-                    let mut reply = family_reply(name, old, &warnings);
-                    reply["overwritten"] = json!(false);
-                    if flag(c, &p, "dry_run")? {
-                        reply["dry_run"] = json!(true);
-                        reply["ok"] = json!(true);
-                        reply["changes"] = family_changes(Some(old), old, &Patches::default(), None);
-                    }
-                    return Ok(reply);
-                }
-                let reloaded = family_reload(incoming, old, policy == "version");
-                family = serde_json::from_value(serde_json::to_value(reloaded).map_err(|e| bad(c, e))?).map_err(|e| bad(c, e))?;
-            }
-        }
-        // A file holds the definition's names; translate only after applying its reload policy.
-        if let Some(options) = crate::family::Family::options_from_fields(&mut family) {
-            family.insert("options".into(), options);
-        }
-        for (field, command) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
-            if let Some(value) = family.remove(field) {
-                family.insert(command.into(), value);
-            }
-        }
->>>>>>> bim-par-upstream-moved-s1b
-        family.insert("name".into(), name);
-<<<<<<< HEAD
-        if let Some(place) = place {
-            family.insert("place".into(), place);
-        }
-||||||| 445c3dcfb
-=======
-        // How a dimension that measures to nothing is dealt with is the caller's, not the file's.
-        if let Some(v) = p.get("invalid_dimensions") {
-            family.insert("invalid_dimensions".into(), v.clone());
-        }
->>>>>>> bim-par-upstream-moved-s1b
-        // `dry_run` is the caller's, not the file's: a dry run of a file loads nothing.
-        if let Some(dry) = p.get("dry_run") {
-            family.insert("dry_run".into(), dry.clone());
-        }
-        if let Some(v) = p.get("rebuild") {
-            family.insert("rebuild".into(), v.clone());
-        }
-        // What the caller says of where it came from (a firm library's entry and version) over what the file says.
-        if let Some(Value::Object(given)) = p.get("source") {
-            let mut source = family.get("source").cloned().unwrap_or_else(|| json!({}));
-            merge(&mut source, &Value::Object(given.clone()));
-            family.insert("source".into(), source);
-        }
-        p = Value::Object(family);
+    // The type the person picked to place, which the reply gives back: Load Family starts placing it.
+    let place = if from_file { fields.remove("place").filter(|v| v.is_string()) } else { None };
+    // An export package (Arqiflow's): its `family`, its `definition` (Revit's, translated) and its nested families,
+    // each loaded first: a shared one into the project under its own name, one that isn't held by the family it is in.
+    let package = match fields.get("family") {
+        Some(Value::Object(inner)) if from_file => Some(inner.clone()),
+        _ => None,
+    };
+    let outer = package.map(|inner| std::mem::replace(&mut fields, inner));
+    let own = fields.remove("name");
+    let name = p.get("name").filter(|v| !v.is_null()).cloned().or(own).unwrap_or(stem);
+    let Some(name) = name.as_str().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) else {
+        return Err(bad(c, "`name` must be a nonempty family name"));
+    };
+    if overwrite.as_deref() == Some("no")
+        && let Some(old) = s.model.families.get(&name)
+    {
+        return not_overwritten(c, s, &name, old, &p);
     }
+    let mut load = Load { loading: true, keep, held: true, answers, choices, ..Load::default() };
+    let (had_planes, had_references) = (fields.contains_key("planes"), fields.contains_key("references"));
+    if let Some(outer) = outer {
+        let definition = outer.get("definition").cloned().filter(|d| !d.is_null());
+        let nested = outer.get("nested_families").cloned();
+        // Revit's RPC plantings say so (`revit.rpc`): their 3D is a render placeholder.
+        let rpc = outer.get("revit").and_then(|r| r.get("rpc")).and_then(Value::as_bool) == Some(true);
+        // A shared one the project has otherwise is Revit's "Family Already Exists": the caller's `shared` says which
+        // to keep; unsaid, the load is refused and says which ask. A dry run says which would.
+        let dry = flag(c, &p, "dry_run")?;
+        let held = if dry {
+            let mut probe = Session::new();
+            *probe.model_mut() = (*s.model).clone();
+            let held = load_nested(&mut probe, nested.as_ref(), definition.as_ref(), &mut load)?;
+            load.beside = Some((*probe.model).clone());
+            held
+        } else {
+            let held = load_nested(s, nested.as_ref(), definition.as_ref(), &mut load)?;
+            if !load.asks.is_empty() {
+                return Err(bad(
+                    c,
+                    format!(
+                        "the shared family {} it nests is in the project already, otherwise: say `shared`: {{name: \"overwrite\" (Revit's \"Overwrite the existing version\", the project's values of its types kept) | \"overwrite_values\" (\"... and its parameter values\") | \"existing\" (the project's kept)}}, or one of them for all",
+                        load.asks.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+                    ),
+                ));
+            }
+            held
+        };
+        if rpc {
+            fields.insert("rpc".into(), Value::Bool(true));
+        }
+        packaged(c, &name, &mut fields, definition.as_ref(), &held, s.model.families.get(&name), &mut load)?;
+    } else if from_file {
+        load.said = file_shape(c, &mut fields, &name, s.model.families.get(&name))?;
+    } else {
+        if our_words(&fields) && !todays_words(&fields) {
+            load.said = file_shape(c, &mut fields, &name, s.model.families.get(&name))?;
+        }
+        // A command's own definition is read strictly, as any command's params are: a misspelled field is an error.
+        serde_json::from_value::<crate::family::Family>(Value::Object(fields.clone())).map_err(|e| bad(c, format!("`definition`: {e}")))?;
+    }
+    if !had_planes && fields.contains_key("planes") {
+        let merged = keep.is_none() && !fields.contains_key("revit") && s.model.families.contains_key(&name);
+        if merged && !had_references {
+            // One of ours that says no references leaves those of the family it is merged over, and what is between them.
+            for key in ["planes", "planes_in_order", "dimensions"] {
+                fields.remove(key);
+            }
+        } else {
+            // It says no dimensions where it has none; those of before were between planes that are gone.
+            fields.entry("dimensions").or_insert_with(|| json!([]));
+        }
+    }
+    if let Some(place) = place {
+        fields.insert("place".into(), place);
+    }
+    family_loaded(s, &name, fields, &p, overwrite.is_some(), load)
+}
+
+/// What loading family `name` replies when the project's is left as it is.
+fn not_overwritten(c: &str, s: &Session, name: &str, old: &crate::family::Family, p: &Value) -> R {
+    let (_, warnings) = old.problems(&|m| s.model.materials.contains_key(m));
+    let mut reply = family_reply(name, old, &warnings);
+    reply["overwritten"] = json!(false);
+    if flag(c, p, "dry_run")? {
+        reply["dry_run"] = json!(true);
+        reply["ok"] = json!(true);
+        reply["exists"] = json!(true);
+        reply["changes"] = family_changes(Some(old), old, &Patches::default(), None);
+    }
+    Ok(reply)
+}
+
+/// Family `name` loaded, `fields` what it holds in a family's shape of today, `p` the caller's own parameters; `unchanged`: one
+/// the same as the project's is no change.
+fn family_loaded(s: &mut Session, name: &str, mut fields: Map<String, Value>, p: &Value, unchanged: bool, load: Load) -> R {
+    let c = "family";
+    // What a package brings beside the family itself.
+    let beside: Vec<(String, Value)> =
+        ["materials", "like", "revit", "place"].into_iter().filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v))).collect();
+    let revit = beside.iter().any(|(k, v)| k == "revit" && !v.is_null());
+    // Only the family it holds: what a file says to rename or delete isn't for it to say.
+    let mut family: Map<String, Value> = [
+        "category",
+        "kind",
+        "ifc",
+        "parameters",
+        "types",
+        "identity",
+        "forms",
+        "symbols",
+        "operation",
+        "connectors",
+        "adaptive",
+        "planes",
+        "lines",
+        "dimensions",
+        "nested",
+        "nested_instances",
+        "planes_in_order",
+        "unsolved",
+        "provenance",
+        "host",
+        "subcategories",
+        "cut",
+        "flips",
+        "catalog",
+        "check",
+        "editable",
+        "rpc",
+        "cuts_measured",
+        "line_patterns",
+    ]
+    .into_iter()
+    .filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v)))
+    .collect();
+    // Keep file fields canonical until its replacement policy has built the incoming definition.
+    for key in crate::family::OPTION_KEYS {
+        if let Some(value) = fields.remove(key) {
+            family.insert(key.into(), value);
+        }
+    }
+    // The types only the project has, and the ids and GUIDs of its parts, stay; its values, where they do, are put back once the
+    // family was checked as it came ([`family_change`]).
+    if load.keep.is_some()
+        && let Some(old) = s.model.families.get(name)
+    {
+        let incoming: crate::family::Family = serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))?;
+        if unchanged && !revit && incoming == *old {
+            return not_overwritten(c, s, name, old, p);
+        }
+        let reloaded = crate::family::nested::family_reload(incoming, old, false);
+        family = serde_json::from_value(serde_json::to_value(reloaded).map_err(|e| bad(c, e))?).map_err(|e| bad(c, e))?;
+    }
+    // A file holds the definition's names; translate only after applying its reload policy.
+    if let Some(options) = crate::family::Family::options_from_fields(&mut family) {
+        family.insert("options".into(), options);
+    }
+    for (field, command) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
+        if let Some(value) = family.remove(field) {
+            family.insert(command.into(), value);
+        }
+    }
+    family.insert("name".into(), json!(name));
+    family.extend(beside);
+    // How a dimension that measures to nothing is dealt with is the caller's, not the file's.
+    if let Some(v) = p.get("invalid_dimensions") {
+        family.insert("invalid_dimensions".into(), v.clone());
+    }
+    // `dry_run` is the caller's, not the file's: a dry run of a file loads nothing.
+    if let Some(dry) = p.get("dry_run") {
+        family.insert("dry_run".into(), dry.clone());
+    }
+    if let Some(v) = p.get("rebuild") {
+        family.insert("rebuild".into(), v.clone());
+    }
+    // What the caller says of where it came from (a firm library's entry and version) over what the file says.
+    if let Some(Value::Object(given)) = p.get("source") {
+        let mut source = family.get("provenance").cloned().unwrap_or_else(|| json!({}));
+        merge(&mut source, &Value::Object(given.clone()));
+        family.insert("provenance".into(), source);
+    }
+    family_change(s, Value::Object(family), load)
+}
+
+/// Whether a part of `f`, or of a family it nests, is of a family it doesn't hold.
+fn lacks_nested(f: &crate::family::Family) -> bool {
+    f.nested_instances.iter().any(|n| f.nested_family(&n.family).is_none()) || f.nested.iter().any(|n| lacks_nested(&n.family))
+}
+
+/// Family `f`, `name` in project `m`, holding a copy of each of the project's families its nested parts are of. Those it is the
+/// first to nest are shared by that, in the project too: their names go in `marked`, for [`share`].
+fn nested_in(m: &Model, name: &str, f: crate::family::Family, marked: &mut Vec<String>) -> crate::family::Family {
+    if !lacks_nested(&f) {
+        return f;
+    }
+    let mut with = m.clone();
+    with.families.insert(name.to_string(), f);
+    with.nest_project_families();
+    marked.extend(newly_shared(m, &with).into_iter().filter(|n| n != name));
+    with.families.remove(name).unwrap_or_default()
+}
+
+/// The families of `before` that aren't shared there and are in `now`.
+fn newly_shared(before: &Model, now: &Model) -> Vec<String> {
+    let unshared = before.families.iter().filter(|(_, f)| !f.shared).map(|(n, _)| n);
+    unshared.filter(|n| now.families.get(*n).is_some_and(|f| f.shared)).cloned().collect()
+}
+
+/// The families `names` of project `m` made shared: a copy another family holds follows its own.
+fn share(m: &mut Model, names: &[String]) {
+    for n in names {
+        if let Some(f) = m.families.get_mut(n) {
+            f.shared = true;
+        }
+    }
+}
+
+/// The shared family `from` called `to` in the families `f` nests, at every depth, and in the parts placed of it; in a family
+/// that nests another of that name already it stays.
+fn rename_nested(f: &mut crate::family::Family, from: &str, to: &str) {
+    if f.nested_family(to).is_none()
+        && let Some(n) = f.nested.iter_mut().find(|n| n.name == from && n.family.shared)
+    {
+        n.name = to.to_string();
+        f.nested_instances.iter_mut().filter(|n| n.family == from).for_each(|n| n.family = to.to_string());
+    }
+    f.nested.iter_mut().for_each(|n| rename_nested(&mut n.family, from, to));
+}
+
+/// Why the dimensions of `f`, a family that couldn't place its planes by them, still can't, whatever its values, if they can't.
+fn still_unsolved(f: &crate::family::Family) -> Option<String> {
+    let axis = |r: &crate::family::DimRef| match r {
+        crate::family::DimRef::Plane(g) => f.planes.iter().find(|q| q.guid == *g).and_then(|q| {
+            let z = q.frame().z;
+            (0..3).find(|k| z[*k].abs() > 1.0 - 1e-9)
+        }),
+        _ => None,
+    };
+    f.dimensions.iter().enumerate().find_map(|(i, d)| {
+        let axes: BTreeSet<usize> = d.refs.iter().filter_map(axis).collect();
+        if axes.len() > 1 {
+            return Some(format!("dimension {} measures between planes along different axes", i + 1));
+        }
+        (d.refs.len() > 2 && !d.equal && (d.label.is_some() || !d.locked.is_empty()))
+            .then(|| format!("dimension {} is labelled or locked over more than one gap", i + 1))
+    })
+}
+
+/// `planes`, family `family`'s, as `p` gives them: its own replaced whole (`ref_planes`; the datums, pinned, stay first and as
+/// they are), or one patched by its id or GUID (`ref_plane`).
+fn given_planes(c: &str, family: &str, planes: &mut Vec<crate::family::RefPlane>, p: &Value, patches: &mut Patches) -> Result<(), String> {
+    if let Some(v) = p.get("ref_planes").filter(|v| !v.is_null()) {
+        let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`ref_planes`: {e}")))?;
+        let mut own = Vec::new();
+        for plane in given {
+            if !plane.datum() {
+                own.push(plane);
+            } else if !plane.as_datum() {
+                return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
+            }
+        }
+        crate::library::keep_parts(planes.get_mut(3..).unwrap_or_default(), &mut own);
+        patches.planes_replaced = own.len();
+        planes.truncate(3);
+        planes.extend(own);
+    }
+    if let Some(v) = p.get("ref_plane").filter(|v| !v.is_null()) {
+        not_datum(c, v.get("guid").or_else(|| v.get("id")))?;
+        patches.planes_patched.push(patch_part(c, family, planes.get_mut(3..).unwrap_or_default(), v, "ref_plane")?);
+    }
+    Ok(())
+}
+
+/// Whether two parts of a family with these ids and GUIDs are one: by their GUIDs, or by the id where one has no GUID.
+fn same_part(a: (Id, Guid), b: (Id, Guid)) -> bool {
+    if a.1.is_nil() || b.1.is_nil() { !crate::ids::unset(&a.0) && a.0 == b.0 } else { a.1 == b.1 }
+}
+
+/// The planes of `f` called as those of `now` that they are, and every formula of `f` that reads where one is saying that name.
+fn call_planes(f: &mut crate::family::Family, now: &[crate::family::RefPlane]) {
+    let was = f.planes.clone();
+    for q in f.planes.iter_mut().filter(|q| !q.datum()) {
+        if let Some(n) = now.iter().find(|n| same_part((q.id, q.guid), (n.id, n.guid))) {
+            q.name.clone_from(&n.name);
+        }
+    }
+    f.planes_renamed(&was);
+}
+
+/// The formulas given with a change that still say a plane by its name of before, one of `were`, saying its name of now, where no
+/// plane has the old one any longer.
+fn follow_planes(f: &mut crate::family::Family, were: &[crate::family::RefPlane]) {
+    let gone: Vec<crate::family::RefPlane> = were.iter().filter(|w| !f.planes.iter().any(|q| q.name == w.name)).cloned().collect();
+    f.planes_renamed(&gone);
+}
+
+/// A family changed, made, read or taken away, `p` in the command's own words ([`family`]).
+fn family_change(s: &mut Session, p: Value, load: Load) -> R {
+    let c = "family";
+    let Load { loading, keep, held, said, by_names, mut not_held, answers, choices, asks, brought: shared_brought, beside } = load;
     // The family to read, change or delete; without a name, the project's families are listed.
     let name = string(c, &p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     // Saved to a file a family of the project's is: the file `path` loads it back from.
@@ -17367,7 +17142,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         let mut v = serde_json::to_value(f).map_err(|e| bad(c, e))?;
         v["name"] = json!(name);
         let text = serde_json::to_string_pretty(&v).map_err(|e| bad(c, e))?;
-        std::fs::write(&file, text).map_err(|e| bad(c, format!("{file}: {e}")))?;
+        s.files.write(Path::new(&file), text.into_bytes()).map_err(|e| bad(c, format!("{file}: {e}")))?;
         return Ok(json!({"saved": name, "path": file}));
     }
     let users = |m: &Model, name: &str| -> Vec<Id> {
@@ -17383,7 +17158,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             .iter()
             .map(|(n, f)| {
                 json!({"name": n, "category": f.category, "types": f.types.len(), "forms": f.forms.len(), "symbols": f.symbols.len(),
-                       "source": f.source, "editable": f.editable, "check": f.check})
+                       "source": f.provenance, "editable": f.editable, "check": f.check})
             })
             .collect();
         return Ok(json!({"families": families}));
@@ -17424,29 +17199,24 @@ fn family(s: &mut Session, p: &Value) -> R {
         "symbol",
         "delete_form",
         "delete_symbol",
-<<<<<<< HEAD
-        "source",
+        "provenance",
         "host",
         "subcategories",
         "cut",
         "flips",
         "materials",
         "like",
-        "references",
-        "dimensions",
-        "nested",
-        "embedded",
+        "planes_in_order",
+        "unsolved",
         "catalog",
         "check",
         "editable",
         "revit",
         "rpc",
         "cuts_measured",
-        "cut_in_views",
         "line_patterns",
         "rebuild",
-||||||| 445c3dcfb
-=======
+        "adaptive",
         "parameter",
         "delete_parameter",
         "ref_planes",
@@ -17465,13 +17235,9 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
->>>>>>> bim-par-upstream-moved-s1b
     ];
-<<<<<<< HEAD
     // The type a file says to place, given back.
     let place = p.get("place").filter(|v| v.is_string()).cloned();
-||||||| 445c3dcfb
-=======
     // Its dimensions solved for a type, which changes nothing: where its planes go, and each dimension's lengths.
     if let Some(type_name) = string(c, &p, "solve")? {
         let f = s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`")))?;
@@ -17482,7 +17248,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             .iter()
             .filter(|q| !q.datum())
             .map(|q| {
-                json!({"guid": q.guid, "id": q.id, "name": q.name, "offset": crate::view3d::dot(q.start, q.frame().z), "start": q.start, "end": q.end})
+                json!({"guid": q.guid, "id": q.id, "name": q.name, "offset": geom::v3::dot(q.start, q.frame().z), "start": q.start, "end": q.end})
             })
             .collect();
         // Each form's ends and its sketch's lines, worked out for the type.
@@ -17512,7 +17278,6 @@ fn family(s: &mut Session, p: &Value) -> R {
             f.dimensions.iter().zip(lengths).map(|(d, l)| json!({"guid": d.guid, "id": d.id, "label": d.label, "lengths": l})).collect();
         return Ok(json!({"name": name, "type": type_name, "planes": planes, "lines": lines, "forms": forms, "dimensions": dims}));
     }
->>>>>>> bim-par-upstream-moved-s1b
     if !keys.iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
         let f = s.model.families.get(&name).ok_or_else(|| bad(c, format!("there's no family `{name}`")))?;
         let (_, warnings) = f.problems(&|m| s.model.materials.contains_key(m));
@@ -17530,9 +17295,22 @@ fn family(s: &mut Session, p: &Value) -> R {
         return Ok(reply);
     }
     let was = s.model.families.get(&name).cloned();
-    let mut f = if overwrite.is_some() { Default::default() } else { was.clone().unwrap_or_default() };
+    // One loaded over another replaces it whole, but for what a project says of its types beside their values.
+    let mut f = match &was {
+        Some(w) if loading && keep.is_some() => crate::family::Family { identity: w.identity.clone(), ..Default::default() },
+        Some(w) => w.clone(),
+        None => Default::default(),
+    };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
+    // What the family holds says its planes by the names this change gives them, before anything given is put in: that says the
+    // names they have after it, and stays as it is said.
+    let planes_were = f.planes.clone();
+    if ["ref_planes", "ref_plane"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+        let mut now = f.planes.clone();
+        given_planes(c, &name, &mut now, &p, &mut Patches::default())?;
+        call_planes(&mut f, &now);
+    }
     if let Some(v) = p.get("category").filter(|v| !v.is_null()) {
         f.category = serde_json::from_value(v.clone()).map_err(|e| field("category", e))?;
     }
@@ -17572,25 +17350,7 @@ fn family(s: &mut Session, p: &Value) -> R {
     }
     // Its reference planes and lines, before the forms that may be drawn on them: whole lists replaced (the datums, pinned,
     // stay first and as they are) or one patched by its id or GUID.
-    if let Some(v) = p.get("ref_planes").filter(|v| !v.is_null()) {
-        let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| field("ref_planes", e))?;
-        let mut own = Vec::new();
-        for plane in given {
-            if !plane.datum() {
-                own.push(plane);
-            } else if !plane.as_datum() {
-                return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
-            }
-        }
-        crate::library::keep_parts(f.planes.get_mut(3..).unwrap_or_default(), &mut own);
-        patches.planes_replaced = own.len();
-        f.planes.truncate(3);
-        f.planes.extend(own);
-    }
-    if let Some(v) = p.get("ref_plane").filter(|v| !v.is_null()) {
-        not_datum(c, v.get("guid").or_else(|| v.get("id")))?;
-        patches.planes_patched.push(patch_part(c, &name, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane")?);
-    }
+    given_planes(c, &name, &mut f.planes, &p, &mut patches)?;
     if let Some(v) = p.get("ref_lines").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::RefLine> = serde_json::from_value(v.clone()).map_err(|e| field("ref_lines", e))?;
         crate::library::keep_parts(&mut f.lines, &mut lines);
@@ -17600,6 +17360,12 @@ fn family(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("ref_line").filter(|v| !v.is_null()) {
         patches.lines_patched.push(patch_part(c, &name, &mut f.lines, v, "ref_line")?);
     }
+    // Whether its planes are placed in order, and why they can't be: what a file says of the planes it brings.
+    match p.get("planes_in_order").and_then(Value::as_bool) {
+        Some(on) => f.planes_in_order = on,
+        None if loading && p.get("ref_planes").is_some_and(|v| !v.is_null()) => f.planes_in_order = false,
+        None => {}
+    }
     // The forms as they were: a sketch line a form no longer has takes its dimensions with it (F7b).
     let forms_were = f.forms.clone();
     if let Some(v) = p.get("forms").filter(|v| !v.is_null()) {
@@ -17608,6 +17374,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         f.forms.iter().zip(forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
         patches.forms_replaced = forms.len();
         f.forms = forms;
+        // Given again in another order, or without some, what each cuts is what it can still cut.
+        for gone in forms_were.iter().map(|x| x.guid).filter(|g| !g.is_nil()) {
+            if !f.forms.iter().any(|x| x.guid == gone) {
+                f.forget_cuts(gone);
+            }
+        }
+        f.tidy_cutting();
     }
     if let Some(v) = p.get("symbols").filter(|v| !v.is_null()) {
         let mut symbols: Vec<crate::family::Symbol> = serde_json::from_value(v.clone()).map_err(|e| field("symbols", e))?;
@@ -17639,23 +17412,57 @@ fn family(s: &mut Session, p: &Value) -> R {
             if !gone.guid.is_nil() {
                 patches.dimensions_dropped += f.forget_reference(gone.guid);
                 f.forget_pivots(gone.guid);
+                // And no form says any longer that it cuts it, or doesn't.
+                f.forget_cuts(gone.guid);
             }
             patches.forms_deleted.push(gone.id);
         }
     }
     // Its dimensions: the whole list replaced, one patched by its id or GUID (one given neither is added), some taken away.
+    let dimensions_were = f.dimensions.clone();
+    // Those given with no `sense`, by their places.
+    let mut unsaid: Vec<usize> = Vec::new();
     if let Some(v) = p.get("dimensions").filter(|v| !v.is_null()) {
         let mut dims: Vec<crate::family::FamilyDimension> = serde_json::from_value(v.clone()).map_err(|e| field("dimensions", e))?;
         crate::library::keep_parts(&mut f.dimensions, &mut dims);
         patches.dimensions_replaced = dims.len();
         f.dimensions = dims;
+        if !by_names {
+            let given = v.as_array().into_iter().flatten().enumerate();
+            unsaid.extend(given.filter(|(_, d)| d.get("sense").is_none()).map(|(i, _)| i));
+        }
     }
     if let Some(v) = p.get("dimension").filter(|v| !v.is_null()) {
-        if v.get("id").is_none() && v.get("guid").is_none() {
+        let at = if v.get("id").is_none() && v.get("guid").is_none() {
             let d: crate::family::FamilyDimension = serde_json::from_value(v.clone()).map_err(|e| field("dimension", e))?;
             f.dimensions.push(d);
+            f.dimensions.len() - 1
         } else {
+            let key = v.get("id").filter(|v| !v.is_null()).or_else(|| v.get("guid")).unwrap_or(&Value::Null);
+            let at = part_at(c, &mut f.dimensions, key, "dimension", &name)?;
             patches.dimensions_patched.push(patch_part(c, &name, &mut f.dimensions, v, "dimension")?);
+            at
+        };
+        unsaid.retain(|i| *i != at);
+        if v.get("sense").is_none() {
+            unsaid.push(at);
+        }
+    }
+    // One that says no `sense` measures the way its planes are drawn. A file's says it where it isn't toward +, and one that was
+    // there between the same references stays as it was.
+    if !loading && !unsaid.is_empty() {
+        // Its references given by id are the planes they name.
+        f.resolve_hosts();
+        for i in unsaid {
+            let Some(d) = f.dimensions.get(i) else { continue };
+            let there = dimensions_were.iter().find(|w| same_part((w.id, w.guid), (d.id, d.guid)));
+            if there.is_some_and(|w| w.refs == d.refs && w.sense == d.sense) {
+                continue;
+            }
+            let sense = f.sense_between(&d.refs);
+            if let Some(d) = f.dimensions.get_mut(i) {
+                d.sense = sense;
+            }
         }
     }
     match p.get("delete_dimension") {
@@ -17673,9 +17480,32 @@ fn family(s: &mut Session, p: &Value) -> R {
         }
     }
     // Its nested families and instances, before the planes go, so one command can move an instance off a plane first.
-    nested_edits(c, &name, &mut f, &p, &mut patches)?;
-    // A plane or a line taken away, refused while a form or a line is drawn on it; after the forms, so one command can move
-    // them off it first.
+    nested_edits(c, &name, &mut f, &s.files.given, &p, &mut patches)?;
+    // Its connectors and its opening (`null` takes it away) hold formulas too: given before the planes go, so one command can take
+    // a plane out of them first.
+    if let Some(v) = p.get("connectors").filter(|v| !v.is_null()) {
+        let mut connectors: Vec<crate::family::Connector> = serde_json::from_value(v.clone()).map_err(|e| field("connectors", e))?;
+        crate::library::keep_parts(&mut f.connectors, &mut connectors);
+        f.connectors = connectors;
+    }
+    match p.get("cut") {
+        None => {}
+        Some(Value::Null) => f.cut = None,
+        Some(v) => f.cut = Some(serde_json::from_value(v.clone()).map_err(|e| field("cut", e))?),
+    }
+    if !loading {
+        follow_planes(&mut f, &planes_were);
+    }
+    // A plane or a line taken away, refused while a form or a line is drawn on it or a formula reads where the plane is; after the
+    // forms, so one command can move them off it first. What places the planes that go together goes with them.
+    for v in p.get("delete_ref_plane").and_then(Value::as_array).into_iter().flatten() {
+        let own = f.planes.get_mut(3..).unwrap_or_default();
+        if let Ok(at) = part_at(c, own, v, "ref_plane", &name)
+            && let Some(q) = own.get_mut(at)
+        {
+            q.place = None;
+        }
+    }
     for (key, planes) in [("delete_ref_line", false), ("delete_ref_plane", true)] {
         match p.get(key) {
             None | Some(Value::Null) => {}
@@ -17684,6 +17514,7 @@ fn family(s: &mut Session, p: &Value) -> R {
                     let gone = if planes {
                         not_datum(c, Some(v))?;
                         let at = part_at(c, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane", &name)? + 3;
+                        f.plane_unread(f.planes[at].guid).map_err(|e| bad(c, e))?;
                         let gone = f.planes.remove(at).guid;
                         // The dimensions measuring to it lose it, as Revit's do.
                         patches.dimensions_dropped += f.forget_reference(gone);
@@ -17712,6 +17543,27 @@ fn family(s: &mut Session, p: &Value) -> R {
     // Hosts named by id are given by GUID; which plane defines the origin in each direction settled.
     f.resolve_hosts();
     f.settle_planes();
+    // Why its dimensions can't place its planes, as a file says it; else worked out again where either changed.
+    match p.get("unsolved") {
+        Some(Value::String(why)) => f.unsolved = Some(why.clone()),
+        Some(Value::Null) => f.unsolved = None,
+        Some(v) => return Err(bad(c, format!("`unsolved` is why its dimensions can't hold, not {v}"))),
+        None if loading && p.get("ref_planes").is_some_and(|v| !v.is_null()) => f.unsolved = None,
+        None if f.unsolved.is_some() && was.as_ref().is_some_and(|w| w.planes != f.planes || w.dimensions != f.dimensions) => {
+            f.unsolved = still_unsolved(&f);
+        }
+        None => {}
+    }
+    // The project's families its nested parts are of, held in it: the project a dry run made of a package's has them already.
+    let around: Arc<Model> = beside.map_or_else(|| Arc::clone(&s.model), Arc::new);
+    // A shared one the package just brought is the project's of now, whatever the family held before.
+    for n in &shared_brought {
+        if let Some(now) = around.families.get(n) {
+            f.replace_shared(n, now);
+        }
+    }
+    let mut marked: Vec<String> = Vec::new();
+    f = nested_in(&around, &name, f, &mut marked);
     // A dimension that measures to what the family hasn't: refused, unless the caller says to delete it (T14's Delete
     // Dimension(s)); a reload can't leave one behind unasked.
     let dangling = f.dangling_dimensions();
@@ -17749,11 +17601,6 @@ fn family(s: &mut Session, p: &Value) -> R {
             Some(other) => return Err(bad(c, format!("`invalid_dimensions` is \"delete\", not `{other}`"))),
         }
     }
-    if let Some(v) = p.get("connectors").filter(|v| !v.is_null()) {
-        let mut connectors: Vec<crate::family::Connector> = serde_json::from_value(v.clone()).map_err(|e| field("connectors", e))?;
-        crate::library::keep_parts(&mut f.connectors, &mut connectors);
-        f.connectors = connectors;
-    }
     if let Some(op) = string(c, &p, "operation")? {
         f.operation = operation(c, &op)?;
     }
@@ -17778,7 +17625,8 @@ fn family(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("types").filter(|v| !v.is_null()) {
         // Keeping the project's values, each type brought is first as it brings it (what it doesn't say, its parameters'
         // values), so it is checked as Revit made it; the project's values are set on it after.
-        if (keep_values || take_values)
+        if !loading
+            && keep.is_some()
             && let Value::Object(brought) = v
         {
             for (t, set) in brought {
@@ -17810,11 +17658,11 @@ fn family(s: &mut Session, p: &Value) -> R {
     for t in &gone {
         f.forget_type(t);
     }
-    // Where it came from, what hosts it, its subcategories, its opening and its flip controls: `null` takes one away.
-    match p.get("source") {
+    // Where it came from, what hosts it, its subcategories and its flip controls: `null` takes one away.
+    match p.get("provenance") {
         None => {}
-        Some(Value::Null) => f.source = None,
-        Some(v) => f.source = Some(serde_json::from_value(v.clone()).map_err(|e| field("source", e))?),
+        Some(Value::Null) => f.provenance = None,
+        Some(v) => f.provenance = Some(serde_json::from_value(v.clone()).map_err(|e| field("source", e))?),
     }
     if let Some(v) = p.get("host") {
         f.host = if v.is_null() { Default::default() } else { serde_json::from_value(v.clone()).map_err(|e| field("host", e))? };
@@ -17823,39 +17671,10 @@ fn family(s: &mut Session, p: &Value) -> R {
         f.subcategories =
             if v.is_null() { Vec::new() } else { serde_json::from_value(v.clone()).map_err(|e| field("subcategories", e))? };
     }
-    match p.get("cut") {
-        None => {}
-        Some(Value::Null) => f.cut = None,
-        Some(v) => f.cut = Some(serde_json::from_value(v.clone()).map_err(|e| field("cut", e))?),
-    }
     if let Some(v) = p.get("flips") {
         f.flips = if v.is_null() { Default::default() } else { serde_json::from_value(v.clone()).map_err(|e| field("flips", e))? };
     }
-    // Its references, the dimensions placing them, its nested parts and its type catalog; `null` takes them away.
-    if let Some(v) = p.get("references") {
-        let mut list: Vec<crate::family::Reference> =
-            if v.is_null() { Vec::new() } else { serde_json::from_value(v.clone()).map_err(|e| field("references", e))? };
-        crate::library::keep_parts(&mut f.references, &mut list);
-        f.references = list;
-    }
-    if let Some(v) = p.get("dimensions") {
-        let mut list: Vec<crate::family::Dimension> =
-            if v.is_null() { Vec::new() } else { serde_json::from_value(v.clone()).map_err(|e| field("dimensions", e))? };
-        crate::library::keep_parts(&mut f.dimensions, &mut list);
-        f.dimensions = list;
-    }
-    if let Some(v) = p.get("nested") {
-        let mut list: Vec<crate::family::Nested> =
-            if v.is_null() { Vec::new() } else { serde_json::from_value(v.clone()).map_err(|e| field("nested", e))? };
-        crate::library::keep_parts(&mut f.nested, &mut list);
-        f.nested = list;
-    }
-    // The families its nested parts are of that it holds itself (Revit's nested families that aren't shared).
-    match p.get("embedded") {
-        None => {}
-        Some(Value::Null) => f.embedded.clear(),
-        Some(v) => f.embedded = serde_json::from_value(v.clone()).map_err(|e| field("embedded", e))?,
-    }
+    // Its type catalog; `null` takes it away.
     match p.get("catalog") {
         None => {}
         Some(Value::Null) => f.catalog = None,
@@ -17871,51 +17690,35 @@ fn family(s: &mut Session, p: &Value) -> R {
     // A Revit RPC planting says so: a saved one brings it back.
     if let Some(v) = p.get("rpc") {
         f.rpc = v.as_bool().unwrap_or(false);
-    } else if from_file {
+    } else if loading {
         f.rpc = false;
     }
     // Whether what its voids cut was measured, and the line patterns its subcategories name: a saved family brings them back.
     if let Some(v) = p.get("cuts_measured") {
         f.cuts_measured = v.as_bool().unwrap_or(false);
-    } else if from_file {
+    } else if loading {
         f.cuts_measured = false;
     }
-    // Revit's Enable Cutting in Views: off unless said.
-    if let Some(v) = p.get("cut_in_views") {
-        f.cut_in_views = v.as_bool().unwrap_or(false);
-    } else if from_file {
-        f.cut_in_views = false;
-    }
     // What an export package (Revit's definition comes with it) brings of line patterns that the engine can't hold is left out and
-    // said (`editable.untranslated`), not a reason to refuse the family: its lines are drawn solid.
-    let package = p.get("revit").is_some_and(|v| !v.is_null());
-    let mut not_held: Vec<String> = Vec::new();
+    // said (`editable.untranslated`), not a reason to refuse the family: its lines are drawn solid ([`holdable_patterns`]).
     match p.get("line_patterns") {
-        None if from_file => f.line_patterns.clear(),
+        None if loading => f.line_patterns.clear(),
         None => {}
         Some(Value::Null) => f.line_patterns.clear(),
-        Some(Value::Object(map)) if package => {
-            f.line_patterns.clear();
-            for (name, v) in map {
-                match serde_json::from_value::<crate::lines::LinePattern>(v.clone()) {
-                    Ok(pattern) => {
-                        f.line_patterns.insert(name.clone(), pattern);
-                    }
-                    Err(_) => {
-                        let shown: String = name.chars().take(40).collect();
-                        not_held.push(format!(
-                            "its line pattern `{shown}` can't be held (a segment BIMCraft has no kind of): its lines are drawn solid"
-                        ));
-                        // The subcategories naming it draw solid too.
-                        for sub in f.subcategories.iter_mut().filter(|s| s.pattern.as_ref() == Some(name)) {
-                            sub.pattern = None;
-                        }
-                    }
-                }
+        Some(v) => {
+            let mut v = v.clone();
+            let package = p.get("revit").is_some_and(|v| !v.is_null());
+            if package {
+                let gone = holdable_patterns(&mut v);
+                // The subcategories naming one draw solid too.
+                f.subcategories.iter_mut().filter(|s| s.pattern.as_ref().is_some_and(|n| gone.contains(n))).for_each(|s| s.pattern = None);
+                not_held.extend(gone.iter().map(|n| pattern_not_held(n)));
             }
-            not_held.extend(f.drop_unholdable_line_patterns());
+            f.line_patterns = serde_json::from_value(v).map_err(|e| field("line_patterns", e))?;
+            if package {
+                not_held.extend(f.drop_unholdable_line_patterns());
+            }
         }
-        Some(v) => f.line_patterns = serde_json::from_value(v.clone()).map_err(|e| field("line_patterns", e))?,
     }
     // Materials it brings, each added where the project has none of its name: the project's own wins, as in Revit.
     let mut brought: BTreeMap<String, crate::model::Material> = BTreeMap::new();
@@ -17985,19 +17788,26 @@ fn family(s: &mut Session, p: &Value) -> R {
     // checked against Revit's result, as Revit exported it: the only time it is. Any change after that (a type's values, the
     // family's definition, `rebuild`) makes BIMCraft's rebuild what the type is: it is drawn, and never compared with Revit's
     // result again.
-    let has = |m: &str| s.model.materials.contains_key(m) || brought.contains_key(m);
+    let has = |m: &str| around.materials.contains_key(m) || brought.contains_key(m);
     // (A mesh form's traced outline that crosses itself is cleared here, once, rather than tested at every draw.)
     if p.get("revit").is_none_or(Value::is_null) {
         f.clear_crossing_outlines();
     }
     if let Some(def) = p.get("revit").filter(|v| !v.is_null()) {
+        // The families it holds are what its parts are of; the translation makes the parts.
+        let holds = f.nested.clone();
         let exported = crate::family::revit::translate(&mut f, def, &has);
+        for n in holds {
+            if f.nested_family(&n.name).is_none() {
+                f.nested.push(n);
+            }
+        }
+        f = nested_in(&around, &name, f, &mut marked);
         if !not_held.is_empty() {
             f.editable.get_or_insert_with(Default::default).untranslated.extend(not_held);
         }
-        let others = |n: &str| if n == name.as_str() { None } else { s.model.families.get(n) };
-        f.run_check(&others, &exported);
-    } else if let Some(w) = was.as_ref().filter(|_| !from_file) {
+        f.run_check(&exported);
+    } else if let Some(w) = was.as_ref().filter(|_| !loading) {
         let mut like: BTreeMap<String, String> = p.get("like").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
         like.retain(|new, _| !w.types.contains_key(new));
         // What the family was, with the types made and taken away here made and taken away in it too: what is left is
@@ -18020,8 +17830,8 @@ fn family(s: &mut Session, p: &Value) -> R {
         // references were placed before and can't be now. One that couldn't be before is no worse for it.
         // (A formula that doesn't work out is said by the family's own check, below.)
         let solved = |fam: &crate::family::Family, t: &str| match fam.values(t, &BTreeMap::new()) {
-            Ok(v) => fam.solve(&v).map(|_| ()),
-            Err(_) => Ok(()),
+            Ok(v) if fam.planes_in_order => fam.placed_planes(&v).map(|_| ()),
+            _ => Ok(()),
         };
         for t in f.types.keys() {
             let held = match (w.types.contains_key(t), like.get(t)) {
@@ -18058,41 +17868,66 @@ fn family(s: &mut Session, p: &Value) -> R {
     // (drawn from its rules) and regenerates at them. A value is the type's own, else its parameter's; only those of a
     // type's parameters both have that no formula works out.
     let mut kept: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    if keep_values && let Some(w) = &was {
+    if keep == Some(true)
+        && let Some(w) = &was
+    {
         let set = |q: &crate::family::Parameter| !q.instance && q.formula.is_none();
         let same = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
             (Some(x), Some(y)) => x == y,
             _ => a == b,
         };
-        let params: Vec<(String, Value, Value)> = f
-            .parameters
-            .iter()
-            .filter(|q| set(q))
-            .filter_map(|q| {
-                w.parameters.iter().find(|o| o.name == q.name && set(o)).map(|o| (q.name.clone(), o.value.clone(), q.value.clone()))
-            })
-            .collect();
-        for (t, values) in &w.types {
-            let Some(now) = f.types.get_mut(t) else { continue };
-            for (k, old_default, new_default) in &params {
-                let old = values.get(k).unwrap_or(old_default);
-                if !same(old, now.get(k).unwrap_or(new_default)) {
-                    now.insert(k.clone(), old.clone());
-                    kept.entry(t.clone()).or_default().push(k.clone());
+        let mut now = crate::family::nested::family_reload(f.clone(), w, true);
+        now.types.retain(|t, _| f.types.contains_key(t));
+        // An instance parameter's default the project keeps is every type's: none is as Revit made it.
+        let mut defaults = f.parameters.iter().zip(&now.parameters);
+        let every = loading && defaults.any(|(q, k)| q.instance && !same(&q.value, &k.value));
+        for t in w.types.keys() {
+            let (Some(old), Some(new)) = (f.types.get(t), now.types.get(t)) else { continue };
+            for (q, k) in f.parameters.iter().zip(&now.parameters).filter(|(q, _)| set(q)) {
+                if !same(old.get(&q.name).unwrap_or(&q.value), new.get(&q.name).unwrap_or(&k.value)) {
+                    kept.entry(t.clone()).or_default().push(q.name.clone());
                 }
             }
-            if kept.contains_key(t)
-                && let Some(c) = f.check.get_mut(t)
-            {
-                c.edited = true;
-            }
+        }
+        // Typed, the parameters are as they were typed: only the types' values stay.
+        if !loading {
+            now.parameters.clone_from(&f.parameters);
+        }
+        f = now;
+        for (t, c) in &mut f.check {
+            c.edited |= every || kept.contains_key(t);
         }
     }
     f.summarize();
     // A door's parts fixed to its leaf hidden in plan go with it, as they do when a project is read.
     f.parts_hidden_with_leaves();
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
-    let (errors, warnings) = f.problems(&|m| s.model.materials.contains_key(m) || brought.contains_key(m));
+    let (mut errors, mut warnings) = f.problems(&has);
+    // A fault it was saved with, or had before this change, is said and let by: only what is made wrong here is refused.
+    if !errors.is_empty() {
+        let mut old = match &was {
+            _ if held => f.faults(&has),
+            Some(w) => {
+                // Without the dimensions the change took away, as a fault names one by its place in the list; and as it is now,
+                // told or not why they can't hold.
+                let mut w = w.clone();
+                w.dimensions.retain(|d| f.dimensions.iter().any(|n| n.guid == d.guid));
+                w.unsolved.clone_from(&f.unsolved);
+                // A fault says a plane by its name.
+                call_planes(&mut w, &f.planes);
+                w.faults(&has)
+            }
+            None => Vec::new(),
+        };
+        errors.retain(|e| {
+            let at = old.iter().position(|o| o == e);
+            if let Some(at) = at {
+                warnings.push(old.swap_remove(at));
+            }
+            at.is_none()
+        });
+    }
+    warnings.extend(said.iter().chain(&patches.said).cloned());
     if !errors.is_empty() {
         // What it's worth knowing comes with what stops it: an author fixes both at once, and a
         // warning never hides behind the error that came first.
@@ -18106,9 +17941,33 @@ fn family(s: &mut Session, p: &Value) -> R {
     let mut shared_takes: Vec<(String, crate::family::Family)> = Vec::new();
     let bringing = ["nested", "nest"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null()));
     if loading || bringing {
-        let project = &s.model.families;
-        let has = |n: &str| if n == to { None } else { project.get(n).cloned() };
-        let (takes, asked) = crate::family::nested::reconcile_shared(&mut f, &to, &has, &answers);
+        let project = &around.families;
+        // The project's as they will be: one this family is the first to nest is shared.
+        let has = |n: &str| {
+            let mut own = project.get(n).filter(|_| n != to).cloned()?;
+            own.shared |= marked.iter().any(|x| x == n);
+            Some(own)
+        };
+        // The caller's `shared` answers for each family it doesn't name in `shared_nested`.
+        let mut answers = answers;
+        for (n, _) in f.shared_within() {
+            if let Some(choice) = choices.get(&n) {
+                answers.entry(n).or_insert(match choice {
+                    SharedChoice::Existing => crate::family::Keep::Project,
+                    SharedChoice::Overwrite | SharedChoice::OverwriteValues => crate::family::Keep::Family,
+                });
+            }
+        }
+        let (mut takes, asked) = crate::family::nested::reconcile_shared(&mut f, &to, &has, &answers);
+        // Overwritten without its values: the project's of its types stay.
+        for (n, definition) in &mut takes {
+            if choices.get(n) == Some(SharedChoice::Overwrite)
+                && let Some(own) = project.get(n)
+            {
+                *definition = crate::family::nested::family_reload(definition.clone(), own, true);
+                f.replace_shared(n, definition);
+            }
+        }
         shared_takes = takes;
         patches.shared_asked.extend(asked);
     }
@@ -18116,9 +17975,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         shared_takes.push((to.clone(), f.clone()));
     }
     if dry {
-        if overwrite.is_some() {
-            let mut preview = (*s.model).clone();
+        if loading && keep.is_some() {
+            let mut preview = (*around).clone();
             preview.families.insert(to.clone(), f.clone());
+            share(&mut preview, &marked);
+            for (n, material) in &brought {
+                preview.materials.entry(n.clone()).or_insert_with(|| material.clone());
+            }
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
@@ -18128,34 +17991,37 @@ fn family(s: &mut Session, p: &Value) -> R {
         // What loading it would ask, as Revit's "Family Already Exists": the project has it, and the shared families it
         // nests that the project has otherwise.
         reply["exists"] = json!(was.is_some());
-        reply["shared_asks"] = json!(shared_asks);
+        reply["shared_asks"] = json!(asks);
         reply["changes"] = family_changes(was.as_ref(), &f, &patches, rename.as_deref());
-<<<<<<< HEAD
         reply["materials"] = json!(brought.keys().collect::<Vec<_>>());
-||||||| 445c3dcfb
-=======
+        patches.shared_asked.extend(asks);
         reply["shared_conflicts"] = json!(patches.shared_asked);
->>>>>>> bim-par-upstream-moved-s1b
+        if let Some(place) = place {
+            reply["place"] = place;
+        }
+        if keep == Some(true) {
+            reply["kept"] = json!(kept);
+        }
         return Ok(reply);
     }
     let m = s.model_mut();
-<<<<<<< HEAD
     let added: Vec<String> = brought.keys().cloned().collect();
     for (n, material) in brought {
         m.materials.insert(n, material);
     }
-||||||| 445c3dcfb
-=======
     for (from, to) in &patches.params_renamed {
         m.library.renamed(&LibKind::FamilyParameter, &format!("{name}: {from}"), &format!("{name}: {to}"));
     }
     for op in &patches.component_ops {
         op.apply(m);
     }
->>>>>>> bim-par-upstream-moved-s1b
     if let Some(to) = rename {
         m.families.remove(&name);
         m.library.family_renamed(&name, &to);
+        // The families that nest it, shared, follow it.
+        for other in m.families.values_mut() {
+            rename_nested(other, &name, &to);
+        }
         for e in m.elements.values_mut() {
             if let Some(f) = e.family_mut()
                 && *f == name
@@ -18165,23 +18031,37 @@ fn family(s: &mut Session, p: &Value) -> R {
         }
     }
     m.families.insert(to.clone(), f.clone());
-<<<<<<< HEAD
+    share(m, &marked);
     // Its subcategories become the project's Object Styles of `Category/Subcategory` (and its line patterns the project's), each
     // unless the project has one of the name: as in Revit, what the project has is kept when a family is loaded.
     m.take_subcategory_styles(&f);
-    let mut reply = json!({"name": to, "family": f, "warnings": warnings, "materials": added, "editable": f.editable, "check": f.check});
+    for (shared, definition) in &shared_takes {
+        if *shared != to {
+            m.families.insert(shared.clone(), definition.clone());
+        }
+        for family in m.families.values_mut() {
+            family.replace_shared(shared, definition);
+        }
+    }
+    // Each family holds a copy of what its parts are of, and every copy of a shared one is the project's.
+    m.nest_project_families();
+    m.refresh_shared();
+    let f = m.families.get(&to).cloned().unwrap_or(f);
+    let mut reply = json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
+        "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>(),
+        "materials": added, "editable": f.editable, "check": f.check});
     if let Some(place) = place {
         reply["place"] = place;
     }
-    if keep_values {
+    if keep == Some(true) {
         reply["kept"] = json!(kept);
     }
     Ok(reply)
 }
 
 /// Whether two versions of a family are the same but for what doesn't change what it draws: its types' values (each type's
-/// own change is its own), their identity data, its checks, where it came from, its catalog, its IFC class, its kind and its
-/// connectors. Numbers are the same at the same value however they are written (`900` and `900.0`).
+/// own change is its own), their identity data, its checks, where it came from, its catalog, its IFC class, its kind, its
+/// connectors and the options that say how it is placed and shared. Numbers are the same at the same value however they are written (`900` and `900.0`).
 fn same_definition(a: &crate::family::Family, b: &crate::family::Family) -> bool {
     let plain = |f: &crate::family::Family| {
         let f = crate::family::Family {
@@ -18189,29 +18069,59 @@ fn same_definition(a: &crate::family::Family, b: &crate::family::Family) -> bool
             identity: Default::default(),
             check: Default::default(),
             editable: None,
-            source: None,
+            provenance: None,
             catalog: None,
             ifc: None,
             kind: None,
             connectors: Vec::new(),
+            work_plane_based: false,
+            always_vertical: true,
+            default_elevation: 0.0,
+            cut_with_voids_when_loaded: false,
+            shared: false,
+            room_calculation_point: None,
+            omniclass: None,
             ..f.clone()
         };
         let mut v = serde_json::to_value(f).unwrap_or(Value::Null);
-        strip_ids(&mut v);
+        let mut parts = BTreeMap::new();
+        number_parts(&v, &mut parts);
+        strip_ids(&mut v, &parts);
         v
     };
     same_json(&plain(a), &plain(b))
 }
 
-/// JSON without its parts' ids and GUIDs, which a family made again in another project has anew.
-fn strip_ids(v: &mut Value) {
+/// The GUID of each part in `v`, and which it is in the order they are met.
+fn number_parts(v: &Value, parts: &mut BTreeMap<String, usize>) {
+    match v {
+        Value::Object(m) => {
+            if let Some(g) = m.get("guid").and_then(Value::as_str) {
+                let next = parts.len();
+                parts.entry(g.to_string()).or_insert(next);
+            }
+            m.values().for_each(|v| number_parts(v, parts));
+        }
+        Value::Array(a) => a.iter().for_each(|v| number_parts(v, parts)),
+        _ => {}
+    }
+}
+
+/// JSON without its parts' ids and GUIDs, which a family made again in another project has anew; what names one of `parts` (a
+/// form its plane, a dimension what it measures to) says which it is.
+fn strip_ids(v: &mut Value, parts: &BTreeMap<String, usize>) {
     match v {
         Value::Object(m) => {
             m.remove("id");
             m.remove("guid");
-            m.values_mut().for_each(strip_ids);
+            m.values_mut().for_each(|v| strip_ids(v, parts));
         }
-        Value::Array(a) => a.iter_mut().for_each(strip_ids),
+        Value::Array(a) => a.iter_mut().for_each(|v| strip_ids(v, parts)),
+        Value::String(s) => {
+            if let Some(n) = parts.get(s.as_str()) {
+                *v = json!(format!("part {n}"));
+            }
+        }
         _ => {}
     }
 }
@@ -18305,28 +18215,132 @@ fn loadable(fields: &mut Map<String, Value>) {
     }
 }
 
+/// The line patterns of `patterns` (`{name: pattern}`) that hold a segment BIMCraft has no kind of, taken out of it: their names.
+fn holdable_patterns(patterns: &mut Value) -> Vec<String> {
+    let mut gone = Vec::new();
+    if let Value::Object(map) = patterns {
+        map.retain(|name, v| {
+            let holds = serde_json::from_value::<crate::lines::LinePattern>(v.clone()).is_ok();
+            if !holds {
+                gone.push(name.clone());
+            }
+            holds
+        });
+    }
+    gone
+}
+
+/// What a family says that lost line pattern `name` so.
+fn pattern_not_held(name: &str) -> String {
+    let shown: String = name.chars().take(40).collect();
+    format!("its line pattern `{shown}` can't be held (a segment BIMCraft has no kind of): its lines are drawn solid")
+}
+
+/// Family `name` of an export package, `fields`, in a family's shape of today: with the materials and subcategories it names, the
+/// families of `held` its nested parts are of, and Revit's `definition` for the command to translate; `was`, the family of the name
+/// it is loaded over. What reading it said, and which of its line patterns can't be held, go in `load`.
+fn packaged(
+    c: &str,
+    name: &str,
+    fields: &mut Map<String, Value>,
+    definition: Option<&Value>,
+    held: &BTreeMap<String, crate::family::Family>,
+    was: Option<&crate::family::Family>,
+    load: &mut Load,
+) -> Result<(), String> {
+    loadable(fields);
+    // Before it is read: one pattern that can't be would stop the whole family.
+    if definition.is_some()
+        && let Some(patterns) = fields.get_mut("line_patterns")
+    {
+        let gone = holdable_patterns(patterns);
+        for sub in fields.get_mut("subcategories").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+            if sub.get("pattern").and_then(Value::as_str).is_some_and(|n| gone.iter().any(|g| g == n)) {
+                sub.remove("pattern");
+            }
+        }
+        load.not_held.extend(gone.iter().map(|n| pattern_not_held(n)));
+    }
+    // What isn't the family's own is no part of its shape.
+    let beside: Vec<(String, Value)> =
+        ["materials", "like"].into_iter().filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v))).collect();
+    load.said.extend(file_shape(c, fields, name, was)?);
+    fields.extend(beside);
+    let own = held_by(definition, held);
+    if !own.is_empty()
+        && let Value::Array(nested) = fields.entry("nested").or_insert_with(|| json!([]))
+    {
+        for (n, family) in own {
+            nested.retain(|x| x.get("name").and_then(Value::as_str) != Some(n.as_str()));
+            nested.push(json!({"name": n, "family": serde_json::to_value(family).map_err(|e| bad(c, e))?}));
+        }
+    }
+    if let Some(d) = definition {
+        fields.insert("revit".into(), d.clone());
+    }
+    Ok(())
+}
+
 /// The families a definition's nested parts name, of those `held`: what the family it defines holds itself.
 fn held_by(definition: Option<&Value>, held: &BTreeMap<String, crate::family::Family>) -> BTreeMap<String, crate::family::Family> {
-    let names: std::collections::BTreeSet<&str> =
+    let names: BTreeSet<&str> =
         definition.and_then(|d| d["nested"].as_array()).into_iter().flatten().filter_map(|n| n["family"].as_str()).collect();
     held.iter().filter(|(n, _)| names.contains(n.as_str())).map(|(n, f)| (n.clone(), f.clone())).collect()
+}
+
+/// Nested family `name` of an export package, `v` (`{family, definition}`), loaded into `s` with those of `held` it nests;
+/// `shared`: as a shared family; `keep`: over one of its name, as [`Load::keep`]. A nested family is a part of its parent: one
+/// that can't be what it says (a window nested in a window, which has a wall's thickness of its own) comes in as a generic one,
+/// and one that can't come in at all is left out, its parent's check saying what that costs. What reading it said goes in `said`.
+fn load_one(
+    s: &mut Session,
+    name: &str,
+    v: &Value,
+    held: &BTreeMap<String, crate::family::Family>,
+    shared: bool,
+    keep: Option<bool>,
+    said: &mut Vec<String>,
+) {
+    let Some(Value::Object(family)) = v.get("family") else { return };
+    let definition = v.get("definition").filter(|d| !d.is_null());
+    for generic in [false, true] {
+        let mut fields = family.clone();
+        // Its own name in the package is its parent's to say.
+        fields.remove("name");
+        if generic {
+            fields.insert("category".into(), json!("generic"));
+            fields.remove("host");
+            fields.remove("cut");
+        }
+        let mut load = Load { loading: true, held: true, keep, ..Load::default() };
+        if packaged("family", name, &mut fields, definition, held, s.model.families.get(name), &mut load).is_err() {
+            continue;
+        }
+        if shared {
+            fields.insert("shared".into(), json!(true));
+        }
+        let notes: Vec<String> = load.said.iter().map(|n| format!("the nested family `{name}`: {n}")).collect();
+        if family_loaded(s, name, fields, &json!({}), false, load).is_ok() {
+            said.extend(notes);
+            return;
+        }
+    }
 }
 
 /// The nested families of an export package (`{name: {family, definition}}`), those each nests first; at most
 /// [`crate::family::MAX_NESTED`] of them. One Revit shares (a nested part of the package says `shared`) is loaded into the
 /// project as a family of its own, as Revit loads a shared nested family into the project; one it doesn't is made beside the
-/// project, never in it, and given back by name for the family it is in to hold ([`crate::family::Family::embedded`]), each
-/// holding those it nests in turn. `parent`: the package's own definition.
+/// project, never in it, and given back by name for the family it is in to hold ([`crate::family::Family::nested`]), each
+/// holding those it nests in turn. `parent`: the package's own definition; `load`: how the package is loaded, which takes what is asked.
 fn load_nested(
     s: &mut Session,
     nested: Option<&Value>,
     parent: Option<&Value>,
-    choices: &SharedChoices,
-) -> Result<(BTreeMap<String, crate::family::Family>, Vec<String>), String> {
+    load: &mut Load,
+) -> Result<BTreeMap<String, crate::family::Family>, String> {
     let mut held = BTreeMap::new();
-    let mut asks = Vec::new();
-    let Some(Value::Object(all)) = nested else { return Ok((held, asks)) };
-    let shared: std::collections::BTreeSet<&str> = parent
+    let Some(Value::Object(all)) = nested else { return Ok(held) };
+    let shared: BTreeSet<&str> = parent
         .into_iter()
         .chain(all.values().filter_map(|v| v.get("definition")))
         .filter_map(|d| d["nested"].as_array())
@@ -18336,7 +18350,7 @@ fn load_nested(
         .collect();
     let mut left: Vec<(&String, &Value)> = all.iter().take(crate::family::MAX_NESTED).collect();
     // Those whose own nested families are loaded go first, round after round.
-    let mut done = std::collections::BTreeSet::new();
+    let mut done = BTreeSet::new();
     while !left.is_empty() {
         let ready = left
             .iter()
@@ -18351,35 +18365,28 @@ fn load_nested(
             .unwrap_or(0);
         let (name, v) = left.remove(ready);
         done.insert(name.as_str());
-        let Some(Value::Object(fields)) = v.get("family") else { continue };
-        let mut fields = fields.clone();
-        loadable(&mut fields);
-        let mut params = Value::Object(fields);
-        params["name"] = json!(name);
-        let definition = v.get("definition").filter(|d| !d.is_null());
-        if let Some(d) = definition {
-            params["revit"] = d.clone();
+        if !v.get("family").is_some_and(Value::is_object) {
+            continue;
         }
-        let own = held_by(definition, &held);
-        if !own.is_empty() {
-            params["embedded"] = serde_json::to_value(own).map_err(|e| e.to_string())?;
-        }
-        // Shared, and the project has one of its name: kept where it is the same; otherwise as the caller chose, Revit's
-        // "Family Already Exists", and asked where it didn't.
-        if shared.contains(name.as_str())
-            && let Some(own) = s.model.families.get(name.as_str()).cloned()
-        {
+        // One made in a project of its own that has the project's families and materials, whatever of its name the project has.
+        let aside = |m: &Model| {
             let mut b = Session::new();
-            let m = b.model_mut();
-            m.materials = s.model.materials.clone();
-            m.families = s.model.families.clone();
-            m.families.remove(name.as_str());
-            if family(&mut b, &params).is_err() {
-                params["category"] = json!("generic");
-                params["host"] = Value::Null;
-                params["cut"] = Value::Null;
-                let _ = family(&mut b, &params);
-            }
+            let own = b.model_mut();
+            own.materials = m.materials.clone();
+            own.families = m.families.clone();
+            own.families.remove(name.as_str());
+            b
+        };
+        if shared.contains(name.as_str()) {
+            load.brought.push(name.clone());
+            // Shared, and the project has one of its name: kept where it is the same; otherwise as the caller chose, Revit's
+            // "Family Already Exists", and asked where it didn't.
+            let Some(own) = s.model.families.get(name.as_str()).cloned() else {
+                load_one(s, name, v, &held, true, None, &mut load.said);
+                continue;
+            };
+            let mut b = aside(&s.model);
+            load_one(&mut b, name, v, &held, true, None, &mut Vec::new());
             let same = b.model.families.get(name.as_str()).is_some_and(|brought| {
                 same_definition(&own, brought)
                     && own.types.len() == brought.types.len()
@@ -18388,62 +18395,41 @@ fn load_nested(
             if same {
                 continue;
             }
-            match choices.get(name) {
-                None => asks.push(name.clone()),
+            let choice = load.choices.get(name).or_else(|| {
+                load.answers.get(name).map(|k| match k {
+                    crate::family::Keep::Project => SharedChoice::Existing,
+                    crate::family::Keep::Family => SharedChoice::OverwriteValues,
+                })
+            });
+            match choice {
+                None => load.asks.push(name.clone()),
                 Some(SharedChoice::Existing) => {}
-                Some(choice) => {
-                    params["keep_values"] = json!(choice == SharedChoice::Overwrite);
-                    if family(s, &params).is_err() {
-                        params["category"] = json!("generic");
-                        params["host"] = Value::Null;
-                        params["cut"] = Value::Null;
-                        let _ = family(s, &params);
-                    }
-                }
+                Some(choice) => load_one(s, name, v, &held, true, Some(choice == SharedChoice::Overwrite), &mut load.said),
             }
             continue;
         }
-        // Not shared: made in a project of its own that has the project's families and materials, then held.
-        let mut beside = (!shared.contains(name.as_str())).then(|| {
-            let mut b = Session::new();
-            let m = b.model_mut();
-            m.materials = s.model.materials.clone();
-            m.families = s.model.families.clone();
-            // Made afresh, whatever of its name the project has.
-            m.families.remove(name.as_str());
-            b
-        });
-        let at: &mut Session = beside.as_mut().unwrap_or(&mut *s);
-        // A nested family is a part of its parent: one that can't be what it says (a window nested in a window, which
-        // has a wall's thickness of its own) comes in as a generic one, and one that can't come in at all is left out,
-        // its parent's check saying what that costs.
-        if family(at, &params).is_err() {
-            params["category"] = json!("generic");
-            params["host"] = Value::Null;
-            params["cut"] = Value::Null;
-            let _ = family(at, &params);
+        // Not shared: made beside the project, then held.
+        let mut b = aside(&s.model);
+        load_one(&mut b, name, v, &held, false, None, &mut load.said);
+        if let Some(f) = b.model.families.get(name.as_str()) {
+            held.insert(name.clone(), f.clone());
         }
-        if let Some(b) = beside {
-            if let Some(f) = b.model.families.get(name.as_str()) {
-                held.insert(name.clone(), f.clone());
-            }
-            // The materials it brought, which the family holding it names.
-            let brought: Vec<(String, crate::model::Material)> = b
-                .model
-                .materials
-                .iter()
-                .filter(|(k, _)| !s.model.materials.contains_key(*k))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            if !brought.is_empty() {
-                let m = s.model_mut();
-                for (k, v) in brought {
-                    m.materials.insert(k, v);
-                }
+        // The project's families it was the first to nest are shared from now.
+        let marked: Vec<String> = newly_shared(&s.model, &b.model).into_iter().filter(|n| n != name).collect();
+        if !marked.is_empty() {
+            share(s.model_mut(), &marked);
+        }
+        // The materials it brought, which the family holding it names.
+        let brought: Vec<(String, crate::model::Material)> =
+            b.model.materials.iter().filter(|(k, _)| !s.model.materials.contains_key(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+        if !brought.is_empty() {
+            let m = s.model_mut();
+            for (k, v) in brought {
+                m.materials.insert(k, v);
             }
         }
     }
-    Ok((held, asks))
+    Ok(held)
 }
 
 /// What to do with a shared nested family the project has otherwise (Revit's "Family Already Exists"): the version from the
@@ -18457,7 +18443,9 @@ enum SharedChoice {
 }
 
 /// The caller's `shared`: one choice for every shared nested family, or one per name.
+#[derive(Default)]
 enum SharedChoices {
+    #[default]
     None,
     All(SharedChoice),
     Each(BTreeMap<String, SharedChoice>),
@@ -18481,24 +18469,11 @@ fn shared_choices(c: &str, p: &Value) -> Result<SharedChoices, String> {
         _ => Err(bad(c, format!("`shared`: `overwrite`, `overwrite_values` or `existing`, not {v}"))),
     };
     match p.get("shared") {
-        None | Some(Value::Null) => Ok(SharedChoices::None),
+        // A yes or no is the family's own option ([`typed`]).
+        None | Some(Value::Null | Value::Bool(_)) => Ok(SharedChoices::None),
         Some(Value::Object(m)) => Ok(SharedChoices::Each(m.iter().map(|(k, v)| Ok((k.clone(), one(v)?))).collect::<Result<_, String>>()?)),
         Some(v) => Ok(SharedChoices::All(one(v)?)),
     }
-||||||| 445c3dcfb
-    Ok(json!({"name": to, "family": f, "warnings": warnings}))
-=======
-    for (shared, definition) in &shared_takes {
-        if *shared != to {
-            m.families.insert(shared.clone(), definition.clone());
-        }
-        for family in m.families.values_mut() {
-            family.replace_shared(shared, definition);
-        }
-    }
-    Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
-        "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A family as `family` reads it: what it is, each of its types' parameters worked out (formulas and
@@ -18508,9 +18483,12 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
         .types
         .keys()
         .filter_map(|t| f.values_in(t, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok().map(|v| (t.clone(), v)))
-        .map(|(t, v)| (t, Value::Object(v.iter().map(|(k, v)| (k.clone(), val(v))).collect())))
+        .map(|(t, v)| {
+            (t, Value::Object(v.iter().filter(|(k, _)| *k != crate::family::TYPE_KEY).map(|(k, v)| (k.clone(), val(v))).collect()))
+        })
         .collect::<Map<String, Value>>();
-    json!({"name": name, "family": f, "options": f.options_json(), "values": Value::Object(values), "warnings": warnings})
+    json!({"name": name, "family": f, "options": f.options_json(), "values": Value::Object(values), "warnings": warnings,
+        "editable": f.editable, "check": f.check})
 }
 
 /// A parameter's value worked out, as JSON: a number, or a material's name.
@@ -18584,8 +18562,8 @@ where
         map.remove("id");
         map.remove("guid");
     }
-    // A form given the `plane` shorthand is drawn on that datum, whatever host it had.
-    if patch.get("plane").is_some_and(|v| !v.is_null())
+    // A form given the `plane` shorthand is drawn on that datum, whatever host it had; one given a `host`, on that alone.
+    if ["plane", "host"].iter().any(|k| patch.get(*k).is_some_and(|v| !v.is_null()))
         && let Some(map) = whole.as_object_mut()
     {
         map.remove("host");
@@ -18719,73 +18697,6 @@ fn symbol_set(s: &mut Session, p: &Value) -> R {
     Ok(json!({"set": set, "loaded": loaded, "kept": kept}))
 }
 
-<<<<<<< HEAD
-fn component(s: &mut Session, p: &Value) -> R {
-    let c = "component";
-    let m = &s.model;
-    let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
-    let f = m.families.get(&family).ok_or_else(|| {
-        let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
-        bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
-    })?;
-    let type_name = match string(c, p, "type")? {
-        Some(t) => t,
-        None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
-    };
-    let params = match p.get("params") {
-        Some(Value::Object(o)) => o.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect(),
-        v if absent(v) => BTreeMap::new(),
-        v => return Err(bad(c, format!("`params` is {{parameter: value}}, not {}", v.unwrap_or(&Value::Null)))),
-    };
-    let comp = Component {
-        family,
-        type_name,
-        level: level_param(c, m, p, "level")?,
-        at: point_req(c, p, "at")?,
-        angle: num(c, p, "angle")?.unwrap_or(0.0),
-        offset: num(c, p, "offset")?.unwrap_or(0.0),
-        mirrored: flag(c, p, "mirrored")?,
-        moves_with_nearby: false,
-        params,
-    };
-    let id = s.model_mut().insert(Element::Component(comp));
-    Ok(json!({"id": id}))
-}
-
-||||||| 445c3dcfb
-fn component(s: &mut Session, p: &Value) -> R {
-    let c = "component";
-    let m = &s.model;
-    let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
-    let f = m.families.get(&family).ok_or_else(|| {
-        let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
-        bad(c, format!("family `{family}` doesn't exist (there are: {})", names.join(", ")))
-    })?;
-    let type_name = match string(c, p, "type")? {
-        Some(t) => t,
-        None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
-    };
-    let params = match p.get("params") {
-        Some(Value::Object(o)) => o.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect(),
-        v if absent(v) => BTreeMap::new(),
-        v => return Err(bad(c, format!("`params` is {{parameter: value}}, not {}", v.unwrap_or(&Value::Null)))),
-    };
-    let comp = Component {
-        family,
-        type_name,
-        level: level_param(c, m, p, "level")?,
-        at: point_req(c, p, "at")?,
-        angle: num(c, p, "angle")?.unwrap_or(0.0),
-        offset: num(c, p, "offset")?.unwrap_or(0.0),
-        mirrored: flag(c, p, "mirrored")?,
-        params,
-    };
-    let id = s.model_mut().insert(Element::Component(comp));
-    Ok(json!({"id": id}))
-}
-
-=======
->>>>>>> bim-par-upstream-moved-s1b
 /// The project's pictures, each its name and its size in pixels.
 fn images(m: &Model) -> Value {
     Value::Object(m.images.iter().map(|(id, p)| (id.clone(), json!({"name": p.name(), "size": [p.size().0, p.size().1]}))).collect())
@@ -18815,7 +18726,9 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
     only(c, p, KEYS)?;
     let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required: the shared parameters file"))?);
     let action = string(c, p, "action")?.unwrap_or_else(|| "list".into());
-    let read = |path: &Path| SharedFile::read(path).map_err(|e| bad(c, e));
+    let given = s.files.given.clone();
+    let read = |path: &Path| SharedFile::read(&given, path).map_err(|e| bad(c, e));
+    let there = |path: &Path| given.has(path) || path.exists();
     let guid_param = || -> Result<Option<Guid>, String> {
         match string(c, p, "guid")? {
             None => Ok(None),
@@ -18864,17 +18777,17 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
             Ok(json!({"path": path, "version": file.version, "groups": groups}))
         }
         "create" => {
-            if path.exists() && !flag(c, p, "replace")? {
+            if there(&path) && !flag(c, p, "replace")? {
                 return Err(bad(c, format!("{} is there already: `replace` it, or add to it", path.display())));
             }
-            SharedFile::default().write(&path).map_err(|e| bad(c, e))?;
+            SharedFile::default().write(&mut s.files, &path).map_err(|e| bad(c, e))?;
             Ok(json!({"created": path}))
         }
         "add_group" => {
             let group = string(c, p, "group")?.ok_or_else(|| bad(c, "`group` is required: the new group's name"))?;
             let mut file = read(&path)?;
             let id = file.add_group(&group).map_err(|e| bad(c, e))?;
-            file.write(&path).map_err(|e| bad(c, e))?;
+            file.write(&mut s.files, &path).map_err(|e| bad(c, e))?;
             Ok(json!({"group": group, "id": id, "path": path}))
         }
         "add" => {
@@ -18917,7 +18830,7 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
                 line: 0,
             };
             file.add(def).map_err(|e| bad(c, e))?;
-            file.write(&path).map_err(|e| bad(c, e))?;
+            file.write(&mut s.files, &path).map_err(|e| bad(c, e))?;
             Ok(json!({"name": name, "guid": guid, "group": group, "kind": kind, "path": path}))
         }
         "load" => {
@@ -19043,7 +18956,7 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
                 return Err(bad(c, format!("{whose} no shared parameters to export")));
             }
             let group = string(c, p, "group")?.unwrap_or_else(|| named.clone().unwrap_or_else(|| "Exported Parameters".into()));
-            let mut file = if path.exists() { read(&path)? } else { SharedFile::default() };
+            let mut file = if there(&path) { read(&path)? } else { SharedFile::default() };
             let (mut added, mut kept) = (Vec::new(), Vec::new());
             let mut group_id = file.group(&group).map(|g| g.id);
             for (fam, q) in &shared {
@@ -19107,8 +19020,8 @@ fn shared_parameters(s: &mut Session, p: &Value) -> R {
             }
             kept.sort();
             kept.dedup();
-            if !added.is_empty() || !path.exists() {
-                file.write(&path).map_err(|e| bad(c, e))?;
+            if !added.is_empty() || !there(&path) {
+                file.write(&mut s.files, &path).map_err(|e| bad(c, e))?;
             }
             Ok(json!({"path": path, "group": group, "added": added, "kept": kept}))
         }
@@ -19313,9 +19226,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
-    // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
+    // A stair type's `profile` is its risers' (straight or slanted) and a mullion type's `radius` a round one's, not a steel section's.
+    let its_own = |key: &str| matches!((cat.as_str(), key), ("stair", "profile") | ("mullion", "radius"));
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile"))
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !its_own(key))
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -19324,6 +19238,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     // Its identity data: what the type holds, over which `p` gives under the keys of `crate::type_data::FIELDS`.
     let mut identity = m.identity_of(&cat, &name).cloned().unwrap_or_default();
     identity.read(p).map_err(|e| bad(c, e))?;
+    if matches!(cat.as_str(), "room" | "stair") && !identity.is_empty() {
+        return Err(bad(c, format!("a {cat} type has no identity data (`type_mark`, `description`, `cost` and the like)")));
+    }
     let t = match cat.as_str() {
         // A curtain wall type (`curtain` given, or the type is one and it isn't taken away): no layers, and as deep as what
         // it names.
@@ -19494,17 +19411,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     _ => flag(c, p, "round")?,
                 },
             };
-<<<<<<< HEAD
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
-            let t = ColumnType { width, depth, round, identity };
-||||||| 445c3dcfb
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
-            let t = ColumnType { width, depth, round };
-=======
             let depth = if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).unwrap_or(width) };
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
-            let t = ColumnType { width, depth, round, profile };
->>>>>>> bim-par-upstream-moved-s1b
+            let t = ColumnType { width, depth, round, identity, profile };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -19522,22 +19431,12 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     _ => flag(c, p, "round")?,
                 },
             };
-<<<<<<< HEAD
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material, identity };
-||||||| 445c3dcfb
-            let depth = if round { width } else { num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material };
-=======
             let depth = if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))? };
             // A section from the catalogue is steel unless it says.
             let steel_by_default = matches!(section, Steel::Catalogue(..)).then(|| steel_material(&m.language, &m.materials));
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material, profile };
->>>>>>> bim-par-upstream-moved-s1b
+            let t = crate::model::RunType { width, depth, round, material, identity, profile };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -19698,14 +19597,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
-<<<<<<< HEAD
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, \
+                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
                      curtainpanel (a curtain panel type) or mullion (a mullion type); a curtain wall type is a wall type with `curtain`"
-||||||| 445c3dcfb
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof or railing"
-=======
-                     strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing or room"
->>>>>>> bim-par-upstream-moved-s1b
                 ),
             ));
         }
@@ -19973,7 +19866,6 @@ fn layered(
     }
 }
 
-<<<<<<< HEAD
 /// The Wall Joins tool: the kind, order and display of the join of two wall ends, kept with the model.
 fn wall_join(s: &mut Session, p: &Value) -> R {
     use crate::model::{JoinDisplay, JoinKind, WallJoin};
@@ -20034,7 +19926,7 @@ fn wall_join(s: &mut Session, p: &Value) -> R {
     m.wall_joins.retain(|j| j.ends != key);
     if !reset {
         m.wall_joins.push(join.clone());
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     } else {
         join = WallJoin { ends: key, kind: JoinKind::Butt, first: None, display: JoinDisplay::ViewSetting };
     }
@@ -20123,7 +20015,7 @@ fn ordered_join(s: &mut Session, p: &Value, ids: &[Id]) -> R {
     m.wall_joins.retain(|j| !j.ends.iter().all(|e| ends.contains(e)));
     if !reset {
         m.wall_joins.extend(kept);
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     }
     Ok(json!({"walls": given, "order": order, "kind": kind.name(), "display": display.name()}))
 }
@@ -20180,7 +20072,7 @@ fn tee_join(s: &mut Session, p: &Value, a: Id, b: Id) -> R {
         join.display = JoinDisplay::ViewSetting;
     } else {
         m.wall_joins.push(join.clone());
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     }
     Ok(json!({
         "walls": [ender, through],
@@ -20190,63 +20082,6 @@ fn tee_join(s: &mut Session, p: &Value, a: Id, b: Id) -> R {
         "display": join.display.name(),
     }))
 }
-
-||||||| 445c3dcfb
-=======
-/// The fields that put an element where it is, which `modify` does not change on a pinned element: the desktop's
-/// temporary dimensions, level and shape grips and sketch boundaries all go through it. A new placing field goes here.
-const PLACED_BY: &[&str] = &[
-    "start",
-    "end",
-    "at",
-    "point",
-    "offset",
-    "elevation",
-    "extent",
-    "location",
-    "arc",
-    "angle",
-    "mirrored",
-    "host",
-    "refs",
-    "arrow",
-    "gables",
-    "slope",
-    "boundary",
-    "sketch",
-    "crop",
-    "region",
-    "view",
-    "sheet",
-    "work_plane",
-    "section_box",
-    "pattern_origin",
-    "pattern_angle",
-    "join",
-    "attach_top",
-    "attach_base",
-    "base_offset",
-    "top_offset",
-    "limit_offset",
-    "upper_limit",
-    "flip_facing",
-    "flip_hand",
-    "level",
-    "top_level",
-    "view_range",
-    "graphics",
-    "scale",
-    "detail",
-    "style",
-    "visual_style",
-    "depth",
-    "curve",
-    "path",
-    "leader",
-    "justification",
-    "extrusion",
-    "parent",
-];
 
 /// What a floor or a ceiling that follows a room has from the room: `modify` leaves them alone.
 const FOLLOWED: [&str; 6] = ["boundary", "openings", "sketch", "offset", "level", "type"];
@@ -20316,11 +20151,116 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
     )
 }
 
->>>>>>> bim-par-upstream-moved-s1b
+/// The Survey Point or the Project Base Point where `v` says it, with its library entry's id: by that id, which its row
+/// shows, or by its name, which is what the entry's GUID reaches a command as (`Session::execute`). The Internal Origin is
+/// never changed.
+fn point_named(m: &Model, v: &Value) -> Option<(Point, Id)> {
+    [Point::Base, Point::Survey]
+        .into_iter()
+        .filter_map(|point| Some((point, point.id(m)?)))
+        .find(|(point, id)| v.as_u64() == Some(*id) || v.as_str() == Some(point.name()))
+}
+
+/// The elements a command's `id` or `ids` name, and the two points among them ([`point_named`]), which are no elements.
+#[allow(clippy::type_complexity)]
+fn modify_targets(c: &str, m: &Model, p: &Value) -> Result<(Vec<Id>, Vec<(Point, Id)>), String> {
+    let asked: Vec<&Value> = match (p.get("ids"), p.get("id")) {
+        (Some(Value::Array(a)), _) if a.len() <= MAX_POINTS => a.iter().collect(),
+        (v, Some(one)) if absent(v) => vec![one],
+        _ => Vec::new(),
+    };
+    let mut points: Vec<(Point, Id)> = Vec::new();
+    let mut others = Vec::new();
+    for v in asked {
+        match point_named(m, v) {
+            Some(found) if points.contains(&found) => {}
+            Some(found) => points.push(found),
+            None => others.push(v),
+        }
+    }
+    // With no point among them, `p` is read as any command's.
+    let ids = if points.is_empty() { ids_param(c, m, p)? } else { ids_param(c, m, &json!({"ids": others}))? };
+    Ok((ids, points))
+}
+
+/// What `modify` sets of the two points, under `base_point`'s names, and their values of the project's parameters.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PointFields {
+    at: P2,
+    elevation: f64,
+    east: f64,
+    north: f64,
+    height: f64,
+    angle: f64,
+    clipped: bool,
+    params: BTreeMap<String, Value>,
+}
+
+/// `modify` of the Survey Point or the Project Base Point, library entry `id`. The Survey Point moved keeps the shared
+/// coordinates it reads, the shared system going with it, clipped or not; `east`, `north` and `height` are what it reads. The
+/// base point's `angle` is the angle to true north, turned about the Survey Point. Pinned, neither is moved in plan. What a
+/// point has no use for (the Survey Point's `angle`; the base point's shared coordinates and clip) is taken and sets nothing.
+fn modify_point(c: &str, m: &mut Model, point: Point, id: Id, fields: &Map<String, Value>) -> Result<(), String> {
+    let co = &m.coordinates;
+    let survey = point == Point::Survey;
+    let (params, pinned) = if survey { (&co.survey_params, co.survey_pinned) } else { (&co.base_params, co.base_pinned) };
+    if pinned && fields.contains_key("at") {
+        return Err(format!("{c}: Can't move pinned element. Pinned: {id}. Run `unpin` with `ids: [{id}]` first."));
+    }
+    let [x, y, z] = point.at(co);
+    let [east, north, height] = if survey { m.site().to_shared(co.survey) } else { [0.0; 3] };
+    let angle = if survey { 0.0 } else { m.site().rotation };
+    let was =
+        PointFields { at: P2(x, y), elevation: z, east, north, height, angle, clipped: !survey || co.clipped, params: params.clone() };
+    let mut v = serde_json::to_value(&was).map_err(|e| bad(c, e))?;
+    let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+    for (k, val) in fields {
+        match k.as_str() {
+            "id" | "ids" => {}
+            "category" if val.as_str() == Some(point.subcategory()) => {}
+            "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
+            _ => merge(obj.entry(k.clone()).or_insert(Value::Null), val),
+        }
+    }
+    let now: PointFields = serde_json::from_value(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+    let to = [now.at.0, now.at.1, now.elevation];
+    if survey {
+        if to != m.coordinates.survey {
+            m.move_survey(to, Move::System);
+        }
+        if [now.east, now.north, now.height] != [east, north, height] {
+            let mut g = m.site().clone();
+            g.specify(to, [now.east, now.north, now.height]);
+            m.set_site(g);
+        }
+        m.coordinates.clipped = now.clipped;
+        m.coordinates.survey_params = now.params;
+    } else {
+        if now.angle != angle {
+            let mut g = m.site().clone();
+            let reads = g.to_shared(m.coordinates.survey);
+            g.rotation = now.angle;
+            g.specify(m.coordinates.survey, reads);
+            m.set_site(g);
+        }
+        m.coordinates.base = to;
+        m.coordinates.base_params = now.params;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "modify_point_tests.rs"]
+mod modify_point_tests;
+#[cfg(test)]
+#[path = "point_pin_tests.rs"]
+mod point_pin_tests;
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
-    let ids = ids_param(c, &s.model, p)?;
+    let (ids, points) = modify_targets(c, &s.model, p)?;
     // A starter curtain wall type is made when a wall is first given it, as when one is first drawn with it.
     if let Some(Value::String(n)) = fields.get("type")
         && !s.model.types.wall.contains_key(n)
@@ -20359,14 +20299,6 @@ fn modify(s: &mut Session, p: &Value) -> R {
         ids.iter().copied().filter(|id| m.elements.get(*id).is_some_and(|e| e.category() == "stripfooting")).collect();
     let mut following: Vec<(Id, Element)> = Vec::new();
     for &id in &ids {
-        if m.is_pinned(id)
-            && let Some(k) = fields.keys().find(|k| PLACED_BY.contains(&k.as_str()))
-        {
-            return Err(bad(
-                c,
-                format!("{} {id} is pinned: `unpin` it first to change `{k}`", m.elements.get(id).map_or("element", Element::category)),
-            ));
-        }
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
         // A room's floor and ceiling are its room's: `room_finish` lets one go or makes it again, and one that follows a
         // room is where and what the room's type says.
@@ -20524,13 +20456,17 @@ fn modify(s: &mut Session, p: &Value) -> R {
     for (id, e) in edited {
         m.elements.insert(id, e);
     }
+    for &(point, id) in &points {
+        modify_point(c, m, point, id, fields)?;
+    }
     let mut dropped = json!({});
     if made_curtain {
         with_inserts_dropped(s, &mut dropped)?;
     }
-    let mut said = match (p.get("ids"), ids.as_slice()) {
+    let changed: Vec<Id> = ids.iter().copied().chain(points.iter().map(|(_, id)| *id)).collect();
+    let mut said = match (p.get("ids"), changed.as_slice()) {
         (None, [one]) => element_json(&s.model, *one),
-        _ => json!({"modified": ids}),
+        _ => json!({"modified": changed}),
     };
     if let (Some(o), Some(d)) = (said.as_object_mut(), dropped.as_object_mut()) {
         o.append(d);
@@ -20540,17 +20476,19 @@ fn modify(s: &mut Session, p: &Value) -> R {
 
 /// The fields of an element that say where it is in plan (or, for a level, how high): `modify`ing one of a pinned element's
 /// moves it, which a pinned element refuses. A vertical offset (a floor's, a run's, a component's) or a link's file `path` is
-/// no place; an element turned (`angle`), re-sketched (`sketch`, `boundary`) or put in another host (`host`) has moved.
+/// no place; an element turned (`angle`), re-sketched (`sketch`, `boundary`) or put in another host (`host`) has moved. A
+/// stair's `offset` is one in plan, from the `line` it is drawn by; a link stands `by` its coordinates or by hand.
 fn location_fields(e: &Element) -> &'static [&'static str] {
     use Element as E;
     match e {
         E::Level(_) => &["elevation"],
-        E::Grid(_) | E::RoomSeparator(_) | E::Section(_) | E::Elevation(_) => &["start", "end"],
+        E::Grid(_) | E::RoomSeparator(_) => &["start", "end"],
+        E::Section(_) | E::Elevation(_) => &["start", "end", "mark", "reference"],
         E::Wall(_) => &["start", "end", "arc"],
         E::Floor(_) | E::Toposolid(_) => &["boundary", "sketch", "pattern_origin"],
         E::Ceiling(_) | E::Shaft(_) | E::Mass(_) => &["boundary", "sketch"],
         E::SubDivision(_) => &["boundary", "openings", "sketch", "host"],
-        E::SurveyPoint(_) | E::ProjectBasePoint(_) => &["at"],
+        E::RefPlane(_) => &["start", "end", "up"],
         // What its wall's grid gives a panel or a mullion, and, pinned (the type's), its type: as Revit's, which changes a
         // panel's or a mullion's type only once it is unpinned.
         E::CurtainPanel(_) => &["span", "host", "key", "type"],
@@ -20562,8 +20500,9 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         E::Dimension(_) | E::Dimension3D(_) => &["at", "refs"],
         E::Tag(_) => &["host", "offset"],
         E::Viewport(_) => &["at"],
-        E::Column(_) | E::StructuralColumn(_) | E::Footing(_) | E::Component(_) | E::Text(_) | E::PointCloud(_) => &["at", "angle"],
-        E::Link(_) => &["at", "angle"],
+        E::Column(_) | E::StructuralColumn(_) | E::Footing(_) | E::Text(_) | E::PointCloud(_) => &["at", "angle"],
+        E::Component(_) => &["at", "angle", "host", "adaptive"],
+        E::Link(_) => &["at", "angle", "by", "location"],
         E::CadImport(_) => &["at", "origin", "angle"],
         E::Image(_) => &["at", "angle", "mirrored"],
         E::DetailGroup(_) => &["at", "angle"],
@@ -20580,14 +20519,15 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         | E::RepeatingDetail(_) => &["start", "end"],
         E::Rebar(_) => &["path", "host"],
         E::Railing(_) => &["path", "host"],
-        E::Stair(_) => &["start", "angle"],
+        E::Stair(_) => &["start", "angle", "path", "sketch", "line", "offset"],
         E::Ramp(_) => &["start", "angle", "path"],
-        E::Spot(_) => &["at", "host"],
+        E::Spot(_) => &["at", "host", "end"],
         E::DetailLine(_) => &["curve"],
         E::FilledRegion(_) => &["sketch", "pattern_origin"],
         E::Site(_) => &["outline", "layout"],
         E::PropertyLine(_) => &["points"],
         E::Sheet(_) | E::Schedule(_) | E::View3D(_) | E::PlanView(_) => &[],
+        E::Circuit(_) | E::PanelSchedule(_) | E::ProjectInfo(_) => &[],
     }
 }
 
@@ -20615,29 +20555,6 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
     Ok(json!({"modified": matched, "skipped": skipped}))
 }
 
-fn pin(s: &mut Session, p: &Value) -> R {
-    let c = "pin";
-    let ids = ids_param(c, &s.model, p)?;
-    let added: Vec<Guid> = ids.iter().filter(|id| !s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
-    if !added.is_empty() {
-        s.model_mut().pinned.extend(added);
-    }
-    Ok(json!({"pinned": ids}))
-}
-
-fn unpin(s: &mut Session, p: &Value) -> R {
-    let c = "unpin";
-    let ids = ids_param(c, &s.model, p)?;
-    let removed: Vec<Guid> = ids.iter().filter(|id| s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
-    if !removed.is_empty() {
-        let m = s.model_mut();
-        for g in removed {
-            m.pinned.remove(&g);
-        }
-    }
-    Ok(json!({"unpinned": ids}))
-}
-
 /// `patch` merged into `into`, as JSON Merge Patch (RFC 7386) does: objects merge key by key, a
 /// null removes its key, anything else replaces what was there.
 fn merge(into: &mut Value, patch: &Value) {
@@ -20660,518 +20577,6 @@ fn merge(into: &mut Value, patch: &Value) {
     }
 }
 
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-pub(crate) fn micron(p: P2) -> P2 {
-    // `+ 0.0`: no `-0` in files.
-    P2((p.0 * 1e3).round() / 1e3 + 0.0, (p.1 * 1e3).round() / 1e3 + 0.0)
-}
-
-/// How a command takes elements: through `map`, a translation, a turn or a mirror. A translation
-/// slides a door or window on its own along its wall by `slide`; a mirror flips the way doors and
-/// windows face, as a mirror image does.
-pub(crate) struct Motion<'a> {
-    pub(crate) map: &'a dyn Fn(P2) -> P2,
-    pub(crate) slide: Option<P2>,
-    pub(crate) mirror: bool,
-}
-
-/// The element taken by `mo`. Levels have no place in plan; a door or window on its own goes
-/// only along its wall, by a translation, else only with its wall.
-pub(crate) fn transformed(c: &str, m: &Model, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-    transform(c, m, e, id, mo, with)
-}
-
-/// Element `e`, element `id` of `m` or a detail group's member, taken by `mo`, as [`transformed`].
-pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let f = mo.map;
-    let within = |g: Guid| m.elements.id(g).is_some_and(|i| with.contains(&i));
-    let category = e.category();
-    // Its sketch goes with it, line for line.
-    if let Some(lines) = e.sketch_mut() {
-        lines.iter_mut().for_each(|l| *l = l.map(f));
-    }
-    match &mut e {
-        Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
-        Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PlanView(_) => {
-            return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
-        }
-        // A camera view has a place in plan: its mark. The camera goes as a whole (the plan point of its eye and its
-        // target, each keeping its height), so moving, copying, turning or mirroring it keeps it looking the same way.
-        Element::View3D(v) => match v.camera {
-            Some(cam) => {
-                let lift = |p: [f64; 3]| {
-                    let q = f(P2(p[0], p[1]));
-                    [q.0, q.1, p[2]]
-                };
-                v.camera = Some(crate::model::ViewCamera { eye: lift(cam.eye), target: lift(cam.target) });
-            }
-            None => return Err(bad(c, format!("view3d {id} has no place in plan; move its viewport on its sheet"))),
-        },
-        Element::CadImport(ci) => {
-            if mo.mirror {
-                return Err(bad(
-                    c,
-                    format!("CAD import {id} can't be mirrored; mirror it in the program that made the drawing, or turn it"),
-                ));
-            }
-            (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
-        }
-        Element::PointCloud(pc) => {
-            if mo.mirror {
-                return Err(bad(c, format!("point cloud {id} can't be mirrored: a scan is what was measured; move it or turn it")));
-            }
-            (pc.at, pc.angle) = turned(f, pc.at, pc.angle);
-        }
-        Element::Text(n) => {
-            let (at, angle) = turned(f, n.at, n.angle);
-            // A mirrored note still reads the right way round.
-            (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
-        }
-        Element::Spot(sp) => sp.at = f(sp.at),
-        Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
-        // Its sketch went with it, above; its pattern goes too.
-        Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
-        // Its members go with it; a mirror image is its type's, flipped.
-        Element::DetailGroup(g) => {
-            (g.at, g.angle) = turned(f, g.at, g.angle);
-            g.mirrored ^= mo.mirror;
-        }
-        Element::RepeatingDetail(r) => {
-            (r.start, r.end) = (f(r.start), f(r.end));
-            r.mirrored ^= mo.mirror;
-        }
-        // A link is moved and turned as a whole; its file stays as it is.
-        Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
-        Element::Viewport(v) => v.at = f(v.at),
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
-        // A run keeps its heights at its ends; its section is the same either way round.
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
-        // A mirror image is the family's, flipped.
-        Element::Component(cp) => {
-            (cp.at, cp.angle) = turned(f, cp.at, cp.angle);
-            cp.mirrored ^= mo.mirror;
-        }
-        // A mirror image turns the other way at its landings.
-        Element::Stair(Stair { start, angle, landings, .. }) | Element::Ramp(Ramp { start, angle, landings, .. }) => {
-            (*start, *angle) = turned(f, *start, *angle);
-            if mo.mirror {
-                landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-            }
-        }
-        Element::Railing(rl) => match rl.host {
-            // Its stair's or ramp's, mirrored, its sides swap.
-            Some(h) if within(h) => {
-                if mo.mirror {
-                    rl.side = rl.side.map(other_side);
-                }
-            }
-            Some(_) => return Err(bad(c, format!("railing {id} goes only with its stair or ramp; select that too"))),
-            None => rl.path.iter_mut().for_each(|q| *q = f(*q)),
-        },
-        // Its edges keep their numbers, its gables with them; a mirror image sweeps the other way.
-        Element::Roof(r) => {
-            r.boundary.iter_mut().chain(r.courtyards.iter_mut().flatten()).chain(r.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A flat one's shape goes with it, each point at its height.
-            r.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            r.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-            if let Some(x) = &mut r.extrusion {
-                x.line = x.line.map(&f);
-                if mo.mirror {
-                    (x.from, x.to) = (-x.to, -x.from);
-                }
-            }
-        }
-        // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
-        Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
-        Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
-        Element::Rebar(rb) => {
-            for q in &mut rb.path {
-                let moved = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (moved.0, moved.1);
-            }
-        }
-        Element::Floor(fl) => {
-            fl.boundary.iter_mut().chain(fl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; floors keep theirs counter-clockwise.
-            if mo.mirror {
-                fl.boundary.reverse();
-            }
-            fl.arrow = fl.arrow.map(|a| a.map(f));
-            (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
-            // Its shape's points and lines go with it, each at its height.
-            fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            fl.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-        }
-        Element::Ceiling(cl) => {
-            cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            if mo.mirror {
-                cl.boundary.reverse();
-            }
-        }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
-            }
-        }
-        // Its top outline goes the same way, twin for twin.
-        Element::Mass(Mass { boundary, top, .. }) => {
-            for ring in std::iter::once(boundary).chain(top.as_mut()) {
-                ring.iter_mut().for_each(|q| *q = f(*q));
-                if mo.mirror {
-                    ring.reverse();
-                }
-            }
-        }
-        // A frozen room's boundary goes with it.
-        Element::Room(r) => {
-            r.point = f(r.point);
-            if let Some(k) = &mut r.kept {
-                k.map(f);
-            }
-        }
-        Element::Door(o) | Element::Window(o) if !within(o.host) => match (mo.slide, m.wall(o.host)) {
-            (Some(by), Some(w)) => o.offset += by.dot((w.end - w.start).unit()),
-            _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
-        },
-        Element::Door(_) | Element::Window(_) => {}
-        Element::Dimension(d) => d.at = f(d.at),
-        // In plan, its points and edges; their heights stay.
-        Element::Dimension3D(d) => {
-            let flat = |q: &mut [f64; 3]| {
-                let P2(x, y) = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (x, y);
-            };
-            flat(&mut d.at);
-            for r in &mut d.refs {
-                flat(&mut r.at);
-                if let Some(e) = &mut r.edge {
-                    e.iter_mut().for_each(flat);
-                }
-            }
-        }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
-        Element::Section(v) | Element::Elevation(v) => {
-            (v.start, v.end) = (f(v.start), f(v.end));
-            // A mirror image of it looks the mirrored way round: to the left of its line again.
-            if mo.mirror {
-                std::mem::swap(&mut v.start, &mut v.end);
-            }
-        }
-    }
-    Ok(e)
-}
-
-fn other_side(s: Side) -> Side {
-    match s {
-        Side::Left => Side::Right,
-        Side::Right => Side::Left,
-    }
-}
-
-/// Where `f` takes a point and the way `angle` degrees points from it.
-fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
-    let (a, b) = (f(at), f(at + heading(angle) * 1000.0));
-    (a, degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees()))
-}
-
-=======
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-pub(crate) fn micron(p: P2) -> P2 {
-    // `+ 0.0`: no `-0` in files.
-    P2((p.0 * 1e3).round() / 1e3 + 0.0, (p.1 * 1e3).round() / 1e3 + 0.0)
-}
-
-/// How a command takes elements: through `map`, a translation, a turn or a mirror. A translation
-/// slides a door or window on its own along its wall by `slide`; a mirror flips the way doors and
-/// windows face, as a mirror image does.
-pub(crate) struct Motion<'a> {
-    pub(crate) map: &'a dyn Fn(P2) -> P2,
-    pub(crate) slide: Option<P2>,
-    pub(crate) mirror: bool,
-}
-
-/// The element taken by `mo`. Levels have no place in plan; a door or window on its own goes
-/// only along its wall, by a translation, else only with its wall.
-pub(crate) fn transformed(c: &str, m: &Model, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-    transform(c, m, e, id, mo, with)
-}
-
-/// Element `e`, element `id` of `m` or a detail group's member, taken by `mo`, as [`transformed`].
-pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: &BTreeSet<Id>) -> Result<Element, String> {
-    let f = mo.map;
-    let within = |g: Guid| m.elements.id(g).is_some_and(|i| with.contains(&i));
-    let category = e.category();
-    // Its sketch goes with it, line for line.
-    if let Some(lines) = e.sketch_mut() {
-        lines.iter_mut().for_each(|l| *l = l.map(f));
-    }
-    match &mut e {
-        Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
-        Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PanelSchedule(_) | Element::PlanView(_) => {
-            return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
-        }
-        Element::ProjectInfo(_) => {
-            return Err(bad(c, format!("{id} is the project's information, which has no place in plan; a project has one")));
-        }
-        // A camera view has a place in plan: its mark. The camera goes as a whole (the plan point of its eye and its
-        // target, each keeping its height), so moving, copying, turning or mirroring it keeps it looking the same way.
-        Element::View3D(v) => match v.camera {
-            Some(cam) => {
-                let lift = |p: [f64; 3]| {
-                    let q = f(P2(p[0], p[1]));
-                    [q.0, q.1, p[2]]
-                };
-                v.camera = Some(crate::model::ViewCamera { eye: lift(cam.eye), target: lift(cam.target) });
-            }
-            None => return Err(bad(c, format!("view3d {id} has no place in plan; move its viewport on its sheet"))),
-        },
-        Element::CadImport(ci) => {
-            if mo.mirror {
-                return Err(bad(
-                    c,
-                    format!("CAD import {id} can't be mirrored; mirror it in the program that made the drawing, or turn it"),
-                ));
-            }
-            (ci.at, ci.angle) = turned(f, ci.at, ci.angle);
-        }
-        Element::PointCloud(pc) => {
-            if mo.mirror {
-                return Err(bad(c, format!("point cloud {id} can't be mirrored: a scan is what was measured; move it or turn it")));
-            }
-            (pc.at, pc.angle) = turned(f, pc.at, pc.angle);
-        }
-        Element::Text(n) => {
-            let (at, angle) = turned(f, n.at, n.angle);
-            // A mirrored note still reads the right way round.
-            (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
-        }
-        Element::Spot(sp) => {
-            sp.at = f(sp.at);
-            sp.end = sp.end.map(f);
-        }
-        Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
-        // Its sketch went with it, above; its pattern goes too.
-        Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
-        // Its members go with it; a mirror image is its type's, flipped.
-        Element::DetailGroup(g) => {
-            (g.at, g.angle) = turned(f, g.at, g.angle);
-            g.mirrored ^= mo.mirror;
-        }
-        Element::RepeatingDetail(r) => {
-            (r.start, r.end) = (f(r.start), f(r.end));
-            r.mirrored ^= mo.mirror;
-        }
-        // A link is moved and turned as a whole; its file stays as it is.
-        // Placed by base points or shared coordinates, where it stands is worked out, never moved by hand.
-        Element::Link(l) if !l.by.is_default() => {
-            return Err(bad(
-                c,
-                format!(
-                    "link `{}` stands by {}, worked out each time: `modify` it with `by: manual` (and `at`, `angle`) to place it by hand",
-                    l.name,
-                    if l.by == crate::link::By::Shared { "shared coordinates" } else { "base points" }
-                ),
-            ));
-        }
-        Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
-        Element::Viewport(v) => v.at = f(v.at),
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
-        // A run keeps its heights at its ends; its section is the same either way round.
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
-        // A mirror image is the family's, flipped.
-        Element::Component(cp) => {
-            (cp.at, cp.angle) = turned(f, cp.at, cp.angle);
-            cp.mirrored ^= mo.mirror;
-        }
-        // A mirror image turns the other way at its landings.
-        Element::Stair(st) => {
-            (st.start, st.angle) = turned(f, st.start, st.angle);
-            // One drawn along a path goes with it, point by point; a mirror image's arcs and corners turn the other way.
-            for seg in &mut st.path {
-                seg.to = f(seg.to);
-                if mo.mirror {
-                    seg.arc = -seg.arc + 0.0;
-                }
-            }
-            // One drawn by hand goes with it, riser by riser.
-            for step in &mut st.sketch {
-                step.riser = [f(step.riser[0]), f(step.riser[1])];
-                step.outline = step.outline.iter().map(|q| f(*q)).collect();
-                if mo.mirror {
-                    step.riser.swap(0, 1);
-                }
-            }
-            // And stands to the other side of its line.
-            if mo.mirror {
-                st.landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-                st.offset = -st.offset + 0.0;
-                st.line = match st.line {
-                    crate::model::StairLine::Left => crate::model::StairLine::Right,
-                    crate::model::StairLine::Right => crate::model::StairLine::Left,
-                    line => line,
-                };
-            }
-        }
-        Element::Ramp(Ramp { start, angle, landings, .. }) => {
-            (*start, *angle) = turned(f, *start, *angle);
-            if mo.mirror {
-                landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-            }
-        }
-        Element::Railing(rl) => match rl.host {
-            // Its stair's or ramp's, mirrored, its sides swap.
-            Some(h) if within(h) => {
-                if mo.mirror {
-                    rl.side = rl.side.map(other_side);
-                }
-            }
-            Some(_) => return Err(bad(c, format!("railing {id} goes only with its stair or ramp; select that too"))),
-            None => rl.path.iter_mut().for_each(|q| *q = f(*q)),
-        },
-        // Its edges keep their numbers, its gables with them; a mirror image sweeps the other way.
-        Element::Roof(r) => {
-            r.boundary.iter_mut().chain(r.courtyards.iter_mut().flatten()).chain(r.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A flat one's shape goes with it, each point at its height.
-            r.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            r.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-            if let Some(x) = &mut r.extrusion {
-                x.line = x.line.map(&f);
-                if mo.mirror {
-                    (x.from, x.to) = (-x.to, -x.from);
-                }
-            }
-        }
-        // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
-        Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
-        // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
-        Element::RefPlane(rp) => {
-            let lift = |p: [f64; 3]| {
-                let q = f(P2(p[0], p[1]));
-                [q.0, q.1, p[2]]
-            };
-            // A direction, taken a long way out so the micron a point is kept to costs it nothing.
-            const FAR: f64 = 1e6;
-            let o = f(P2(0.0, 0.0));
-            let up = f(P2(rp.up[0] * FAR, rp.up[1] * FAR));
-            rp.up = [(up.0 - o.0) / FAR, (up.1 - o.1) / FAR, rp.up[2]];
-            (rp.start, rp.end) = (lift(rp.start), lift(rp.end));
-        }
-        Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
-        Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
-        Element::Rebar(rb) => {
-            for q in &mut rb.path {
-                let moved = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (moved.0, moved.1);
-            }
-        }
-        Element::Floor(fl) => {
-            fl.boundary.iter_mut().chain(fl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; floors keep theirs counter-clockwise.
-            if mo.mirror {
-                fl.boundary.reverse();
-            }
-            fl.arrow = fl.arrow.map(|a| a.map(f));
-            (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
-            // Its shape's points and lines go with it, each at its height.
-            fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
-            fl.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
-        }
-        Element::Ceiling(cl) => {
-            cl.boundary.iter_mut().chain(cl.openings.iter_mut().flatten()).for_each(|q| *q = f(*q));
-            if mo.mirror {
-                cl.boundary.reverse();
-            }
-        }
-        Element::Shaft(Shaft { boundary, .. }) => {
-            boundary.iter_mut().for_each(|q| *q = f(*q));
-            if mo.mirror {
-                boundary.reverse();
-            }
-        }
-        // Its top outline goes the same way, twin for twin.
-        Element::Mass(Mass { boundary, top, .. }) => {
-            for ring in std::iter::once(boundary).chain(top.as_mut()) {
-                ring.iter_mut().for_each(|q| *q = f(*q));
-                if mo.mirror {
-                    ring.reverse();
-                }
-            }
-        }
-        // A frozen room's boundary goes with it.
-        Element::Room(r) => {
-            r.point = f(r.point);
-            if let Some(k) = &mut r.kept {
-                k.map(f);
-            }
-        }
-        Element::Door(o) | Element::Window(o) if !within(o.host) => match (mo.slide, m.wall(o.host)) {
-            (Some(by), Some(w)) => o.offset += by.dot((w.end - w.start).unit()),
-            _ => return Err(bad(c, format!("{category} {id} turns and mirrors only with its wall; select the wall too"))),
-        },
-        Element::Door(_) | Element::Window(_) => {}
-        Element::Dimension(d) => d.at = f(d.at),
-        // In plan, its points and edges; their heights stay.
-        Element::Dimension3D(d) => {
-            let flat = |q: &mut [f64; 3]| {
-                let P2(x, y) = f(P2(q[0], q[1]));
-                (q[0], q[1]) = (x, y);
-            };
-            flat(&mut d.at);
-            for r in &mut d.refs {
-                flat(&mut r.at);
-                if let Some(e) = &mut r.edge {
-                    e.iter_mut().for_each(flat);
-                }
-            }
-        }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
-        // A circuit has no place: it follows its board and its devices.
-        Element::Circuit(_) => {}
-        Element::Section(v) | Element::Elevation(v) => {
-            (v.start, v.end, v.mark) = (f(v.start), f(v.end), v.mark.map(|q| micron(f(q))));
-            // A mirror image of it looks the mirrored way round: to the left of its line again.
-            if mo.mirror {
-                std::mem::swap(&mut v.start, &mut v.end);
-            }
-            // The line an elevation looks at goes with it when it is carried along with other things; taken on its own
-            // (or with other marks), the line stays and it looks at it from where it comes to stand.
-            let marks = |id: &Id| matches!(m.elements.get(*id), Some(Element::Section(_) | Element::Elevation(_)));
-            if !with.iter().all(marks) {
-                v.reference = v.reference.map(|[a, b]| [micron(f(a)), micron(f(b))]);
-            }
-            crate::elevation::settle(v);
-        }
-    }
-    Ok(e)
-}
-
-fn other_side(s: Side) -> Side {
-    match s {
-        Side::Left => Side::Right,
-        Side::Right => Side::Left,
-    }
-}
-
-/// Where `f` takes a point and the way `angle` degrees points from it.
-fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
-    let (a, b) = (f(at), f(at + heading(angle) * 1000.0));
-    (a, degrees((b.1 - a.1).atan2(b.0 - a.0).to_degrees()))
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 /// Where `mo` takes the heads of the tags among `ids`.
 fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
     ids.iter()
@@ -21275,32 +20680,14 @@ fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
         .collect()
 }
 
-/// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
-/// element is calls this before it touches the model.
-fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
-    let mut pinned: Vec<Id> = ids.iter().copied().filter(|id| m.is_pinned(*id)).collect();
-    pinned.sort_unstable();
-    pinned.dedup();
-    let name = |id: Id| format!("{} {id}", m.elements.get(id).map_or("element", Element::category));
-    match pinned.as_slice() {
-        [] => Ok(()),
-        [one] => Err(bad(c, format!("{} is pinned: `unpin` it first to {verb} it", name(*one)))),
-        many => Err(bad(
-            c,
-            format!("{} are pinned: `unpin` them first to {verb} them", many.iter().map(|id| name(*id)).collect::<Vec<_>>().join(", ")),
-        )),
-    }
-}
+/// How far from a component the wall it moves with may be (Revit's Moves With Nearby Elements), mm.
+const NEARBY: f64 = 3000.0;
 
 /// Take elements by `mo`, keeping walls joined: walls joined to a taken wall stretch to stay
 /// joined, and doors and windows in walls that changed keep their place or go with their wall.
 /// With `end` (`Some(true)` the start, `Some(false)` the end), only that end of one wall or one run goes.
-/// How far from a component the wall it moves with may be (Revit's Moves With Nearby Elements), mm.
-const NEARBY: f64 = 3000.0;
-
 fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>) -> Result<(), String> {
-    // A toposolid taken takes its sub-divisions with it, as Revit's; and the survey point unclipped, or the project base
-    // point, moves alone, its shared coordinates following (`motion::transform`).
+    // A toposolid taken takes its sub-divisions with it, as Revit's.
     let with_parts = with_subdivisions(&s.model, ids);
     let ids = with_parts.as_slice();
     // A curtain wall's panel or mullion on its own is not moved, pinned by its wall or freed.
@@ -21314,8 +20701,9 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         let category = s.model.elements.get(id).map_or("element", Element::category);
         return Err(bad(c, format!("{category} {id} is where its curtain wall's grid puts it; move the wall, or a grid line")));
     }
+    let held = if c == "rotate" { pin::Held::Rotate } else { pin::Held::Move };
     // A pinned element is held where it is, as in Revit. (A curtain wall's panels and mullions go where their wall goes.)
-    pin::refuse_pinned(c, &s.model, &pin::held_alone(&s.model, ids), if c == "rotate" { pin::Held::Rotate } else { pin::Held::Move })?;
+    pin::refuse_pinned(c, &s.model, &pin::held_alone(&s.model, ids), held)?;
     let m = &s.model;
     // The walls, and what points at each: found among those, not every element.
     let lookup = m.lookup();
@@ -21341,7 +20729,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     if end != Some(false) {
         blocked.extend(hosted_openings(m, &moving_guids));
     }
-    refuse_pinned(c, m, &blocked, "move")?;
+    pin::refuse_pinned(c, m, &pin::held_alone(m, &blocked), held)?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -21570,7 +20958,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         }
         if n != *w {
             if m.is_pinned(id) {
-                return refuse_pinned(c, m, &[id], "move");
+                return pin::refuse_pinned(c, m, &[id], held);
             }
             walls.insert(id, n);
         }
@@ -21600,7 +20988,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             None => crate::glue::mapped(&before, f),
         };
         if m.is_pinned(fid) && before != after {
-            return refuse_pinned(c, m, &[fid], "move");
+            return pin::refuse_pinned(c, m, &[fid], held);
         }
         taken.insert(fid, (before.clone(), after.clone()));
         glued.push((fid, before, after));
@@ -21704,7 +21092,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
             if n != *r {
                 if m.is_pinned(id) {
-                    return refuse_pinned(c, m, &[id], "move");
+                    return pin::refuse_pinned(c, m, &[id], held);
                 }
                 if let Some(moved_run) = Element::of_run(category, n) {
                     others.push((id, moved_run));
@@ -21868,7 +21256,6 @@ pub(crate) fn duplicate_mapped(c: &str, s: &mut Session, ids: &[Id], mo: &Motion
     // A beam, a column, a footing or a floor copied brings its bars, as Revit's does: they are copied as the rest are, to where
     // the motion takes them, and stand on the copy of their host.
     let m = &s.model;
-<<<<<<< HEAD
     let hosts_copied: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     let once: BTreeSet<Id> = ids.iter().copied().collect();
     let mut all: Vec<Id> = ids.to_vec();
@@ -21892,9 +21279,6 @@ pub(crate) fn duplicate_mapped(c: &str, s: &mut Session, ids: &[Id], mo: &Motion
 /// those that were on the clipboard when they were copied.
 pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> Result<(Vec<Id>, BTreeMap<Guid, Guid>), String> {
     let m = &s.model;
-    let heads: BTreeMap<Id, P2> = tag_heads(m, ids, mo).into_iter().collect();
-||||||| 445c3dcfb
-=======
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
     let kept: Vec<Id> =
         ids.iter().copied().filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_)))).collect();
@@ -21902,7 +21286,7 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }
     let ids = kept.as_slice();
->>>>>>> bim-par-upstream-moved-s1b
+    let heads: BTreeMap<Id, P2> = tag_heads(m, ids, mo).into_iter().collect();
     let copying: BTreeSet<Id> = ids.iter().copied().collect();
     let copying_guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     let mut copies = Vec::new();
@@ -21914,15 +21298,11 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             Element::Door(o) | Element::Window(o) if copying_guids.contains(&o.host) => {}
             Element::WallOpening(o) if copying_guids.contains(&o.host) => {}
             Element::Railing(Railing { host: Some(h), .. }) if copying_guids.contains(&h) => {}
-<<<<<<< HEAD
             // A copied curtain wall brings its hand-made grid lines (below); its panels and mullions are never copied: the
             // copy lays out its own.
             e if crate::curtain::host_of(&e).is_some_and(|h| copying_guids.contains(&h)) => {}
-||||||| 445c3dcfb
-=======
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && copying_guids.contains(&h.host.guid())) => {}
->>>>>>> bim-par-upstream-moved-s1b
             e @ (Element::Dimension(_) | Element::Tag(_) | Element::Spot(_)) => notes.push((id, e)),
             e => copies.push((id, e)),
         }
@@ -21958,7 +21338,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             (id, e)
         })
         .collect();
-<<<<<<< HEAD
     // What was done by hand to each curtain wall copied (segments removed, mullions deleted, panels and mullions freed), to
     // put on its copy, whose lines are named anew.
     let hands: Vec<(Guid, crate::curtain::Hand, f64)> = ids
@@ -21968,8 +21347,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
             Some((m.guid(*id), crate::curtain::hand(m, *id), Axis::of(w).length()))
         })
         .collect();
-||||||| 445c3dcfb
-=======
     // What is on the faces of copied hosts: a copy on the copy, taken as its host is (on a floor's, a ceiling's or a roof's),
     // or at its place along the copied wall's side.
     let (slabs, sides) = face_hosted(m, ids);
@@ -21981,7 +21358,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
         let Some(e) = m.elements.get(id) else { continue };
         on_faces.push((id, if mo.mirror { side_mirrored(m, e).unwrap_or_else(|| e.clone()) } else { e.clone() }));
     }
->>>>>>> bim-par-upstream-moved-s1b
     let m = s.model_mut();
     let mut made = Vec::new();
     // Each copied element's copy.
@@ -21999,11 +21375,8 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
                 }))
             }
             Element::Railing(r) => r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
-<<<<<<< HEAD
             Element::CurtainGrid(l) => l.host = hosts.get(&l.host).copied().unwrap_or(l.host),
             Element::WallOpening(o) => o.host = hosts.get(&o.host).copied().unwrap_or(o.host),
-||||||| 445c3dcfb
-=======
             // On the copy of its host's face, where its place there puts it.
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && hosts.contains_key(&h.host.guid())) =>
@@ -22020,7 +21393,6 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
                     (cp.at, cp.offset) = (at, offset);
                 }
             }
->>>>>>> bim-par-upstream-moved-s1b
             Element::Door(o) | Element::Window(o) => {
                 o.host = hosts.get(&o.host).copied().unwrap_or(o.host);
                 o.mark = next_number(m.elements.values().filter_map(|e| match e {
@@ -22042,37 +21414,28 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
     // What points at another element copied with it points at that element's copy: walls attached to roofs or floors, roofs joined
     // to roofs, bars in what they reinforce.
     for id in &made {
-<<<<<<< HEAD
-        match m.elements.get_mut(id) {
-            Some(Element::Wall(w)) => {
-                for at in [&mut w.attach_top, &mut w.attach_base] {
-                    *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
-                }
+        let ties = match m.elements.get_mut(id) {
+            Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
+            Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
+            Some(Element::Roof(r)) => vec![&mut r.join],
+            Some(Element::Rebar(r)) => vec![&mut r.host],
+            Some(Element::SubDivision(sd)) => {
+                sd.host = hosts.get(&sd.host).copied().unwrap_or(sd.host);
+                Vec::new()
             }
-            Some(Element::Roof(r)) => r.join = r.join.map(|j| hosts.get(&j).copied().unwrap_or(j)),
-            Some(Element::Rebar(r)) => r.host = r.host.map(|h| hosts.get(&h).copied().unwrap_or(h)),
-            Some(Element::SubDivision(sd)) => sd.host = hosts.get(&sd.host).copied().unwrap_or(sd.host),
-            Some(Element::Toposolid(t)) => t.excavated_by.iter_mut().for_each(|g| *g = hosts.get(g).copied().unwrap_or(*g)),
-            _ => {}
+            Some(Element::Toposolid(t)) => {
+                t.excavated_by.iter_mut().for_each(|g| *g = hosts.get(g).copied().unwrap_or(*g));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        };
+        for at in ties {
+            *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
     }
     for (from, hand, length) in &hands {
         if let Some(copy) = hosts.get(from).and_then(|g| m.elements.id(*g)) {
             crate::curtain::hand_to(m, copy, hand, &|s| if mo.mirror { length - s } else { s });
-||||||| 445c3dcfb
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            for at in [&mut w.attach_top, &mut w.attach_base] {
-                *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
-            }
-=======
-        let ties = match m.elements.get_mut(id) {
-            Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
-            Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
-            _ => Vec::new(),
-        };
-        for at in ties {
-            *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     for (from, mut e) in notes {
@@ -22104,15 +21467,22 @@ pub(crate) fn duplicate_exactly(c: &str, s: &mut Session, ids: &[Id], mo: &Motio
 
 fn align_element(s: &mut Session, p: &Value) -> R {
     let c = "align";
-    let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id` is required"))?;
+    // The survey point or the project base point, by its two axes, else an element.
+    let point = p.get("id").and_then(|v| point_named(&s.model, v));
     let line = |name| -> Result<Line, String> {
         match points(c, p, name)?.as_slice() {
             [a, b] => Ok((*a, *b)),
             _ => Err(bad(c, format!("`{name}` must contain two points"))),
         }
     };
-    let placement = crate::align::Placement::new(line("reference")?, line("line")?)?;
-    let id = s.model.elements.id(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+    let placement = geom::Placement::new(line("reference")?, line("line")?)?;
+    let id = match point {
+        Some((_, id)) => id,
+        None => {
+            let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id` is required"))?;
+            s.model.elements.id(id).ok_or_else(|| bad(c, format!("no element {id}")))?
+        }
+    };
     if crate::align::lines(&s.model, id).is_empty() {
         return Err(bad(c, format!("element {id} has no straight alignment line in plan")));
     }
@@ -22126,7 +21496,10 @@ fn align_element(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "a door or window can only slide along its host wall; align its jambs, or align the wall"));
     }
     let mo = Motion { map: &|q| placement.map(q), slide: (placement.angle.abs() <= 1e-9).then_some(placement.by), mirror: false };
-    relocate(c, s, &[id], &mo, None)?;
+    match point {
+        Some(point) => ground::move_points(c, s, &[point], &mo)?,
+        None => relocate(c, s, &[id], &mo, None)?,
+    }
     let (reference, line) = (line("reference")?, line("line")?);
     let moved = (placement.map(line.0), placement.map(line.1));
     let lock = if flag(c, p, "lock")? { Some(alignment_lock(c, s, id, id_opt(c, p, "to")?, reference, moved)?) } else { None };
@@ -22135,7 +21508,7 @@ fn align_element(s: &mut Session, p: &Value) -> R {
 
 /// Align's padlock: element `id`'s reference along `moved`, and the reference of element `to` (else of whatever has one) along
 /// `reference`, kept on one line: a dimension between them, its one segment locked at 0 (`Dimension::alignment`), which
-/// `constraints::keep` holds as it holds the others.
+/// `engine::keep_constraints` holds as it holds the others.
 fn alignment_lock(c: &str, s: &mut Session, id: Id, to: Option<Guid>, reference: Line, moved: Line) -> Result<Id, String> {
     let m = &s.model;
     // Whether line `l` lies along the line through `on`.
@@ -22229,6 +21602,9 @@ fn reference_way(r: &Reference) -> String {
         Face::Right => "right face",
         Face::Start => "start",
         Face::End => "end",
+        Face::CoreCentre => "core centre line",
+        Face::CoreLeft => "core left face",
+        Face::CoreRight => "core right face",
         Face::Edge(_) => "stair edge",
     };
     match r.point {
@@ -22273,13 +21649,7 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
     }
     let (n, st) = s.model.stations(&d);
     let segment = count_opt(c, p, "segment", 0)?;
-<<<<<<< HEAD
-    let (Some((from, ..)), Some((to, _, _))) = (st.get(segment), st.get(segment + 1)) else {
-||||||| 445c3dcfb
-    let (Some((from, ..)), Some((to, _, r))) = (st.get(segment), st.get(segment + 1)) else {
-=======
     if st.len() < 2 || segment + 1 >= st.len() {
->>>>>>> bim-par-upstream-moved-s1b
         return Err(bad(c, format!("dimension {id} has segments 0 to {}, not {segment}", st.len().saturating_sub(2))));
     }
     let hold = hold_param(&s.model, c, p)?;
@@ -22302,29 +21672,21 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
             }
         }
     };
-<<<<<<< HEAD
-    let by = value - (to - from);
-    let moved = s.model.dimension_moves(id, segment).ok_or_else(|| bad(c, "what it measures to is gone"))?;
-    // The number is typed by moving what it measures to; a pinned element is not moved.
-    if by.abs() > 1e-9 {
-        pin::refuse_pinned(c, &s.model, &[moved], pin::Held::Move)?;
-    }
-||||||| 445c3dcfb
-    let by = value - (to - from);
-    let moved = s.model.elements.id(r.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
-=======
     let (from, to) = (st[anchor].0, st[mover].0);
     let distance = (to - from).abs();
     let signed = if to >= from { value - distance } else { distance - value };
     let (r_anchor, r_mover) = (&st[anchor].2, &st[mover].2);
+    // The number is typed by moving what it measures to; a pinned element is not moved.
+    let moved_id = s.model.elements.id(r_mover.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
+    if signed.abs() > 1e-9 {
+        pin::refuse_pinned(c, &s.model, &[moved_id], pin::Held::Move)?;
+    }
     // A locked segment is locked at the value before what keeps it is kept, so the lock holds the new length.
->>>>>>> bim-par-upstream-moved-s1b
     if let Some(l) = d.locked.iter_mut().find(|l| l.segment == segment) {
         l.length = value;
         s.model_mut().elements.insert(id, Element::Dimension(d.clone()));
     }
     // One element gives both ends of the segment: its length (or its thickness, which isn't the dimension's to set).
-    let moved_id = s.model.elements.id(r_mover.id).ok_or_else(|| bad(c, "what it measures to is gone"))?;
     let moved = if r_anchor.id == r_mover.id {
         let Some(w) = s.model.wall(moved_id).cloned() else {
             return Err(bad(
@@ -22368,7 +21730,7 @@ fn dimension_value(s: &mut Session, p: &Value) -> R {
         moved_id
     };
     // The segment is that long once what keeps it is kept, and every lock holds: else the engine takes it all back.
-    crate::constraints::keep(s, &before).map_err(|e| bad(c, format!("segment {segment} can't be {value}: {e}")))?;
+    crate::engine::keep_constraints(s, &before).map_err(|e| bad(c, format!("segment {segment} can't be {value}: {e}")))?;
     let now = current_dimension(s, c, id)?;
     let values = s.model.dimension_values(&now);
     if values.get(segment).is_none_or(|v| (v - value).abs() > 0.01) {
@@ -22448,7 +21810,7 @@ fn dimension_value_equal(
     if signed.abs() > 1e-9 {
         move_by(s, moved_id, n * signed)?;
     }
-    crate::constraints::keep_more(s, before, &[st[0].2.id, st[k].2.id])
+    crate::engine::keep_more(s, before, &[st[0].2.id, st[k].2.id])
         .map_err(|e| bad(c, format!("its segments can't all be {value}: {e}")))?;
     let now = current_dimension(s, c, id)?;
     let (_, after) = s.model.stations(&now);
@@ -22493,8 +21855,8 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
     // How much longer the wall gets: the dimension may run the other way along it.
     let signed = signed * if u.dot(n) >= 0.0 { 1.0 } else { -1.0 };
     let index = crate::walls::Index::new(&s.model);
-    let start_joined = crate::walls::joined_at(&s.model, wall_id, false, Some(&index));
-    let end_joined = crate::walls::joined_at(&s.model, wall_id, true, Some(&index));
+    let start_joined = crate::walls::is_joined(&s.model, wall_id, false, Some(&index));
+    let end_joined = crate::walls::is_joined(&s.model, wall_id, true, Some(&index));
     // Both ends alike, one joined or neither: each moves half; one joined alone leaves that one and moves the other.
     let (start, end) = match (start_joined, end_joined) {
         (true, false) => (0.0, signed),
@@ -22542,7 +21904,7 @@ fn wall_length(s: &mut Session, p: &Value) -> R {
             resize_wall(s, c, id, &WallGrowth { wall_id: id, wall: &w, signed, n: u, segment: 0 })?;
         }
     }
-    crate::constraints::keep(s, &before)?;
+    crate::engine::keep_constraints(s, &before)?;
     let Some(now) = s.model.wall(id) else { return Err(bad(c, "the wall is gone")) };
     let length = Axis::of(now).length();
     if (length - value).abs() > 0.01 {
@@ -22753,7 +22115,8 @@ pub(crate) fn move_by(s: &mut Session, id: Id, by: P2) -> Result<(), String> {
 
 fn move_elements(s: &mut Session, p: &Value) -> R {
     let c = "move";
-    let ids = ids_param(c, &s.model, p)?;
+    // The survey point and the project base point are no elements: they are moved apart (`taken`).
+    let (ids, taken) = modify_targets(c, &s.model, p)?;
     let by = point_req(c, p, "by")?;
     // Moving one end: `Some(true)` the start, `Some(false)` the end.
     let end = match string(c, p, "end")? {
@@ -22761,6 +22124,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         Some(name) => {
             // A part of a section or an elevation, as its grips in plan move it.
             if let [one] = ids.as_slice()
+                && taken.is_empty()
                 && let Some(e @ (Element::Section(v) | Element::Elevation(v))) = s.model.elements.get(*one)
             {
                 let part = crate::elevation::Part::named(&name)
@@ -22777,17 +22141,13 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             }
         }
     };
-<<<<<<< HEAD
     let grid = |id: Id| matches!(s.model.elements.get(id), Some(Element::Grid(_)));
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some() || grid(*one)) {
-        return Err(bad(c, "`end` moves an end of one wall, one run or one grid; give `ids` one of them"));
-||||||| 445c3dcfb
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some()) {
-        return Err(bad(c, "`end` moves an end of one wall or one run; give `ids` one wall or one run"));
-=======
-    if end.is_some() && !matches!(ids.as_slice(), [one] if s.model.wall(*one).is_some() || s.model.run_of(*one).is_some()) {
-        return Err(bad(c, "`end` moves an end of one wall or one run, or a part of one section or elevation; give `ids` one of those"));
->>>>>>> bim-par-upstream-moved-s1b
+    let ends = |id: Id| s.model.wall(id).is_some() || s.model.run_of(id).is_some() || grid(id);
+    if end.is_some() && !(taken.is_empty() && matches!(ids.as_slice(), [one] if ends(*one))) {
+        return Err(bad(
+            c,
+            "`end` moves an end of one wall, one run or one grid, or a part of one section or elevation; give `ids` one of those",
+        ));
     }
     // Revit's Drag Wall End: a wall's end taken alone (`joined: false`), or the ends at one point of the walls given
     // (`node`). What else ends there stays where it is, and so leaves the join.
@@ -22799,6 +22159,9 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     if let Some(at) = at {
+        if let Some((_, id)) = taken.first() {
+            return Err(bad(c, format!("`node` and `joined` move the ends of walls; element {id} is no wall")));
+        }
         pin::refuse_pinned(c, &s.model, &ids, pin::Held::Move)?;
         let mut moved = Vec::new();
         for id in &ids {
@@ -22865,7 +22228,7 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
         }
         pin::refuse_pinned(c, m, &landed.iter().map(|(id, ..)| *id).collect::<Vec<_>>(), pin::Held::Move)?;
     }
-    let all = ids.clone();
+    let all: Vec<Id> = ids.iter().copied().chain(taken.iter().map(|(_, id)| *id)).collect();
     let ids: Vec<Id> = ids.into_iter().filter(|id| !landed.iter().any(|(other, ..)| other == id)).collect();
     let held: Vec<(Id, bool)> =
         if disjoin { ids.iter().filter_map(|id| Some((*id, s.model.wall(*id)?.join))).collect() } else { Vec::new() };
@@ -22877,11 +22240,12 @@ fn move_elements(s: &mut Session, p: &Value) -> R {
             }
         }
     };
+    let mo = Motion { map: &|q| q + by, slide: Some(by), mirror: false };
+    ground::move_points(c, s, &taken, &mo)?;
     if disjoin {
         joining(s, Some(false));
     }
-    let moved =
-        if ids.is_empty() { Ok(()) } else { relocate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false }, end) };
+    let moved = if ids.is_empty() { Ok(()) } else { relocate(c, s, &ids, &mo, end) };
     if disjoin {
         joining(s, None);
     }
@@ -22902,9 +22266,19 @@ fn copy(s: &mut Session, p: &Value) -> R {
     duplicate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false })
 }
 
+/// What `p` names taken whole by `mo`: its elements, and the survey point and the project base point among them. All their ids.
+fn transform_all(c: &str, s: &mut Session, p: &Value, mo: &Motion) -> Result<Vec<Id>, String> {
+    let (mut ids, points) = modify_targets(c, &s.model, p)?;
+    ground::move_points(c, s, &points, mo)?;
+    if !ids.is_empty() {
+        relocate(c, s, &ids, mo, None)?;
+    }
+    ids.extend(points.iter().map(|(_, id)| *id));
+    Ok(ids)
+}
+
 fn rotate(s: &mut Session, p: &Value) -> R {
     let c = "rotate";
-    let ids = ids_param(c, &s.model, p)?;
     let about = point_req(c, p, "about")?;
     let angle = num(c, p, "angle")?.ok_or_else(|| bad(c, "`angle` in degrees, counter-clockwise, is required"))?;
     let (sin, cos) = angle.to_radians().sin_cos();
@@ -22914,15 +22288,14 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     };
     let mo = Motion { map: &turn, slide: None, mirror: false };
     if flag(c, p, "copy")? {
+        let ids = ids_param(c, &s.model, p)?;
         return duplicate(c, s, &ids, &mo);
     }
-    relocate(c, s, &ids, &mo, None)?;
-    Ok(json!({"rotated": ids}))
+    Ok(json!({"rotated": transform_all(c, s, p, &mo)?}))
 }
 
 fn mirror(s: &mut Session, p: &Value) -> R {
     let c = "mirror";
-    let ids = ids_param(c, &s.model, p)?;
     let axis = points(c, p, "axis")?;
     let (a, b) = match axis.as_slice() {
         [a, b] if a.dist(*b) > TOL => (*a, *b),
@@ -22935,20 +22308,19 @@ fn mirror(s: &mut Session, p: &Value) -> R {
     };
     let mo = Motion { map: &reflect, slide: None, mirror: true };
     if flag(c, p, "copy")? {
+        let ids = ids_param(c, &s.model, p)?;
         return duplicate(c, s, &ids, &mo);
     }
-    relocate(c, s, &ids, &mo, None)?;
-    Ok(json!({"mirrored": ids}))
+    Ok(json!({"mirrored": transform_all(c, s, p, &mo)?}))
 }
 
 fn corner(s: &mut Session, p: &Value) -> R {
     let c = "corner";
     let ids = ids_param(c, &s.model, p)?;
     let m = &s.model;
-    refuse_pinned(c, m, &ids, "trim")?;
+    pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
     let [a, b] = ids.as_slice() else { return Err(bad(c, "`ids` takes two walls")) };
     if let (Some(Element::DetailLine(la)), Some(Element::DetailLine(lb))) = (m.elements.get(*a), m.elements.get(*b)) {
-        pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
         if la.view != lb.view {
             return Err(bad(c, format!("detail lines {a} and {b} are in different views; trim lines of one view")));
         }
@@ -22999,9 +22371,6 @@ fn split(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     pin::refuse_pinned(c, m, &ids_param(c, m, p).unwrap_or_default(), pin::Held::Move)?;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a wall or a detail line, is required"))?;
-    if let Some(lid) = m.elements.id(id) {
-        refuse_pinned(c, m, &[lid], "split")?;
-    }
     if let Some(lid) = m.elements.id(id)
         && let Some(Element::DetailLine(l)) = m.elements.get(lid)
     {
@@ -23122,7 +22491,7 @@ fn join_polyline(s: &mut Session, p: &Value) -> R {
     let c = "join_polyline";
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
-    refuse_pinned(c, m, &ids, "join")?;
+    pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
     if ids.len() < 2 {
         return Err(bad(c, "give two detail lines or more to join"));
     }
@@ -23177,16 +22546,9 @@ fn offset(s: &mut Session, p: &Value) -> R {
         .ok_or_else(|| bad(c, format!("a {} can't be offset by {d} mm (it would turn inside out, or fold over itself)", l.curve.kind())))?
         .map(micron);
     let copy = absent(p.get("copy")) || flag(c, p, "copy")?;
-<<<<<<< HEAD
     if !copy {
         pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     }
-||||||| 445c3dcfb
-=======
-    if !copy {
-        refuse_pinned(c, m, &[id], "offset")?;
-    }
->>>>>>> bim-par-upstream-moved-s1b
     let m = s.model_mut();
     let out = DetailLine { curve, ..l };
     if copy {
@@ -23217,12 +22579,7 @@ fn trim_extend(s: &mut Session, p: &Value) -> R {
         .ok_or_else(|| bad(c, "`boundary`, a line to trim or extend to, is required"))?;
     let edge = crate::draw::element_curve(m, boundary).ok_or_else(|| bad(c, format!("{boundary} has no line to trim or extend to")))?;
     let ids = ids_param(c, m, p)?;
-<<<<<<< HEAD
     pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
-||||||| 445c3dcfb
-=======
-    refuse_pinned(c, m, &ids, "trim")?;
->>>>>>> bim-par-upstream-moved-s1b
     let keep = points(c, p, "keep")?;
     if keep.len() != ids.len() {
         return Err(bad(c, format!("`keep` gives a point on each line to keep: {} for {} lines", keep.len(), ids.len())));
@@ -23285,12 +22642,7 @@ fn fillet(s: &mut Session, p: &Value) -> R {
     let c = "fillet";
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
-<<<<<<< HEAD
     pin::refuse_pinned(c, m, &ids, pin::Held::Move)?;
-||||||| 445c3dcfb
-=======
-    refuse_pinned(c, m, &ids, "round")?;
->>>>>>> bim-par-upstream-moved-s1b
     let &[a, b] = ids.as_slice() else { return Err(bad(c, "`ids` is two detail lines")) };
     // Two straight walls: cut back, and an arc wall like the first between them.
     if let (Some(wa), Some(wb)) = (m.wall(a).cloned(), m.wall(b).cloned()) {
@@ -23369,7 +22721,7 @@ fn line_of(c: &str, m: &Model, p: &Value) -> Result<(Id, DetailLine), String> {
 fn vertex(s: &mut Session, p: &Value) -> R {
     let c = "vertex";
     let (id, l) = line_of(c, &s.model, p)?;
-    refuse_pinned(c, &s.model, &[id], "change")?;
+    pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     let at = point_req(c, p, "at")?;
     let delete = flag(c, p, "delete")?;
     // Near the line, as Split asks, or the vertex nearest: not a point across the drawing.
@@ -23394,7 +22746,7 @@ fn vertex(s: &mut Session, p: &Value) -> R {
 fn convert_spline(s: &mut Session, p: &Value) -> R {
     let c = "convert_spline";
     let (id, l) = line_of(c, &s.model, p)?;
-    refuse_pinned(c, &s.model, &[id], "convert")?;
+    pin::refuse_pinned(c, &s.model, &[id], pin::Held::Move)?;
     let curve = l.curve.converted().ok_or_else(|| bad(c, format!("detail line {id} is a {}, not a spline", l.curve.kind())))?;
     let kind = curve.kind();
     let curve = rounded(curve);
@@ -23407,7 +22759,7 @@ fn explode(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a detail line, is required"))?;
     let lid = m.elements.id(id).ok_or_else(|| bad(c, "there's no such element"))?;
-    refuse_pinned(c, m, &[lid], "explode")?;
+    pin::refuse_pinned(c, m, &[lid], pin::Held::Move)?;
     let Some(Element::DetailLine(l)) = m.elements.get(lid).cloned() else { return Err(bad(c, format!("{lid} is not a detail line"))) };
     let parts = crate::curves::explode(&l.curve);
     if parts.len() < 2 {
@@ -23457,6 +22809,30 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
     }
 }
 
+/// A family's type `entry` (`family: type`) deleted, or renamed `to`, since `before`: refused for a fault the family did not
+/// have ([`crate::family::Family::check`]). A family it is nested in keeps what it says of a type gone and draws nothing of
+/// it: what is wrong with one now that was not is returned, to warn of.
+fn family_type_changed(c: &str, m: &Model, before: &Model, entry: &str, to: Option<&str>) -> Result<Vec<String>, String> {
+    let Some((family, old)) = entry.split_once(": ") else { return Ok(Vec::new()) };
+    let mut warnings = Vec::new();
+    for (name, now) in m.families.iter() {
+        let Some(was) = before.families.get(name).filter(|was| *was != now) else { continue };
+        // An old fault that names the type by its old name is the same fault under the new one.
+        let mut known = was.faults(&|n| before.materials.contains_key(n));
+        if let Some(to) = to {
+            let renamed: Vec<String> = known.iter().map(|e| e.replace(&format!("`{old}`"), &format!("`{to}`"))).collect();
+            known.extend(renamed);
+        }
+        let new = now.faults(&|n| m.materials.contains_key(n)).into_iter().filter(|e| !known.contains(e));
+        let new: Vec<String> = new.map(|e| format!("family `{name}`: {e}")).collect();
+        if name == family && !new.is_empty() {
+            return Err(bad(c, new.join("\n")));
+        }
+        warnings.extend(new);
+    }
+    Ok(warnings)
+}
+
 fn delete_type(s: &mut Session, p: &Value) -> R {
     let c = "delete_type";
     let m = &s.model;
@@ -23484,8 +22860,12 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
         deleted = r["deleted"].as_array().cloned().unwrap_or_default();
     }
     s.model_mut().remove_entry(&kind, &name);
+    let warnings = if kind == LibKind::FamilyType { family_type_changed(c, &s.model, &before, &name, None)? } else { Vec::new() };
     let gone: Vec<Id> = deleted.iter().filter_map(Value::as_u64).collect();
-    let said = json!({"deleted": {"kind": label, "name": name}, "instances": instances.len(), "elements": gone});
+    let mut said = json!({"deleted": {"kind": label, "name": name}, "instances": instances.len(), "elements": gone});
+    if !warnings.is_empty() {
+        said["warnings"] = json!(warnings);
+    }
     Ok(pin::type_pins_deleted(said, &before, &gone, &instances))
 }
 
@@ -23503,6 +22883,7 @@ fn rename_type(s: &mut Session, p: &Value) -> R {
     if to_entry == from {
         return Ok(json!({"renamed": {"kind": label, "from": from, "to": to}}));
     }
+    let before = Arc::clone(&s.model);
     let m = s.model_mut();
     if m.library_names().iter().any(|(k, n)| *k == kind && *n == to_entry) {
         return Err(bad(c, format!("there's already a {label} `{to}`")));
@@ -23511,6 +22892,9 @@ fn rename_type(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("there is no {label} `{from}`")));
     }
     rename_entry(m, &kind, &from, &to_entry);
+    if kind == LibKind::FamilyType {
+        family_type_changed(c, &s.model, &before, &from, Some(&to))?;
+    }
     let shown = |n: &str| n.split_once(": ").filter(|_| kind == LibKind::FamilyType).map_or(n, |(_, t)| t).to_string();
     Ok(json!({"renamed": {"kind": label, "from": shown(&from), "to": to}}))
 }
@@ -23558,9 +22942,16 @@ fn purge(s: &mut Session, p: &Value) -> R {
 }
 
 fn delete(s: &mut Session, p: &Value) -> R {
-<<<<<<< HEAD
     // A pinned element is not deleted until it is unpinned, as in Revit; what goes with a host it hangs on does go.
-    let asked = ids_param("delete", &s.model, p)?;
+    let (asked, points) = modify_targets("delete", &s.model, p)?;
+    // As Revit: the survey point and the project base point are always there; a view hides them.
+    if let Some((point, id)) = points.first() {
+        let what = if *point == Point::Survey { "the survey point" } else { "the project base point" };
+        return Err(bad(
+            "delete",
+            format!("{what} ({id}) can't be deleted, as in Revit: hide it in Visibility/Graphics (Site), or move it with `base_point`"),
+        ));
+    }
     let m = &s.model;
     // A curtain wall's panels, mullions and grid lines go with their wall, pinned by it or not.
     let all: BTreeSet<Id> = asked.iter().copied().collect();
@@ -23588,23 +22979,9 @@ fn delete(s: &mut Session, p: &Value) -> R {
             _ => {}
         }
     }
-    // As Revit: the survey point and the project base point are always there; a view hides them.
-    if let Some(id) =
-        asked.iter().find(|id| matches!(s.model.elements.get(**id), Some(Element::SurveyPoint(_) | Element::ProjectBasePoint(_))))
-    {
-        let what =
-            if matches!(s.model.elements.get(*id), Some(Element::SurveyPoint(_))) { "the survey point" } else { "the project base point" };
-        return Err(bad(
-            "delete",
-            format!("{what} ({id}) can't be deleted, as in Revit: hide it in Visibility/Graphics (Site), or move it with `base_point`"),
-        ));
-    }
-||||||| 445c3dcfb
-=======
     // A room's own floor and ceiling go with it, unless they are to be kept: then they stay, ordinary ones.
     let with = with_finishes(s, p)?;
     let p = with.as_ref().unwrap_or(p);
->>>>>>> bim-par-upstream-moved-s1b
     #[cfg(test)]
     let mut twin = s.clone();
     let before = Arc::clone(&s.model);
@@ -23705,12 +23082,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::WallOpening(o)) => gone.contains(&o.host),
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
-<<<<<<< HEAD
                 Some(Element::SubDivision(sd)) => gone.contains(&sd.host),
-||||||| 445c3dcfb
-=======
                 Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
->>>>>>> bim-par-upstream-moved-s1b
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                 Some(Element::Tag(t)) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
                 Some(Element::Dimension(d)) => d.view.is_some_and(|v| gone.contains(&v)),
@@ -23723,20 +23096,14 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::RepeatingDetail(r)) => gone.contains(&r.view),
                 Some(Element::Spot(sp)) => gone.contains(&sp.view) || sp.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::CadImport(ci)) => ci.view.is_some_and(|v| gone.contains(&v)),
-<<<<<<< HEAD
-                Some(Element::Image(im)) => gone.contains(&im.view),
-                // A curtain wall's panels, mullions and grid lines go with it.
-                Some(e) => crate::curtain::host_of(e).is_some_and(|h| gone.contains(&h)),
-                None => false,
-||||||| 445c3dcfb
-                _ => false,
-=======
                 // A board takes its circuits.
                 Some(Element::Circuit(x)) => gone.contains(&x.panel),
                 // And its panel schedules.
                 Some(Element::PanelSchedule(v)) => gone.contains(&v.panel),
-                _ => false,
->>>>>>> bim-par-upstream-moved-s1b
+                Some(Element::Image(im)) => gone.contains(&im.view),
+                // A curtain wall's panels, mullions and grid lines go with it.
+                Some(e) => crate::curtain::host_of(e).is_some_and(|h| gone.contains(&h)),
+                None => false,
             };
             if hosted {
                 next.insert(guid);
@@ -23767,9 +23134,6 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             kept.push((id, d));
         }
     }
-    // What goes takes what is pinned with it: refuse, rather than delete what was locked.
-    let pinned: Vec<Id> = gone.iter().filter(|g| m.pinned.contains(*g)).filter_map(|g| m.elements.id(*g)).collect();
-    refuse_pinned("delete", m, &pinned, "delete")?;
     let mut deleted: Vec<Id> = gone.iter().filter_map(|g| m.elements.id(*g)).collect();
     deleted.sort_unstable();
     let ties: BTreeSet<Id> = gone
@@ -23876,16 +23240,12 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::WallOpening(o) => gone.contains(&o.host),
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
-<<<<<<< HEAD
                         Element::SubDivision(sd) => gone.contains(&sd.host),
-||||||| 445c3dcfb
-=======
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
                         // A circuit hangs on its board.
                         Element::Circuit(x) => gone.contains(&x.panel),
                         // A panel schedule hangs on its board, as its viewports hang on it.
                         Element::PanelSchedule(v) => gone.contains(&v.panel),
->>>>>>> bim-par-upstream-moved-s1b
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         Element::Tag(t) => gone.contains(&t.host) || t.view.is_some_and(|v| gone.contains(&v)),
@@ -23928,8 +23288,6 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             }
         }
     }
-    let pinned: Vec<Id> = gone.iter().filter(|g| m.pinned.contains(*g)).filter_map(|g| m.elements.id(*g)).collect();
-    refuse_pinned(c, m, &pinned, "delete")?;
     // A circuit loses the devices that go, and stays, a spare, when none is left.
     let mut emptied = Vec::new();
     for (id, guid, e) in m.elements.with_guids() {
@@ -24235,7 +23593,7 @@ fn building_code_export(s: &mut Session, p: &Value) -> R {
     if code.based_on.is_empty() {
         code.based_on = code.code.clone();
     }
-    std::fs::write(&path, code.to_xml()).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    s.files.write(Path::new(&path), code.to_xml().into_bytes()).map_err(|e| bad(c, format!("{path}: {e}")))?;
     Ok(json!({"path": path, "name": code.name, "based_on": code.based_on}))
 }
 
@@ -24246,11 +23604,11 @@ fn building_code_import(s: &mut Session, p: &Value) -> R {
     only(c, p, &["path", "name", "set"])?;
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the XML file to read"))?;
     let set = flag(c, p, "set")?;
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{path}: {e}")))?.len();
+    let size = s.files.given.size(Path::new(&path)).map_err(|e| bad(c, format!("{path}: {e}")))?;
     if size > codes::MAX_XML as u64 {
         return Err(bad(c, format!("{path}: larger than a building code's file (1 MB)")));
     }
-    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    let text = s.files.given.read_to_string(Path::new(&path)).map_err(|e| bad(c, format!("{path}: {e}")))?;
     // A file named after a code BIMCraft has (one exported as it was) comes in under another name.
     let renamed = string(c, p, "name")?;
     let (code, left_out) = codes::BuildingCode::from_xml(&text, renamed.as_deref()).map_err(|e| bad(c, format!("{path}: {e}")))?;
@@ -24487,12 +23845,22 @@ fn georeference(s: &mut Session, p: &Value) -> R {
     match p.get("clear") {
         None | Some(Value::Null) => {}
         Some(Value::Bool(true)) if !given => {
-            if s.model.georeference.is_some() {
-                s.model_mut().georeference = None;
+            // The map system goes, and what was said of it. Its numbers are the shared coordinates, and stay.
+            let g = crate::model::Georeference {
+                crs: String::new(),
+                description: None,
+                geodetic_datum: None,
+                vertical_datum: None,
+                map_projection: None,
+                map_zone: None,
+                ..s.model.site().clone()
+            };
+            if s.model.site() != &g {
+                s.model_mut().set_site(g);
             }
-            return Ok(json!({"georeference": null}));
+            return Ok(json!({"georeference": s.model.georeference}));
         }
-        Some(Value::Bool(true)) => return Err(bad(c, "`clear` takes the georeference away, and nothing else with it")),
+        Some(Value::Bool(true)) => return Err(bad(c, "`clear` takes the map system away, and nothing is set with it")),
         Some(Value::Bool(false)) => {}
         Some(_) => return Err(bad(c, "`clear` is true or false")),
     }
@@ -24523,24 +23891,8 @@ fn georeference(s: &mut Session, p: &Value) -> R {
             }
         }
         g.check().map_err(|e| bad(c, e))?;
-<<<<<<< HEAD
-        // Its numbers are the survey point's and the project base point's: set there, and read back from them.
-        if ["eastings", "northings", "height", "rotation"].iter().any(|k| !absent(p.get(*k))) {
-            ground::points_from_numbers(s.model_mut(), &g);
-        }
-        if let Some((e, n, h, r)) = s.model.georeference_numbers() {
-            let round = |v: f64| (v * 1000.0).round() / 1000.0;
-            (g.eastings, g.northings, g.height, g.rotation) = (round(e), round(n), round(h), round(r));
-        }
-        if s.model.georeference.as_ref() != Some(&g) {
-            s.model_mut().georeference = Some(g);
-||||||| 445c3dcfb
-        if s.model.georeference.as_ref() != Some(&g) {
-            s.model_mut().georeference = Some(g);
-=======
         if s.model.site() != &g {
             s.model_mut().set_site(g);
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     Ok(json!({"georeference": s.model.georeference}))
@@ -25471,7 +24823,6 @@ fn inspect(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
-<<<<<<< HEAD
 fn review_warnings(s: &mut Session, p: &Value) -> R {
     let c = "warnings";
     only(c, p, &["rule", "severity", "element"])?;
@@ -25507,8 +24858,6 @@ fn review_warnings(s: &mut Session, p: &Value) -> R {
     Ok(json!({"count": hits.len(), "of": all.len(), "warnings": hits}))
 }
 
-||||||| 445c3dcfb
-=======
 /// `v` as a number: one, or a number written as text (`"300"`, `"2.5"`).
 fn number(v: &Value) -> Option<f64> {
     match v {
@@ -25539,7 +24888,6 @@ fn holds(kind: schedule::Kind, held: &Value, wanted: &Value) -> bool {
     }
 }
 
->>>>>>> bim-par-upstream-moved-s1b
 fn elements(s: &mut Session, p: &Value) -> R {
     let c = "elements";
     let m = &s.model;
@@ -25589,7 +24937,7 @@ fn elements(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("`{name}` holds {}, and `value` must be one: {v}", kind_names.join(" or "))));
     }
     let rooms = crate::rooms::Rooms::new(m);
-    let hits: Vec<Id> = m
+    let mut hits: Vec<Id> = m
         .elements
         .iter()
         .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
@@ -25610,6 +24958,11 @@ fn elements(s: &mut Session, p: &Value) -> R {
         })
         .map(|(id, _)| *id)
         .collect();
+    // The survey point and the project base point have rows too, though they are no elements: on no level, in no schedule.
+    if level.is_none() && kinds.is_none() {
+        let asked = [Point::Survey, Point::Base].into_iter().filter(|q| cat.as_deref().is_none_or(|k| q.subcategory() == k));
+        hits.extend(asked.filter_map(|q| q.id(m)));
+    }
     let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
     Ok(json!({"count": hits.len(), "returned": page.len(), "elements": page}))
 }
@@ -25708,4 +25061,60 @@ fn adaptive_place(s: &mut Session, p: &Value) -> R {
         ids.push(id);
     }
     Ok(json!({"ids":ids}))
+}
+
+#[cfg(test)]
+mod walls_views_tests {
+    use serde_json::{Value, json};
+
+    use crate::engine::Session;
+    use crate::model::Element;
+
+    fn run(s: &mut Session, command: &str, params: Value) -> Value {
+        s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
+    }
+
+    #[test]
+    fn a_viewport_given_a_scale_keeps_it() {
+        let mut s = Session::new();
+        run(&mut s, "sheet", json!({}));
+        run(&mut s, "place", json!({"sheet": "A101", "view": 100000, "scale": 50, "at": [200, 150]}));
+        run(&mut s, "scale", json!({"view": 100000, "scale": 100}));
+        let placed = s.model.elements.values().find_map(|e| match e {
+            Element::Viewport(v) => Some((v.scale, v.follow_scale)),
+            _ => None,
+        });
+        assert_eq!(placed, Some((50.0, false)));
+    }
+
+    #[test]
+    fn runs_beside_a_sketch_are_refused() {
+        let mut s = Session::new();
+        let both = json!({
+            "runs": [{"start": [0, 0], "end": [3000, 0], "risers": 10}],
+            "sketch": [{"riser": [[0, 0], [0, 1000]]}, {"riser": [[280, 0], [280, 1000]]}]
+        });
+        let refused = s.execute("stair", &both).unwrap_err();
+        assert!(refused.contains("`sketch`"), "{refused}");
+        assert!(!s.model.elements.values().any(|e| matches!(e, Element::Stair(_))));
+        let refused = s.execute("stair", &json!({"runs": both["runs"], "offset": 500})).unwrap_err();
+        assert!(refused.contains("`offset`"), "{refused}");
+    }
+
+    #[test]
+    fn a_stair_that_cannot_turn_round_is_refused_a_flip() {
+        let mut s = Session::new();
+        // Three runs, and a landing after the first alone.
+        let stair = json!({
+            "runs": [
+                {"start": [0, 0], "end": [1400, 0], "risers": 6},
+                {"start": [2400, 0], "end": [3800, 0], "risers": 6},
+                {"start": [3800, 0], "end": [5200, 0], "risers": 6}
+            ],
+            "landings": [{"outline": [[1400, -500], [2400, -500], [2400, 500], [1400, 500]]}]
+        });
+        let id = run(&mut s, "stair", stair)["id"].clone();
+        let refused = s.execute("flip", &json!({"ids": [id]})).unwrap_err();
+        assert!(refused.contains("can't be turned round"), "{refused}");
+    }
 }

@@ -10,7 +10,7 @@
 //! A file is hostile: what an entry says it inflates to is held to what the caller allows before anything is inflated, and
 //! inflating stops at that size whatever the entry said.
 
-use std::io::{Read, Write};
+use std::io::Read;
 
 use flate2::{Compress, Compression, Crc, FlushCompress, Status};
 use rayon::prelude::*;
@@ -400,18 +400,28 @@ fn top_level_key(json: &str, key: &str) -> Option<usize> {
 }
 
 /// The JSON of the project file at `path`, zipped or not: what a test or a tool that reads a saved project as text reads.
+/// Not in the browser, whose files come as their bytes ([`unpack`]).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn read_to_string(path: impl AsRef<std::path::Path>) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
     unpack(bytes, u64::MAX).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
-/// `bytes` written to `path` in the way [`crate::autosave::atomic_write`] writes text: a file beside it first, then moved over it.
+/// `bytes` written to `path` in the way the core's `autosave::atomic_write` writes text: a file beside it first, then moved over it.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("{}: {e}", path.display()))?;
     tmp.write_all(bytes).and_then(|()| tmp.as_file().sync_all()).map_err(|e| format!("{}: {e}", path.display()))?;
     tmp.persist(path).map_err(|e| format!("{}: {}", path.display(), e.error))?;
     Ok(())
+}
+
+/// The browser has no disk: a project is packed there and its bytes handed to the page.
+#[cfg(target_arch = "wasm32")]
+pub fn write(path: &std::path::Path, _: &[u8]) -> Result<(), String> {
+    Err(format!("{}: there is no disk to write to", path.display()))
 }
 
 #[cfg(test)]
@@ -461,14 +471,21 @@ mod tests {
     }
 
     #[test]
-    fn a_model_written_on_every_core_is_the_json_serde_writes_of_it() {
-        let mut s = crate::engine::Session::new();
-        s.script(crate::sample::SAMPLE).unwrap();
-        let m = &s.model;
-        let mut bare = (**m).clone();
-        bare.elements = crate::ids::Elements::new();
-        assert_eq!(json(&bare, &m.elements).unwrap(), serde_json::to_string(&**m).unwrap());
-        // A key named as the top's, inside a value or a string, isn't the top's.
+    fn a_zip_and_its_text_read_the_same() {
+        let text = crate::model::Model::new("Zipped").to_json().unwrap();
+        let zip = pack(&text, 6).unwrap();
+        assert!(is_zip(&zip) && !is_zip(text.as_bytes()));
+        assert_eq!(inflated_size(&zip), Some(text.len() as u64));
+        let read = |bytes: Vec<u8>| {
+            let (m, left_out) = crate::model::Model::read(&unpack(bytes, u64::MAX).unwrap()).unwrap();
+            assert!(left_out.is_empty(), "{left_out:?}");
+            m.to_json().unwrap()
+        };
+        assert_eq!(read(zip), read(text.into_bytes()));
+    }
+
+    #[test]
+    fn a_key_named_as_the_tops_inside_a_value_or_a_string_isnt_the_tops() {
         assert_eq!(top_level_key(r#"{"a":{"elements":1},"b":"\"elements\":2","elements":{}}"#, "elements"), Some(52));
     }
 

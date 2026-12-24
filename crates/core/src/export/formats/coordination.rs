@@ -61,10 +61,7 @@ impl Format for Bcf {
             return Err("the view is too tall to take a snapshot of".to_string());
         }
         let scene = Scene::new_cancellable(&seen, ctx.cancelled).ok_or("cancelled")?;
-        let image = scene.render_in(&cam, &[], &look);
-        let size = tiny_skia::IntSize::from_wh(image.width, image.height).ok_or("the snapshot has no size")?;
-        let snapshot = tiny_skia::Pixmap::from_vec(image.rgba, size).ok_or("the snapshot's pixels don't fit it")?;
-        let snapshot = snapshot.encode_png().map_err(|e| e.to_string())?;
+        let snapshot = scene.render_in(&cam, &[], &look).png()?;
         // What the view hides: the scene's elements it doesn't show.
         let mut hidden: Vec<crate::model::Id> = Vec::new();
         for f in scene.facets(&Look::default()) {
@@ -84,8 +81,7 @@ impl Format for Bcf {
         let view_guid = id.map_or(u128::from(seen.uid) << 64 | 0x3d, |id| seen.guid(id).as_u128());
         let topic = uuid(view_guid ^ 0x5bcf_0001);
         let viewpoint = uuid(view_guid ^ 0x5bcf_0002);
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let markup = markup(&seen, &v.name, &topic, &viewpoint, &crate::ifc::utc(now));
+        let markup = markup(&seen, &v.name, &topic, &viewpoint, &crate::files::utc(super::super::seconds_now()));
         let viewpoint_xml = viewpoint_xml(&viewpoint, &cam, &selected, &hidden);
         let folder = |name: &str| format!("{topic}/{name}");
         let (m, vp, png) = (folder("markup.bcf"), folder("viewpoint.bcfv"), folder("snapshot.png"));

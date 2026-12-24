@@ -152,6 +152,18 @@ pub fn forget_from_scratch(m: &mut Model, gone: &BTreeSet<Guid>) {
     }
 }
 
+/// Move a roof's wall-line ring outward by `d` (inward when negative), preserving winding and edge numbers.
+/// A collapsing or reversed edge cannot carry the requested overhang; model validation checks the resulting outline too.
+#[doc(hidden)]
+pub fn roof_eaves(ring: &[P2], d: f64) -> Option<Vec<P2>> {
+    if d == 0.0 || ring.len() < 3 {
+        return Some(ring.to_vec());
+    }
+    let grown: Vec<P2> = geom::grow(ring, if geom::area(ring) < 0.0 { -d } else { d }).into_iter().map(geom::micron).collect();
+    let kept = geom::ring_edges(ring).zip(geom::ring_edges(&grown)).all(|((p, q), (r, s))| (q - p).dot(s - r) > 0.0);
+    (kept && grown.iter().all(|p| p.is_finite())).then_some(grown)
+}
+
 /// Element `e`, made on `face` of `ms` (an edge number for a wall, none for the top), rebuilt from the mass as it is now:
 /// a wall stands on the edge as tall as the mass, a floor or a roof lies on its top face. What was done to it since
 /// (its type, a roof's slope) stays. The reason, when the face is gone.
@@ -179,7 +191,7 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Option<usize>) -> Resu
             Ok(())
         }
         (Element::Roof(r), None) => {
-            let boundary = crate::commands::roof_eaves(&ms.top_ring(), r.overhang).ok_or_else(|| {
+            let boundary = roof_eaves(&ms.top_ring(), r.overhang).ok_or_else(|| {
                 format!("cannot follow mass {mass}: its top face is too small for an overhang of {} mm; make it less", r.overhang)
             })?;
             (r.boundary, (r.level, r.offset)) = (boundary, ms.top_face());

@@ -1,5 +1,5 @@
 //! Right-handed local frames and six local degrees of freedom; millimetres and degrees.
-use crate::view3d::{P3, add, cross, dot, mul, sub};
+use crate::geom::v3::{P3, add, cross, dot, mul, sub};
 use serde::{Deserialize, Serialize};
 
 pub const EPS: f64 = 1e-8;

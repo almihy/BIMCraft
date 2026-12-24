@@ -283,7 +283,26 @@ impl FamilyEditor {
         }
     }
 
-    /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it or for a datum.
+    /// The plane named `was` now named `now`: the formulas that read where it stands (`ref(Name)`) read it by its new name.
+    pub(crate) fn plane_renamed(&mut self, was: &str, now: &str) {
+        if was.is_empty() || now.trim().is_empty() || self.planes.iter().filter(|p| p.name == now).count() != 1 {
+            return;
+        }
+        let Ok(f) = self.family() else { return };
+        // Its planes as they were before the typing.
+        let mut before = f.planes.clone();
+        for p in before.iter_mut().filter(|p| p.name == now) {
+            p.name = was.to_string();
+        }
+        let mut renamed = f.clone();
+        renamed.planes_renamed(&before);
+        if renamed != f {
+            self.taken_from(&renamed);
+        }
+    }
+
+    /// Plane `g` of the family's own taken away; refused, saying why, while a form or a line is drawn on it, while a formula reads
+    /// where it stands, or for a datum.
     pub(crate) fn delete_plane(&mut self, g: Guid) -> Result<(), String> {
         let f = self.family()?;
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
@@ -293,6 +312,7 @@ impl FamilyEditor {
         if !on.is_empty() {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
         }
+        f.plane_unread(g)?;
         self.planes.retain(|p| p.guid != g);
         self.forget_reference(g);
         self.views.plane = None;
@@ -509,6 +529,8 @@ impl FamilyEditor {
                     equal: false,
                     alignment: true,
                     kind: Default::default(),
+                    // The line drawn is its other reference, and only between planes is there a way to say.
+                    sense: None,
                 };
                 // The planes as the type previewed puts them, as the view draws them.
                 let flexed = family.as_ref().map(|f| f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone()));
@@ -1049,7 +1071,7 @@ impl FamilyEditor {
                         // Over a form but on none of its faces: say what of a form Align takes.
                         let form = family.as_ref().and_then(|f| fv::form_at(f, &values, &c.staged, which, q).and_then(|i| f.forms.get(i)));
                         problem = Some(match form {
-                            Some(f) if !f.mesh.is_empty() => {
+                            Some(f) if !f.mesh.is_empty() || f.path3d.is_some() || f.snapshot => {
                                 t("A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form.")
                             }
                             Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."),
@@ -1208,10 +1230,7 @@ impl FamilyEditor {
         {
             let n = p.frame().z;
             let along = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-            for (i, k) in n.iter().enumerate() {
-                p.start[i] += k * along;
-                p.end[i] += k * along;
-            }
+            dims::slide_plane(p, along);
         }
         if let Some((start, end, up)) = new_plane {
             let guid = Guid::new();
@@ -1228,6 +1247,9 @@ impl FamilyEditor {
                 level: false,
                 pivot: None,
                 turned: None,
+                place: None,
+                fixed: false,
+                is_reference: None,
             });
             self.views.plane = Some(guid);
             self.form = None;

@@ -4,6 +4,7 @@
 //! only remembers what it was given.
 
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::process::Command;
 #[cfg(test)]
 use std::sync::Mutex;
@@ -32,6 +33,7 @@ pub(crate) fn media(paper: Option<&str>) -> Option<&'static str> {
 }
 
 /// A program's output, or why it couldn't be had.
+#[cfg(not(target_arch = "wasm32"))]
 fn output(command: &mut Command) -> Result<String, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let out = command.output().map_err(|e| format!("{name}: {e}"))?;
@@ -45,7 +47,7 @@ fn output(command: &mut Command) -> Result<String, String> {
 /// The system's spooler.
 pub(crate) struct System;
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_arch = "wasm32")))]
 impl Spooler for System {
     fn printers(&self) -> Result<Vec<String>, String> {
         let mut names: Vec<String> =
@@ -97,6 +99,18 @@ impl Spooler for System {
             output(Command::new("powershell").args(["-NoProfile", "-Command", &script]))?;
         }
         Ok(())
+    }
+}
+
+/// A browser starts no program: printing is the page's.
+#[cfg(target_arch = "wasm32")]
+impl Spooler for System {
+    fn printers(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn print(&self, _: &str, _: &Path, _: u32, _: Option<&str>, _: &str) -> Result<(), String> {
+        Err("printing is the page's".to_string())
     }
 }
 

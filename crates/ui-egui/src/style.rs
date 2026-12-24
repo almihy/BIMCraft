@@ -507,42 +507,6 @@ pub fn canvas_pal() -> &'static Palette {
     if canvas_dark() { &DARK } else { &CANVAS_LIGHT }
 }
 
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// Which interface the window wears: BIMCraft's own (the default), its tools a palette, or Rev, the ribbon tool its users know:
-/// the ribbon in place of the palette, Revit's palette layout and names. One look: the same cards, colours and Layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Profile {
-    #[default]
-    BimCraft,
-    Rev,
-}
-
-impl Profile {
-    pub const ALL: [Profile; 2] = [Profile::BimCraft, Profile::Rev];
-
-    /// Its name, which is its label too: a name, so never translated.
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::BimCraft => "BIMCraft",
-            Profile::Rev => "Rev",
-        }
-    }
-
-    /// What the settings file keeps.
-    pub fn code(self) -> &'static str {
-        match self {
-            Profile::BimCraft => "bimcraft",
-            Profile::Rev => "rev",
-        }
-    }
-
-    pub fn from_code(code: &str) -> Option<Profile> {
-        Profile::ALL.into_iter().find(|p| p.code() == code)
-    }
-}
-
-=======
 /// The guide and live-drawing ink, which follows the drawing's ground rather than the interface's: plum on a light paper,
 /// lavender on a dark one, so a hairline reads without shouting over the walls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -636,40 +600,6 @@ impl GuideStyle {
     }
 }
 
-/// Which interface the window wears: BIMCraft's own (the default), its tools a palette, or Rev, the ribbon tool its users know:
-/// the ribbon in place of the palette, Revit's palette layout and names. One look: the same cards, colours and Layout.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Profile {
-    #[default]
-    BimCraft,
-    Rev,
-}
-
-impl Profile {
-    pub const ALL: [Profile; 2] = [Profile::BimCraft, Profile::Rev];
-
-    /// Its name, which is its label too: a name, so never translated.
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::BimCraft => "BIMCraft",
-            Profile::Rev => "Rev",
-        }
-    }
-
-    /// What the settings file keeps.
-    pub fn code(self) -> &'static str {
-        match self {
-            Profile::BimCraft => "bimcraft",
-            Profile::Rev => "rev",
-        }
-    }
-
-    pub fn from_code(code: &str) -> Option<Profile> {
-        Profile::ALL.into_iter().find(|p| p.code() == code)
-    }
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 /// How the window is drawn beyond the theme: what the user kept on the View tab and in Settings.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Look {
@@ -801,10 +731,6 @@ pub fn drawing_mono(size: f32) -> FontId {
 
 // The core's, which text types letter notes in: the window holds one copy.
 use bimcraft_core::text::{NOTO_ARABIC as ARABIC, NOTO_ARABIC_BOLD as ARABIC_BOLD, PLEX_MONO, PLEX_SANS};
-
-/// Noto Sans Arabic, behind Plex, which has no Arabic: a room's or a level's name from an Arabic file, a check that quotes
-/// it, read in Arabic letters rather than as question marks. Bold behind the semibold family. The core's too, which
-/// letters the canvas's Arabic in it.
 
 /// The lettering a hosting page sets its own text in (`host.rs`), for the window to wear: a sans, variable in weight or
 /// not, and a monospace, as the bytes of TrueType or OpenType files.

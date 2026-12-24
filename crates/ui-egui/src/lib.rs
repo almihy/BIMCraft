@@ -9,16 +9,13 @@ use crate::popup::Modal;
 
 use bimcraft_i18n::msg;
 
-<<<<<<< HEAD
-mod array;
-mod assembly;
-||||||| 445c3dcfb
-=======
 mod adaptive_editor;
 mod adaptive_place;
 mod adaptive_view;
-mod assistant;
->>>>>>> bim-par-upstream-moved-s1b
+mod array;
+mod assembly;
+#[path = "assistant_off.rs"]
+pub mod assistant;
 mod background_grid;
 pub mod bench;
 mod browser;
@@ -32,13 +29,10 @@ mod clouds;
 mod codes;
 mod context;
 pub mod control;
-<<<<<<< HEAD
-mod curtain;
-||||||| 445c3dcfb
-=======
 mod coordinates;
+#[path = "cowork_off.rs"]
 pub mod cowork;
->>>>>>> bim-par-upstream-moved-s1b
+mod curtain;
 mod dialog;
 mod dimgrips;
 mod dimtypes;
@@ -52,13 +46,9 @@ mod favorites;
 mod fillpatterns;
 mod filter;
 mod find;
-<<<<<<< HEAD
+mod finishes;
 mod flip;
 mod fly;
-||||||| 445c3dcfb
-=======
-mod finishes;
->>>>>>> bim-par-upstream-moved-s1b
 mod footer;
 mod gpu;
 mod printsets;
@@ -68,13 +58,9 @@ mod stairtype;
 pub use gpu::limits_for;
 mod graphics;
 mod groups;
-<<<<<<< HEAD
+mod guide_refs;
 pub mod host;
 pub mod hostview;
-||||||| 445c3dcfb
-=======
-mod guide_refs;
->>>>>>> bim-par-upstream-moved-s1b
 pub mod icons;
 mod images;
 mod inquiry;
@@ -83,26 +69,16 @@ mod linestyles;
 mod lineweights;
 mod links;
 mod mep;
-<<<<<<< HEAD
-||||||| 445c3dcfb
-mod minimap;
-=======
 mod mesh;
-mod minimap;
 mod motion;
->>>>>>> bim-par-upstream-moved-s1b
 mod notes;
 mod objectstyles;
 mod opening;
 mod orbit;
 mod panelsched;
 mod paper;
-<<<<<<< HEAD
-mod pdfread;
-||||||| 445c3dcfb
-=======
 mod parameters;
->>>>>>> bim-par-upstream-moved-s1b
+mod pdfread;
 mod phasing;
 mod pin;
 mod pltable;
@@ -136,12 +112,8 @@ mod standards;
 mod start;
 mod structure;
 mod style;
-<<<<<<< HEAD
-mod tempdimprops;
-||||||| 445c3dcfb
-=======
 mod swap;
->>>>>>> bim-par-upstream-moved-s1b
+mod tempdimprops;
 mod templates;
 #[cfg(test)]
 mod tests;
@@ -259,7 +231,6 @@ pub enum Tool {
         start: Option<P2>,
         place: bool,
     },
-<<<<<<< HEAD
     /// Array the selection (Linear: `start` is the first point once clicked; Radial: as Rotate, about `centre`, `start` the
     /// angle's start, and with `place` the next click moves the centre).
     Array {
@@ -267,8 +238,6 @@ pub enum Tool {
         start: Option<P2>,
         place: bool,
     },
-||||||| 445c3dcfb
-=======
     /// Rotate Project North: the whole model about `centre` (the Project Base Point at first), as Rotate turns a
     /// selection, and every location's angle back by as much, so nothing moves in the world.
     RotateNorth {
@@ -284,7 +253,6 @@ pub enum Tool {
     ExportRegion(Option<P2>),
     /// Acquire Coordinates: the link or CAD drawing clicked gives the project its shared coordinates.
     Acquire,
->>>>>>> bim-par-upstream-moved-s1b
     /// Mirror the selection across a line picked, or with `draw`, a line drawn from `start`.
     Mirror {
         draw: bool,
@@ -515,12 +483,8 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Manage => 10,
         Tab::Modify => 11,
         Tab::Context => 12,
-<<<<<<< HEAD
-        #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
         Tab::Collaborate => 13,
->>>>>>> bim-par-upstream-moved-s1b
+        #[cfg(feature = "plugins")]
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -561,13 +525,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-<<<<<<< HEAD
-const SHORTCUTS: [(&str, &str); 69] = [
-||||||| 445c3dcfb
-const SHORTCUTS: [(&str, &str); 55] = [
-=======
-const SHORTCUTS: [(&str, &str); 62] = [
->>>>>>> bim-par-upstream-moved-s1b
+const SHORTCUTS: [(&str, &str); 73] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -636,8 +594,6 @@ const SHORTCUTS: [(&str, &str); 62] = [
     ("KS", "Keyboard Shortcuts"),
     // Revit has none for Manage > Location; BIMCraft's window of it.
     ("LO", msg!("Location")),
-    ("AI", msg!("Assistant")),
-    ("CW", msg!("Co-Work")),
     ("BX", "Section Box"),
     ("GD", "Graphic Display Options"),
     // Revit has none for its title blocks; no command or tool takes TB.
@@ -645,11 +601,9 @@ const SHORTCUTS: [(&str, &str); 62] = [
     // Revit has no building codes, and none of these for its stairs; letters it doesn't use.
     ("BC", "Building Codes"),
     ("CK", "Code Check"),
-    ("TS", "Convert to Sketch"),
     ("SY", "Separate Storeys"),
 ];
 
-/// Every two-letter shortcut and what it does: the desktop's own, then the commands' aliases.
 /// How long a letter typed with Ctrl held waits for a second one before it does its own job as a Ctrl key (S saves, Z
 /// undoes): a second letter in time makes the two a shortcut (Ctrl held, S then A: Select All Instances). Letting Ctrl go
 /// ends the wait at once.
@@ -676,6 +630,7 @@ pub(crate) fn ctrl_letters(ctx: &Context) -> Vec<char> {
     })
 }
 
+/// Every two-letter shortcut and what it does: the desktop's own, then the commands' aliases.
 fn shortcuts() -> Vec<(&'static str, &'static str)> {
     let aliases = engine::commands().iter().flat_map(|c| c.aliases.iter().map(move |a| (*a, c.label)));
     SHORTCUTS
@@ -776,12 +731,9 @@ pub struct BimApp {
     background_grid_dialog: Option<background_grid::GridDialog>,
     /// Global grid snapping preference, independent of view graphics and templates.
     grid_snapping: bool,
-<<<<<<< HEAD
     /// Revit's Drag Elements on Selection: a drag from an element not yet selected moves it. Off, only what is selected
     /// drags, and a drag from anything else boxes a selection.
     pub(crate) drag_on_selection: bool,
-||||||| 445c3dcfb
-=======
     /// How guides and the live drawing's aids are drawn (Manage > Snaps): the refined look, or the classic one to compare it with.
     guide_style: style::GuideStyle,
     /// Whether Save and Save As write the project zipped (File > Settings > Files, the File menu): off, plain JSON.
@@ -789,7 +741,6 @@ pub struct BimApp {
     /// Whether the 3D view's section box shows what it cuts filled (Settings > Performance): off, its faces are left hollow,
     /// which spares cutting the model each time the box moves.
     pub(crate) cut_fills_3d: bool,
->>>>>>> bim-par-upstream-moved-s1b
     /// The origin marker on a plan, and the view's name in its corner (File > Settings): working aids, drawn on the screen and
     /// never in a drawing that is printed or exported.
     show_origin: bool,
@@ -1019,7 +970,6 @@ pub struct BimApp {
     cad_dialog: Option<bool>,
     /// Bringing a CAD drawing in: the box, while it's open.
     cad_box: Option<cad::CadBox>,
-<<<<<<< HEAD
     /// Insert > Import PDF (true) or Image (false) was pressed: its file dialog opens this frame.
     image_dialog: Option<bool>,
     /// Import PDF's box, while it's open.
@@ -1035,11 +985,8 @@ pub struct BimApp {
     reloading: Option<(u64, String, std::path::PathBuf)>,
     /// Scale's Options Bar: the length the first reference becomes, as typed.
     scale_length: String,
-||||||| 445c3dcfb
-=======
     /// Link Model's box (its positioning), while it's open.
     pub(crate) link_box: Option<links::LinkBox>,
->>>>>>> bim-par-upstream-moved-s1b
     /// A selected element's temporary dimension being typed: the element, which of its dimensions (a wall has one, a
     /// door or window two: from its wall's start, from its end), the length so far.
     dim_edit: Option<(Id, usize, String)>,
@@ -1064,7 +1011,7 @@ pub struct BimApp {
     /// Manage > Snaps' dimension snap increments: the lengths and angles a point steps by, the one in force by the zoom.
     snap_steps: Increments,
     /// While the Snaps dialog is open: what was in force when it opened, for Cancel, and its two lists as typed.
-    snaps_kept: Option<(Snaps, Increments, bool)>,
+    snaps_kept: Option<(Snaps, Increments, bool, style::GuideStyle)>,
     snap_text: (String, String),
     /// How many times Tab has stepped the snap on from the nearest (Shift and Tab back), and the cursor it was stepped at:
     /// moved, the snap is the nearest again.
@@ -1200,14 +1147,10 @@ pub struct BimApp {
     electrical_dialog: Option<electrical::ElectricalDialog>,
     /// Manage > Coordinates, while it is open.
     coordinates_dialog: Option<coordinates::CoordinatesDialog>,
-    /// How the Survey Point goes when it's dragged, moved or typed in Properties: clipped (the point alone, the world staying)
-    /// or unclipped (the shared coordinates with it), as Revit's clip says.
-    pub(crate) survey_moves: bimcraft_core::coordinates::Move,
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     /// Manage > Select by ID and IDs of Selection, while open.
     select_by_id: Option<inquiry::SelectById>,
-<<<<<<< HEAD
     /// Go To View, as Find Referring Views opened it.
     go_to_view: Option<context::GoToView>,
     /// The selected wall or run whose end grip the last right click landed on, and the view it was in: the menu offers its
@@ -1216,11 +1159,8 @@ pub struct BimApp {
     /// The selection as last seen, and the one before it, which Select Previous brings back.
     selection_seen: Vec<Id>,
     selection_before: Vec<Id>,
-||||||| 445c3dcfb
-=======
     /// Manage > Run Script, while open.
     run_script: Option<script::RunScript>,
->>>>>>> bim-par-upstream-moved-s1b
     /// The Work Plane dialog's draft, while it's open or picking its points in the 3D view.
     work_plane: Option<workplane::Draft>,
     /// The Work Plane dialog's Show (T12): the 3D view's work plane drawn as a grid whether or not it is being set.
@@ -1252,16 +1192,11 @@ pub struct BimApp {
     /// The family and type the Component tool places, as picked, and how far it's turned, degrees.
     component: Option<(String, String)>,
     component_angle: f64,
-<<<<<<< HEAD
     /// The hand and facing Space has stepped the doors or windows being placed to, on top of the cursor's side of the wall; the
     /// next one put down keeps them.
     place_flip: flip::PlaceFlip,
     /// Whether Space has put the exterior side of the walls being drawn on the right of the way they are drawn.
     wall_flipped: bool,
-||||||| 445c3dcfb
-=======
-    /// Hinge hand for this run of the Door tool. Facing follows the pointer.
-    door_flip_hand: bool,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -1274,18 +1209,13 @@ pub struct BimApp {
     pub(crate) place_on_face: bool,
     /// The Component tool's Rotate after placement: each component placed is selected and Rotate starts about its point.
     rotate_after: bool,
->>>>>>> bim-par-upstream-moved-s1b
     /// The Properties palette's folded groups.
     collapsed: BTreeSet<&'static str>,
-<<<<<<< HEAD
     /// The groups of a family's instance parameters in Properties that are folded, by the group's name (Revit's parameter
     /// group, which a family names).
     collapsed_groups: BTreeSet<String>,
-||||||| 445c3dcfb
-=======
     /// The names of Properties' groups a project's parameters make, kept for `collapsed`.
     collapse_keys: Vec<&'static str>,
->>>>>>> bim-par-upstream-moved-s1b
     /// Where views show, last frame.
     view_rect: Rect,
     /// Where the last view drawn showed, whether it was the active view or not.
@@ -1318,6 +1248,8 @@ pub struct BimApp {
     /// Co-Work: the session the window is in, what Settings keeps of it, and its dialog while open.
     cowork: Option<cowork::Live>,
     pub(crate) cowork_prefs: cowork::Prefs,
+    // Only the live-sharing window reads it, which this build leaves out (`cowork_off.rs`).
+    #[allow(dead_code)]
     cowork_dialog: Option<cowork::Dialog>,
     /// What the window keeps of the others in the session and of where it is itself.
     cowork_seen: cowork::Seen,
@@ -1337,7 +1269,6 @@ pub struct BimApp {
     dialog: Option<dialog::Dialog>,
     /// What the last Revit import left out and brought in, for as long as its project is the one open.
     revit_report: Option<revit::Report>,
-<<<<<<< HEAD
     /// The window is inside a page that keeps the project (Arqiflow's editor, `host.rs`): no files, start page, updater,
     /// plugins or control port, and Save asks the page.
     hosted: bool,
@@ -1348,8 +1279,6 @@ pub struct BimApp {
     /// A 3D view the person asked to render while hosted: the page takes it and opens its Render dialog
     /// ([`BimApp::take_render_request`]).
     render_asked: Option<host::RenderRequest>,
-||||||| 445c3dcfb
-=======
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
@@ -1370,7 +1299,6 @@ pub struct BimApp {
     export_last: std::collections::BTreeMap<String, bimcraft_core::export::Options>,
     /// What prints: the system's spooler, or in a test one that only remembers.
     spooler: std::sync::Arc<dyn export::print::Spooler>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The Options Bar's Height: up to a level above the plan's `level` (by default the next one up),
@@ -1509,7 +1437,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let (label, tip) = if translate { (t(label).to_string(), t(tip)) } else { (label.to_string(), t(tip)) };
     // A panel too narrow for its large buttons draws them as small icons, two high.
     if ribbon::small() {
-        return small_icon(ui, icon, &label, active, tip, name);
+        return small_icon(ui, icon, &label, active, tip, name, own);
     }
     let font = FontId::proportional(12.0);
     let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), pal().text).size().x;
@@ -1541,13 +1469,9 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
         (false, true) => pal().text,
         (false, false) => pal().muted.gamma_multiply(0.6),
     };
-<<<<<<< HEAD
     // A name of one line under the icon; one of two a little closer, so the second line has room above the button's edge.
     let (first, step) = if lines.len() > 1 { (39.0, 12.0) } else { (42.0, 0.0) };
-||||||| 445c3dcfb
-=======
     let text = own.filter(|_| enabled).unwrap_or(text);
->>>>>>> bim-par-upstream-moved-s1b
     for (i, line) in lines.iter().enumerate() {
         p.text(rect.center_top() + vec2(0.0, first + step * i as f32), Align2::CENTER_CENTER, line, font.clone(), text);
     }
@@ -1581,11 +1505,12 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     if let Some(r) = ribbon::handed_over(ui, true) {
         return r;
     }
-    small_icon(ui, icon, t(label), active, t(tip), name)
+    small_icon(ui, icon, t(label), active, t(tip), name, None)
 }
 
-/// A small ribbon button's look: `label` and `tip` as they are said (translated), `name` the tool's English name.
-fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, name: &str) -> Response {
+/// A small ribbon button's look: `label` and `tip` as they are said (translated), `name` the tool's English name, `own` the
+/// ink of a button that has its own ([`inked_button`]).
+fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, name: &str, own: Option<Color32>) -> Response {
     // In a panel's two rows of small icons the tool has its place; else the layout gives it one.
     let (rect, r) = match ribbon::slot() {
         Some((place, rect)) => (rect, ui.interact(rect, ui.id().with(("small-tool", name, place)), Sense::click())),
@@ -1600,6 +1525,7 @@ fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, nam
     };
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
     ui.painter().rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
+    let ink = own.filter(|_| enabled).unwrap_or(ink);
     icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(19.0, 19.0)), ink);
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
@@ -1621,8 +1547,8 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, tr
     let (label, tip) = if translate { (t(label).to_string(), t(tip)) } else { (label.to_string(), t(tip)) };
     // A panel's list is as wide as its widest row: an icon, its name and room around them.
     let font = FontId::proportional(13.0);
-    let own = ui.painter().layout_no_wrap(label.clone(), font, pal().text).size().x + 38.0 + 14.0;
-    let (rect, r) = ribbon::list_cell(ui, own);
+    let wide = ui.painter().layout_no_wrap(label.clone(), font, pal().text).size().x + 38.0 + 14.0;
+    let (rect, r) = ribbon::list_cell(ui, wide);
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
     let fill = match (active, r.hovered() && enabled) {
@@ -1692,7 +1618,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
     }
     let (label, tip) = (t(label), t(tip));
     if ribbon::small() {
-        return small_icon(ui, icon, label, active, tip, name);
+        return small_icon(ui, icon, label, active, tip, name, None);
     }
     let font = FontId::proportional(12.0);
     let width = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size().x + 28.0;
@@ -1812,47 +1738,12 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
 /// How tall a card floating over a view is (its tabs, its view control bar), points.
 const FLOATING_CARD: f32 = 30.0;
 
-<<<<<<< HEAD
 /// How much of the app bar's right end a hosting page keeps for its own (who else has the model open, Saved, Close), points:
 /// the title stays clear of it.
 const HOST_BAR_END: f32 = 240.0;
-||||||| 445c3dcfb
-/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 12] = [
-    (Tab::Architecture, msg!("Architecture"), Icon::Wall),
-    (Tab::Structure, msg!("Structure"), Icon::Beam),
-    (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
-    (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
-    (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
-    (Tab::Data, msg!("Data"), Icon::DataOutlet),
-    (Tab::Insert, msg!("Insert"), Icon::ImportCad),
-    (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
-    (Tab::Massing, msg!("Massing"), Icon::Mass),
-    (Tab::View, msg!("View"), Icon::View3D),
-    (Tab::Manage, msg!("Manage"), Icon::Settings),
-    (Tab::Modify, "Modify", Icon::Modify),
-];
-=======
-/// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 13] = [
-    (Tab::Architecture, msg!("Architecture"), Icon::Wall),
-    (Tab::Structure, msg!("Structure"), Icon::Beam),
-    (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
-    (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
-    (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
-    (Tab::Data, msg!("Data"), Icon::DataOutlet),
-    (Tab::Insert, msg!("Insert"), Icon::ImportCad),
-    (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
-    (Tab::Massing, msg!("Massing"), Icon::Mass),
-    (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
-    (Tab::View, msg!("View"), Icon::View3D),
-    (Tab::Manage, msg!("Manage"), Icon::Settings),
-    (Tab::Modify, "Modify", Icon::Modify),
-];
->>>>>>> bim-par-upstream-moved-s1b
 
 /// The ribbon's tabs, in order (the contextual tab comes after them).
-const TABS: [(Tab, &str); 12] = [
+const TABS: [(Tab, &str); 13] = [
     (Tab::Architecture, msg!("Architecture")),
     (Tab::Structure, msg!("Structure")),
     (Tab::Plumbing, msg!("Plumbing")),
@@ -1862,6 +1753,7 @@ const TABS: [(Tab, &str); 12] = [
     (Tab::Insert, msg!("Insert")),
     (Tab::Annotate, msg!("Annotate")),
     (Tab::Massing, msg!("Massing & Site")),
+    (Tab::Collaborate, msg!("Collaborate")),
     (Tab::View, msg!("View")),
     (Tab::Manage, msg!("Manage")),
     (Tab::Modify, "Modify"),
@@ -1914,14 +1806,10 @@ impl BimApp {
             scan_contrast: footer::HIGH_CONTRAST,
             background_grid_dialog: None,
             grid_snapping: false,
-<<<<<<< HEAD
             drag_on_selection: true,
-||||||| 445c3dcfb
-=======
             guide_style: style::GuideStyle::default(),
             compressed_save: false,
             cut_fills_3d: true,
->>>>>>> bim-par-upstream-moved-s1b
             show_origin: true,
             show_view_name: true,
             ribbon_bottom: Pos2::ZERO,
@@ -2056,7 +1944,6 @@ impl BimApp {
             cloud_box: None,
             cad_dialog: None,
             cad_box: None,
-<<<<<<< HEAD
             image_dialog: None,
             pdf_box: None,
             placing: None,
@@ -2065,10 +1952,7 @@ impl BimApp {
             images_picked: None,
             reloading: None,
             scale_length: String::new(),
-||||||| 445c3dcfb
-=======
             link_box: None,
->>>>>>> bim-par-upstream-moved-s1b
             tab_cycle: false,
             curtain_tools: Default::default(),
             flow: selecting::Flow::default(),
@@ -2137,13 +2021,9 @@ impl BimApp {
             sketch: None,
             mode_width: 0.0,
             standards_dialog: None,
-<<<<<<< HEAD
-            #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
             codes_dialog: None,
             code_findings: None,
->>>>>>> bim-par-upstream-moved-s1b
+            #[cfg(feature = "plugins")]
             plugins: bimcraft_plugin::Plugins::empty(),
             #[cfg(feature = "plugins")]
             plugin_tabs: Vec::new(),
@@ -2157,19 +2037,14 @@ impl BimApp {
             plugins_job: None,
             electrical_dialog: None,
             coordinates_dialog: None,
-            survey_moves: bimcraft_core::coordinates::Move::Point,
             options_dialog: None,
             purge_dialog: None,
             select_by_id: None,
-<<<<<<< HEAD
             go_to_view: None,
             menu_end: None,
             selection_seen: Vec::new(),
             selection_before: Vec::new(),
-||||||| 445c3dcfb
-=======
             run_script: None,
->>>>>>> bim-par-upstream-moved-s1b
             work_plane: None,
             show_work_plane: false,
             ids_of_selection: None,
@@ -2187,25 +2062,16 @@ impl BimApp {
             new_schedule: None,
             component: None,
             component_angle: 0.0,
-<<<<<<< HEAD
             place_flip: flip::PlaceFlip::default(),
             wall_flipped: false,
-||||||| 445c3dcfb
-=======
-            door_flip_hand: false,
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
             place_on_face: false,
             rotate_after: false,
->>>>>>> bim-par-upstream-moved-s1b
             collapsed: BTreeSet::new(),
-<<<<<<< HEAD
             collapsed_groups: BTreeSet::new(),
-||||||| 445c3dcfb
-=======
             collapse_keys: Vec::new(),
->>>>>>> bim-par-upstream-moved-s1b
             view_rect: Rect::ZERO,
             pane: Rect::ZERO,
             browser_tab: browser::Tab::All,
@@ -2286,15 +2152,7 @@ impl BimApp {
         match self.exec(id, &params) {
             Ok(v) => {
                 self.status = Status::default();
-<<<<<<< HEAD
                 self.warned.clear();
-                // The core renames and drops the option with its set.
-                self.active_option = self.session.option.clone();
-||||||| 445c3dcfb
-                // The core renames and drops the option with its set.
-                self.active_option = self.session.option.clone();
-=======
->>>>>>> bim-par-upstream-moved-s1b
                 Some(v)
             }
             Err(e) => {
@@ -2361,12 +2219,8 @@ impl BimApp {
             | Tool::PasteLevel
             | Tool::MoveWitness { .. }
             | Tool::Rotate { .. }
-<<<<<<< HEAD
             | Tool::Array { .. }
-||||||| 445c3dcfb
-=======
             | Tool::RotateNorth { .. }
->>>>>>> bim-par-upstream-moved-s1b
             | Tool::Mirror { .. }
             | Tool::Align(_)
             | Tool::Trim(_)
@@ -2553,14 +2407,10 @@ impl BimApp {
         #[cfg(feature = "updater")]
         self.poll_updates(&ctx);
         self.poll_revit(&ctx);
-<<<<<<< HEAD
-        #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
         self.poll_opening(&ctx);
         self.poll_swap(&ctx);
         self.poll_export(&ctx);
->>>>>>> bim-par-upstream-moved-s1b
+        #[cfg(feature = "plugins")]
         self.poll_plugins(&ctx);
         self.poll_autosave(&ctx);
         self.keys(&ctx);
@@ -2635,32 +2485,14 @@ impl BimApp {
                 titlebar::caption_buttons(ui, bar);
             }
         });
-<<<<<<< HEAD
-        let card = style::card([true, true, true, false]);
-        Panel::top("ribbon").frame(card).show_separator_line(false).show(ui, |ui| self.ribbon(ui));
-        #[cfg(feature = "updater")]
-||||||| 445c3dcfb
-        // The ribbon is Rev's: BIMCraft's tools are a palette (`Palette::Tools`), which Rev never shows.
-        if style::rev() {
-            self.docking.show(dock::Palette::Tools, false);
-            let card = style::card([true, true, true, false]);
-            Panel::top("ribbon").frame(card).show_separator_line(false).show(ui, |ui| self.ribbon(ui));
-        }
-=======
-        // The ribbon is Rev's: BIMCraft's tools are a palette (`Palette::Tools`), which Rev never shows. A family document (an
-        // adaptive family open) has a ribbon, palettes and a view of its own, as Revit's family editor, in either profile.
+        // A family document (an adaptive family open) has a ribbon, palettes and a view of its own, as Revit's family editor.
         let family = self.family_doc();
-        if style::rev() {
-            self.docking.show(dock::Palette::Tools, false);
-        }
-        if style::rev() || family {
-            let card = style::card([true, true, true, false]);
-            Panel::top("ribbon")
-                .frame(card)
-                .show_separator_line(false)
-                .show(ui, |ui| if family { self.family_ribbon(ui) } else { self.ribbon(ui) });
-        }
->>>>>>> bim-par-upstream-moved-s1b
+        let card = style::card([true, true, true, false]);
+        Panel::top("ribbon")
+            .frame(card)
+            .show_separator_line(false)
+            .show(ui, |ui| if family { self.family_ribbon(ui) } else { self.ribbon(ui) });
+        #[cfg(feature = "updater")]
         if self.has_update_banner() {
             Panel::top("update").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.update_banner(ui));
         }
@@ -2892,12 +2724,8 @@ impl BimApp {
             || self.options_dialog.is_some()
             || self.purge_dialog.is_some()
             || self.select_by_id.is_some()
-<<<<<<< HEAD
             || self.go_to_view.is_some()
-||||||| 445c3dcfb
-=======
             || self.run_script.is_some()
->>>>>>> bim-par-upstream-moved-s1b
             || self.work_plane.as_ref().is_some_and(|d| d.picking.is_none())
             || self.ids_of_selection.is_some()
             || self.warnings_dialog.is_some()
@@ -2971,7 +2799,6 @@ impl BimApp {
         }
         if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
             self.save_as(ctx, None);
-<<<<<<< HEAD
         } else if pressed(Modifiers::COMMAND, Key::S) {
             self.save(ctx, None);
         }
@@ -2984,53 +2811,20 @@ impl BimApp {
         }
         if pressed(Modifiers::COMMAND, Key::K) {
             self.find = Some(String::new());
-||||||| 445c3dcfb
-        } else if pressed(Modifiers::COMMAND, Key::S) {
-            self.save(ctx, None);
-        }
-        if pressed(Modifiers::COMMAND, Key::O) {
-            self.guard(Pending::Open, ctx);
-        }
-        if pressed(Modifiers::COMMAND, Key::N) {
-            self.guard(Pending::New, ctx);
-        }
-        if pressed(Modifiers::COMMAND, Key::K) {
-            self.find = Some(String::new());
-=======
->>>>>>> bim-par-upstream-moved-s1b
         }
         if pressed(Modifiers::COMMAND, Key::Comma) {
             self.settings_page = Some(settings::Page::Interface);
         }
-<<<<<<< HEAD
         if pressed(Modifiers::COMMAND, Key::Num1) {
             self.toggle_properties();
         }
         if pressed(Modifiers::COMMAND, Key::P) && !self.hosted {
-            self.export(ctx, "PDF", "pdf");
+            self.open_export(Some("pdf"));
         }
         // The rest belongs to a text field while one has the keyboard.
-||||||| 445c3dcfb
-        if pressed(Modifiers::COMMAND, Key::Num1) {
-            self.toggle_properties();
-        }
-        if pressed(Modifiers::COMMAND, Key::P) {
-            self.export(ctx, "PDF", "pdf");
-        }
-        // The rest belongs to a text field while one has the keyboard.
-=======
-        // A text field has the letters: there Ctrl's own keys that aren't a field's act at once, and no shortcut is typed.
->>>>>>> bim-par-upstream-moved-s1b
         if ctx.egui_wants_keyboard_input() {
-            for (key, letter) in [(Key::S, 'S'), (Key::O, 'O'), (Key::N, 'N'), (Key::K, 'K'), (Key::P, 'P'), (Key::Num1, '1')] {
-                if pressed(Modifiers::COMMAND, key) {
-                    self.ctrl_key(ctx, letter);
-                }
-            }
-            self.typed.clear();
             return;
         }
-<<<<<<< HEAD
         // Ctrl+C and Ctrl+V: the clipboard of the model's elements.
         self.clipboard_keys(ctx);
         if pressed(Modifiers::COMMAND, Key::D) {
@@ -3043,43 +2837,14 @@ impl BimApp {
                 self.unsketch();
             }
         } else if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
-||||||| 445c3dcfb
-        if pressed(Modifiers::COMMAND, Key::D) {
-            self.toggle_home();
-        }
-        if self.sketch.is_some() {
-            // While sketching, Ctrl+Z takes back a line; the model's steps wait until Finish or Cancel.
-            if pressed(Modifiers::COMMAND, Key::Z) {
-                self.unsketch();
-            }
-        } else if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
-=======
-        if self.sketch.is_none() && pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) {
->>>>>>> bim-par-upstream-moved-s1b
             self.run("redo", json!({}));
+        } else if pressed(Modifiers::COMMAND, Key::Z) {
+            self.run("undo", json!({}));
         }
-        // Shortcuts are two letters typed with Ctrl held; a letter that is a Ctrl key of its own waits for a second.
-        for letter in ctrl_letters(ctx) {
-            self.ctrl_letter(ctx, letter);
-        }
-        self.ctrl_waited(ctx);
         // Esc while a custom fill pattern is picked brings its dialog back.
         if pressed(Modifiers::NONE, Key::Escape) && !self.cancel_pattern_pick() {
             self.escape();
         }
-<<<<<<< HEAD
-        // Enter starts the tool waiting for its elements, or repeats the last tool when none is running.
-        let enter = pressed(Modifiers::NONE, Key::Enter);
-        if enter && (self.enter_for_pending() || self.enter_to_repeat()) {
-            self.snap_once = None;
-        } else if enter && let Some(level) = self.plan_level() {
-            // Enter places a typed length, else builds the wall chain.
-||||||| 445c3dcfb
-        // Enter places a typed length, else builds the wall chain.
-        if pressed(Modifiers::NONE, Key::Enter)
-            && let Some(level) = self.plan_level()
-        {
-=======
         // Enter ends the 3D view's measured chain where it is.
         if self.sheet == Sheet::View3D
             && matches!(self.tool, Tool::Measure(_))
@@ -3089,14 +2854,16 @@ impl BimApp {
         {
             self.orbit.chain_done = Some(false);
         }
-        // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
+        // Enter confirms Edit Dimension References; else it starts the tool waiting for its elements, or repeats the last tool
+        // when none is running; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
         if enter && self.dimension_refs_edit.is_some() {
             self.commit_dimension_refs();
             enter = false;
         }
-        if enter && let Some(level) = self.plan_level() {
->>>>>>> bim-par-upstream-moved-s1b
+        if enter && (self.enter_for_pending() || self.enter_to_repeat()) {
+            self.snap_once = None;
+        } else if enter && let Some(level) = self.plan_level() {
             match (&self.tool, self.typed_length.is_empty() && self.drawing.other.is_empty()) {
                 (&Tool::Rotate { centre, .. }, false) if let Some(angle) = self.typed_angle() => {
                     self.typed_length.clear();
@@ -3134,29 +2901,20 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::Delete) {
             self.delete();
         }
-<<<<<<< HEAD
-        // Space flips: what is selected, the door or window about to be placed, the wall about to be drawn.
-        if matches!(self.tool, Tool::Modify | Tool::Door | Tool::Window | Tool::Wall(_)) && pressed(Modifiers::NONE, Key::Space) {
+        // Space flips: what is selected, the door or window about to be placed, the wall about to be drawn. consume_key also
+        // matches Alt/Shift and key repeats: only an unmodified downstroke flips, so holding Space cannot fill the Undo history.
+        let plain_space = ctx.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers: Modifiers::NONE, .. }))
+        });
+        if matches!(self.tool, Tool::Modify | Tool::Door | Tool::Window | Tool::Wall(_))
+            && pressed(Modifiers::NONE, Key::Space)
+            && plain_space
+        {
             self.flip_key();
-||||||| 445c3dcfb
-        if self.tool == Tool::Modify && pressed(Modifiers::NONE, Key::Space) {
-            self.flip();
-=======
-        // consume_key also matches Alt/Shift and key repeats. Only an unmodified downstroke
-        // changes a door, so holding Space cannot fill the Undo history.
-        let plain_space =
-            |e: &Event| matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers: Modifiers::NONE, .. });
-        if matches!(self.tool, Tool::Door | Tool::Modify) && ctx.input(|i| i.events.iter().any(plain_space)) && self.door_space() {
-            pressed(Modifiers::NONE, Key::Space);
         }
-        if self.tool == Tool::Modify && pressed(Modifiers::NONE, Key::Space) {
-            self.flip();
->>>>>>> bim-par-upstream-moved-s1b
-        }
-<<<<<<< HEAD
         self.reset_flips();
-||||||| 445c3dcfb
-=======
         // Space while rotating: the next click places the centre, as Revit's Space does.
         if let Tool::Rotate { place, start, .. } | Tool::RotateNorth { place, start, .. } = &mut self.tool
             && pressed(Modifiers::NONE, Key::Space)
@@ -3164,7 +2922,6 @@ impl BimApp {
             *place = true;
             *start = None;
         }
->>>>>>> bim-par-upstream-moved-s1b
         // Space steps the Dimension tool's lay: Auto, Aligned, Horizontal, Vertical.
         if let Tool::Dimension(mode, _) = &mut self.tool
             && pressed(Modifiers::NONE, Key::Space)
@@ -3181,11 +2938,6 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::F8) {
             self.toggle_alignment_guides();
         }
-        // Q marks the point or edge under the pointer as a temporary snap reference, before the first point too.
-        if pressed(Modifiers::NONE, Key::Q) && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
-            self.pin_under_cursor();
-            ctx.request_repaint();
-        }
         let typed: String = ctx.input(|i| {
             i.events
                 .iter()
@@ -3195,8 +2947,18 @@ impl BimApp {
                 })
                 .collect()
         });
+        // Q marks the point or edge under the pointer as a temporary snap reference, before the first point too: pressed afresh
+        // (a held key's repeats would take the mark off again), and not as the last letter of a shortcut (SQ, Snap to Quadrants).
+        let fresh_q = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key { key: Key::Q, pressed: true, repeat: false, .. })));
+        if pressed(Modifiers::NONE, Key::Q)
+            && fresh_q
+            && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
+            && !self.q_ends_shortcut(&typed)
+        {
+            self.pin_under_cursor();
+            ctx.request_repaint();
+        }
         // A digit starts a length while a tool is picking its next point, and everything typed
-<<<<<<< HEAD
         // after it (feet, inches, fractions, a unit) is the length's until Enter; letters before
         // one are shortcuts.
         let mut shortcut = String::new();
@@ -3204,87 +2966,38 @@ impl BimApp {
             self.typed.clear();
             return;
         }
-||||||| 445c3dcfb
-        // after it (feet, inches, fractions, a unit) is the length's until Enter; letters before
-        // one are shortcuts.
-        let mut shortcut = String::new();
-=======
-        // after it (feet, inches, fractions, a unit) is the length's until Enter. Letters typed
-        // without Ctrl are no shortcut.
->>>>>>> bim-par-upstream-moved-s1b
         for ch in typed.chars() {
-<<<<<<< HEAD
-            let listening = self.base().is_some() || self.filleting();
+            let listening = self.base().is_some() || self.filleting() || self.rotating();
+            let sign = ch == '-' && self.rotating() && self.typed_length.is_empty();
             // S2 is a shortcut (Snap Mid Between 2 Points): its 2, after an S, starts no length.
             let s2 = ch == '2'
                 && self.typed_length.is_empty()
                 && (shortcut.ends_with(['s', 'S']) || shortcut.is_empty() && self.typed.ends_with('S'));
-            if listening && !s2 && (ch.is_ascii_digit() || ch == '.' || !self.typed_length.is_empty()) {
-||||||| 445c3dcfb
-            let listening = self.base().is_some() || self.filleting();
-            if listening && (ch.is_ascii_digit() || ch == '.' || !self.typed_length.is_empty()) {
-=======
-            let listening = self.base().is_some() || self.filleting() || self.rotating();
-            let sign = ch == '-' && self.rotating() && self.typed_length.is_empty();
-            if listening && (ch.is_ascii_digit() || ch == '.' || sign || !self.typed_length.is_empty()) {
->>>>>>> bim-par-upstream-moved-s1b
+            if listening && !s2 && (ch.is_ascii_digit() || ch == '.' || sign || !self.typed_length.is_empty()) {
                 self.typed_length.push(ch);
+            } else {
+                shortcut.push(ch);
+            }
+        }
+        for ch in shortcut.chars().filter(|c| c.is_ascii_alphanumeric()) {
+            self.typed.push(ch.to_ascii_uppercase());
+            if self.typed.len() > 2 {
+                self.typed.remove(0);
+            }
+            if self.typed.len() == 2 && self.shortcut() {
+                self.typed.clear();
             }
         }
     }
 
-    /// A letter typed with Ctrl held: with the one before it, a shortcut; if the two aren't one, the first does its own job
-    /// as a Ctrl key ([`BimApp::ctrl_key`]) and the second waits in its place.
-    fn ctrl_letter(&mut self, ctx: &Context, letter: char) {
-        self.typed.push(letter);
-        self.typed_at = ctx.input(|i| i.time);
-        if self.typed.len() < 2 {
-            return;
-        }
-        if self.shortcut() {
-            self.typed.clear();
-            return;
-        }
-        let first = self.typed.remove(0);
-        self.ctrl_key(ctx, first);
-    }
-
-    /// A letter left waiting for a second does its own job once Ctrl is let go, or after [`CTRL_WAIT`] with Ctrl still held.
-    fn ctrl_waited(&mut self, ctx: &Context) {
-        if self.typed.len() != 1 {
-            return;
-        }
-        let (held, now) = ctx.input(|i| (i.modifiers.command, i.time));
-        let left = CTRL_WAIT - (now - self.typed_at);
-        if held && left > 0.0 {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
-            return;
-        }
-        let letter = self.typed.remove(0);
-        self.ctrl_key(ctx, letter);
-    }
-
-    /// What a letter typed with Ctrl does on its own: S saves, O opens, N makes a new project, K finds a command, P prints
-    /// to PDF, D shows the start page, Z undoes (a sketch's last line while sketching), Y redoes, 1 shows Properties.
-    fn ctrl_key(&mut self, ctx: &Context, letter: char) {
-        match letter {
-            'S' => self.save(ctx, None),
-            'O' => self.guard(Pending::Open, ctx),
-            'N' => self.guard(Pending::New, ctx),
-            'K' => self.find = Some(String::new()),
-            'P' => self.open_export(Some("pdf")),
-            'D' => self.toggle_home(),
-            // While sketching, Ctrl+Z takes back a line; the model's steps wait until Finish or Cancel.
-            'Z' if self.sketch.is_some() => self.unsketch(),
-            'Z' => {
-                self.run("undo", json!({}));
-            }
-            'Y' if self.sketch.is_none() => {
-                self.run("redo", json!({}));
-            }
-            '1' => self.toggle_properties(),
-            _ => {}
-        }
+    /// Whether a Q pressed now is the second letter of a shortcut, the person's own or the window's: after the letter waiting
+    /// in `typed`, or after one of `now`, this frame's text. In a typed length it is no shortcut's.
+    fn q_ends_shortcut(&self, now: &str) -> bool {
+        let before = now.split(['q', 'Q']).next().unwrap_or_default();
+        let first = self.typed.chars().chain(before.chars()).rfind(char::is_ascii_alphanumeric);
+        let Some(first) = first.filter(|_| self.typed_length.is_empty()) else { return false };
+        let keys = format!("{}Q", first.to_ascii_uppercase());
+        self.custom_shortcuts.contains_key(&keys) || shortcuts().iter().any(|(k, _)| *k == keys)
     }
 
     /// Revit's two-letter shortcuts: the desktop's own ([`SHORTCUTS`]), then the commands' aliases
@@ -3351,19 +3064,7 @@ impl BimApp {
                 self.toggle_browser();
                 return true;
             }
-<<<<<<< HEAD
             // Revit's SA is Select All Instances: In Entire Project.
-||||||| 445c3dcfb
-=======
-            "AI" => {
-                self.toggle_assistant();
-                return true;
-            }
-            "CW" => {
-                self.open_cowork();
-                return true;
-            }
->>>>>>> bim-par-upstream-moved-s1b
             "SA" => {
                 self.select_all_instances_in_project();
                 return true;
@@ -3447,16 +3148,15 @@ impl BimApp {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
                 return true;
             }
-            // The stair selected: its code check, or it made a sketch or a stair for each storey (the core says why not).
+            // The stair selected: its code check, or it made a stair for each storey (the core says why not).
             "CK" => {
                 if let [id] = self.selected_stairs().as_slice() {
                     self.code_check(*id);
                 }
                 return true;
             }
-            "TS" | "SY" => {
-                let command = if self.typed == "TS" { "stair_sketch" } else { "stair_storeys" };
-                self.run(command, json!({"id": self.selection.first()}));
+            "SY" => {
+                self.run("stair_storeys", json!({"id": self.selection.first()}));
                 return true;
             }
             "EU" | "UE" => {
@@ -3506,7 +3206,6 @@ impl BimApp {
                 Some("room_separator") => Tool::RoomSeparator(None),
                 Some("level") => Tool::Level,
                 Some("grid") => Tool::Grid(None),
-<<<<<<< HEAD
                 Some("pin") => {
                     self.pin_selection(true);
                     return true;
@@ -3515,10 +3214,7 @@ impl BimApp {
                     self.pin_selection(false);
                     return true;
                 }
-||||||| 445c3dcfb
-=======
                 Some("reference_plane") => Tool::ReferencePlane(None),
->>>>>>> bim-par-upstream-moved-s1b
                 Some("move") => Tool::Move(None),
                 Some("copy") => Tool::Copy(None),
                 Some("rotate") => Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false },
@@ -3586,14 +3282,6 @@ impl BimApp {
                 }
                 Some("delete") => {
                     self.delete();
-                    return true;
-                }
-                Some("pin") => {
-                    self.set_pinned(true);
-                    return true;
-                }
-                Some("unpin") => {
-                    self.set_pinned(false);
                     return true;
                 }
                 Some("fillet") => {
@@ -3851,7 +3539,6 @@ impl BimApp {
             self.ask_selection_for(tool);
             return;
         }
-<<<<<<< HEAD
         // A pinned element stays where it is: Unpin (UP) frees it.
         let moves = match tool {
             Tool::Move(_) => true,
@@ -3864,15 +3551,8 @@ impl BimApp {
             return;
         }
         self.remember_tool(&tool);
-        if tool == Tool::Attach && self.selected_walls().is_empty() {
-            self.status = Status { text: t("select the walls to attach first").into(), error: true };
-||||||| 445c3dcfb
-        if tool == Tool::Attach && self.selected_walls().is_empty() {
-            self.status = Status { text: t("select the walls to attach first").into(), error: true };
-=======
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
             self.status = Status { text: t("select the walls or columns to attach first").into(), error: true };
->>>>>>> bim-par-upstream-moved-s1b
             return;
         }
         if matches!(tool, Tool::SlopeArrow(_)) && self.selected_floor().is_none() {
@@ -3926,7 +3606,6 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
-        self.door_flip_hand = false;
         self.tool = tool;
         // A site tool that draws an outline or a path sketches it at once, as Floor does.
         if let Tool::Site(t) = self.tool {
@@ -4075,60 +3754,20 @@ impl BimApp {
         }
     }
 
-<<<<<<< HEAD
-    /// The selected walls turned round about their location lines, and the selected doors and windows a step through their
-    /// four ways: Revit's flip arrows, or Space.
+    /// The selected walls turned round about their location lines, the selected stairs made to climb the other way, and the
+    /// selected doors and windows a step through their four ways: Revit's flip arrows, or Space.
     pub(crate) fn flip(&mut self) {
-        let walls = self.selected_walls();
+        let mut turned = self.selected_walls();
+        turned.extend(self.selected_stairs());
         let openings = self.opening_step();
-        if walls.is_empty() && openings.is_empty() {
+        if turned.is_empty() && openings.is_empty() {
             return;
         }
-        let ids: Vec<Id> = walls.into_iter().chain(openings.iter().copied()).collect();
+        let ids: Vec<Id> = turned.into_iter().chain(openings.iter().copied()).collect();
         if openings.is_empty() {
             self.run("flip", json!({"ids": ids}));
         } else {
             self.run("flip", json!({"ids": ids, "step": true}));
-||||||| 445c3dcfb
-    /// The selected walls turned round about their location lines: Revit's flip arrows, or Space.
-    fn flip(&mut self) {
-        let walls = self.selected_walls();
-        if !walls.is_empty() {
-            self.run("flip", json!({"ids": walls}));
-=======
-    /// While placing a swinging door Space changes only its pending hand. With one selected,
-    /// step through the four Opens tiles in order with the same instance edit as a tile click.
-    fn door_space(&mut self) -> bool {
-        let m = &self.session.model;
-        match self.tool {
-            Tool::Door if self.plan_level().is_some() => {
-                let (family, ty) = self.opening_pick("door");
-                if !ty.as_deref().is_some_and(|t| m.single_swing_door(family.as_deref(), t)) {
-                    return false;
-                }
-                self.door_flip_hand = !self.door_flip_hand;
-            }
-            Tool::Modify if self.sketch.is_none() => {
-                let &[id] = self.selection.as_slice() else { return false };
-                let Some(Element::Door(o)) = m.elements.get(id) else { return false };
-                if !m.single_swing_door(o.family.as_deref(), &o.type_name) {
-                    return false;
-                }
-                // Hand alternates every step; facing changes when hand wraps back to as placed.
-                self.run("modify", json!({"id": id, "flip_hand": !o.flip_hand, "flip_facing": o.flip_facing ^ o.flip_hand}));
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    /// The selected walls turned round about their location lines: Revit's flip arrows, or Space. Stairs selected climb
-    /// the other way.
-    fn flip(&mut self) {
-        let mut ids = self.selected_walls();
-        ids.extend(self.selected_stairs());
-        if !ids.is_empty() {
-            self.run("flip", json!({"ids": ids}));
         }
     }
 
@@ -4146,7 +3785,6 @@ impl BimApp {
             self.code_findings = Some(id);
         } else {
             self.status = Status { text: t("This stair meets every rule of the project's building code.").to_string(), error: false };
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -4181,7 +3819,6 @@ impl BimApp {
         Some(P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0))
     }
 
-    /// The point the tool measures its next one from, while it has one.
     /// Rotate or Rotate Project North waiting for its angle (not its centre): digits typed over the view are the angle.
     pub(crate) fn rotating(&self) -> bool {
         matches!(self.tool, Tool::Rotate { place: false, .. } | Tool::RotateNorth { place: false, .. })
@@ -4193,6 +3830,7 @@ impl BimApp {
         self.rotating().then(|| t.parse::<f64>().ok()).flatten().filter(|a| a.is_finite() && a.abs() <= 360.0)
     }
 
+    /// The point the tool measures its next one from, while it has one.
     fn base(&self) -> Option<P2> {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),
@@ -4355,17 +3993,9 @@ impl BimApp {
             self.delete_sketch_lines();
             return;
         }
-<<<<<<< HEAD
         if !self.selection.is_empty() {
             self.delete_selection();
         }
-||||||| 445c3dcfb
-        if !self.selection.is_empty() {
-            self.run("delete", json!({"ids": self.selection}));
-        }
-=======
-        self.delete_elements(self.selection.clone());
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// Zoom the view on screen by `factor` about its middle.
@@ -4395,7 +4025,7 @@ impl BimApp {
             match sheet {
                 Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) => self.canvas.fit(id),
                 Sheet::View3D => self.fit3d(),
-                Sheet::Schedule(_) | Sheet::Table(_) => {}
+                Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
             }
         }
     }
@@ -4414,7 +4044,7 @@ impl BimApp {
                 let n = bimcraft_core::graphics::scale_of(m, id).max(1.0);
                 self.canvas.set_scale(id, mm / n);
             }
-            Sheet::View3D | Sheet::Schedule(_) | Sheet::Table(_) => {
+            Sheet::View3D | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {
                 self.status = Status { text: t("Zoom Sheet Size: not in this view").into(), error: true }
             }
         }
@@ -4463,6 +4093,10 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     fn open_sheet(&mut self, sheet: Sheet) {
+        // A family document takes its letters with Ctrl held: a shortcut half typed is not carried to it, or from it.
+        if matches!(sheet, Sheet::Family(..)) || matches!(self.sheet, Sheet::Family(..)) {
+            self.typed.clear();
+        }
         // A family document's view: its tab after the document's others (after the project's and the documents' before it),
         // and the document showing it. The project's tool, selection and views are left as they are.
         if let Sheet::Family(id, view) = sheet {
@@ -4668,13 +4302,7 @@ impl BimApp {
             return self.ask_host_to_save(ctx, then);
         }
         let later = ctx.clone();
-<<<<<<< HEAD
-        self.ask_path(ctx, "Save", msg!("BIMCraft project"), "bimcraft", move |app, p| {
-||||||| 445c3dcfb
-        self.ask_path(ctx, msg!("BIMCraft project"), "bimcraft", move |app, p| {
-=======
-        self.ask_path(ctx, msg!("BIMCraft project"), &files::SAVED, move |app, p| {
->>>>>>> bim-par-upstream-moved-s1b
+        self.ask_path(ctx, "Save", msg!("BIMCraft project"), &files::SAVED, move |app, p| {
             if app.save_to(&p)
                 && let Some(then) = then
             {
@@ -4683,46 +4311,13 @@ impl BimApp {
         });
     }
 
-<<<<<<< HEAD
-    fn export(&mut self, ctx: &Context, what: &str, ext: &str) {
-        self.ask_path(ctx, "Export", what, ext, |app, p| {
-            app.save_to(&p);
-        });
-    }
-
-    /// Asks, in the system's file dialog titled `title`, where to save, and calls `then` with the path, ending in `.ext`, in a
-    /// later frame.
-    fn ask_path(&mut self, ctx: &Context, title: &str, what: &str, ext: &str, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
-        let name = format!("{}.{ext}", self.session.model.name.replace(['/', '\\'], "-"));
-        let ext = ext.to_string();
-        let dialog = crate::dialog::Ask::new().add_filter(t(what), &[&ext]).set_file_name(name).set_title(t(title));
-        self.ask_file(ctx, dialog, true, move |app, p| {
-            then(app, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case(&ext)) { p } else { p.with_extension(&ext) });
-        });
-||||||| 445c3dcfb
-    fn export(&mut self, ctx: &Context, what: &str, ext: &str) {
-        self.ask_path(ctx, what, ext, |app, p| {
-            app.save_to(&p);
-        });
-    }
-
-    /// Asks, in the system's file dialog, where to save, and calls `then` with the path, ending in `.ext`, in a later frame.
-    fn ask_path(&mut self, ctx: &Context, what: &str, ext: &str, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
-        let name = format!("{}.{ext}", self.session.model.name.replace(['/', '\\'], "-"));
-        let ext = ext.to_string();
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t(what), &[&ext]).set_file_name(name);
-        self.ask_file(ctx, dialog, true, move |app, p| {
-            then(app, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case(&ext)) { p } else { p.with_extension(&ext) });
-        });
-=======
-    /// Asks, in the system's file dialog, where to save, and calls `then` with the path in a later frame: the first of `exts` is
-    /// what it offers and what a path with none of them gets.
-    fn ask_path(&mut self, ctx: &Context, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
+    /// Asks, in the system's file dialog titled `title`, where to save, and calls `then` with the path in a later frame: the
+    /// first of `exts` is what it offers and what a path with none of them gets.
+    fn ask_path(&mut self, ctx: &Context, title: &str, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
         let name = files::file_name(&self.session.model.name, exts.first().copied().unwrap_or_default());
         let exts: Vec<String> = exts.iter().map(|e| e.to_string()).collect();
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t(what), &exts).set_file_name(name);
+        let dialog = crate::dialog::Ask::new().add_filter(t(what), &exts).set_file_name(name).set_title(t(title));
         self.ask_file(ctx, dialog, true, move |app, p| then(app, files::named(p, &exts)));
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// Open a project, or import an IFC file and say what came in and what was left out.
@@ -4730,31 +4325,18 @@ impl BimApp {
         if revit::is_revit(path) {
             return self.open_revit(path);
         }
-<<<<<<< HEAD
-        let Some(reply) = self.run("open", json!({"path": path.to_string_lossy()})) else {
-            self.forget_recent_if_gone(path);
-            // Even a damaged original can have a healthy recovery copy.
-            if !self.hosted && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
-                self.inspect_recovery(path.to_path_buf());
-||||||| 445c3dcfb
-        let Some(reply) = self.run("open", json!({"path": path.to_string_lossy()})) else {
-            self.forget_recent_if_gone(path);
-            // Even a damaged original can have a healthy recovery copy.
-            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
-                self.inspect_recovery(path.to_path_buf());
-=======
         // A family opens in its own document, the project left as it is.
         if files::is_family(path) {
             self.open_family_file(path);
             if self.home.shown {
                 self.family_from_start_page();
->>>>>>> bim-par-upstream-moved-s1b
             }
             return self.active_family().is_some();
         }
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
-        let big = std::fs::metadata(path).is_ok_and(|m| m.len() >= opening::IN_BACKGROUND);
+        let given = &self.session.files.given;
+        let big = !given.has(path) && given.size(path).is_ok_and(|n| n >= opening::IN_BACKGROUND);
         if big && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path);
         }
@@ -4770,7 +4352,7 @@ impl BimApp {
     pub(crate) fn open_failed(&mut self, path: &Path) {
         self.forget_recent_if_gone(path);
         // Even a damaged original can have a healthy recovery copy.
-        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
+        if !self.hosted && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
             self.inspect_recovery(path.to_path_buf());
         }
     }
@@ -4823,14 +4405,10 @@ impl BimApp {
         fresh.font_finder = self.font_finder;
         fresh.scan_contrast = self.scan_contrast;
         fresh.grid_snapping = self.grid_snapping;
-<<<<<<< HEAD
         fresh.drag_on_selection = self.drag_on_selection;
-||||||| 445c3dcfb
-=======
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
         fresh.cut_fills_3d = self.cut_fills_3d;
->>>>>>> bim-par-upstream-moved-s1b
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.canvas.nav.wheel = self.canvas.nav.wheel;
         fresh.custom_shortcuts = std::mem::take(&mut self.custom_shortcuts);
@@ -4844,20 +4422,14 @@ impl BimApp {
         (fresh.settings_path, fresh.settings_kept) = (self.settings_path.take(), self.settings_kept.take());
         (fresh.settings_to_page, fresh.settings_out) = (self.settings_to_page, self.settings_out.take());
         fresh.window = std::mem::take(&mut self.window);
-<<<<<<< HEAD
         #[cfg(feature = "updater")]
         {
             fresh.updates = self.updates.take();
         }
         fresh.revit = self.revit.take();
-||||||| 445c3dcfb
-        (fresh.updates, fresh.revit) = (self.updates.take(), self.revit.take());
-=======
-        (fresh.updates, fresh.revit) = (self.updates.take(), self.revit.take());
         // The assistant's network and the user's choices are the window's, not the project's: its conversation ends with the project.
         fresh.assistant = std::mem::take(&mut self.assistant);
         fresh.assistant.project_replaced();
->>>>>>> bim-par-upstream-moved-s1b
         // The 3D mouse's reader runs for the window, not the project: without it the cap would move nothing once a project is open.
         fresh.space_mouse = self.space_mouse.take();
         fresh.control = self.control.take();
@@ -5022,16 +4594,12 @@ impl BimApp {
                 if icon_button(ui, Icon::Settings, "Settings").clicked() {
                     self.settings_page = Some(settings::Page::Interface);
                 }
-<<<<<<< HEAD
+                // The agents' button stands close beside the gear: the title's room stays as it was. A hosted window has none.
+                if !self.hosted {
+                    ui.add_space(-6.0);
+                    self.agents_toggle(ui);
+                }
                 // Find and the project's scale.
-||||||| 445c3dcfb
-                // Find and the project's scale, in both profiles: BIMCraft's Find a field's width, Rev's an icon among the others.
-=======
-                // Close beside the gear, and the Find field narrower for it: the title's room stays as it was.
-                ui.add_space(-6.0);
-                self.agents_toggle(ui);
-                // Find and the project's scale, in both profiles: BIMCraft's Find a field's width, Rev's an icon among the others.
->>>>>>> bim-par-upstream-moved-s1b
                 ui.separator();
                 if icon_button(ui, Icon::Search, "Find").clicked() {
                     self.find = Some(String::new());
@@ -5158,7 +4726,8 @@ impl BimApp {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            for (tab, label) in TABS {
+                            // Collaborate holds nothing in this build.
+                            for (tab, label) in TABS.into_iter().filter(|(tab, _)| *tab != Tab::Collaborate) {
                                 let r = tab_button(ui, label, shown == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
@@ -5369,15 +4938,21 @@ impl BimApp {
             .clicked()
         };
         let cmd = |k: Key| Some(KeyboardShortcut::new(Modifiers::COMMAND, k));
-<<<<<<< HEAD
         // A hosted window's files are the page's: it saves the project there, and keeps its settings. What it opens and
-        // exports, the page picks and keeps (`dialog.rs`).
+        // exports, the page picks and keeps (`dialog.rs`). On a family tab, Save is the family document's, as below.
         if self.hosted {
-            if item(ui, "Save", cmd(Key::S)) {
+            if self.active_family().is_some() {
+                if item(ui, msg!("Save Family"), cmd(Key::S)) {
+                    self.family_save(false);
+                }
+            } else if item(ui, "Save", cmd(Key::S)) {
                 self.save(ctx, None);
             }
             if item(ui, msg!("Open IFC or Revit Model…"), None) {
                 self.guard(Pending::Open, ctx);
+            }
+            if item(ui, msg!("New Family…"), None) {
+                self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
             }
             self.export_menu(ui, ctx);
             ui.separator();
@@ -5386,22 +4961,8 @@ impl BimApp {
             }
             return;
         }
-        if item(ui, "New", cmd(Key::N)) {
-            self.guard(Pending::New, ctx);
-        }
-        if item(ui, msg!("Open…"), cmd(Key::O)) {
-            self.guard(Pending::Open, ctx);
-        }
-||||||| 445c3dcfb
-        if item(ui, "New", cmd(Key::N)) {
-            self.guard(Pending::New, ctx);
-        }
-        if item(ui, msg!("Open…"), cmd(Key::O)) {
-            self.guard(Pending::Open, ctx);
-        }
-=======
         // As Revit's: New and Open, each of a project or a family.
-        SubMenuButton::new(t("New")).ui(ui, |ui| {
+        submenu(t("New")).ui(ui, |ui| {
             if item(ui, msg!("Project"), cmd(Key::N)) {
                 self.guard(Pending::New, ctx);
             }
@@ -5409,7 +4970,7 @@ impl BimApp {
                 self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
             }
         });
-        SubMenuButton::new(t("Open")).ui(ui, |ui| {
+        submenu(t("Open")).ui(ui, |ui| {
             if item(ui, msg!("Project…"), cmd(Key::O)) {
                 self.guard(Pending::Open, ctx);
             }
@@ -5417,7 +4978,6 @@ impl BimApp {
                 self.open_family(ctx);
             }
         });
->>>>>>> bim-par-upstream-moved-s1b
         self.recent_menu(ui, ctx);
         // On a family tab, Save and Save As are the family document's, and say so: the project is never saved from there.
         let save_as = Some(KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S));
@@ -5442,7 +5002,6 @@ impl BimApp {
         if !self.autosave.candidates.is_empty() && item(ui, msg!("Recover Autosave…"), None) {
             self.autosave.show_recovery = true;
         }
-<<<<<<< HEAD
         self.export_menu(ui, ctx);
         self.report_menu(ui);
         #[cfg(feature = "updater")]
@@ -5457,21 +5016,21 @@ impl BimApp {
         }
     }
 
-    /// File > Export: the model as IFC, the view as a picture, the sheets as PDF, the 3D scene as glTF.
+    /// File > Export: the Export dialog, the Publisher and Print Sets.
     fn export_menu(&mut self, ui: &mut Ui, ctx: &Context) {
         submenu(t("Export")).ui(ui, |ui| {
-            if ui.button(t("IFC…")).clicked() {
-                self.export(ctx, "IFC4", "ifc");
-||||||| 445c3dcfb
-        SubMenuButton::new(t("Export")).ui(ui, |ui| {
-            if ui.button(t("IFC…")).clicked() {
-                self.export(ctx, "IFC4", "ifc");
-=======
-        SubMenuButton::new(t("Export")).ui(ui, |ui| {
-            let shortcut = ctx.format_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::P));
-            if ui.add(egui::Button::new(t("Export…")).shortcut_text(shortcut)).clicked() {
+            let mut export = egui::Button::new(t("Export…"));
+            // Ctrl+P is not a hosted window's.
+            if !self.hosted {
+                let keys = KeyboardShortcut::new(Modifiers::COMMAND, Key::P);
+                #[cfg(feature = "egui-fonts")]
+                let keys = ctx.format_shortcut(&keys);
+                #[cfg(not(feature = "egui-fonts"))]
+                let keys = keys.format(&egui::ModifierNames::NAMES, ctx.os() == egui::os::OperatingSystem::Mac);
+                export = export.shortcut_text(keys);
+            }
+            if ui.add(export).clicked() {
                 self.open_export(None);
->>>>>>> bim-par-upstream-moved-s1b
             }
             if ui.button(t("Publisher…")).clicked() {
                 self.open_publisher();
@@ -5764,16 +5323,8 @@ impl BimApp {
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-<<<<<<< HEAD
-                for row in small.chunks(3) {
-                    ribbon::row(ui, |ui| {
-||||||| 445c3dcfb
-                for row in small.chunks(3) {
-                    ui.horizontal(|ui| {
-=======
                 for row in small.chunks(4) {
-                    ui.horizontal(|ui| {
->>>>>>> bim-par-upstream-moved-s1b
+                    ribbon::row(ui, |ui| {
                         ui.spacing_mut().item_spacing.x = 1.0;
                         for (icon, label, tip, tool) in row {
                             if small_button(ui, *icon, label, structure::same_tool(&self.tool, tool), tip).clicked() {
@@ -6053,7 +5604,6 @@ impl BimApp {
             if big_button(ui, Icon::ImportCad, "Import CAD", self.cad_box.as_ref().is_some_and(|b| !b.linked()), tip).clicked() {
                 self.cad_dialog = Some(false);
             }
-<<<<<<< HEAD
             let tip = msg!(
                 "Import PDF: a page of a PDF placed in the view, at the resolution you pick, its vector lines snapped to as you trace over it"
             );
@@ -6070,26 +5620,12 @@ impl BimApp {
             if big_button(ui, Icon::ManageImages, "Manage Images", self.images_window, tip).clicked() {
                 self.images_window = true;
             }
-||||||| 445c3dcfb
-=======
             let tip = msg!(
                 "Import 3D Model: an OBJ or glTF file's objects brought into the project as Generic Model families, each placed where the file has it on this plan's level, with its materials' colours"
             );
             if big_button(ui, Icon::Component, "Import 3D Model", false, tip).clicked() {
                 self.import_mesh_dialog(ui.ctx());
             }
-        });
-    }
-
-    /// Collaborate: Co-Work, others working on this project live.
-    fn collaborate_tab(&mut self, ui: &mut Ui) {
-        panel(ui, msg!("Work Together"), |ui| {
-            let tip =
-                msg!("Co-Work (CW): host this project for others on BIMCraft, or join someone's session, and see each other's edits live");
-            if big_button(ui, Icon::Cowork, "Co-Work", self.cowork_dialog.is_some(), tip).clicked() {
-                self.open_cowork();
-            }
->>>>>>> bim-par-upstream-moved-s1b
         });
         panel(ui, msg!("Load from Library"), |ui| {
             let tip = msg!("Load Family: a family saved as a .json file, BIMCraft's own, loaded and its type placed");
@@ -6099,16 +5635,21 @@ impl BimApp {
         });
     }
 
+    /// Collaborate: its one tool, Co-Work, is not in this build, so the tab holds nothing and the ribbon doesn't list it.
+    fn collaborate_tab(&mut self, _ui: &mut Ui) {}
+
     /// Load Family: a family file picked and loaded, then its type (the one picked in it, else its first) placed with its
     /// category's tool, as Revit's: a door's with Door, a window's with Window, any other with Component. A family the
     /// project has, or a shared one it nests that the project has otherwise, asks first, as Revit's "Family Already Exists".
     fn load_family(&mut self, ctx: &egui::Context) {
-        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), &["json"]).set_title(t("Load Family"));
-        self.ask_file(ctx, dialog, false, |app, path| app.load_family_file(path));
+        // A hosting page knows Load Family by its title and `json` alone.
+        let kinds: &[&str] = if self.hosted { &["json"] } else { &files::FAMILIES };
+        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), kinds).set_title(t("Load Family"));
+        self.ask_file(ctx, dialog, false, |app, path| app.load_picked_family(path));
     }
 
     /// The family at `path` loaded, asking first what to do with what the project has of it.
-    pub(crate) fn load_family_file(&mut self, path: std::path::PathBuf) {
+    pub(crate) fn load_picked_family(&mut self, path: std::path::PathBuf) {
         let file = path.to_string_lossy().to_string();
         let Ok(dry) = self.session.execute("family", &json!({"path": file, "dry_run": true})) else {
             // What stops it is said by loading it.
@@ -6653,11 +6194,10 @@ impl BimApp {
             Tool::DetailLine(_) => self.draw_panel(ui, draw::Target::Detail),
             _ => {}
         }
-<<<<<<< HEAD
         // The Curtain Grid and Mullion tools' Placement, and a curtain wall's Add/Remove Segments.
         self.curtain_panels(ui);
-        // Placing a component, a door or a window: Revit's Mode panel, which loads a family from a file.
-        if matches!(self.tool, Tool::Component | Tool::Fixture(_) | Tool::Door | Tool::Window) {
+        // Placing a door or a window: Revit's Mode panel, which loads a family from a file (a component's is `mode_panel`'s).
+        if matches!(self.tool, Tool::Door | Tool::Window) {
             panel(ui, msg!("Mode"), |ui| {
                 let tip = msg!("Load Family: a family saved as a .json file, BIMCraft's own");
                 if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
@@ -6665,25 +6205,6 @@ impl BimApp {
                 }
             });
         }
-||||||| 445c3dcfb
-        // Placing a component: Revit's Mode panel, which loads a family from a file.
-        if matches!(self.tool, Tool::Component | Tool::Fixture(_)) {
-            panel(ui, msg!("Mode"), |ui| {
-                let tip = msg!("Load Family: a family saved as a .json file, BIMCraft's own");
-                if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
-                    let dialog = rfd::AsyncFileDialog::new().add_filter(t("BIMCraft family"), &["json"]);
-                    self.ask_file(ui.ctx(), dialog, false, |app, path| {
-                        if let Some(r) = app.run("family", json!({"path": path.to_string_lossy()})) {
-                            let name = r["name"].as_str().unwrap_or_default().to_string();
-                            let first = r["family"]["types"].as_object().and_then(|t| t.keys().next().cloned()).unwrap_or_default();
-                            app.component = Some((name, first));
-                        }
-                    });
-                }
-            });
-        }
-=======
->>>>>>> bim-par-upstream-moved-s1b
         // Detail lines selected, or sketch lines picked: Join into Polyline and Explode Polyline.
         let picked = self.sketch.as_ref().map(|sk| sk.picked.len());
         if (self.lines_selected() && self.tool == Tool::Modify) || (picked.is_some() && self.tool == Tool::Modify) {
@@ -6700,7 +6221,6 @@ impl BimApp {
                 self.vertex_buttons(ui);
             });
         }
-<<<<<<< HEAD
         // Images selected: Revit's Arrange panel, their draw order among the view's images (Draw Layer is in Properties).
         if !self.selected_images().is_empty() && self.tool == Tool::Modify {
             panel(ui, msg!("Arrange"), |ui| {
@@ -6722,18 +6242,6 @@ impl BimApp {
                 }
             });
         }
-        // Walls selected: Revit's Modify Wall panel.
-        let walls = self.selected_walls();
-        if !walls.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) {
-            panel(ui, msg!("Modify Wall"), |ui| {
-                let tip = msg!("Flip (Space): the walls' exterior sides go to the other side of their location lines");
-||||||| 445c3dcfb
-        // Walls selected: Revit's Modify Wall panel.
-        let walls = self.selected_walls();
-        if !walls.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) {
-            panel(ui, msg!("Modify Wall"), |ui| {
-                let tip = msg!("Flip (Space): the walls' exterior sides go to the other side of their location lines");
-=======
         // The Stair tool: how its line is drawn, and whether the next stretch of it is steps or a landing.
         if matches!(self.tool, Tool::Stair(_)) {
             panel(ui, msg!("Draw"), |ui| {
@@ -6800,7 +6308,6 @@ impl BimApp {
         if !stairs.is_empty() && self.tool == Tool::Modify {
             panel(ui, msg!("Modify Stair"), |ui| {
                 let tip = msg!("Flip (Space): make the stair climb the other way, so its top becomes its foot");
->>>>>>> bim-par-upstream-moved-s1b
                 if big_button(ui, Icon::Flip, "Flip", false, tip).clicked() {
                     self.flip();
                 }
@@ -7219,412 +6726,8 @@ impl BimApp {
         if self.sketch.is_some() {
             self.sketch_options(ui);
             match self.tool {
-<<<<<<< HEAD
                 Tool::SketchLine(_) => self.shape_options(ui),
-||||||| 445c3dcfb
-                Tool::Wall(_) => self.wall_options(ui),
-                Tool::Linework => self.linework_options(ui),
-                Tool::DetailGroup => self.group_options(ui),
-                Tool::RepeatingDetail(_) => {
-                    self.group_options(ui);
-                    let l = ui.label(t("Spacing:"));
-                    ui.add(egui::TextEdit::singleline(&mut self.repeat_spacing).desired_width(70.0)).labelled_by(l.id);
-                }
-                Tool::Paint => {
-                    let label = ui.label(t("Material:"));
-                    let names: Vec<String> = self.session.model.materials.keys().cloned().collect();
-                    let now = self.painting().unwrap_or_default();
-                    if let Some(n) = properties::combo(ui, (0, "paint-material"), label.id, &now, &names) {
-                        self.paint_material = n;
-                    }
-                }
-                Tool::Column => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.column_top, &mut self.column_height, "column-top");
-                    }
-                }
-                Tool::Run(category, _) => self.run_options(ui, category),
-                Tool::Stand(category) => self.stand_options(ui, category),
-                Tool::Shaft(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.shaft_top, &mut self.shaft_height, "shaft-top");
-                    }
-                }
-                Tool::Mass(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.mass_top, &mut self.mass_height, "mass-top");
-                    }
-                }
-                Tool::Ceiling => {
-                    let l = ui.label(t("Height Offset:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.ceiling_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                }
-                Tool::Camera(_) => {
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Eye Height:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_eye_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Target Height:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_target_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Lens:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_lens).desired_width(48.0).hint_text("mm")).labelled_by(l.id);
-                }
-                Tool::SlopeArrow(_) => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.floor_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                }
-                // Add Point along the surface as it is, an offset over it; or Absolute, an elevation above the level.
-                Tool::AddPoint => {
-                    ui.radio_value(&mut self.shape_along, true, t("Along Surface"));
-                    ui.radio_value(&mut self.shape_along, false, t("Absolute"));
-                    let hint = self.session.model.units.name();
-                    if self.shape_along {
-                        let l = ui.label(t("Offset from Surface:"));
-                        ui.add(TextEdit::singleline(&mut self.shape_offset).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    } else {
-                        let l = ui.label(t("Elevation:"));
-                        ui.add(TextEdit::singleline(&mut self.shape_z).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                        self.elevation_base(ui);
-                    }
-                }
-                Tool::ModifySubElements => {
-                    let l = ui.label(t("Elevation:"));
-                    let hint = self.session.model.units.name();
-                    let field = ui.add(TextEdit::singleline(&mut self.shape_z).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    // Under Modify Sub Elements, Enter sets the selection to it.
-                    if self.tool == Tool::ModifySubElements && field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.shape_apply();
-                    }
-                    self.elevation_base(ui);
-                }
-                Tool::Stair(_) => {
-                    let l = ui.label(t("Width:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.stair_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    ui.checkbox(&mut self.railings, t("Railings"));
-                }
-                Tool::Ramp(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.ramp_top, &mut self.ramp_height, "ramp-top");
-                    }
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Width:"));
-                    ui.add(TextEdit::singleline(&mut self.ramp_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.ramp_slope).desired_width(48.0).hint_text("%")).labelled_by(l.id);
-                    ui.checkbox(&mut self.railings, t("Railings"));
-                }
-                Tool::Roof => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    let l = ui.label(t("Overhang:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    ui.checkbox(&mut self.roof_gable, t("Gable"));
-                }
-                Tool::ExtrusionRoof(_) => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    ui.checkbox(&mut self.roof_shed, t("Shed"));
-                }
-                Tool::Dormer => {
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Width:"));
-                    ui.add(TextEdit::singleline(&mut self.dormer_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Height:"));
-                    ui.add(TextEdit::singleline(&mut self.dormer_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    ui.checkbox(&mut self.dormer_window, t("Window"));
-                }
-                Tool::Level => self.level_options(ui),
-                Tool::Move(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                }
-                Tool::Copy(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                    ui.checkbox(&mut self.multiple, t("Multiple"));
-                }
-                Tool::Rotate { .. } => self.rotate_options(ui),
-                Tool::Mirror { .. } => {
-                    ui.checkbox(&mut self.mirror_copy, t("Copy"));
-                }
-                Tool::Tag => {
-                    ui.checkbox(&mut self.tag_leader, t("Leader"));
-                    let l = ui.label(t("Label:"));
-                    ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
-                        .labelled_by(l.id);
-                }
-                Tool::DetailLine(_) => self.line_style_options(ui),
-                // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
-                Tool::Dimension(mode, _) => {
-                    ui.label(t("Place:"));
-                    for (m, label) in [
-                        (DimMode::Auto, msg!("Auto")),
-                        (DimMode::Aligned, msg!("Aligned")),
-                        (DimMode::Horizontal, msg!("Horizontal")),
-                        (DimMode::Vertical, msg!("Vertical")),
-                    ] {
-                        if ui.selectable_label(mode == m, t(label)).clicked()
-                            && let Tool::Dimension(now, _) = &mut self.tool
-                        {
-                            *now = m;
-                        }
-                    }
-                }
-                Tool::Text => {
-                    let l = ui.label(t("Text:"));
-                    ui.add(TextEdit::singleline(&mut self.note_text).desired_width(240.0).hint_text(t("what the note says")))
-                        .labelled_by(l.id);
-                }
-                Tool::Attach => {
-                    ui.label(t("Attach Wall:"));
-                    if ui.selectable_label(!self.attach_base, t("Top")).clicked() {
-                        self.attach_base = false;
-                    }
-                    if ui.selectable_label(self.attach_base, t("Base")).clicked() {
-                        self.attach_base = true;
-                    }
-                }
-=======
-                Tool::Wall(_) => self.wall_options(ui),
-                Tool::Linework => self.linework_options(ui),
-                Tool::DetailGroup => self.group_options(ui),
-                Tool::RepeatingDetail(_) => {
-                    self.group_options(ui);
-                    let l = ui.label(t("Spacing:"));
-                    ui.add(egui::TextEdit::singleline(&mut self.repeat_spacing).desired_width(70.0)).labelled_by(l.id);
-                }
-                Tool::Paint => {
-                    let label = ui.label(t("Material:"));
-                    let names: Vec<String> = self.session.model.materials.keys().cloned().collect();
-                    let now = self.painting().unwrap_or_default();
-                    if let Some(n) = properties::combo(ui, (0, "paint-material"), label.id, &now, &names) {
-                        self.paint_material = n;
-                    }
-                }
-                Tool::Column => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.column_top, &mut self.column_height, "column-top");
-                    }
-                }
-                Tool::Run(category, _) => self.run_options(ui, category),
-                Tool::Stand(category) => self.stand_options(ui, category),
-                Tool::Shaft(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.shaft_top, &mut self.shaft_height, "shaft-top");
-                    }
-                }
-                Tool::Mass(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.mass_top, &mut self.mass_height, "mass-top");
-                    }
-                }
-                Tool::Ceiling => {
-                    let l = ui.label(t("Height Offset:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.ceiling_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                }
-                Tool::Camera(_) => {
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Eye Height:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_eye_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Target Height:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_target_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Lens:"));
-                    ui.add(TextEdit::singleline(&mut self.camera_lens).desired_width(48.0).hint_text("mm")).labelled_by(l.id);
-                }
-                Tool::SlopeArrow(_) => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.floor_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                }
-                // Add Point along the surface as it is, an offset over it; or Absolute, an elevation above the level.
-                Tool::AddPoint => {
-                    ui.radio_value(&mut self.shape_along, true, t("Along Surface"));
-                    ui.radio_value(&mut self.shape_along, false, t("Absolute"));
-                    let hint = self.session.model.units.name();
-                    if self.shape_along {
-                        let l = ui.label(t("Offset from Surface:"));
-                        ui.add(TextEdit::singleline(&mut self.shape_offset).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    } else {
-                        let l = ui.label(t("Elevation:"));
-                        ui.add(TextEdit::singleline(&mut self.shape_z).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                        self.elevation_base(ui);
-                    }
-                }
-                Tool::ModifySubElements => {
-                    let l = ui.label(t("Elevation:"));
-                    let hint = self.session.model.units.name();
-                    let field = ui.add(TextEdit::singleline(&mut self.shape_z).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    // Under Modify Sub Elements, Enter sets the selection to it.
-                    if self.tool == Tool::ModifySubElements && field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                        self.shape_apply();
-                    }
-                    self.elevation_base(ui);
-                }
-                Tool::Stair(_) => {
-                    use bimcraft_core::model::StairLine;
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.stair_top, &mut self.stair_height, "stair-top");
-                        // Up past the level above, it can stand on each level on the way.
-                        let m = &self.session.model;
-                        let top = self.stair_top.unwrap_or(None).map(|t| m.elevation(t));
-                        let above = m.level_above(level).map(|g| m.elevation(g));
-                        if let (Some(top), Some(above)) = (top, above)
-                            && top > above + 1.0
-                        {
-                            ui.checkbox(&mut self.stair_multistorey, t("Multistorey")).on_hover_text(t(
-                                "Repeat the stair on every level on the way up, each storey with as many risers as its height needs",
-                            ));
-                        }
-                    }
-                    let lines = [(StairLine::Left, "Run: Left"), (StairLine::Centre, "Run: Center"), (StairLine::Right, "Run: Right")];
-                    let l = ui.label(t("Location Line:"));
-                    let now = lines.iter().find(|(k, _)| *k == self.stair_line).map_or("", |(_, s)| s);
-                    ComboBox::from_id_salt("stair-location-line")
-                        .selected_text(t(now))
-                        .show_ui(ui, |ui| {
-                            for (k, s) in lines {
-                                ui.selectable_value(&mut self.stair_line, k, t(s));
-                            }
-                        })
-                        .response
-                        .labelled_by(l.id)
-                        .on_hover_text(t("The line of the stair your clicks follow. It stays put when you change the width."));
-                    let l = ui.label(t("Offset:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.stair_offset).desired_width(56.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Width:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.stair_width).desired_width(64.0).hint_text(hint))
-                        .labelled_by(l.id)
-                        .on_hover_text(t("How wide the stair is. Change it between clicks to give the next flight or landing its own width."));
-                    // The riser and the tread: as typed, to match a drawing exactly; empty, as the rules say.
-                    let m = &self.session.model;
-                    let kind = self.types.get("stair").cloned().or_else(|| m.default_type("stair").map(String::from)).unwrap_or_default();
-                    let rules = bimcraft_core::codes::limits_of(m, &kind).rules;
-                    let l = ui.label(t("Riser:"));
-                    ui.add(TextEdit::singleline(&mut self.stair_riser).desired_width(56.0).hint_text(m.units.length(rules.riser)))
-                        .labelled_by(l.id)
-                        .on_hover_text(t("The most a riser may be: the stair takes as many risers as it needs to stay under it. Leave it empty to follow the rules."));
-                    let l = ui.label(t("Tread:"));
-                    ui.add(TextEdit::singleline(&mut self.stair_tread).desired_width(56.0).hint_text(m.units.length(rules.going)))
-                        .labelled_by(l.id)
-                        .on_hover_text(t("How deep each tread is. Leave it empty to follow the rules."));
-                    let l = ui.label(t("Winders:"));
-                    let tip = t("How many winder treads turn a corner where two flights meet without a landing. 0 puts a landing there.");
-                    ui.add(egui::DragValue::new(&mut self.stair_winders).range(0..=30)).labelled_by(l.id).on_hover_text(tip);
-                    if self.stair_winders > 0 && !self.session.model.stair_rules().winders {
-                        let code = t(&self.session.model.building_code().name).to_string();
-                        ui.label(RichText::new(tf("Against {}", &[&code])).color(codes::OUTSIDE)).on_hover_text(t(
-                            "This building code does not allow winders. The stair is still built, and marked outside the rules.",
-                        ));
-                    }
-                    if self.stair_shape == StairShape::Spiral {
-                        ui.checkbox(&mut self.stair_clockwise, t("Clockwise"));
-                    }
-                    ui.checkbox(&mut self.railings, t("Railings"));
-                }
-                Tool::Ramp(_) => {
-                    if let Some(level) = self.plan_level() {
-                        height_options(ui, &self.session.model, level, &mut self.ramp_top, &mut self.ramp_height, "ramp-top");
-                    }
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Width:"));
-                    ui.add(TextEdit::singleline(&mut self.ramp_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.ramp_slope).desired_width(48.0).hint_text("%")).labelled_by(l.id);
-                    ui.checkbox(&mut self.railings, t("Railings"));
-                }
-                Tool::Roof => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    let l = ui.label(t("Overhang:"));
-                    let hint = self.session.model.units.name();
-                    ui.add(TextEdit::singleline(&mut self.roof_overhang).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    ui.checkbox(&mut self.roof_gable, t("Gable"));
-                }
-                Tool::ExtrusionRoof(_) => {
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    ui.checkbox(&mut self.roof_shed, t("Shed"));
-                }
-                Tool::Dormer => {
-                    let hint = self.session.model.units.name();
-                    let l = ui.label(t("Width:"));
-                    ui.add(TextEdit::singleline(&mut self.dormer_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Height:"));
-                    ui.add(TextEdit::singleline(&mut self.dormer_height).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
-                    let l = ui.label(t("Slope:"));
-                    ui.add(TextEdit::singleline(&mut self.roof_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
-                    ui.checkbox(&mut self.dormer_window, t("Window"));
-                }
-                Tool::Level => self.level_options(ui),
-                Tool::Move(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                }
-                Tool::Copy(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                    ui.checkbox(&mut self.multiple, t("Multiple"));
-                }
-                Tool::Rotate { .. } => self.rotate_options(ui),
-                Tool::RotateNorth { .. } => self.rotate_north_options(ui),
-                Tool::SpecifyPoint => {
-                    if ui.button(t("Back to Coordinates")).clicked() {
-                        self.stop_specify_pick();
-                    }
-                }
-                Tool::ExportRegion(_) => {
-                    if ui.button(t("Back to Export")).clicked() {
-                        self.set_tool(Tool::Modify);
-                    }
-                }
-                Tool::Mirror { .. } => {
-                    ui.checkbox(&mut self.mirror_copy, t("Copy"));
-                }
-                Tool::Tag => {
-                    ui.checkbox(&mut self.tag_leader, t("Leader"));
-                    let l = ui.label(t("Label:"));
-                    ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
-                        .labelled_by(l.id);
-                }
-                Tool::DetailLine(_) => self.line_style_options(ui),
-                // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
-                Tool::Dimension(mode, _) => {
-                    ui.label(t("Place:"));
-                    for (m, label) in [
-                        (DimMode::Auto, msg!("Auto")),
-                        (DimMode::Aligned, msg!("Aligned")),
-                        (DimMode::Horizontal, msg!("Horizontal")),
-                        (DimMode::Vertical, msg!("Vertical")),
-                    ] {
-                        if ui.selectable_label(mode == m, t(label)).clicked()
-                            && let Tool::Dimension(now, _) = &mut self.tool
-                        {
-                            *now = m;
-                        }
-                    }
-                }
-                Tool::Text => {
-                    let l = ui.label(t("Text:"));
-                    ui.add(TextEdit::singleline(&mut self.note_text).desired_width(240.0).hint_text(t("what the note says")))
-                        .labelled_by(l.id);
-                    if ui.checkbox(&mut self.note_leader, t("Leader")).changed() {
-                        self.note_arrow = None;
-                    }
-                }
-                Tool::Attach => {
-                    ui.label(t("Attach Wall:"));
-                    if ui.selectable_label(!self.attach_base, t("Top")).clicked() {
-                        self.attach_base = false;
-                    }
-                    if ui.selectable_label(self.attach_base, t("Base")).clicked() {
-                        self.attach_base = true;
-                    }
-                }
->>>>>>> bim-par-upstream-moved-s1b
                 Tool::Offset => self.offset_options(ui),
-                Tool::Component => self.component_options(ui),
                 _ => {}
             }
             return;
@@ -7708,9 +6811,66 @@ impl BimApp {
                 self.elevation_base(ui);
             }
             Tool::Stair(_) => {
+                use bimcraft_core::model::StairLine;
+                if let Some(level) = self.plan_level() {
+                    height_options(ui, &self.session.model, level, &mut self.stair_top, &mut self.stair_height, "stair-top");
+                    // Up past the level above, it can stand on each level on the way.
+                    let m = &self.session.model;
+                    let top = self.stair_top.unwrap_or(None).map(|t| m.elevation(t));
+                    let above = m.level_above(level).map(|g| m.elevation(g));
+                    if let (Some(top), Some(above)) = (top, above)
+                        && top > above + 1.0
+                    {
+                        ui.checkbox(&mut self.stair_multistorey, t("Multistorey")).on_hover_text(t(
+                            "Repeat the stair on every level on the way up, each storey with as many risers as its height needs",
+                        ));
+                    }
+                }
+                let lines = [(StairLine::Left, "Run: Left"), (StairLine::Centre, "Run: Center"), (StairLine::Right, "Run: Right")];
+                let l = ui.label(t("Location Line:"));
+                let now = lines.iter().find(|(k, _)| *k == self.stair_line).map_or("", |(_, s)| s);
+                crate::icons::combo("stair-location-line")
+                    .selected_text(t(now))
+                    .show_ui(ui, |ui| {
+                        for (k, s) in lines {
+                            ui.selectable_value(&mut self.stair_line, k, t(s));
+                        }
+                    })
+                    .response
+                    .labelled_by(l.id)
+                    .on_hover_text(t("The line of the stair your clicks follow. It stays put when you change the width."));
+                let l = ui.label(t("Offset:"));
+                let hint = self.session.model.units.name();
+                ui.add(TextEdit::singleline(&mut self.stair_offset).desired_width(56.0).hint_text(hint)).labelled_by(l.id);
                 let l = ui.label(t("Width:"));
                 let hint = self.session.model.units.name();
-                ui.add(TextEdit::singleline(&mut self.stair_width).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+                ui.add(TextEdit::singleline(&mut self.stair_width).desired_width(64.0).hint_text(hint))
+                    .labelled_by(l.id)
+                    .on_hover_text(t("How wide the stair is. Change it between clicks to give the next flight or landing its own width."));
+                // The riser and the tread: as typed, to match a drawing exactly; empty, as the rules say.
+                let m = &self.session.model;
+                let kind = self.types.get("stair").cloned().or_else(|| m.default_type("stair").map(String::from)).unwrap_or_default();
+                let rules = bimcraft_core::codes::limits_of(m, &kind).rules;
+                let l = ui.label(t("Riser:"));
+                ui.add(TextEdit::singleline(&mut self.stair_riser).desired_width(56.0).hint_text(m.units.length(rules.riser)))
+                    .labelled_by(l.id)
+                    .on_hover_text(t("The most a riser may be: the stair takes as many risers as it needs to stay under it. Leave it empty to follow the rules."));
+                let l = ui.label(t("Tread:"));
+                ui.add(TextEdit::singleline(&mut self.stair_tread).desired_width(56.0).hint_text(m.units.length(rules.going)))
+                    .labelled_by(l.id)
+                    .on_hover_text(t("How deep each tread is. Leave it empty to follow the rules."));
+                let l = ui.label(t("Winders:"));
+                let tip = t("How many winder treads turn a corner where two flights meet without a landing. 0 puts a landing there.");
+                ui.add(egui::DragValue::new(&mut self.stair_winders).range(0..=30)).labelled_by(l.id).on_hover_text(tip);
+                if self.stair_winders > 0 && !self.session.model.stair_rules().winders {
+                    let code = t(&self.session.model.building_code().name).to_string();
+                    ui.label(RichText::new(tf("Against {}", &[&code])).color(codes::OUTSIDE)).on_hover_text(t(
+                        "This building code does not allow winders. The stair is still built, and marked outside the rules.",
+                    ));
+                }
+                if self.stair_shape == StairShape::Spiral {
+                    ui.checkbox(&mut self.stair_clockwise, t("Clockwise"));
+                }
                 ui.checkbox(&mut self.railings, t("Railings"));
             }
             Tool::Ramp(_) => {
@@ -7762,6 +6922,17 @@ impl BimApp {
                 ui.checkbox(&mut self.multiple, t("Multiple"));
             }
             Tool::Rotate { .. } => self.rotate_options(ui),
+            Tool::RotateNorth { .. } => self.rotate_north_options(ui),
+            Tool::SpecifyPoint => {
+                if ui.button(t("Back to Coordinates")).clicked() {
+                    self.stop_specify_pick();
+                }
+            }
+            Tool::ExportRegion(_) => {
+                if ui.button(t("Back to Export")).clicked() {
+                    self.set_tool(Tool::Modify);
+                }
+            }
             Tool::Array { .. } => self.array_options(ui),
             Tool::Mirror { .. } => {
                 ui.checkbox(&mut self.mirror_copy, t("Copy"));
@@ -7792,6 +6963,9 @@ impl BimApp {
             Tool::Text => {
                 let l = ui.label(t("Text:"));
                 ui.add(TextEdit::singleline(&mut self.note_text).desired_width(240.0).hint_text(t("what the note says"))).labelled_by(l.id);
+                if ui.checkbox(&mut self.note_leader, t("Leader")).changed() {
+                    self.note_arrow = None;
+                }
             }
             Tool::Attach => {
                 ui.label(t("Attach Wall:"));
@@ -7803,6 +6977,7 @@ impl BimApp {
                 }
             }
             Tool::Offset => self.offset_options(ui),
+            Tool::Component => self.component_options(ui),
             _ => {}
         }
     }
@@ -8056,20 +7231,14 @@ impl BimApp {
                     "Click a point, a corner or an edge to select it (Shift adds), then type its height or drag its arrows; Delete removes it."
                 );
             }
-<<<<<<< HEAD
-            (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_)) => {}
-            // The curtain tools work on the wall as an elevation, a section and the 3D view show it.
-            (Sheet::View3D | Sheet::Section(_), Tool::CurtainGrid | Tool::Mullion | Tool::GridSegments(_)) => {}
-||||||| 445c3dcfb
-            (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_)) => {}
-=======
             (Sheet::View3D, Tool::Measure(_)) => {
                 return msg!(
                     "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
                 );
             }
             (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
->>>>>>> bim-par-upstream-moved-s1b
+            // The curtain tools work on the wall as an elevation, a section and the 3D view show it.
+            (Sheet::View3D | Sheet::Section(_), Tool::CurtainGrid | Tool::Mullion | Tool::GridSegments(_)) => {}
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
                 return msg!("This tool works in plan views: open one from the Project Browser.");
             }
@@ -8117,7 +7286,6 @@ impl BimApp {
             Tool::Rotate { place: true, .. } => msg!("Click the centre of rotation."),
             Tool::Rotate { start: None, .. } => msg!("Click the start of the angle, or type an angle and press Enter."),
             Tool::Rotate { start: Some(_), .. } => msg!("Click the end of the angle. Esc cancels."),
-<<<<<<< HEAD
             Tool::Array { place: true, .. } if self.array.radial => msg!("Click the centre of rotation."),
             Tool::Array { start: None, .. } if self.array.radial => {
                 msg!("Click the start of the angle, or type an angle in the Options Bar.")
@@ -8127,8 +7295,6 @@ impl BimApp {
             Tool::Array { start: Some(_), .. } => {
                 msg!("Click the second point: how far the second member, or the last, goes. Esc cancels.")
             }
-||||||| 445c3dcfb
-=======
             Tool::RotateNorth { place: true, .. } => msg!("Click the centre the model turns about."),
             Tool::Acquire => msg!("Click a linked model or a CAD drawing: this project takes its shared coordinates. Esc cancels."),
             Tool::SpotCoordinate(None) => msg!("Click the point the spot coordinate reads; it snaps."),
@@ -8146,7 +7312,6 @@ impl BimApp {
             Tool::RotateNorth { start: Some(_), .. } => {
                 msg!("Click the end of the angle: the model turns, and true north with it, so nothing moves in the world. Esc cancels.")
             }
->>>>>>> bim-par-upstream-moved-s1b
             Tool::Mirror { draw: false, .. } => msg!("Pick a wall or grid to mirror across."),
             Tool::Mirror { draw: true, start: None } => msg!("Click the start of the mirror axis."),
             Tool::Mirror { draw: true, start: Some(_) } => msg!("Click the end of the mirror axis."),
@@ -8206,16 +7371,7 @@ impl BimApp {
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
             Tool::Run(..) | Tool::Stand(_) => structure::hint(&self.tool).unwrap_or_default(),
             Tool::Component | Tool::Fixture(_) => msg!("Click where the component goes; Space turns it a quarter turn."),
-<<<<<<< HEAD
             Tool::Site(_) => msg!("Click where it goes; Space turns it a quarter turn."),
-            Tool::Stair(pts) if pts.is_empty() => msg!("Click where the stair starts: the middle of its first riser."),
-            Tool::Stair(pts) if pts.len() == 1 => {
-                msg!("Click where its run ends: past its last riser, one run to the level above; short of it, a landing. Esc cancels.")
-||||||| 445c3dcfb
-            Tool::Stair(pts) if pts.is_empty() => msg!("Click where the stair starts: the middle of its first riser."),
-            Tool::Stair(pts) if pts.len() == 1 => {
-                msg!("Click where its run ends: past its last riser, one run to the level above; short of it, a landing. Esc cancels.")
-=======
             Tool::Stair(pts) if self.stair_shape == StairShape::Risers && pts.len() % 2 == 0 => {
                 msg!("Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels.")
             }
@@ -8238,7 +7394,6 @@ impl BimApp {
                 msg!(
                     "Click where this flight ends: past the top, the stair is done. Landing, in the ribbon, draws a landing next; a double click or Enter finishes the stair as drawn, its top under its top level by what is not drawn."
                 )
->>>>>>> bim-par-upstream-moved-s1b
             }
             Tool::Ramp(pts) if pts.is_empty() => msg!("Click where the ramp starts: the middle of its foot."),
             Tool::Ramp(pts) if pts.len() == 1 => {
@@ -8330,16 +7485,10 @@ impl BimApp {
                 if let Some(note) = self.snap_note() {
                     ui.label(RichText::new(note).color(pal().accent_ink));
                 }
-<<<<<<< HEAD
-                // A hosted window's page says whether its project is saved.
-                if self.dirty() && !self.hosted {
-||||||| 445c3dcfb
-                if self.dirty() {
-=======
-                // The active document's: an open family's draft, else the project.
-                let unsaved = self.active_family().map_or_else(|| self.dirty(), |ed| ed.unsaved());
+                // The active document's: an open family's draft, else the project. A hosted window's page says whether its
+                // project is saved.
+                let unsaved = self.active_family().map_or_else(|| self.dirty() && !self.hosted, |ed| ed.unsaved());
                 if unsaved {
->>>>>>> bim-par-upstream-moved-s1b
                     ui.label(RichText::new(t("Unsaved changes")).color(pal().muted));
                 }
                 self.option_selector(ui);
@@ -8424,6 +7573,7 @@ impl BimApp {
             Sheet::Section(_) => Icon::Section,
             Sheet::Paper(_) => Icon::Sheet,
             Sheet::Schedule(_) | Sheet::Table(_) => Icon::Schedule,
+            Sheet::Family(..) => Icon::FamilyEditor,
         }
     }
 
@@ -8439,7 +7589,9 @@ impl BimApp {
         const TAB: f32 = 28.0;
         const MORE: f32 = 28.0;
         self.tab_rects.clear();
-<<<<<<< HEAD
+        // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
+        // is loaded into it.
+        let alone = self.family_from_home && !self.families.is_empty() && !self.dirty();
         let many = self.views.len() > 1;
         let front = self.front;
         let font = FontId::proportional(12.5);
@@ -8447,24 +7599,10 @@ impl BimApp {
             .views
             .clone()
             .into_iter()
+            .filter(|s| !alone || matches!(s, Sheet::Family(..)))
             .map(|sheet| {
-||||||| 445c3dcfb
-        let mut closed = None;
-        let bar = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for sheet in self.views.clone() {
-=======
-        let mut closed = None;
-        // A family opened from the start page with no project behind it: the blank project's tabs aren't shown, until something
-        // is loaded into it.
-        let alone = self.family_from_home && !self.families.is_empty() && !self.dirty();
-        let bar = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for sheet in self.views.clone().into_iter().filter(|s| !alone || matches!(s, Sheet::Family(..))) {
->>>>>>> bim-par-upstream-moved-s1b
                 // A ceiling plan's tab says so: its level's plan has the level's name too.
                 let name = if matches!(sheet, Sheet::Ceiling(_)) { self.view_title(sheet) } else { self.view_name(sheet) };
-<<<<<<< HEAD
                 let mut job = LayoutJob::simple_singleline(name.clone(), font.clone(), Color32::PLACEHOLDER);
                 job.wrap = TextWrapping { max_width: 170.0, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
                 let galley = ui.painter().layout_job(job);
@@ -8502,8 +7640,19 @@ impl BimApp {
                     let active_at = tabs.iter().position(|t| t.0 == front);
                     for (i, (sheet, name, icon, galley, width)) in tabs.iter().enumerate() {
                         let (sheet, active) = (*sheet, *sheet == front);
-                        let (rect, r) = ui.allocate_exact_size(vec2(*width, TAB), Sense::click_and_drag());
+                        // A family document's tabs: the family's icon, the document named over it; they neither float nor
+                        // tile, and the last of a document closes it.
+                        let doc = match sheet {
+                            Sheet::Family(id, _) => Some(id),
+                            _ => None,
+                        };
+                        let sense = if doc.is_some() { Sense::click() } else { Sense::click_and_drag() };
+                        let (rect, r) = ui.allocate_exact_size(vec2(*width, TAB), sense);
                         r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, name));
+                        let r = match doc.and_then(|id| self.family_of(id)) {
+                            Some(ed) => r.on_hover_text(tf("Family document: {}", &[ed.title()])),
+                            None => r,
+                        };
                         self.tab_rects.push((sheet, rect));
                         if active && newly {
                             r.scroll_to_me(None);
@@ -8534,7 +7683,8 @@ impl BimApp {
                         // The × is part of the tab, at its right end: drawn on the open tab and the one under the pointer.
                         if many {
                             let x = Rect::from_center_size(pos2(rect.right() - 14.0, rect.center().y), vec2(16.0, 16.0));
-                            let label = tf("Close {}", &[name]);
+                            let last = doc.is_some_and(|id| self.doc_tabs(id).len() == 1);
+                            let label = if last { t(msg!("Close Family")).to_string() } else { tf("Close {}", &[name]) };
                             let c = ui.interact(x, ui.id().with(("close view", sheet)), Sense::click());
                             c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
                             if active || under || c.has_focus() {
@@ -8559,7 +7709,7 @@ impl BimApp {
                             self.dragging = Some(dock::Drag::View(sheet));
                         }
                         r.context_menu(|ui| {
-                            if ui.add_enabled(many, egui::Button::new(t("Float"))).clicked() {
+                            if ui.add_enabled(many && doc.is_none(), egui::Button::new(t("Float"))).clicked() {
                                 let at = self.view_rect.left_top() + vec2(60.0, 60.0);
                                 self.float_view(sheet, at);
                             }
@@ -8567,100 +7717,6 @@ impl BimApp {
                                 self.close_view(sheet);
                             }
                         });
-||||||| 445c3dcfb
-                let many = self.views.len() > 1;
-                let r = tab_button_with(ui, &name, sheet == self.front, false, Sense::click_and_drag(), if many { 18.0 } else { 0.0 });
-                self.tab_rects.push((sheet, r.rect));
-                // The × is part of the tab, at its right end.
-                if many {
-                    let x = Rect::from_center_size(pos2(r.rect.right() - 16.0, r.rect.center().y), vec2(16.0, 16.0));
-                    let label = tf("Close {}", &[&name]);
-                    let c = ui.interact(x, ui.id().with(("close view", sheet)), Sense::click());
-                    c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
-                    if c.hovered() {
-                        ui.painter().rect_filled(x, 3.0, pal().hover_fill);
-                    }
-                    let ink = if c.hovered() || sheet == self.front { pal().text } else { pal().muted };
-                    let d = 3.5;
-                    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
-                        ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
-                    }
-                    if c.clicked() {
-                        closed = Some(sheet);
-                    }
-                }
-                if r.clicked() {
-                    self.open_sheet(sheet);
-                }
-                if r.drag_started() {
-                    self.dragging = Some(dock::Drag::View(sheet));
-                }
-                r.context_menu(|ui| {
-                    if ui.add_enabled(many, egui::Button::new(t("Float"))).clicked() {
-                        let at = self.view_rect.left_top() + vec2(60.0, 60.0);
-                        self.float_view(sheet, at);
-                    }
-                    if ui.add_enabled(many, egui::Button::new(t("Close"))).clicked() {
-                        self.close_view(sheet);
-=======
-                // A family document's tabs: the family's icon, the document named over it; they neither float nor tile, and the
-                // last of a document closes it.
-                let family = match sheet {
-                    Sheet::Family(id, _) => Some(self.family_of(id).map(|ed| ed.title().to_string()).unwrap_or_default()),
-                    _ => None,
-                };
-                let many = self.views.len() > 1;
-                let sense = if family.is_some() { Sense::click() } else { Sense::click_and_drag() };
-                let lead = if family.is_some() { 18.0 } else { 0.0 };
-                let r = tab_button_with(ui, &name, sheet == self.front, false, sense, (lead, if many { 18.0 } else { 0.0 }));
-                let r = match &family {
-                    Some(doc) => {
-                        let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
-                        icons::paint(
-                            ui.painter(),
-                            Icon::FamilyEditor,
-                            icon,
-                            if sheet == self.front { pal().accent_ink } else { pal().icon },
-                        );
-                        r.on_hover_text(tf("Family document: {}", &[doc]))
-                    }
-                    None => r,
-                };
-                self.tab_rects.push((sheet, r.rect));
-                // The × is part of the tab, at its right end.
-                if many {
-                    let x = Rect::from_center_size(pos2(r.rect.right() - 16.0, r.rect.center().y), vec2(16.0, 16.0));
-                    // A family document's last tab closes the document: Close Family, as its × said before it had tabs.
-                    let last = matches!(sheet, Sheet::Family(id, _) if self.doc_tabs(id).len() == 1);
-                    let label = if last { t(msg!("Close Family")).to_string() } else { tf("Close {}", &[&name]) };
-                    let c = ui.interact(x, ui.id().with(("close view", sheet)), Sense::click());
-                    c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
-                    if c.hovered() {
-                        ui.painter().rect_filled(x, 3.0, pal().hover_fill);
-                    }
-                    let ink = if c.hovered() || sheet == self.front { pal().text } else { pal().muted };
-                    let d = 3.5;
-                    for (a, b) in [(vec2(-d, -d), vec2(d, d)), (vec2(-d, d), vec2(d, -d))] {
-                        ui.painter().line_segment([x.center() + a, x.center() + b], Stroke::new(1.2, ink));
-                    }
-                    if c.clicked() {
-                        closed = Some(sheet);
-                    }
-                }
-                if r.clicked() {
-                    self.open_sheet(sheet);
-                }
-                if r.drag_started() {
-                    self.dragging = Some(dock::Drag::View(sheet));
-                }
-                r.context_menu(|ui| {
-                    if ui.add_enabled(many && family.is_none(), egui::Button::new(t("Float"))).clicked() {
-                        let at = self.view_rect.left_top() + vec2(60.0, 60.0);
-                        self.float_view(sheet, at);
-                    }
-                    if ui.add_enabled(many, egui::Button::new(t("Close"))).clicked() {
-                        self.close_view(sheet);
->>>>>>> bim-par-upstream-moved-s1b
                     }
                 });
             });
@@ -8882,7 +7938,6 @@ impl BimApp {
             self.import_cad_dialog(ctx, link);
         }
         self.import_cad_window(ctx);
-<<<<<<< HEAD
         match self.image_dialog.take() {
             Some(true) => self.import_pdf_dialog(ctx),
             Some(false) => self.import_image_dialog(ctx),
@@ -8890,10 +7945,7 @@ impl BimApp {
         }
         self.import_pdf_window(ctx);
         self.manage_images_window(ctx);
-||||||| 445c3dcfb
-=======
         self.link_window(ctx);
->>>>>>> bim-par-upstream-moved-s1b
         self.select_by_id_window(ctx);
         self.run_script_window(ctx);
         self.work_plane_window(ctx);
@@ -9055,4 +8107,86 @@ pub(crate) fn join_near(m: &Model, id: Id, at: P2) -> Option<(Id, Id, P2)> {
         .filter(|(_, node)| node.dist(at) <= reach)
         .min_by(|x, y| x.1.dist(at).total_cmp(&y.1.dist(at)))
         .map(|(other, node)| (other, id, node))
+}
+
+#[cfg(test)]
+mod view_tabs_tests {
+    use bimcraft_core::engine::Session;
+    use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    use crate::{BimApp, Sheet};
+
+    /// A box family the project has.
+    const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [500, 0], [500, 300], [0, 300]], "to": 400}]}"#;
+
+    fn window(app: BimApp) -> Harness<'static, BimApp> {
+        let mut h = Harness::builder()
+            .with_size([1600.0, 1000.0])
+            .with_max_steps(32)
+            .with_step_dt(0.25)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        h.run();
+        h
+    }
+
+    fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+        h.hover_at(pos);
+        h.run();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+        h.run();
+    }
+
+    fn press(h: &mut Harness<BimApp>, label: &str) {
+        h.get_by_label(label).click();
+        h.run();
+    }
+
+    /// Where the strip has `sheet`'s tab: its middle, and its ×.
+    fn tab(h: &Harness<BimApp>, sheet: Sheet) -> (Pos2, Pos2) {
+        let r = h.state().tab_rects.iter().find(|(s, _)| *s == sheet).map(|(_, r)| *r).expect("its tab");
+        (r.center(), r.right_center() - vec2(14.0, 0.0))
+    }
+
+    #[test]
+    fn a_familys_document_is_a_tab_and_closes_back_to_the_view() {
+        let mut s = Session::new();
+        s.script(FAMILY).unwrap();
+        let mut h = window(BimApp::new(s));
+        let (view, tabs) = (h.state().sheet, h.state().tab_rects.len());
+
+        h.state_mut().edit_family("Box");
+        h.run();
+        let family = h.state().sheet;
+        assert!(matches!(family, Sheet::Family(..)), "the family's document is in front");
+        assert_eq!(h.state().tab_rects.len(), tabs + 1, "one more tab, in the same strip");
+
+        // Each tab's click brings it forward, and the × of the family's closes it.
+        let at = tab(&h, view).0;
+        click_at(&mut h, at);
+        assert_eq!(h.state().sheet, view, "the project's view");
+        let at = tab(&h, family).0;
+        click_at(&mut h, at);
+        assert_eq!(h.state().sheet, family, "the family's again");
+        let at = tab(&h, family).1;
+        click_at(&mut h, at);
+        assert_eq!((h.state().sheet, h.state().front), (view, view), "the view before is active");
+        assert_eq!(h.state().tab_rects.len(), tabs);
+        assert!(h.state().families.is_empty(), "the document closed with its last tab");
+    }
+
+    #[test]
+    fn a_hosted_window_starts_a_new_family_from_file() {
+        let mut h = window(BimApp::hosted_on(Session::new()));
+        press(&mut h, "File");
+        press(&mut h, "New Family…");
+        assert!(h.state().new_family_dialog.is_some(), "it asks for the category");
+        press(&mut h, "OK");
+        let family = h.state().sheet;
+        assert!(matches!(family, Sheet::Family(..)), "the family's document is in front");
+        assert!(h.state().tab_rects.iter().any(|(s, _)| *s == family), "in a tab");
+    }
 }

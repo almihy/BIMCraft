@@ -661,13 +661,19 @@ impl FamilyEditor {
         self.views.dim.filter(|g| self.dimensions.iter().any(|d| d.guid == *g))
     }
 
-    /// The draft's family with `change` made to its dimensions, if its constraints still solve for the type previewed: else
-    /// why not, nothing changed.
+    /// The draft's family with `change` made to its dimensions, if its constraints still solve for the type previewed, or fail
+    /// in the dimensions they failed in before: else why not, nothing changed.
     fn try_dimensions(&mut self, change: impl FnOnce(&mut Vec<FamilyDimension>)) -> Result<(), Unsat> {
-        let mut f = self.family().map_err(Unsat::from)?;
+        let was = self.family().map_err(Unsat::from)?;
+        let mut f = was.clone();
         change(&mut f.dimensions);
         let values = self.values();
-        f.solve(&values)?;
+        let name = self.types.get(self.picked).map(|(n, _)| n.as_str()).unwrap_or_default();
+        if let Err(e) = f.solve(&values)
+            && !unheld_before(&was, &f, name, &self.preview_params, &e)
+        {
+            return Err(e);
+        }
         self.dimensions = f.dimensions;
         Ok(())
     }
@@ -718,24 +724,49 @@ impl FamilyEditor {
 
     /// The draft's dimensions measuring to plane or form `g` lose it, as deleting it does in Revit.
     pub(crate) fn forget_reference(&mut self, g: Guid) {
-        let mut f = Family { dimensions: std::mem::take(&mut self.dimensions), ..Family::default() };
+        // The planes with them: which way a dimension's next reference is from the one before is read off them.
+        let mut f = Family { dimensions: std::mem::take(&mut self.dimensions), planes: self.planes.clone(), ..Family::default() };
         f.forget_reference(g);
         self.dimensions = f.dimensions;
     }
 
     /// Edits a drag or Align worked out, made to the draft: planes moved along their normals, extrusion ends given numbers, a
     /// label's parameter given its new value in the type previewed (an instance parameter's, its default).
-    pub(crate) fn apply_edits(&mut self, edits: Vec<Edit>) {
+    pub(crate) fn apply_edits(&mut self, mut edits: Vec<Edit>) {
+        // The parameters first: where a plane is told to stand is read with the values it will have. Then the planes in the order
+        // they are placed in, as a place may read a plane before it; the rest as they came.
+        edits.sort_by_key(|e| match e {
+            Edit::Parameter(..) => (0, 0),
+            Edit::Plane(g, _) => (1, self.planes.iter().position(|p| p.guid == *g).unwrap_or_default()),
+            _ => (2, 0),
+        });
+        let mut values = None;
         for e in edits {
             match e {
                 Edit::Plane(g, at) => {
-                    if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
-                        let z = p.frame().z;
-                        let d = at - (p.start[0] * z[0] + p.start[1] * z[1] + p.start[2] * z[2]);
-                        for (k, n) in z.iter().enumerate() {
-                            p.start[k] += n * d;
-                            p.end[k] += n * d;
+                    let Some(i) = self.planes.iter().position(|p| p.guid == g) else { continue };
+                    // A place that reads another plane's (`ref(Name)`) is read once more, that plane moved by now.
+                    if let Some(place) = &self.planes[i].place
+                        && (values.is_none() || matches!(place, Expr::Formula(s) if s.contains("ref(")))
+                    {
+                        values = Some(self.values());
+                    }
+                    let p = &mut self.planes[i];
+                    let z = p.frame().z;
+                    let way: f64 = z.iter().sum();
+                    let by = at - (p.start[0] * z[0] + p.start[1] * z[1] + p.start[2] * z[2]);
+                    // Its place changes by what it is off by, which is nothing where the parameters alone moved it; by as much as
+                    // the plane does where it can't be worked out.
+                    if let Some(place) = &mut p.place {
+                        let stands = values.as_ref().and_then(|v| crate::adaptive_editor::worth(place, v));
+                        let off = stands.map_or(by * way, |x| at * way - x);
+                        if off.abs() > 1e-6 {
+                            plus(place, off);
                         }
+                    }
+                    for (k, n) in z.iter().enumerate() {
+                        p.start[k] += n * by;
+                        p.end[k] += n * by;
                     }
                 }
                 Edit::End(i, end, v) => {
@@ -776,6 +807,8 @@ impl FamilyEditor {
                 Edit::PlaneTurn(g, [start, end, up]) => {
                     if let Some(p) = self.planes.iter_mut().find(|p| p.guid == g) {
                         (p.start, p.end, p.up) = (start, end, up);
+                        // Turned, it is square to no axis a place could be told along.
+                        p.place = None;
                     }
                 }
                 Edit::FormShift(i, by) => self.shift_sketch(i, by),
@@ -797,13 +830,6 @@ impl FamilyEditor {
         use bimcraft_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
-        let plus = |e: &mut Expr, d: f64| {
-            *e = match &*e {
-                Expr::Number(v) => Expr::Number(v + d),
-                Expr::Formula(s) if d < 0.0 => Expr::Formula(format!("({s}) - {}", number_text(-d))),
-                Expr::Formula(s) => Expr::Formula(format!("({s}) + {}", number_text(d))),
-            }
-        };
         let at = |p: &mut [Expr; 2]| {
             plus(&mut p[0], by[0]);
             plus(&mut p[1], by[1]);
@@ -815,38 +841,68 @@ impl FamilyEditor {
                     at(end);
                 }
                 FormCurve::Circle { centre, .. } => at(centre),
+                FormCurve::Arc { start, end, centre, through, .. } => {
+                    [Some(start), Some(end), centre.as_mut(), through.as_mut()].into_iter().flatten().for_each(at);
+                }
             }
         }
         let tag = ft.tag;
         self.forms[i] = FormText::again(&f, tag);
     }
 
-    /// Line `k` of form `i`'s sketch, an arc, turning `t` degrees, a number.
+    /// Line `k` of form `i`'s sketch (a blend's top after its base), an arc, turning `t` degrees, a number: one about a centre or
+    /// through a point is told by its ends and its turn from then on.
     fn turn_sketch_arc(&mut self, i: usize, k: usize, t: f64) {
         use bimcraft_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
-        let Some(FormCurve::Line { turn, .. }) = f.sketch.get_mut(k).map(|l| &mut l.curve) else { return };
-        *turn = Some(Expr::Number(t));
+        let Some(line) = f.plane_line_mut(k) else { return };
+        line.curve = match &line.curve {
+            FormCurve::Line { start, end, .. } | FormCurve::Arc { start, end, .. } => {
+                FormCurve::Line { start: start.clone(), end: end.clone(), turn: Some(Expr::Number(t)) }
+            }
+            FormCurve::Circle { .. } => return,
+        };
         let tag = ft.tag;
         self.forms[i] = FormText::again(&f, tag);
     }
 
-    /// Point `spot` of line `k` of form `i`'s sketch put at `p` (its host's axes), a number.
+    /// Point `spot` of line `k` of form `i`'s sketch (a blend's top after its base) put at `p` (its host's axes), a number. An arc
+    /// back to its own start is a circle: its centre takes its ends, and the point it goes through, with it.
     fn move_sketch_point(&mut self, i: usize, k: usize, spot: Spot, p: [f64; 2]) {
         use bimcraft_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
-        let Some(line) = f.sketch.get_mut(k) else { return };
+        let Some(line) = f.plane_line_mut(k) else { return };
+        if let (FormCurve::Arc { start, end, centre: Some(centre), through, .. }, Spot::Centre) = (&mut line.curve, spot)
+            && self.one_point(start, end)
+        {
+            for q in [Some(start), Some(end), through.as_mut()].into_iter().flatten() {
+                for (n, x) in q.iter_mut().enumerate() {
+                    *x = as_far_from(x, &centre[n], p[n]);
+                }
+            }
+        }
         let at = [Expr::Number(p[0]), Expr::Number(p[1])];
         match (&mut line.curve, spot) {
-            (FormCurve::Line { start, .. }, Spot::Start) => *start = at,
-            (FormCurve::Line { end, .. }, Spot::End) => *end = at,
+            (FormCurve::Line { start, .. } | FormCurve::Arc { start, .. }, Spot::Start) => *start = at,
+            (FormCurve::Line { end, .. } | FormCurve::Arc { end, .. }, Spot::End) => *end = at,
             (FormCurve::Circle { centre, .. }, Spot::Centre) => *centre = at,
+            (FormCurve::Arc { centre: Some(centre), .. }, Spot::Centre) => *centre = at,
             _ => return,
         }
         let tag = ft.tag;
         self.forms[i] = FormText::again(&f, tag);
+    }
+
+    /// Whether sketch points `a` and `b` are one, in the type previewed.
+    fn one_point(&self, a: &[Expr; 2], b: &[Expr; 2]) -> bool {
+        if a == b {
+            return true;
+        }
+        let values = self.values();
+        let at = |e: &Expr| crate::adaptive_editor::worth(e, &values);
+        a.iter().zip(b).all(|(a, b)| matches!((at(a), at(b)), (Some(a), Some(b)) if (a - b).abs() < 1e-6))
     }
 
     /// Plane `g` dragged to `to` along its normal, through its constraints: done, or "Constraints are not satisfied".
@@ -902,22 +958,29 @@ impl FamilyEditor {
     pub(super) fn lock_alignment(&mut self) {
         let Some((reference, target, at, which)) = self.views.align_lock.take() else { return };
         let Some(st) = self.views.staged_for(which) else { return };
+        let was = self.family();
+        let refs = vec![reference, target];
+        let sense = was.as_ref().ok().and_then(|f| f.sense_between(&refs));
         let lock = FamilyDimension {
             id: 0,
             guid: Guid::new(),
             view: DimView::of(which),
-            refs: vec![reference, target],
+            refs,
             at: st.from_view(which, at),
             label: None,
             locked: vec![Lock { segment: 0, length: 0.0 }],
             equal: false,
             alignment: true,
             kind: DimKind::Aligned,
+            sense,
         };
         let before = self.dimensions.clone();
         if let Err(e) = self.try_dimensions(|dims| dims.push(lock)) {
             self.views.status = Some(said(e));
-        } else if let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        } else if let Err(e) = was.and_then(|was| match new_faults(&was, &self.family()?) {
+            new if new.is_empty() => Ok(()),
+            new => Err(new.join("\n")),
+        }) {
             // A lock the family can't keep (references that aren't parallel as drawn) isn't left behind.
             self.dimensions = before;
             self.views.status = Some(e);
@@ -939,12 +1002,15 @@ impl FamilyEditor {
     }
 
     /// Why Family Types' Apply or OK can't take the draft's values: a type its constraints can't be solved for. Asked as
-    /// "Constraints are not satisfied"; true when it was.
+    /// "Constraints are not satisfied"; true when it was. A type that could not be when the dialog opened stops nothing.
     pub(super) fn constraints_refusal(&mut self, ok: bool) -> bool {
         let Ok(f) = self.family() else { return false };
         for (name, _) in &self.types {
             let Ok(values) = f.values(name, &self.preview_params) else { continue };
             if let Err(e) = f.solve(&values) {
+                if self.as_dialog_opened().is_some_and(|was| unheld_before(&was, &f, name, &self.preview_params, &e)) {
+                    continue;
+                }
                 let e = Unsat { message: format!("{name}: {}", e.message), ..e };
                 self.unsatisfied(e, Retry::Types { ok });
                 return true;
@@ -1090,7 +1156,7 @@ impl FamilyEditor {
         let mut picked: Option<Option<String>> = None;
         let mut create = false;
         ui.add_enabled_ui(one, |ui| {
-            let list = ComboBox::from_id_salt("family-dimension-label").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+            let list = crate::icons::combo("family-dimension-label").selected_text(shown).width(200.0).show_ui(ui, |ui| {
                 if ui.selectable_label(d.label.is_none(), t(NONE)).clicked() {
                     picked = Some(None);
                 }
@@ -1112,6 +1178,47 @@ impl FamilyEditor {
             Some(label) if label != d.label => self.set_label(g, label).err(),
             _ => None,
         }
+    }
+}
+
+/// `e` with `d` added to it, a formula kept.
+fn plus(e: &mut Expr, d: f64) {
+    *e = match &*e {
+        Expr::Number(v) => Expr::Number(v + d),
+        Expr::Formula(s) if d < 0.0 => Expr::Formula(format!("({s}) - {}", number_text(-d))),
+        Expr::Formula(s) => Expr::Formula(format!("({s}) + {}", number_text(d))),
+    }
+}
+
+/// `e`, a coordinate of a point drawn about `centre`, as far from `to` as it was from that, whatever the parameters come to.
+fn as_far_from(e: &Expr, centre: &Expr, to: f64) -> Expr {
+    match (e, centre) {
+        _ if e == centre => Expr::Number(to),
+        (Expr::Number(e), Expr::Number(c)) => Expr::Number(to + (e - c)),
+        (_, Expr::Number(c)) => {
+            let mut e = e.clone();
+            plus(&mut e, to - c);
+            e
+        }
+        _ => {
+            let mut off = Expr::Formula(format!("({}) - ({})", expr_text(e), expr_text(centre)));
+            plus(&mut off, to);
+            off
+        }
+    }
+}
+
+/// Plane `p` moved `by` along its normal, and the place it is told to stand at with it, which is along the family's own axis.
+pub(super) fn slide_plane(p: &mut RefPlane, by: f64) {
+    let z = p.frame().z;
+    for (k, n) in z.iter().enumerate() {
+        p.start[k] += n * by;
+        p.end[k] += n * by;
+    }
+    if let Some(place) = &mut p.place
+        && by != 0.0
+    {
+        plus(place, by * z.iter().sum::<f64>());
     }
 }
 
@@ -1148,7 +1255,8 @@ pub(super) fn has_way(flexed: &Family, values: &BTreeMap<String, Val>, refs: &[D
 }
 
 /// A new dimension in view `which` between `refs`, put in order along the way it measures (its first reference that faces
-/// one), its line through `at`. A radial or diameter one (`kind`) measures its one circle.
+/// one), its line through `at`. A radial or diameter one (`kind`) measures its one circle. That way may run toward -x, -y or -z,
+/// which a family whose planes are placed in order has to be told (`sense`).
 pub(super) fn new_dimension(
     flexed: &Family,
     values: &BTreeMap<String, Val>,
@@ -1167,17 +1275,20 @@ pub(super) fn new_dimension(
     if kind == DimKind::Aligned {
         placed.sort_by(|a, b| a.0.total_cmp(&b.0));
     }
+    let refs: Vec<DimRef> = placed.into_iter().map(|(_, r)| r).collect();
+    let sense = flexed.sense_between(&refs);
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
         view: DimView::of(which),
-        refs: placed.into_iter().map(|(_, r)| r).collect(),
+        refs,
         at: st.from_view(which, at),
         label: None,
         locked: Vec::new(),
         equal: false,
         alignment: false,
         kind,
+        sense,
     }
 }
 

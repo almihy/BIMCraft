@@ -176,6 +176,30 @@ pub struct Coordinates {
     /// The other named sites, by name: each where it would put the project, as the georeference does.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sites: BTreeMap<String, Georeference>,
+    /// Whether the Survey Point is clipped: moved, it takes the shared system with it ([`Move::System`]); unclipped, it moves
+    /// alone ([`Move::Point`]).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub clipped: bool,
+    /// The Project Base Point's values of the project's parameters, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub base_params: BTreeMap<String, Value>,
+    /// The Survey Point's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub survey_params: BTreeMap<String, Value>,
+    /// Whether the Project Base Point is pinned. The points are no elements, so `Model::pinned` can't hold them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub base_pinned: bool,
+    /// Whether the Survey Point is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub survey_pinned: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
 }
 
 fn internal() -> String {
@@ -334,7 +358,28 @@ impl Frames<'_> {
 impl Coordinates {
     /// Both points at the origin, and the active site of that name.
     pub fn named(name: &str) -> Coordinates {
-        Coordinates { base: [0.0; 3], survey: [0.0; 3], active: name.to_string(), sites: BTreeMap::new() }
+        Coordinates {
+            base: [0.0; 3],
+            survey: [0.0; 3],
+            active: name.to_string(),
+            sites: BTreeMap::new(),
+            clipped: true,
+            base_params: BTreeMap::new(),
+            survey_params: BTreeMap::new(),
+            base_pinned: false,
+            survey_pinned: false,
+        }
+    }
+
+    /// The values the two points hold of the project's parameters, as elements hold theirs: the base point's, the survey
+    /// point's.
+    pub fn point_params(&self) -> [&BTreeMap<String, Value>; 2] {
+        [&self.base_params, &self.survey_params]
+    }
+
+    /// [`Coordinates::point_params`], to change.
+    pub fn point_params_mut(&mut self) -> [&mut BTreeMap<String, Value>; 2] {
+        [&mut self.base_params, &mut self.survey_params]
     }
 
     pub fn is_default(&self) -> bool {
@@ -470,7 +515,7 @@ pub fn picked_z(m: &crate::model::Model, level: impl crate::ids::Key, at: crate:
     let top_of = |id: crate::model::Id| {
         [(0.0, 0.0), (0.5, 0.5), (-0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)]
             .iter()
-            .filter_map(|(dx, dy)| crate::view3d::tops_at(m, crate::geom::P2(at.0 + dx, at.1 + dy)).get(&id).copied())
+            .filter_map(|(dx, dy)| crate::solids::tops_at(m, crate::geom::P2(at.0 + dx, at.1 + dy)).get(&id).copied())
             .reduce(f64::max)
     };
     let element = on.and_then(|id| m.elements.get(id).map(|e| (id, e)));
@@ -532,5 +577,29 @@ mod tests {
         g.specify([4000.0, 2000.0, 300.0], [1.0, 2.0, 3.0]);
         assert!(near(g.to_shared([4000.0, 2000.0, 300.0]), [1.0, 2.0, 3.0]));
         assert_eq!((g.rotation, g.scale), (17.3, 0.99961));
+    }
+
+    #[test]
+    fn coordinates_of_an_empty_project_are_left_out_of_what_we_add() {
+        let v = serde_json::to_value(Coordinates::default()).unwrap();
+        let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(keys.len(), 3, "{keys:?}");
+        assert!(["base", "survey", "active"].iter().all(|k| keys.contains(k)), "{keys:?}");
+        // A file that says none of them reads as one: clipped, unpinned, no values.
+        assert_eq!(serde_json::from_value::<Coordinates>(json!({})).unwrap(), Coordinates::default());
+        assert!(Coordinates::default().clipped);
+        // Said, each is kept.
+        let co = Coordinates {
+            clipped: false,
+            base_params: BTreeMap::from([("Benchmark".to_string(), json!("A"))]),
+            survey_params: BTreeMap::from([("Benchmark".to_string(), json!("B"))]),
+            base_pinned: true,
+            survey_pinned: true,
+            ..Coordinates::default()
+        };
+        let v = serde_json::to_value(&co).unwrap();
+        assert_eq!(v.as_object().unwrap().len(), 8, "{v}");
+        assert_eq!(serde_json::from_value::<Coordinates>(v).unwrap(), co);
+        assert!(!co.is_default());
     }
 }

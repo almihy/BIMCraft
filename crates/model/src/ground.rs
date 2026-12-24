@@ -1,7 +1,7 @@
 //! The ground as Revit models it, on the toposolid ([docs/areas/site.md](../../../docs/areas/site.md)): a toposolid's
 //! sub-divisions (Revit 2024's Sub-divide), what excavates it (Revit 2024's Excavate, which took over from the Building
-//! Pad), a graded region's cut and fill (Revit 2026's Graded Region), and the Survey Point and Project Base Point with the
-//! shared coordinates they make. The masterplan's areas, trees and furniture of before are converted to these as a file
+//! Pad), a graded region's cut and fill (Revit 2026's Graded Region), and what the Survey Point and Project Base Point
+//! (`coordinates.rs`) read. The masterplan's areas, trees and furniture of before are converted to these as a file
 //! is read ([`convert`]).
 //!
 //! What a toposolid is as its excavations and its sunk sub-divisions cut it is worked out from them every time it is drawn
@@ -19,14 +19,6 @@ use crate::walls::Plane;
 
 fn is_zero(x: &f64) -> bool {
     *x == 0.0
-}
-
-fn yes() -> bool {
-    true
-}
-
-fn is_true(x: &bool) -> bool {
-    *x
 }
 
 /// Revit's Sub-division: a part of a toposolid's top drawn as its own toposolid type (a road's asphalt, a lawn, a pond),
@@ -90,35 +82,6 @@ pub fn link_road(m: &mut Model, ids: &[Id]) {
             r.of = of;
         }
     }
-}
-
-/// The Survey Point or the Project Base Point, as Revit's (2020.2 and on). Each is where it is in the project (`at`,
-/// `elevation`, from the internal origin). The survey point also holds its shared coordinates (`east`, `north`, `height`:
-/// where the project is on the survey) and whether it is clipped; the project base point the angle from project north to
-/// true north. The fields the other doesn't have stay 0.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BasePoint {
-    #[serde(default)]
-    pub at: P2,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub elevation: f64,
-    /// The survey point's shared coordinates (Revit's E/W, N/S and Elev), mm.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub east: f64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub north: f64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub height: f64,
-    /// The project base point's Angle to True North, degrees: project north stands that far counter-clockwise from true
-    /// north (true north that far clockwise from project north).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub angle: f64,
-    /// The survey point's clip: clipped, moving it moves the shared coordinates with it; unclipped, it moves alone.
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
-    pub clipped: bool,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, Value>,
 }
 
 /// A graded region's existing ground: the toposolid it was copied from, of this model or of the linked model `link`.
@@ -636,6 +599,7 @@ impl Model {
     /// The existing ground a graded region was copied from, as a toposolid (as what excavates it cuts it), the model it is
     /// in, and the move that takes its points into this model (a link's place and turn): none when it isn't there (deleted,
     /// or its link not loaded).
+    #[allow(clippy::type_complexity)]
     pub fn graded_source(&self, g: &GradedFrom) -> Option<(Floor, &Model, Box<dyn Fn(P2) -> P2>)> {
         match g.link {
             None => match self.elements.get(g.toposolid) {
@@ -719,53 +683,27 @@ impl Model {
 
 // ====================================================================== the base points and shared coordinates
 impl Model {
-    /// The project's survey point.
-    pub fn survey_point(&self) -> Option<(Id, &BasePoint)> {
-        self.elements.iter().find_map(|(id, e)| match e {
-            Element::SurveyPoint(b) => Some((*id, b)),
-            _ => None,
-        })
-    }
-
-    /// The project's base point.
-    pub fn project_base_point(&self) -> Option<(Id, &BasePoint)> {
-        self.elements.iter().find_map(|(id, e)| match e {
-            Element::ProjectBasePoint(b) => Some((*id, b)),
-            _ => None,
-        })
-    }
-
-    /// The angle from project north to true north, degrees (the project base point's; 0 without one): project north is
-    /// that far counter-clockwise from true north.
+    /// The angle from project north to true north, degrees (the site's rotation; 0 without one): project north is that far
+    /// counter-clockwise from true north.
     pub fn angle_to_true_north(&self) -> f64 {
-        self.project_base_point().map_or(0.0, |(_, b)| b.angle)
+        self.site().rotation
     }
 
-    /// Where project point `p` at height `z` is in shared coordinates (east, north, elevation), mm: the survey point's
-    /// shared coordinates, plus how far `p` is from it turned by the angle to true north.
+    /// Where project point `p` at height `z` is in shared coordinates (east, north, elevation), mm: what the survey point
+    /// reads, plus how far `p` is from it turned by the angle to true north. Lengths are the ground's, not the map's: the
+    /// site's scale is in what the survey point reads alone ([`crate::coordinates::Frames::to_shared`] has it everywhere).
     pub fn shared(&self, p: P2, z: f64) -> [f64; 3] {
-        let sp = self.survey_point().map(|(_, b)| b.clone()).unwrap_or_default();
+        let at = self.coordinates.survey;
+        let [east, north, height] = self.site().to_shared(at);
         let (sin, cos) = self.angle_to_true_north().to_radians().sin_cos();
-        let d = p - sp.at;
-        [sp.east + d.0 * cos - d.1 * sin, sp.north + d.0 * sin + d.1 * cos, sp.height + (z - sp.elevation)]
+        let d = p - P2(at[0], at[1]);
+        [east + d.0 * cos - d.1 * sin, north + d.0 * sin + d.1 * cos, height + (z - at[2])]
     }
 
-    /// The project point at shared coordinates `e`: [`Model::shared`] the other way.
-    pub fn from_shared(&self, e: [f64; 3]) -> (P2, f64) {
-        let sp = self.survey_point().map(|(_, b)| b.clone()).unwrap_or_default();
-        let (sin, cos) = self.angle_to_true_north().to_radians().sin_cos();
-        let (dx, dy) = (e[0] - sp.east, e[1] - sp.north);
-        (sp.at + P2(dx * cos + dy * sin, -dx * sin + dy * cos), e[2] - sp.height + sp.elevation)
-    }
-
-    /// What the project's georeference's numbers are from its points: where the internal origin is in shared coordinates,
-    /// and the angle to true north. None when it has neither point.
+    /// The numbers of the site the project is at: where the internal origin is in shared coordinates, and the angle to true
+    /// north. None where it has none.
     pub fn georeference_numbers(&self) -> Option<(f64, f64, f64, f64)> {
-        if self.survey_point().is_none() && self.project_base_point().is_none() {
-            return None;
-        }
-        let o = self.shared(P2(0.0, 0.0), 0.0);
-        Some((o[0], o[1], o[2], self.angle_to_true_north()))
+        self.georeference.as_ref().map(|g| (g.eastings, g.northings, g.height, g.rotation))
     }
 
     /// The height of the ground on `level` at `q`, mm absolute, and the toposolid it is of: the highest toposolid on that
@@ -824,27 +762,13 @@ pub fn check_subdivision(m: &Model, who: &str, s: &SubDivision) -> Result<(), St
     crate::sketch::check(who, &s.sketch)
 }
 
-/// `Model::check`'s rules for a base point: finite, within reach, one of each kind in a project.
-pub fn check_base_point(m: &Model, who: &str, survey: bool, b: &BasePoint) -> Result<(), String> {
-    let near = |v: f64| v.is_finite() && v.abs() <= MAX_COORD;
-    if !(near(b.at.0) && near(b.at.1) && near(b.elevation)) {
-        return Err(format!("{who}: it stands within 1000 km of the origin, finite"));
+/// `Model::check`'s rule for the survey point beyond its place (`Coordinates::check`) and the site's numbers
+/// (`Georeference::check`): what it reads is on a map.
+pub fn check_base_point(m: &Model) -> Result<(), String> {
+    if m.site().to_shared(m.coordinates.survey).into_iter().all(crate::coordinates::on_map) {
+        return Ok(());
     }
-    if ![b.east, b.north, b.height].iter().all(|v| v.is_finite() && v.abs() <= crate::model::MAX_MAP) {
-        return Err(format!("{who}: its shared coordinates are finite, within {} mm", crate::model::MAX_MAP));
-    }
-    if !(b.angle.is_finite() && b.angle.abs() <= 360.0) {
-        return Err(format!("{who}: its angle to true north is degrees, -360 to 360, not {}", b.angle));
-    }
-    let count = m
-        .elements
-        .values()
-        .filter(|e| if survey { matches!(e, Element::SurveyPoint(_)) } else { matches!(e, Element::ProjectBasePoint(_)) })
-        .count();
-    if count > 1 {
-        return Err(format!("{who}: a project has one {}", if survey { "survey point" } else { "project base point" }));
-    }
-    Ok(())
+    Err(format!("the {}: its shared coordinates are finite, within {} mm", crate::coordinates::SURVEY_POINT, crate::model::MAX_MAP))
 }
 
 // ====================================================================== the site families
@@ -875,28 +799,30 @@ pub fn load_family(m: &mut Model, name: &str) -> bool {
 
 /// Whether component `c` is planting or a site component, which stands on the ground.
 pub fn on_the_ground(m: &Model, c: &crate::model::Component) -> bool {
-    m.families.get(&c.family).is_some_and(|f| {
-        matches!(f.category, crate::family::Category::Planting | crate::family::Category::SiteComponent | crate::family::Category::Parking)
-    })
+    c.host.is_none()
+        && m.families.get(&c.family).is_some_and(|f| {
+            matches!(
+                f.category,
+                crate::family::Category::Planting | crate::family::Category::SiteComponent | crate::family::Category::Parking
+            )
+        })
 }
 
 // ====================================================================== keeping it
-/// What [`keep`] changes after a command: planting and site components' heights on the ground, and the georeference's
-/// numbers from the survey and base points.
+/// What [`keep`] changes after a command: planting and site components' heights on the ground.
 pub enum Update {
     Offset { id: Id, offset: f64 },
-    Georeference(crate::model::Georeference),
 }
 
 /// After a command: each planting or site component it moved, or that stands on a toposolid it changed, stands on the
-/// ground again; the georeference's numbers follow the survey and base points.
+/// ground again.
 pub fn keep(m: &Model, before: &Model) -> Vec<Update> {
     let mut out = Vec::new();
     let changed: BTreeSet<Id> = match m.elements.changed_since(&before.elements) {
         crate::model::Changed::Ids(ids) => ids.into_iter().collect(),
         crate::model::Changed::All => m.elements.iter().map(|(id, _)| *id).collect(),
     };
-    if changed.is_empty() && m.georeference == before.georeference {
+    if changed.is_empty() {
         return out;
     }
     let grounds: BTreeSet<Guid> = changed
@@ -920,19 +846,6 @@ pub fn keep(m: &Model, before: &Model) -> Vec<Update> {
             out.push(Update::Offset { id: *id, offset });
         }
     }
-    let points_changed = changed.iter().any(|id| {
-        matches!(m.elements.get(*id).or_else(|| before.elements.get(*id)), Some(Element::SurveyPoint(_) | Element::ProjectBasePoint(_)))
-    });
-    if (points_changed || m.georeference != before.georeference)
-        && let (Some(g), Some((e, n, h, r))) = (&m.georeference, m.georeference_numbers())
-    {
-        let round = |v: f64| (v * 1000.0).round() / 1000.0;
-        let next =
-            crate::model::Georeference { eastings: round(e), northings: round(n), height: round(h), rotation: round(r), ..g.clone() };
-        if next != *g {
-            out.push(Update::Georeference(next));
-        }
-    }
     out
 }
 
@@ -944,7 +857,6 @@ pub fn apply(m: &mut Model, updates: Vec<Update>) {
                     c.offset = offset;
                 }
             }
-            Update::Georeference(g) => m.georeference = Some(g),
         }
     }
 }
@@ -1059,7 +971,12 @@ pub fn make_ground(m: &mut Model, level: Guid, b: [f64; 4]) -> Guid {
         graded_from: None,
         params: BTreeMap::new(),
     };
-    let id = m.insert(Element::Toposolid(f));
+    // One a conversion makes is the same in every copy of the project.
+    let id = if crate::convert::converting() {
+        m.insert_from(crate::library::stable_guid(m.uid, None, "ground"), 0, Element::Toposolid(f))
+    } else {
+        m.insert(Element::Toposolid(f))
+    };
     m.guid(id)
 }
 
@@ -1157,13 +1074,13 @@ pub fn convert(m: &mut Model) {
         };
         m.elements.remove(id);
         let mut ids = Vec::new();
-        for (k, e) in made.into_iter().enumerate() {
+        for (k, e) in (0u64..).zip(made) {
             // The first takes the old element's id and GUID, so what pointed at it points at it still.
             if k == 0 {
                 let _ = m.elements.insert_as(id, guid, e);
                 ids.push(id);
             } else {
-                ids.push(m.insert(e));
+                ids.push(m.insert_from(guid, k, e));
             }
         }
         // A road's pieces keep it: its path and its widths.
@@ -1244,6 +1161,9 @@ fn component_of(m: &mut Model, s: &crate::masterplan::Site) -> Vec<Element> {
             mirrored: false,
             moves_with_nearby: false,
             params,
+            adaptive: None,
+            host: None,
+            panel: None,
         })
     };
     let mut own = kept_params(s);
@@ -1382,24 +1302,6 @@ pub fn excavate_with_pads(m: &mut Model, keys: &[String]) {
             }
         }
     }
-}
-
-/// A georeference's numbers of a file from before made the survey point (at the internal origin, its shared coordinates
-/// the map point of the origin) and the project base point (its angle to true north the map's rotation), when the
-/// project has neither: the points are where they are kept from then on, the georeference holding the map's name.
-pub fn points_from_georeference(m: &mut Model) {
-    let Some(g) = m.georeference.clone() else { return };
-    if m.survey_point().is_some() || m.project_base_point().is_some() {
-        return;
-    }
-    m.insert(Element::SurveyPoint(BasePoint {
-        east: g.eastings,
-        north: g.northings,
-        height: g.height,
-        clipped: true,
-        ..BasePoint::default()
-    }));
-    m.insert(Element::ProjectBasePoint(BasePoint { angle: g.rotation, clipped: true, ..BasePoint::default() }));
 }
 
 // ====================================================================== the property line's table

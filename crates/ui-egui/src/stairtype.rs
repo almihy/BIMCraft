@@ -399,7 +399,7 @@ fn choose_construction(tb: &mut Table, key: &mut &'static str) {
     tb.row(label, |ui, l| {
         construction_icon(ui, key);
         let now = CONSTRUCTIONS.iter().find(|(k, ..)| k == key).map_or("", |(_, l, _)| l);
-        egui::ComboBox::from_id_salt("stair-construction")
+        crate::icons::combo("stair-construction")
             .selected_text(t(now))
             .width(ui.available_width())
             .show_ui(ui, |ui| {
@@ -478,11 +478,9 @@ fn way_pick(ui: &mut Ui, label: &str, named: egui::Id, current: &str, ways: &[St
     let look_of = |shown: &str| ways.iter().position(|w| w == shown).and_then(|i| PlanShow::ALL.get(i)).and_then(|w| w.look());
     ui.horizontal(|ui| {
         way_icon(ui, look_of(current));
-        let c = egui::ComboBox::from_id_salt(("stair-plan-way", label))
-            .selected_text(current)
-            .width(ui.available_width())
-            .truncate()
-            .show_ui(ui, |ui| {
+        let c = crate::icons::combo(("stair-plan-way", label)).selected_text(current).width(ui.available_width()).truncate().show_ui(
+            ui,
+            |ui| {
                 for (w, way) in ways.iter().zip(PlanShow::ALL) {
                     ui.horizontal(|ui| {
                         way_icon(ui, way.look());
@@ -491,7 +489,8 @@ fn way_pick(ui: &mut Ui, label: &str, named: egui::Id, current: &str, ways: &[St
                         }
                     });
                 }
-            });
+            },
+        );
         c.response.labelled_by(named);
     });
     picked

@@ -8,10 +8,9 @@ use std::collections::BTreeMap;
 
 use bimcraft_i18n::ui_msg;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::commands::bad;
-use crate::engine::Session;
+use crate::library::stable_guid;
 use crate::model::{Element, Id, MAX_TEXT, Model};
 
 /// The project's category, what parameters for it name.
@@ -131,12 +130,26 @@ impl ProjectInfo {
 }
 
 impl Model {
+    /// The project's information element's id, made if it has none. Its GUID is this project's of `projectinfo`
+    /// ([`stable_guid`]), so that a file of before it was an element, read in two places, gives one element in both.
+    #[doc(hidden)]
+    pub fn project_info_made(&mut self) -> Id {
+        if let Some((id, _)) = self.project_info() {
+            return id;
+        }
+        let (id, guid) = (self.fresh_id(), stable_guid(self.uid, None, "projectinfo"));
+        let e = Element::ProjectInfo(ProjectInfo::default());
+        if self.elements.insert_as(id, guid, e.clone()).is_err() {
+            // Another element has that GUID, as only a file made by hand could: one of its own, then.
+            self.elements.insert(id, e);
+        }
+        id
+    }
+
     /// Field `field` of [`FIELDS`] set to `value`, the project's information made if it has none.
-    pub(crate) fn set_info(&mut self, field: &str, value: String) {
-        let id = match self.project_info() {
-            Some((id, _)) => id,
-            None => self.insert(Element::ProjectInfo(ProjectInfo::default())),
-        };
+    #[doc(hidden)]
+    pub fn set_info(&mut self, field: &str, value: String) {
+        let id = self.project_info_made();
         if let Some(Element::ProjectInfo(info)) = self.elements.get_mut(id)
             && let Some(slot) = info.get_mut(field)
         {
@@ -159,73 +172,19 @@ impl Model {
     }
 }
 
-/// What `info` says, with the project's name and, if it is an element, its id: what `project_info` answers.
-fn answer(m: &Model) -> Value {
-    let empty = ProjectInfo::default();
-    let (id, info) = m.project_info().map_or((None, &empty), |(id, p)| (Some(id), p));
-    let mut r = json!({"id": id, "name": m.name, "params": info.params});
-    for (key, _) in FIELDS {
-        r[key] = json!(info.get(key).unwrap_or(""));
-    }
-    r
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// `project_info`: reads the project's information or sets fields of it, made the first time one is set.
-pub(crate) fn project_info(s: &mut Session, p: &Value) -> Result<Value, String> {
-    let c = "project_info";
-    let Value::Object(given) = p else { return Err(bad(c, "its params are an object")) };
-    let known = |k: &str| k == "name" || k == "params" || FIELDS.iter().any(|(f, _)| *f == k);
-    if let Some(k) = given.keys().find(|k| !known(k)) {
-        let keys: Vec<&str> = FIELDS.iter().map(|(f, _)| *f).collect();
-        return Err(bad(c, format!("`{k}` isn't a field of it; there are name, {}, params", keys.join(", "))));
+    #[test]
+    fn setting_the_projects_information_twice_makes_one_element() {
+        let mut m = Model::new("House");
+        m.set_info("client", "Ana Lima".into());
+        m.set_info("number", "2026-014".into());
+        m.set_info("client", "Rui Costa".into());
+        assert_eq!(m.elements.values().filter(|e| matches!(e, Element::ProjectInfo(_))).count(), 1);
+        let (id, info) = m.project_info().unwrap();
+        assert_eq!((info.client.as_str(), info.number.as_str()), ("Rui Costa", "2026-014"));
+        assert_eq!(m.elements.guid(id), Some(stable_guid(m.uid, None, "projectinfo")));
     }
-    let given: Vec<(&String, &Value)> = given.iter().filter(|(_, v)| !v.is_null()).collect();
-    if given.is_empty() {
-        return Ok(answer(&s.model));
-    }
-    let mut name = None;
-    let mut fields = Vec::new();
-    let mut params = None;
-    for (k, v) in given {
-        match k.as_str() {
-            "params" => {
-                let Value::Object(o) = v else { return Err(bad(c, "`params` is {parameter: value | null}")) };
-                params = Some(o);
-            }
-            _ => {
-                let text = v.as_str().ok_or_else(|| bad(c, format!("`{k}` is text, not {v}")))?;
-                if k == "name" {
-                    let n = text.trim();
-                    if n.is_empty() {
-                        return Err(bad(c, "`name`: a project has a name"));
-                    }
-                    name = Some(n.to_string());
-                } else {
-                    fields.push((k.as_str(), text.trim().to_string()));
-                }
-            }
-        }
-    }
-    let m = s.model_mut();
-    if let Some(n) = name {
-        m.name = n;
-    }
-    let id = match m.project_info() {
-        Some((id, _)) => id,
-        None => m.insert(Element::ProjectInfo(ProjectInfo::default())),
-    };
-    let Some(Element::ProjectInfo(info)) = m.elements.get_mut(id) else { return Err(bad(c, "the project's information is gone")) };
-    for (k, v) in fields {
-        if let Some(slot) = info.get_mut(k) {
-            *slot = v;
-        }
-    }
-    for (k, v) in params.into_iter().flatten() {
-        if v.is_null() {
-            info.params.remove(k);
-        } else {
-            info.params.insert(k.clone(), v.clone());
-        }
-    }
-    Ok(answer(m))
 }

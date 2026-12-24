@@ -27,7 +27,7 @@ use bimcraft_core::model::{Id, Model};
 use bimcraft_core::pdf::{Archive, Version};
 use bimcraft_core::render::Drawing;
 use bimcraft_i18n::msg;
-use egui::{Align, ComboBox, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align, Context, DragValue, Layout, Painter, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::canvas::Place;
 use crate::lang::{t, tf};
@@ -287,7 +287,10 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let registry = self.session.exports.clone();
         let kind = export::kind_of(&model, d.source);
-        d.printers.poll(ctx, Arc::clone(&self.spooler));
+        // A page prints for itself: no printer is looked for there.
+        if !self.hosted() {
+            d.printers.poll(ctx, Arc::clone(&self.spooler));
+        }
         // A printer prints PDF.
         if matches!(d.destination, Destination::Printer(_)) && d.format != "pdf" {
             d.format = "pdf".to_string();
@@ -428,7 +431,7 @@ impl BimApp {
                     // Several sources to a format that doesn't combine them: a file each, named after the one asked for.
                     let combine = combine && format.combines();
                     let each = all_sheets && !combine;
-                    self.ask_path(ctx, &what, &[format.extension()], move |app, path| {
+                    self.ask_path(ctx, "Export", &what, &[format.extension()], move |app, path| {
                         app.export_to(path, items, options, combine, each);
                     });
                 }
@@ -443,7 +446,8 @@ impl BimApp {
     /// Writes `items` to the file `path` (a picture of several pages, a file a page beside it).
     /// `each`: a file for each item, named after `path` and the item's view.
     pub(crate) fn export_to(&mut self, path: PathBuf, items: Vec<Item>, options: Options, combine: bool, each: bool) {
-        let folder = path.parent().map(PathBuf::from).unwrap_or_default();
+        // A page may name a file with no folder: it is kept under its own name (`worker::kept_name`).
+        let folder = path.parent().filter(|f| !f.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), PathBuf::from);
         let stem = path.file_stem().map(|s| literal(&s.to_string_lossy())).unwrap_or_default();
         let name = if each { format!("{stem} - {{SheetNumber}} {{ViewName}}") } else { stem.clone() };
         let job = Job {
@@ -463,7 +467,11 @@ impl BimApp {
     fn print(&mut self, printer: String, copies: u32, items: Vec<Item>, options: Options, title: String) {
         static PRINTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = PRINTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(target_arch = "wasm32"))]
         let folder = std::env::temp_dir().join(format!("bimcraft-print-{}-{n}", std::process::id()));
+        // A browser has no folder of the system's and lists no printer, so nothing comes this way there.
+        #[cfg(target_arch = "wasm32")]
+        let folder = PathBuf::from(format!("print-{n}"));
         let media = print::media(options.page.paper.as_deref()).filter(|_| options.page.size.is_none());
         let job = Job {
             items,
@@ -495,40 +503,42 @@ impl BimApp {
         let (line_left, line_width) = (ui.cursor().left(), ui.available_width());
         let mut lines = Vec::new();
         egui::Grid::new("export-what").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(t("Destination"));
-            ui.horizontal(|ui| {
-                let shown = match &d.destination {
-                    Destination::File => t("File").to_string(),
-                    Destination::Printer(p) => p.clone(),
-                };
-                ComboBox::from_id_salt("export-destination").width(240.0).selected_text(shown).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut d.destination, Destination::File, t("File"));
-                    match &d.printers.found {
-                        None => {
-                            ui.label(RichText::new(t("Looking for printers…")).color(pal().muted));
-                        }
-                        Some(Err(e)) => {
-                            ui.label(RichText::new(tf(msg!("No printers: {}"), &[e])).color(pal().muted));
-                        }
-                        Some(Ok(names)) if names.is_empty() => {
-                            ui.label(RichText::new(t("No printers")).color(pal().muted));
-                        }
-                        Some(Ok(names)) => {
-                            for name in names {
-                                ui.selectable_value(&mut d.destination, Destination::Printer(name.clone()), name);
+            if !self.hosted() {
+                ui.label(t("Destination"));
+                ui.horizontal(|ui| {
+                    let shown = match &d.destination {
+                        Destination::File => t("File").to_string(),
+                        Destination::Printer(p) => p.clone(),
+                    };
+                    crate::icons::combo("export-destination").width(240.0).selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut d.destination, Destination::File, t("File"));
+                        match &d.printers.found {
+                            None => {
+                                ui.label(RichText::new(t("Looking for printers…")).color(pal().muted));
+                            }
+                            Some(Err(e)) => {
+                                ui.label(RichText::new(tf(msg!("No printers: {}"), &[e])).color(pal().muted));
+                            }
+                            Some(Ok(names)) if names.is_empty() => {
+                                ui.label(RichText::new(t("No printers")).color(pal().muted));
+                            }
+                            Some(Ok(names)) => {
+                                for name in names {
+                                    ui.selectable_value(&mut d.destination, Destination::Printer(name.clone()), name);
+                                }
                             }
                         }
+                    });
+                    if printing {
+                        ui.label(t("Copies"));
+                        ui.add(DragValue::new(&mut d.copies).range(1..=99));
                     }
                 });
-                if printing {
-                    ui.label(t("Copies"));
-                    ui.add(DragValue::new(&mut d.copies).range(1..=99));
-                }
-            });
-            ui.end_row();
+                ui.end_row();
+            }
             ui.label(t("Format"));
             ui.add_enabled_ui(!printing, |ui| {
-                ComboBox::from_id_salt("export-format").width(240.0).selected_text(format_name(format)).show_ui(ui, |ui| {
+                crate::icons::combo("export-format").width(240.0).selected_text(format_name(format)).show_ui(ui, |ui| {
                     let mut families: BTreeMap<Family, Vec<&Arc<dyn Format>>> = BTreeMap::new();
                     for f in registry.all() {
                         families.entry(f.family()).or_default().push(f);
@@ -572,7 +582,7 @@ impl BimApp {
                         d.of = Of::Set(first);
                     }
                     if let Of::Set(current) = &mut d.of {
-                        ComboBox::from_id_salt("export-print-set").width(150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
+                        crate::icons::combo("export-print-set").width(150.0).selected_text(current.as_str()).show_ui(ui, |ui| {
                             for name in &names {
                                 ui.selectable_value(current, name.to_string(), name.as_str());
                             }
@@ -697,7 +707,7 @@ pub(crate) fn format_options(
                 Origin::Survey => t("Survey Point"),
                 Origin::Shared => t("Shared coordinates"),
             };
-            ComboBox::from_id_salt("export-origin").selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
+            crate::icons::combo("export-origin").selected_text(name(o.ifc_origin)).show_ui(ui, |ui| {
                 for origin in [Origin::Internal, Origin::Base, Origin::Survey, Origin::Shared] {
                     ui.selectable_value(&mut o.ifc_origin, origin, name(origin));
                 }
@@ -784,7 +794,7 @@ fn page_setup(
                 (None, Some(name)) => name.clone(),
                 (None, None) => own_name.clone(),
             };
-            ComboBox::from_id_salt("export-paper").selected_text(shown).show_ui(ui, |ui| {
+            crate::icons::combo("export-paper").selected_text(shown).show_ui(ui, |ui| {
                 if ui.selectable_label(p.size.is_none() && p.paper.is_none(), own_name).clicked() {
                     (p.size, p.paper) = (None, None);
                 }
@@ -910,7 +920,7 @@ fn paint_lines(ui: &Ui, left: f32, width: f32, lines: &[f32]) {
 pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
     egui::Grid::new("export-pdf").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label(t("Archive"));
-        ComboBox::from_id_salt("export-archive")
+        crate::icons::combo("export-archive")
             .selected_text(archive_name(s.archive))
             .show_ui(ui, |ui| {
                 for a in Archive::ALL {
@@ -922,7 +932,7 @@ pub(crate) fn pdf_settings(ui: &mut Ui, s: &mut bimcraft_core::pdf::Settings) {
         ui.end_row();
         ui.label(t("Version"));
         ui.add_enabled_ui(s.archive == Archive::None, |ui| {
-            ComboBox::from_id_salt("export-pdf-version")
+            crate::icons::combo("export-pdf-version")
                 .selected_text(s.version.label())
                 .show_ui(ui, |ui| {
                     for v in Version::ALL {
@@ -1007,10 +1017,18 @@ impl Printers {
         if self.answer.is_none() && self.found.is_none() {
             let (send, answer) = channel();
             let repaint = ctx.clone();
-            let spawned = std::thread::Builder::new().name("printers".into()).spawn(move || {
+            let work = move || {
                 let _ = send.send(spooler.printers());
                 repaint.request_repaint();
-            });
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let spawned = std::thread::Builder::new().name("printers".into()).spawn(work).map(drop);
+            // A browser has no thread to give it: the work runs here, in this frame.
+            #[cfg(target_arch = "wasm32")]
+            let spawned: std::io::Result<()> = {
+                work();
+                Ok(())
+            };
             match spawned {
                 Ok(_) => self.answer = Some(answer),
                 Err(e) => self.found = Some(Err(e.to_string())),
@@ -1041,7 +1059,7 @@ impl Preview {
             self.shown = None;
             let (send, answer) = channel();
             let (m, repaint) = (Arc::clone(m), ctx.clone());
-            let spawned = std::thread::Builder::new().name("export-preview".into()).spawn(move || {
+            let work = move || {
                 let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let seen = bimcraft_core::link::seen(&m);
                     match export::prepare(&m, &seen, source, Takes::Drawing)?.content {
@@ -1052,7 +1070,15 @@ impl Preview {
                 .unwrap_or_else(|_| Err("the preview stopped".to_string()));
                 let _ = send.send(made);
                 repaint.request_repaint();
-            });
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            let spawned = std::thread::Builder::new().name("export-preview".into()).spawn(work).map(drop);
+            // A browser has no thread to give it: the drawing is made here, in this frame.
+            #[cfg(target_arch = "wasm32")]
+            let spawned: std::io::Result<()> = {
+                work();
+                Ok(())
+            };
             self.answer = spawned.ok().map(|_| answer);
             if self.answer.is_none() {
                 self.made = Some(Err("could not start the preview".to_string()));
@@ -1149,7 +1175,7 @@ impl Preview {
                 Rect::from_min_size(corner + vec2(x as f32, y as f32) * s, vec2(cw as f32, ch as f32) * s)
             });
             let origin = corner + vec2(place.at.0 as f32, place.at.1 as f32) * s;
-            let at = Place { origin, k: place.k as f32 * s, paper: true, hide: None };
+            let at = Place { origin, k: place.k as f32 * s, paper: true, zoom: 0.0, hide: None };
             crate::canvas::paint(&painter.with_clip_rect(clip), at, drawing, &[], None, setup.hairlines, &[]);
             if layout.margin > 0.0 {
                 painter.rect_stroke(clip, 0.0, Stroke::new(0.5, pal().accent.gamma_multiply(0.5)), StrokeKind::Outside);

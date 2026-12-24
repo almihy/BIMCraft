@@ -17,13 +17,7 @@ pub use index::Index;
 pub(crate) use index::reach;
 
 use crate::geom::{self, P2};
-<<<<<<< HEAD
-use crate::model::{Element, Guid, Id, Location, Model, TOL, Wall, WallType};
-||||||| 445c3dcfb
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, TOL, Wall};
-=======
-use crate::model::{Element, Function, Guid, Id, Layer, Location, Model, Opening, TOL, Wall};
->>>>>>> bim-par-upstream-moved-s1b
+use crate::model::{Element, Guid, Id, JoinDisplay, JoinKind, Location, Model, Opening, TOL, Wall, WallJoin, WallType};
 
 /// A wall's location line, from its start to its end: straight, or an arc.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,48 +216,26 @@ pub fn stacked(m: &Model, a: &Wall, b: &Wall) -> bool {
     m.base_z(a) < m.top_z(b) && m.base_z(b) < m.top_z(a)
 }
 
-/// Whether wall `id`'s start, or with `at_end` its end, is joined to another wall there: one whose body reaches the node
-/// and overlaps it in height (see [`stacked`]). A wall refusing to join, a column's or a grid's meeting it, and nothing at
-/// all, are no join.
-pub(crate) fn joined_at(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> bool {
-    let Some(w) = m.wall(id) else { return false };
-    if !w.join {
-        return false;
-    }
+/// Whether wall `id`'s start, or with `at_end` its end, is joined to another wall there ([`joined_at`] says to which): one
+/// that ends there with it, or one it ends on, overlapping it in height (see [`stacked`]). A wall refusing to join, a
+/// column's or a grid's meeting it, and nothing at all, are no join.
+#[doc(hidden)]
+pub fn is_joined(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> bool {
     let (arms, _) = arms(m, id, at_end, index, &|_| true);
     arms.iter().any(|a| a.id != id)
 }
 
 /// The wall joined to wall `id` at its start, or with `at_end` its end, that runs square to it, if one does: what a
-/// dimension made permanent there measures to, so that changing it moves that whole wall, not just its joined end.
+/// dimension made permanent there measures to, so that changing it moves that whole wall, not just its joined end. Of
+/// several, the one made first; a wall it ends on the side of is none, nor a curved one, whose lines are arcs that no such
+/// dimension measures to.
 pub fn joined_perpendicular(m: &Model, id: Id, at_end: bool) -> Option<Id> {
-    joined_perpendicular_in(m, id, at_end, None)
-}
-
-/// [`joined_perpendicular`], its joins found through `index` when there is one.
-pub(crate) fn joined_perpendicular_in(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> Option<Id> {
-    let w = m.wall(id)?;
-    if !w.join {
-        return None;
-    }
-    let node = if at_end { w.end } else { w.start };
-    let u = (w.end - w.start).unit();
-    let near: Vec<Id> = match index {
-        Some(index) => index.neighbours_at(id, node),
-        None => {
-            let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
-            let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
-            m.lookup().walls_near_at(&[at], thickest + 1.0).into_iter().collect()
-        }
-    };
-    near.into_iter()
-        .filter_map(|other| Some((other, m.wall(other)?)))
-        .filter(|(other, o)| *other != id && o.join && stacked(m, w, o))
-        .filter(|(_, o)| u.dot((o.end - o.start).unit()).abs() <= 0.05)
-        // Its own end must meet this wall's end: a wall merely running near the free end is no join.
-        .filter(|(_, o)| o.start.dist(node) <= TOL || o.end.dist(node) <= TOL)
-        .map(|(other, _)| other)
-        .min()
+    let (arms, _) = arms(m, id, at_end, None, &|_| true);
+    let me = arms.iter().find(|a| a.id == id)?;
+    // Its own end must meet this wall's end: a wall that runs on past it leaves both ways, and is there twice.
+    let ends_here = |other: Id| arms.iter().filter(|a| a.id == other).count() == 1;
+    let straight = |other: Id| m.wall(other).is_some_and(|o| o.arc == 0.0);
+    arms.iter().filter(|a| a.id != id && a.way.dot(me.way).abs() <= 0.05 && ends_here(a.id) && straight(a.id)).map(|a| a.id).min()
 }
 
 /// A wall where it leaves a node: the way it goes, and where its faces' lines and its centre line
@@ -472,22 +444,12 @@ impl WallEnd {
     }
 }
 
-<<<<<<< HEAD
-fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> WallEnd {
+/// How a wall ends: its [`cap`] and how its layers are cut there, joined only to walls `keep` keeps.
+fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> WallEnd {
     if m.wall(id).is_none() {
         return WallEnd::default();
     }
-    let (arms, through) = arms(m, id, at_end, index);
-||||||| 445c3dcfb
-fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> WallEnd {
-    let Some(w) = m.wall(id) else { return WallEnd::default() };
-    let (arms, through) = arms(m, id, at_end, index);
-=======
-/// [`cap`] and how a compound corner shares it, joined only to walls `keep` keeps.
-fn end_geometry(m: &Model, id: Id, at_end: bool, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> WallEnd {
-    let Some(w) = m.wall(id) else { return WallEnd::default() };
     let (arms, through) = arms(m, id, at_end, index, keep);
->>>>>>> bim-par-upstream-moved-s1b
     let n = arms.len();
     let Some(i) = arms.iter().position(|a| a.id == id) else { return WallEnd::default() };
     let (prev, me, next) = (&arms[(i + n - 1) % n], &arms[i], &arms[(i + 1) % n]);
@@ -629,7 +591,7 @@ pub fn order_setting(m: &Model, order: &[(Id, bool)]) -> (crate::model::JoinKind
 /// on in line with another: each a wall and which of its ends is there. The first runs through, the second butts it, and
 /// each one after butts what is there. None for any other join.
 pub fn join_order(m: &Model, id: Id, at_end: bool) -> Option<Vec<(Id, bool)>> {
-    let (arms, through) = arms(m, id, at_end, None);
+    let (arms, through) = arms(m, id, at_end, None, &|_| true);
     node_order(m, &arms, through)
 }
 
@@ -665,7 +627,7 @@ fn in_line(m: &Model, a: &Arm, b: &Arm) -> bool {
 
 /// The walls wall `id`'s end (`at_end`, else its start) is joined to: those ending there with it, and one it ends on.
 pub fn joined_at(m: &Model, id: Id, at_end: bool) -> Vec<Id> {
-    let mut ids: Vec<Id> = arms(m, id, at_end, None).0.iter().map(|a| a.id).filter(|other| *other != id).collect();
+    let mut ids: Vec<Id> = arms(m, id, at_end, None, &|_| true).0.iter().map(|a| a.id).filter(|other| *other != id).collect();
     ids.sort_unstable();
     ids.dedup();
     ids
@@ -674,9 +636,43 @@ pub fn joined_at(m: &Model, id: Id, at_end: bool) -> Vec<Id> {
 /// The wall end that wall `id`'s end (`at_end`, else its start) joins, when it joins one other wall end and nothing else:
 /// the join the Wall Joins tool changes.
 pub fn end_join(m: &Model, id: Id, at_end: bool) -> Option<(Id, bool)> {
-    let (arms, through) = arms(m, id, at_end, None);
+    let (arms, through) = arms(m, id, at_end, None, &|_| true);
     let other = arms.iter().find(|a| a.id != id)?;
     (arms.len() == 2 && !through).then_some((other.id, other.at_end))
+}
+
+/// Keeps the corners of a project whose walls joined by their GUIDs, the lower running through, as they were: a corner of
+/// two wall ends where the wall made first (the lower id) is not the one of the lower GUID gets a join that says which runs
+/// through, a Butt. One that has a join kept already is left as it is, and so are two walls that are one carried on in line,
+/// which stand square against each other whichever is first.
+pub fn keep_upstream_order(m: &mut Model) {
+    let index = Index::new(m);
+    let mut found: Vec<WallJoin> = Vec::new();
+    for id in m.lookup().walls() {
+        for at_end in [false, true] {
+            let (arms, through) = arms(m, id, at_end, Some(&index), &|_| true);
+            let [a, b] = arms.as_slice() else { continue };
+            let (me, other) = if a.id == id { (a, b) } else { (b, a) };
+            // Each corner once, from the wall made first.
+            if through || other.id <= id || in_line(m, me, other) {
+                continue;
+            }
+            let (mine, theirs) = (m.guid(id), m.guid(other.id));
+            let (x, y) = ((mine, at_end), (theirs, other.at_end));
+            if theirs < mine && m.wall_join(x, y).is_none() {
+                found.push(WallJoin {
+                    ends: WallJoin::key(x, y),
+                    kind: JoinKind::Butt,
+                    first: Some(theirs),
+                    display: JoinDisplay::ViewSetting,
+                });
+            }
+        }
+    }
+    if !found.is_empty() {
+        m.wall_joins.extend(found);
+        m.wall_joins.sort_by_key(|x| x.ends);
+    }
 }
 
 /// Whether the layers of wall `ender`'s end and of wall `through`, on whose side it ends, clean up: not where the Wall
@@ -688,7 +684,7 @@ fn tee_cleans(m: &Model, ender: Id, at_end: bool, through: Id) -> bool {
 /// The wall on whose side wall `id`'s end (`at_end`, else its start) ends, the two of them alone there: a T join, which
 /// the Wall Joins tool shows and sets how plans draw.
 pub fn ends_on(m: &Model, id: Id, at_end: bool) -> Option<Id> {
-    let (arms, through) = arms(m, id, at_end, None);
+    let (arms, through) = arms(m, id, at_end, None, &|_| true);
     if through { running_on(&arms).filter(|on| *on != id) } else { None }
 }
 
@@ -717,7 +713,7 @@ fn tees(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Id, bool)> {
             }) else {
                 continue;
             };
-            let (arms, through) = arms(m, other, at_end, index);
+            let (arms, through) = arms(m, other, at_end, index, &|_| true);
             let on_its_side = s > TOL && s < axis.length() - TOL;
             // On its side; or at its end, where it carries on as another wall in line with it.
             let ends_on = if on_its_side {
@@ -741,19 +737,13 @@ pub fn centre_line(m: &Model, id: Id) -> Vec<P2> {
 }
 
 /// [`centre_line`], its joins found through `index` when there is one.
-<<<<<<< HEAD
 #[doc(hidden)]
 pub fn centre_line_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
-||||||| 445c3dcfb
-pub(crate) fn centre_line_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
-=======
-pub(crate) fn centre_line_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
     centre_line_filtered(m, id, index, &|_| true)
 }
 
 /// A centre line joined only to walls kept by the caller, such as those bounding a level at its computation height.
 pub(crate) fn centre_line_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
->>>>>>> bim-par-upstream-moved-s1b
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
     let mut line = axis.points(0.0, axis.length(), centre(m, w));
@@ -779,19 +769,14 @@ pub fn outline(m: &Model, id: Id) -> Vec<P2> {
     outline_in(m, id, None)
 }
 
-<<<<<<< HEAD
 #[doc(hidden)]
 pub fn outline_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
-||||||| 445c3dcfb
-pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
-=======
-pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
     outline_filtered(m, id, index, &|_| true)
 }
 
 /// An outline whose caps join only walls kept by the caller; physical wall geometry still uses every overlapping wall.
-pub(crate) fn outline_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
->>>>>>> bim-par-upstream-moved-s1b
+#[doc(hidden)]
+pub fn outline_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
     let (ext, int) = faces(m, w);
@@ -870,10 +855,9 @@ pub fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerGeometry
     let Some(w) = m.wall(id) else { return LayerGeometry::default() };
     let axis = Axis::of(w);
     let len = axis.length();
-<<<<<<< HEAD
     let offs = boundaries(m, w);
     let layers = offs.len().saturating_sub(1);
-    let ends = [end_geometry(m, id, false, index), end_geometry(m, id, true, index)];
+    let ends = [end_geometry(m, id, false, index, &|_| true), end_geometry(m, id, true, index, &|_| true)];
     // Where boundary `b` of layer `k` ends, at the wall's start (0) or its end (1).
     let end_of = |b: usize, k: usize, at: usize| -> P2 {
         let off = offs.get(b).copied().unwrap_or(0.0);
@@ -915,33 +899,6 @@ pub fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerGeometry
             at.extend(steps(-from).map(|d| -d).chain(steps(to - len).map(|d| len + d)).filter(|s| *s > from + 1e-6 && *s < to - 1e-6));
             if let Some(o) = other {
                 at.extend([0, 1].map(|i| turned(end_of(b, o, i), i == 1)).into_iter().filter(|s| *s > from + 1e-6 && *s < to - 1e-6));
-||||||| 445c3dcfb
-    let ends = [end_geometry(m, id, false, index), end_geometry(m, id, true, index)];
-    let lines = boundaries(m, w)
-        .into_iter()
-        .enumerate()
-        .map(|(k, off)| {
-            let mut line = axis.points(0.0, len, off);
-            for (i, end) in ends.iter().enumerate() {
-                let last = line.len() - 1;
-                line[if i == 0 { 0 } else { last }] = match &end.butt {
-                    Some(b) => b.turns[k],
-                    None => on_cap(&axis, &end.outline, i == 1, off),
-                };
-=======
-    let ends = [end_geometry(m, id, false, index, &|_| true), end_geometry(m, id, true, index, &|_| true)];
-    let lines = boundaries(m, w)
-        .into_iter()
-        .enumerate()
-        .map(|(k, off)| {
-            let mut line = axis.points(0.0, len, off);
-            for (i, end) in ends.iter().enumerate() {
-                let last = line.len() - 1;
-                line[if i == 0 { 0 } else { last }] = match &end.butt {
-                    Some(b) => b.turns[k],
-                    None => on_cap(&axis, &end.outline, i == 1, off),
-                };
->>>>>>> bim-par-upstream-moved-s1b
             }
             at.sort_by(f64::total_cmp);
             let mut line = vec![axis.at(from, off)];
@@ -1184,7 +1141,7 @@ pub fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerGeometry
     // Where it joins walls made after it at a point of three or four ends, their layers run through some of its own by
     // rank ([`join::ordered`]): it gives those up, and the lines between its layers there with them.
     for at_end in [false, true] {
-        let (arms, through) = arms(m, id, at_end, index);
+        let (arms, through) = arms(m, id, at_end, index, &|_| true);
         let Some(order) = node_order(m, &arms, through) else { continue };
         let Some(place) = order.iter().position(|(other, end)| *other == id && *end == at_end) else { continue };
         let (kind, clean) = order_setting(m, &order);
@@ -1210,6 +1167,60 @@ pub fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerGeometry
             .collect();
     }
     LayerGeometry { lines, bands, seams, butts }
+}
+
+/// Each layer of wall `id` as a strip of the plan (one strip, of a wall without layers): between the layer's two boundaries,
+/// both run on past the wall's ends, and those at its faces out past them (a joined end of a curved wall reaches out of its
+/// faces: one chord goes from its corner, past the wall's end, back into the wall). A layer without thickness has no strip to
+/// speak of: it is the first and the last with some that run on past the faces. What a wall's solid that is a mesh is split
+/// into layers by: the solid has its stepped ends already, and [`layer_lines`] stop where the shorter of two layers does,
+/// which would leave the longer one's end in no layer.
+#[doc(hidden)]
+pub fn layer_strips(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<P2>> {
+    let Some(w) = m.wall(id) else { return Vec::new() };
+    let axis = Axis::of(w);
+    let len = axis.length();
+    // Past the farthest point of either end.
+    let past = [false, true]
+        .into_iter()
+        .flat_map(|at_end| {
+            let end = axis.at(if at_end { len } else { 0.0 }, 0.0);
+            cap_in(m, id, at_end, index).into_iter().map(move |q| q.dist(end))
+        })
+        .fold(0.0, f64::max)
+        + 1.0;
+    // Past the faces as far, which is more than a chord to such a point strays; never less than 10 mm.
+    let out = past.max(10.0);
+    let mut offs = boundaries(m, w);
+    let (ext, int) = (offs.first().copied().unwrap_or(0.0), offs.last().copied().unwrap_or(0.0));
+    for off in &mut offs {
+        if *off >= ext - 1e-9 {
+            *off += out;
+        } else if *off <= int + 1e-9 {
+            *off -= out;
+        }
+        // Of a curved wall, short of its centre.
+        if let Some((_, r, _, sweep)) = axis.arc()
+            && r - sweep.signum() * *off < 0.0
+        {
+            *off = sweep.signum() * r;
+        }
+    }
+    // Round a curved wall twice as far, for a chord is shorter than its arc, and never so far that the two ends meet round
+    // the back.
+    let past = axis.arc().map_or(past, |(_, r, ..)| (2.0 * past).min((TAU * r - len) * 0.45).max(0.0));
+    let mut at = vec![-past, len + past];
+    if axis.arc().is_some() {
+        // Along the wall itself, the places its own solid is cut at.
+        at = [(-past, 0.0), (0.0, len), (len, len + past)].into_iter().flat_map(|(s0, s1)| axis.stations(s0, s1)).collect();
+        at.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    }
+    offs.windows(2)
+        .filter_map(|pair| {
+            let &[outer, inner] = pair else { return None };
+            Some(at.iter().map(|s| axis.at(*s, outer)).chain(at.iter().rev().map(|s| axis.at(*s, inner))).collect())
+        })
+        .collect()
 }
 
 /// What is left of the line `s` where none of `sides` lies along it.
@@ -1466,12 +1477,19 @@ pub struct Hole {
     pub top: f64,
 }
 
-/// The hole `o` cuts in wall `w`: its type's width either side of its offset and its height above its
-/// sill. Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
+impl Hole {
+    /// A stretch along the wall and the heights it is cut between, as [`other_cuts`] gives them.
+    fn of(((s0, s1), (bottom, top)): ((f64, f64), (f64, f64))) -> Hole {
+        Hole { s0, s1, bottom, top }
+    }
+}
+
+/// The hole `o` cuts in wall `w`: the width its type cuts ([`crate::model::OpeningType::cut`]) either side of its offset and
+/// the height it cuts above its sill. Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
 pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
-    let t = m.opening_type(e)?;
+    let (width, height) = m.opening_type(e)?.cut();
     let bottom = m.own_base(w) + o.sill;
-    Some(Hole { s0: o.offset - t.width / 2.0, s1: o.offset + t.width / 2.0, bottom, top: bottom + t.height })
+    Some(Hole { s0: o.offset - width / 2.0, s1: o.offset + width / 2.0, bottom, top: bottom + height })
 }
 
 /// A column's base and top: what it's attached to, or a level plane.
@@ -1523,22 +1541,9 @@ pub fn notches(m: &Model, id: Id) -> Vec<[P2; 2]> {
     let mut out = Vec::new();
     for e in m.lookup().referrers(&guid).filter_map(|k| m.elements.get(k)) {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
-<<<<<<< HEAD
-        let Some(t) = m.opening_type(e).filter(|_| o.host == guid) else { continue };
-        let (width, height) = t.cut();
-        let head = base + o.sill + height;
-        for s in [o.offset - width / 2.0, o.offset + width / 2.0] {
-            if head >= top_at(m, w, s) - 1e-6 {
-||||||| 445c3dcfb
-        let Some(t) = m.opening_type(e).filter(|_| o.host == guid) else { continue };
-        let head = base + o.sill + t.height;
-        for s in [o.offset - t.width / 2.0, o.offset + t.width / 2.0] {
-            if head >= top_at(m, w, s) - 1e-6 {
-=======
         let Some(h) = hole(m, w, e, o).filter(|_| o.host == guid) else { continue };
         for s in [h.s0, h.s1] {
             if h.top >= top_at(m, w, s) - 1e-6 {
->>>>>>> bim-par-upstream-moved-s1b
                 out.push([axis.at(s, int), axis.at(s, ext)]);
             }
         }
@@ -1611,13 +1616,8 @@ pub fn prisms(m: &Model, id: Id, openings: bool) -> Vec<Prism> {
     prisms_in(m, id, openings, None)
 }
 
-<<<<<<< HEAD
 #[doc(hidden)]
 pub fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
-||||||| 445c3dcfb
-pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
-=======
-pub(crate) fn prisms_in(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Prism> {
     prisms_holed(m, id, openings, true, index)
 }
 
@@ -1626,26 +1626,33 @@ pub(crate) fn prisms_rect_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Pr
     prisms_holed(m, id, true, false, index)
 }
 
-/// The doors and windows in wall `id`, or the openings `index` lists in it.
+/// The doors, windows and wall openings in wall `id`, or those `index` lists in it.
 fn openings_of<'a>(m: &'a Model, id: Id, index: Option<&'a Index>) -> Box<dyn Iterator<Item = &'a Element> + 'a> {
     let guid = m.guid(id);
     match index {
         Some(index) => Box::new(index.openings(guid).iter().filter_map(|id| m.elements.get(*id))),
-        None => Box::new(m.elements.values().filter(move |e| matches!(e, Element::Door(o) | Element::Window(o) if o.host == guid))),
+        None => {
+            let here = |e: &Element| match e {
+                Element::Door(o) | Element::Window(o) => o.host == guid,
+                Element::WallOpening(o) => o.host == guid,
+                _ => false,
+            };
+            let found: Vec<&Element> = m.lookup().referrers(&guid).filter_map(|id| m.elements.get(id)).filter(|e| here(e)).collect();
+            Box::new(found.into_iter())
+        }
     }
 }
 
 /// The voids wall `id`'s doors and windows cut it with, in the model's axes ([`Model::opening_voids`]): those of the
 /// openings whose families have their own, which cut the wall in their shape in place of a rectangle; and those of the
 /// components on its faces ([`Model::hosted_voids`]).
-pub(crate) fn host_voids_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+pub(crate) fn host_voids_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<[crate::geom::v3::P3; 3]>> {
     let mut out: Vec<_> = openings_of(m, id, index).flat_map(|e| m.opening_voids(e)).collect();
     out.extend(m.hosted_voids(id).into_iter().flat_map(|(_, v)| v));
     out
 }
 
 fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&Index>) -> Vec<Prism> {
->>>>>>> bim-par-upstream-moved-s1b
     let Some(w) = m.wall(id) else { return Vec::new() };
     // A curtain wall has no solid of its own: its panels and mullions are elements, each with its own.
     if crate::curtain::is_curtain(m, w) {
@@ -1655,56 +1662,22 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
     let axis = Axis::of(w);
     let (ext, int) = faces(m, w);
     let len = axis.length();
-<<<<<<< HEAD
-    let z0 = m.own_base(w);
-    // The openings: along the wall, and up it.
-    let candidates: Box<dyn Iterator<Item = &Element> + '_> = if !openings {
-        Box::new(std::iter::empty())
-    } else {
-        match index {
-            Some(index) => Box::new(index.openings(guid).iter().filter_map(|id| m.elements.get(*id))),
-            None => Box::new(m.lookup().referrers(&guid).filter_map(|id| m.elements.get(id)).collect::<Vec<_>>().into_iter()),
-        }
-    };
-    let holes: Vec<((f64, f64), (f64, f64))> = candidates
-||||||| 445c3dcfb
-    let z0 = m.own_base(w);
-    // The openings: along the wall, and up it.
-    let candidates: Box<dyn Iterator<Item = &Element> + '_> = if !openings {
-        Box::new(std::iter::empty())
-    } else {
-        match index {
-            Some(index) => Box::new(index.openings(guid).iter().filter_map(|id| m.elements.get(*id))),
-            None => Box::new(m.elements.values()),
-        }
-    };
-    let holes: Vec<((f64, f64), (f64, f64))> = candidates
-=======
     // The openings: along the wall, and up it; one whose voids cut the wall leaves its rectangle to them.
     let candidates: Box<dyn Iterator<Item = &Element> + '_> =
         if !openings { Box::new(std::iter::empty()) } else { openings_of(m, id, index) };
     let holes: Vec<Hole> = candidates
->>>>>>> bim-par-upstream-moved-s1b
         .filter_map(|e| match e {
             Element::Door(o) | Element::Window(o) if o.host == guid => {
-<<<<<<< HEAD
-                let (width, height) = m.opening_type(e)?.cut();
-                Some(((o.offset - width / 2.0, o.offset + width / 2.0), (z0 + o.sill, z0 + o.sill + height)))
-||||||| 445c3dcfb
-                let t = m.opening_type(e)?;
-                Some(((o.offset - t.width / 2.0, o.offset + t.width / 2.0), (z0 + o.sill, z0 + o.sill + t.height)))
-=======
                 if voided && !m.opening_voids_local(e).is_empty() {
                     return None;
                 }
                 hole(m, w, e, o)
->>>>>>> bim-par-upstream-moved-s1b
             }
             // A wall opening: from its base offset over the wall's level, as tall as it is.
-            Element::WallOpening(o) if o.host == guid => Some(o.cut(m, w)),
+            Element::WallOpening(o) if o.host == guid => Some(Hole::of(o.cut(m, w))),
             _ => None,
         })
-        .chain(crate::curtain::embedded_cuts(m, id, index))
+        .chain(crate::curtain::embedded_cuts(m, id, index).into_iter().map(Hole::of))
         .collect();
     let mut cuts = axis.stations(0.0, len);
     cuts.extend(holes.iter().flat_map(|h| [h.s0, h.s1]).filter(|s| *s > 0.0 && *s < len));
@@ -1720,15 +1693,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
         ring.extend(if b >= len { end.clone() } else { vec![axis.at(b, ext), axis.at(b, int)] });
         // Up from its base to its top, past the openings over its middle.
         let mid = (a + b) / 2.0;
-<<<<<<< HEAD
-        let gaps = merged(holes.iter().filter(|((s0, s1), _)| *s0 <= mid && mid <= *s1).map(|(_, z)| *z).collect());
-||||||| 445c3dcfb
-        let mut gaps: Vec<(f64, f64)> = holes.iter().filter(|((s0, s1), _)| *s0 <= mid && mid <= *s1).map(|(_, z)| *z).collect();
-        gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
-=======
-        let mut gaps: Vec<(f64, f64)> = holes.iter().filter(|h| h.s0 <= mid && mid <= h.s1).map(|h| (h.bottom, h.top)).collect();
-        gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
->>>>>>> bim-par-upstream-moved-s1b
+        let gaps = merged(holes.iter().filter(|h| h.s0 <= mid && mid <= h.s1).map(|h| (h.bottom, h.top)).collect());
         let flat = |z: f64| Bound { regions: Vec::new(), own: z };
         let mut floors: Vec<Bound> = vec![base.clone()];
         let mut ceilings: Vec<Bound> = Vec::new();
@@ -1792,7 +1757,7 @@ fn tongues(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<P2>, f64, f64)>
     // its plan their ends stand in is theirs.
     let mut later: Vec<(Id, bool)> = Vec::new();
     for at_end in [false, true] {
-        let (arms, through) = arms(m, id, at_end, index);
+        let (arms, through) = arms(m, id, at_end, index, &|_| true);
         let Some(order) = node_order(m, &arms, through) else { continue };
         if order_setting(m, &order).0 == crate::model::JoinKind::Mitre {
             continue;
@@ -1800,14 +1765,13 @@ fn tongues(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<P2>, f64, f64)>
         let place = order.iter().position(|(other, end)| *other == id && *end == at_end).unwrap_or(order.len());
         later.extend(order.into_iter().skip(place + 1).filter(|_| place >= 1 || true).skip(usize::from(place == 0)));
     }
-<<<<<<< HEAD
     tees(m, id, index)
         .into_iter()
         .filter(|(other, at_end)| tee_cleans(m, *other, *at_end, id))
         .chain(later)
         .filter_map(|(other, at_end)| {
             let o = m.wall(other)?;
-            let end = end_geometry(m, other, at_end, index);
+            let end = end_geometry(m, other, at_end, index, &|_| true);
             // Only an end whose layers were run into this wall: a plain one stops at its face and takes nothing.
             end.cut.as_ref()?;
             let a = arm(m, other, o, at_end, false);
@@ -1819,233 +1783,6 @@ fn tongues(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<P2>, f64, f64)>
             (ring.len() >= 3 && geom::area(&ring).abs() > 1.0).then_some((ring, lo, hi))
         })
         .collect()
-||||||| 445c3dcfb
-
-    #[test]
-    fn sharp_corners_square_off_rather_than_spike() {
-        let s = corner(20.0);
-        let o = outline(&s.model, 100003);
-        // Outside the corner the faces would cross 5.7 thicknesses back: the end goes square there.
-        assert!(o.iter().all(|p| p.length() < 700.0 || p.length() > 3000.0), "{o:?}");
-        assert!(o.iter().any(|p| near(*p, P2(-20f64.to_radians().sin(), 20f64.to_radians().cos()) * 100.0)), "{o:?}");
-    }
-
-    #[test]
-    fn walls_meeting_at_a_shallow_angle_square_off_rather_than_run_on_metres() {
-        // 7.5° apart: their faces would cross 1.5 m along each wall, which is no corner but a wedge. A wall's end goes
-        // square instead, no farther from the node than the thickest wall there is thick.
-        let s = corner(7.5);
-        for id in [100002, 100003] {
-            let o = outline(&s.model, id);
-            assert!(o.iter().all(|p| p.length() < 300.0 || p.length() > 3000.0), "{id}: {o:?}");
-        }
-    }
-
-    #[test]
-    fn a_wall_ending_on_another_stops_at_its_face() {
-        let s = session(
-            r#"wall {"points": [[-2000, 0], [2000, 0]], "type": "Exterior - 300mm"}
-               wall {"points": [[0, 0], [1000, 3000]], "type": "Interior - 100mm"}"#,
-        );
-        let t = outline(&s.model, 100003);
-        assert!(t.iter().filter(|p| p.1 < 1000.0).all(|p| (p.1 - 150.0).abs() < 1e-6), "{t:?}");
-        assert_eq!(cap(&s.model, 100003, false).len(), 2, "the through wall fills the node");
-        // The through wall goes on, square at its ends.
-        assert_eq!(outline(&s.model, 100002).len(), 4);
-    }
-
-    #[test]
-    fn three_walls_meeting_share_the_node() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [3000, 0]]}
-               wall {"points": [[0, 0], [-1500, 2598.0762]]}
-               wall {"points": [[0, 0], [-1500, -2598.0762]]}"#,
-        );
-        let total: f64 = [100_002, 100_003, 100_004].iter().map(|id| geom::area(&outline(&s.model, *id)).abs()).sum();
-        // Three 3 m arms 200 mm thick, less the triangle they'd all three cover where they meet.
-        let hub = 3f64.sqrt() / 4.0 * 200.0 * 200.0;
-        assert!((total - (3.0 * 600_000.0 - hub)).abs() < 1.0, "{total}");
-        for id in [100_002, 100_003, 100_004] {
-            assert!(cap(&s.model, id, false).iter().any(|p| near(*p, P2(0.0, 0.0))), "{id}");
-        }
-    }
-
-    #[test]
-    fn curved_walls_outline_their_arc_and_join_at_their_ends() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [4000, 0]], "arc": 180}
-               wall {"points": [[4000, 0], [4000, 3000]]}"#,
-        );
-        // Half a ring 2 m out, 200 mm thick: its length on the centre line times its thickness.
-        let o = outline(&s.model, 100002);
-        let ring = PI * 2000.0 * 200.0;
-        assert!((geom::area(&o).abs() - ring).abs() < 0.005 * ring, "{}", geom::area(&o));
-        // At its east end it runs north, on into the straight wall: their ends meet square.
-        let end = cap(&s.model, 100002, true);
-        assert!(end.iter().any(|p| near(*p, P2(3900.0, 0.0))) && end.iter().any(|p| near(*p, P2(4100.0, 0.0))), "{end:?}");
-    }
-
-    #[test]
-    fn faces_and_layers_lie_where_the_location_line_puts_them() {
-        let s = session(
-            r#"type {"category": "wall", "name": "C", "layers": [{"function": "finish", "thickness": 100}, {"function": "thermal", "thickness": 50}, {"function": "structure", "thickness": 140}, {"function": "finish", "thickness": 10}]}
-               wall {"points": [[0, 0], [5000, 0]], "type": "C"}
-               wall {"points": [[0, 2000], [5000, 2000]], "type": "C", "location": "core-centre"}"#,
-        );
-        let (a, b) = (s.model.wall(100002).unwrap(), s.model.wall(100003).unwrap());
-        assert_eq!(boundaries(&s.model, a), [150.0, 50.0, 0.0, -140.0, -150.0]);
-        assert_eq!(boundaries(&s.model, b), [220.0, 120.0, 70.0, -70.0, -80.0]);
-        assert_eq!((faces(&s.model, b), centre(&s.model, b)), ((220.0, -80.0), 70.0));
-        let lines = layer_lines(&s.model, 100003);
-        assert_eq!(lines.len(), 5);
-        assert!(near(lines[2][0], P2(0.0, 2070.0)) && near(lines[2][1], P2(5000.0, 2070.0)));
-    }
-
-    #[test]
-    fn walls_split_into_prisms_around_their_openings_and_under_what_they_follow() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}
-               window {"at": [8000, 3000]}
-               roof {"gable": true}"#,
-        );
-        // Unattached: below and above the window, and either side of it.
-        assert_eq!(prisms(&s.model, 100003, true).len(), 4);
-        assert_eq!(prisms(&s.model, 100003, false).len(), 1);
-        let mut m = (*s.model).clone();
-        let roof = m.guid(100007);
-        if let Some(Element::Wall(w)) = m.elements.get_mut(100003) {
-            w.attach_top = Some(roof);
-        }
-        // Attached under a gable: the parts either side of the ridge, under the two slopes.
-        let whole = prisms(&m, 100003, false);
-        assert_eq!(whole.len(), 2);
-        let tan = 30f64.to_radians().tan();
-        assert!(whole.iter().all(|p| (p.top.at(P2(8000.0, 3000.0)) - (3000.0 + 3100.0 * tan)).abs() < 1e-6));
-    }
-=======
-
-    #[test]
-    fn sharp_corners_square_off_rather_than_spike() {
-        let s = corner(20.0);
-        let o = outline(&s.model, 100003);
-        // Outside the corner the faces would cross 5.7 thicknesses back: the end goes square there.
-        assert!(o.iter().all(|p| p.length() < 700.0 || p.length() > 3000.0), "{o:?}");
-        assert!(o.iter().any(|p| near(*p, P2(-20f64.to_radians().sin(), 20f64.to_radians().cos()) * 100.0)), "{o:?}");
-    }
-
-    #[test]
-    fn walls_meeting_at_a_shallow_angle_square_off_rather_than_run_on_metres() {
-        // 7.5° apart: their faces would cross 1.5 m along each wall, which is no corner but a wedge. A wall's end goes
-        // square instead, no farther from the node than the thickest wall there is thick.
-        let s = corner(7.5);
-        for id in [100002, 100003] {
-            let o = outline(&s.model, id);
-            assert!(o.iter().all(|p| p.length() < 300.0 || p.length() > 3000.0), "{id}: {o:?}");
-        }
-    }
-
-    #[test]
-    fn a_wall_ending_on_another_stops_at_its_face() {
-        let s = session(
-            r#"wall {"points": [[-2000, 0], [2000, 0]], "type": "Exterior - 300mm"}
-               wall {"points": [[0, 0], [1000, 3000]], "type": "Interior - 100mm"}"#,
-        );
-        let t = outline(&s.model, 100003);
-        assert!(t.iter().filter(|p| p.1 < 1000.0).all(|p| (p.1 - 150.0).abs() < 1e-6), "{t:?}");
-        assert_eq!(cap(&s.model, 100003, false).len(), 2, "the through wall fills the node");
-        // The through wall goes on, square at its ends.
-        assert_eq!(outline(&s.model, 100002).len(), 4);
-    }
-
-    #[test]
-    fn three_walls_meeting_share_the_node() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [3000, 0]]}
-               wall {"points": [[0, 0], [-1500, 2598.0762]]}
-               wall {"points": [[0, 0], [-1500, -2598.0762]]}"#,
-        );
-        let total: f64 = [100_002, 100_003, 100_004].iter().map(|id| geom::area(&outline(&s.model, *id)).abs()).sum();
-        // Three 3 m arms 200 mm thick, less the triangle they'd all three cover where they meet.
-        let hub = 3f64.sqrt() / 4.0 * 200.0 * 200.0;
-        assert!((total - (3.0 * 600_000.0 - hub)).abs() < 1.0, "{total}");
-        for id in [100_002, 100_003, 100_004] {
-            assert!(cap(&s.model, id, false).iter().any(|p| near(*p, P2(0.0, 0.0))), "{id}");
-        }
-    }
-
-    #[test]
-    fn curved_walls_outline_their_arc_and_join_at_their_ends() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [4000, 0]], "arc": 180}
-               wall {"points": [[4000, 0], [4000, 3000]]}"#,
-        );
-        // Half a ring 2 m out, 200 mm thick: its length on the centre line times its thickness.
-        let o = outline(&s.model, 100002);
-        let ring = PI * 2000.0 * 200.0;
-        assert!((geom::area(&o).abs() - ring).abs() < 0.005 * ring, "{}", geom::area(&o));
-        // At its east end it runs north, on into the straight wall: their ends meet square.
-        let end = cap(&s.model, 100002, true);
-        assert!(end.iter().any(|p| near(*p, P2(3900.0, 0.0))) && end.iter().any(|p| near(*p, P2(4100.0, 0.0))), "{end:?}");
-    }
-
-    #[test]
-    fn faces_and_layers_lie_where_the_location_line_puts_them() {
-        let s = session(
-            r#"type {"category": "wall", "name": "C", "layers": [{"function": "finish", "thickness": 100}, {"function": "thermal", "thickness": 50}, {"function": "structure", "thickness": 140}, {"function": "finish", "thickness": 10}]}
-               wall {"points": [[0, 0], [5000, 0]], "type": "C"}
-               wall {"points": [[0, 2000], [5000, 2000]], "type": "C", "location": "core-centre"}"#,
-        );
-        let (a, b) = (s.model.wall(100002).unwrap(), s.model.wall(100003).unwrap());
-        assert_eq!(boundaries(&s.model, a), [150.0, 50.0, 0.0, -140.0, -150.0]);
-        assert_eq!(boundaries(&s.model, b), [220.0, 120.0, 70.0, -70.0, -80.0]);
-        assert_eq!((faces(&s.model, b), centre(&s.model, b)), ((220.0, -80.0), 70.0));
-        let lines = layer_lines(&s.model, 100003);
-        assert_eq!(lines.len(), 5);
-        assert!(near(lines[2][0], P2(0.0, 2070.0)) && near(lines[2][1], P2(5000.0, 2070.0)));
-    }
-
-    #[test]
-    fn walls_split_into_prisms_around_their_openings_and_under_what_they_follow() {
-        let s = session(
-            r#"wall {"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}
-               window {"at": [8000, 3000]}
-               roof {"gable": true}"#,
-        );
-        // Unattached: below and above the window, and either side of it.
-        assert_eq!(prisms(&s.model, 100003, true).len(), 4);
-        assert_eq!(prisms(&s.model, 100003, false).len(), 1);
-        let mut m = (*s.model).clone();
-        let roof = m.guid(100007);
-        if let Some(Element::Wall(w)) = m.elements.get_mut(100003) {
-            w.attach_top = Some(roof);
-        }
-        // Attached under a gable: the parts either side of the ridge, under the two slopes.
-        let whole = prisms(&m, 100003, false);
-        assert_eq!(whole.len(), 2);
-        let tan = 30f64.to_radians().tan();
-        assert!(whole.iter().all(|p| (p.top.at(P2(8000.0, 3000.0)) - (3000.0 + 3100.0 * tan)).abs() < 1e-6));
-    }
-
-    #[test]
-    fn an_openings_hole_is_its_type_in_its_hosts_frame() {
-        // A wall 6000 long whose base is 500 above its level, a 900 x 2100 door, and a 1200 x 1500
-        // window with its sill 900 up.
-        let s = session(
-            r#"wall {"points": [[0,0],[6000,0]], "base_offset": 500}
-               door {"wall": 100002, "offset": 2000}
-               window {"wall": 100002, "offset": 4500}"#,
-        );
-        let m = &s.model;
-        let w = m.wall(100002).unwrap_or_else(|| panic!("no wall"));
-        let at = |id: Id| {
-            let e = m.elements.get(id).unwrap_or_else(|| panic!("no element {id}"));
-            let (Element::Door(o) | Element::Window(o)) = e else { panic!("{id} isn't an opening") };
-            hole(m, w, e, o).unwrap_or_else(|| panic!("no hole for {id}"))
-        };
-        assert_eq!(at(100003), Hole { s0: 1550.0, s1: 2450.0, bottom: 500.0, top: 2600.0 });
-        assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 1400.0, top: 2900.0 });
-    }
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 #[cfg(test)]

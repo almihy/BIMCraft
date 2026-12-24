@@ -10,14 +10,19 @@
 //! why, in [`ElementSolids::open`], for whatever draws or measures the element to fall back on.
 //!
 //! The pieces are today's, as the 3D view draws them ([`solids_in_with`], [`layered_indexed`]); nothing about what that view, glTF
-//! and IFC render changes. The design and the numbers are in `docs/manifold-elements.md`.
+//! and IFC render changes. Only the voids that cut a wall, a floor, a ceiling or a roof (its doors' and windows' families', those of
+//! what is on its faces) are taken from its solids here, layer by layer, not from its pieces: the kernel leaves closed solids with
+//! their layers and their arcs. It cuts by a void's faces where they are: one that stops a hair (Revit's 0.02 to 0.06 mm) short of
+//! its host's face, which `csg` takes as in it, leaves a skin that thin here. The design and the numbers are in `docs/manifold-elements.md`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::{Solid, Vis, layered_indexed, solids_in_with};
+use super::{Solid, cut_by_voids, layered_indexed, slab_solids, solids_in_with};
 use crate::component_geometry::Components;
 use crate::geom::P2;
+use crate::geom::v3::P3;
+use crate::graphics::StairPart;
 use crate::model::{Element, Id, Model};
 use crate::prim::Rgb;
 use crate::solid::{Curve, Level, Matrix, Origin, Solid3, SolidError, tol};
@@ -49,8 +54,9 @@ pub struct ElementSolids {
     /// What is left out of them: the pieces that are not solids.
     pub open: Vec<OpenPiece>,
     /// Where some of its pieces are drawn only in some views (a family's forms' Visibility Settings: detail levels, front and back,
-    /// left and right): its solids again, one for each layer and each way of being shown, for a section to cut only what it
-    /// draws ([`ElementSolids::drawn_layers`]). Empty when every piece is drawn everywhere, which is every element but a family's.
+    /// left and right; a stair's parts, its headroom among them, which is in no layer of `layers`): its solids again, one for each
+    /// layer and each way of being shown, for a section to cut only what it draws ([`ElementSolids::drawn_parts`]). Empty when
+    /// every piece is drawn everywhere, which is every element but a family's and a stair of a type.
     pub shown: Vec<ShownSolid>,
 }
 
@@ -58,8 +64,10 @@ pub struct ElementSolids {
 #[derive(Clone, Debug)]
 pub struct ShownSolid {
     pub layer: u16,
-    /// Which views draw it ([`Vis::drawn`]).
-    pub vis: Vis,
+    /// Which views draw it: its form's Visibility Settings, packed ([`crate::family::visibility::packed`]); 0, every view.
+    pub vis: u32,
+    /// What part of its element it is ([`StairPart::tag`]); 0, the whole.
+    pub part: u8,
     pub solid: Solid3,
 }
 
@@ -84,13 +92,18 @@ impl ElementSolids {
 
     /// What a view draws of each layer, for a section to cut: the layers' own solids, or where the pieces are drawn in some
     /// views only, the pieces `drawn` says the view draws, united (a layer with none left is left out). Pieces that overlap
-    /// across ways of being shown are cut as the one solid they make.
-    pub fn drawn_layers(&self, drawn: &dyn Fn(Vis) -> bool) -> Vec<(u16, Solid3)> {
+    /// across ways of being shown are cut as the one solid they make. A stair's headroom is not of them.
+    pub fn drawn_layers(&self, drawn: &dyn Fn(u32) -> bool) -> Vec<(u16, Solid3)> {
+        self.drawn_parts(&|vis, part| part != StairPart::Headroom.tag() && drawn(vis))
+    }
+
+    /// [`ElementSolids::drawn_layers`], asked of each piece's settings and of what part of its element it is.
+    pub fn drawn_parts(&self, drawn: &dyn Fn(u32, u8) -> bool) -> Vec<(u16, Solid3)> {
         if self.shown.is_empty() {
             return self.layers.clone();
         }
         let mut out: Vec<(u16, Vec<&Solid3>)> = Vec::new();
-        for s in self.shown.iter().filter(|s| drawn(s.vis)) {
+        for s in self.shown.iter().filter(|s| drawn(s.vis, s.part)) {
             match out.iter_mut().find(|(k, _)| *k == s.layer) {
                 Some((_, v)) => v.push(&s.solid),
                 None => out.push((s.layer, vec![&s.solid])),
@@ -118,18 +131,57 @@ pub fn wall_volume(m: &Model, id: Id, openings: bool) -> Option<f64> {
     Some(build(m, id, None, &mut Components::new(m), openings).volume())
 }
 
+/// What host `id`, a wall, a floor, a ceiling or a roof, is before the voids of what is in it or on its faces cut it, and
+/// those voids, each a closed solid. None for another element, or where a void is not one: its pieces come cut
+/// ([`solids_in_with`]).
+#[allow(clippy::type_complexity)]
+fn uncut(m: &Model, id: Id, e: &Element, index: Option<&Index>) -> Option<(Vec<Solid>, Vec<Vec<[P3; 3]>>)> {
+    let (pieces, voids) = match e {
+        Element::Wall(_) => (wall_pieces(m, id, true, index), walls::host_voids_in(m, id, index)),
+        Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_) => {
+            (slab_solids(m, id, e), m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect())
+        }
+        _ => return None,
+    };
+    cutters(&voids, Origin::new(id, 0))?;
+    Some((pieces, voids))
+}
+
+/// `voids` as closed solids of `origin`, which their cut faces are then of; none where one is not closed.
+fn cutters(voids: &[Vec<[P3; 3]>], origin: Origin) -> Option<Vec<Solid3>> {
+    voids.iter().map(|v| Solid3::from_triangles(v, origin).ok()).collect()
+}
+
+/// Wall `id`'s prisms, round its doors' and windows' rectangles (`openings`) or whole.
+fn wall_pieces(m: &Model, id: Id, openings: bool, index: Option<&Index>) -> Vec<Solid> {
+    walls::prisms_in(m, id, openings, index)
+        .into_iter()
+        .map(|p| Solid::Prism {
+            owner: id,
+            color: super::WALL,
+            tex: 0,
+            ring: p.ring,
+            bottom: p.bottom,
+            top: p.top,
+            curve: p.curve,
+            part: 0,
+        })
+        .collect()
+}
+
 /// The solids and open pieces of `id`.
 fn build(m: &Model, id: Id, index: Option<&Index>, components: &mut Components, openings: bool) -> ElementSolids {
     let Some(e) = m.elements.get(id) else { return ElementSolids::default() };
-    let pieces: Vec<Solid> = match e {
+    let (pieces, voids): (Vec<Solid>, Vec<Vec<[P3; 3]>>) = match e {
         // A wall without its openings is the one piece the scene never draws: its prisms alone.
-        Element::Wall(_) if !openings => walls::prisms_in(m, id, false, index)
-            .into_iter()
-            .map(|p| Solid::Prism { owner: id, color: super::WALL, tex: 0, ring: p.ring, bottom: p.bottom, top: p.top, curve: p.curve })
-            .collect(),
-        _ => solids_in_with(m, &[(id, e)], index, components),
+        Element::Wall(_) if !openings => (wall_pieces(m, id, false, index), Vec::new()),
+        _ => uncut(m, id, e, index).unwrap_or_else(|| (solids_in_with(m, &[(id, e)], index, components), Vec::new())),
     };
-    let mut by_layer: BTreeMap<u16, Vec<(Vis, Solid3)>> = BTreeMap::new();
+    // A family's form that is no closed solid stays beyond a section's line, whether the family's others are cut or not.
+    let family = matches!(e, Element::Component(_) | Element::Door(_) | Element::Window(_));
+    let headroom = StairPart::Headroom.tag();
+    #[allow(clippy::type_complexity)]
+    let mut by_layer: BTreeMap<u16, Vec<((u32, u8), Solid3)>> = BTreeMap::new();
     let mut open = Vec::new();
     // Where an element's type has no layers (a component, a door), the pieces of one material are one layer.
     let mut paints: Vec<(Rgb, u32)> = Vec::new();
@@ -149,49 +201,56 @@ fn build(m: &Model, id: Id, index: Option<&Index>, components: &mut Components, 
             let mut origin = Origin::new(id, layer);
             origin.curve = curve_of(m, e, &part, k);
             match solid_of(&part, origin) {
-                Ok(Some(solid)) => by_layer.entry(layer).or_default().push((vis_of(&part), solid)),
+                Ok(Some(solid)) => by_layer.entry(layer).or_default().push(((part.vis(), part.part()), solid)),
                 // No volume: a flat sliver of a wall where an opening reaches the base or the top, left in the scene's pieces.
                 Ok(None) => {}
-                Err(why) => open.push(OpenPiece { layer, why, piece: part }),
+                // Room over a stair, which is nothing of the stair's.
+                Err(_) if part.part() == headroom => {}
+                Err(why) => {
+                    let mut part = part;
+                    if let (true, Solid::Mesh { cut, .. }) = (family, &mut part) {
+                        *cut = false;
+                    }
+                    // The kernel takes the voids from no piece it refuses: that one is less them as the scene has it.
+                    let left = if voids.is_empty() { None } else { cut_by_voids(id, paint_of(&part).0, vec![part.clone()], &voids) };
+                    open.extend(left.unwrap_or_else(|| vec![part]).into_iter().map(|piece| OpenPiece { layer, why: why.clone(), piece }));
+                }
             }
         }
     }
     // Where a piece is drawn in some views only, the layers again by the way they are shown.
-    let apart = by_layer.values().flatten().any(|(v, _)| *v != Vis::ALWAYS);
+    let apart = by_layer.values().flatten().any(|(v, _)| *v != (0, 0));
     let mut shown = Vec::new();
     let mut layers = Vec::new();
     for (layer, pieces) in by_layer {
-        let whole = if let [(_, only)] = pieces.as_slice() { only.clone() } else { Solid3::union_all(pieces.iter().map(|(_, s)| s)) };
-        if whole.is_empty() {
-            continue;
-        }
+        let own: Vec<&Solid3> = pieces.iter().filter(|((_, part), _)| *part != headroom).map(|(_, s)| s).collect();
+        let whole = if let [only] = own.as_slice() { (*only).clone() } else { Solid3::union_all(own.iter().copied()) };
+        // Less what the voids take of it, their cut faces this layer's. Only a host has them, which is drawn one way.
+        let whole = match cutters(&voids, Origin::new(id, layer)) {
+            Some(cut) if !cut.is_empty() => whole.difference_all(cut.iter()),
+            _ => whole,
+        };
         if apart {
-            let mut ways: Vec<(Vis, Vec<&Solid3>)> = Vec::new();
-            for (vis, solid) in &pieces {
-                match ways.iter_mut().find(|(v, _)| v == vis) {
+            let mut ways: Vec<((u32, u8), Vec<&Solid3>)> = Vec::new();
+            for (way, solid) in &pieces {
+                match ways.iter_mut().find(|(w, _)| w == way) {
                     Some((_, v)) => v.push(solid),
-                    None => ways.push((*vis, vec![solid])),
+                    None => ways.push((*way, vec![solid])),
                 }
             }
-            for (vis, v) in &ways {
+            for ((vis, part), v) in &ways {
                 // A layer drawn one way throughout is its own solid again.
-                let solid = if ways.len() == 1 { whole.clone() } else { Solid3::union_all(v.iter().copied()) };
+                let solid = if ways.len() == 1 && *part != headroom { whole.clone() } else { Solid3::union_all(v.iter().copied()) };
                 if !solid.is_empty() {
-                    shown.push(ShownSolid { layer, vis: *vis, solid });
+                    shown.push(ShownSolid { layer, vis: *vis, part: *part, solid });
                 }
             }
         }
-        layers.push((layer, whole));
+        if !whole.is_empty() {
+            layers.push((layer, whole));
+        }
     }
     ElementSolids { layers, open, shown }
-}
-
-/// Which views draw `s`: its form's Visibility Settings, every view for what says nothing.
-fn vis_of(s: &Solid) -> Vis {
-    match s {
-        Solid::Mesh { vis, .. } => *vis,
-        Solid::Box { .. } | Solid::Slab { .. } | Solid::Prism { .. } => Vis::ALWAYS,
-    }
 }
 
 fn paint_of(s: &Solid) -> (Rgb, u32) {
@@ -331,7 +390,25 @@ mod tests {
             bottom: Plane::flat(0.0),
             top: Plane::flat(rise),
             curve: None,
+            part: 0,
         }
+    }
+
+    #[test]
+    fn a_stairs_headroom_is_cut_only_where_a_view_draws_it() {
+        let block =
+            |layer| solid_of(&prism(&[P2(0.0, 0.0), P2(1000.0, 0.0), P2(1000.0, 500.0)], 100.0), Origin::new(1, layer)).unwrap().unwrap();
+        let shown = [(0, StairPart::Runs), (0, StairPart::Risers), (1, StairPart::Headroom)].map(|(layer, part)| ShownSolid {
+            layer,
+            vis: 0,
+            part: part.tag(),
+            solid: block(layer),
+        });
+        let es = ElementSolids { layers: vec![(0, block(0))], open: Vec::new(), shown: shown.to_vec() };
+        let layers = |v: Vec<(u16, Solid3)>| v.into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+        assert_eq!(layers(es.drawn_layers(&|_| true)), [0]);
+        assert_eq!(layers(es.drawn_parts(&|_, _| true)), [0, 1]);
+        assert_eq!(layers(es.drawn_parts(&|_, part| part == StairPart::Headroom.tag())), [1]);
     }
 
     #[test]

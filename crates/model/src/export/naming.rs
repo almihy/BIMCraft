@@ -153,7 +153,7 @@ pub fn unique(root: &std::path::Path, path: PathBuf, taken: &mut BTreeSet<String
 
 /// A UTC date `YYYY-MM-DD` and time `HH-MM` (a colon can't be in a Windows file name) from seconds since 1970.
 pub fn date_and_time(secs: u64) -> (String, String) {
-    let stamp = crate::ifc::utc(secs);
+    let stamp = crate::files::utc(secs);
     let date = stamp.get(..10).unwrap_or_default().to_string();
     let time = stamp.get(11..16).unwrap_or_default().replace(':', "-");
     (date, time)

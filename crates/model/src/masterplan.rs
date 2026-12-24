@@ -116,13 +116,14 @@ pub struct MassSite {
 }
 
 /// Revit's Property Line: the plot's boundary, closed, through `points` ([x, y, bulge]: the bulge, as DXF's, of the piece
-/// from that point to the next, 0 straight).
+/// from that point to the next, 0 straight; read from [x, y] too, a straight piece). It needs no name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropertyLine {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     pub level: Guid,
+    #[serde(deserialize_with = "corners")]
     pub points: Vec<[f64; 3]>,
     /// Each segment's setback and what it faces (from point i to point i + 1, the last back to the first): our addition
     /// to Revit's, which the buildable line is drawn from ([`PropertyLine::buildable`]). None given, none.
@@ -130,6 +131,17 @@ pub struct PropertyLine {
     pub edges: Vec<Edge>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, Value>,
+}
+
+/// A property line's points, each `[x, y, bulge]` or, straight, `[x, y]`.
+fn corners<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<[f64; 3]>, D::Error> {
+    let points = Vec::<Vec<f64>>::deserialize(d)?;
+    let corner = |p: Vec<f64>| match p.as_slice() {
+        [x, y] => Ok([*x, *y, 0.0]),
+        [x, y, bulge] => Ok([*x, *y, *bulge]),
+        _ => Err(serde::de::Error::custom(format!("a property line's point is [x, y] or [x, y, bulge], not {} numbers", p.len()))),
+    };
+    points.into_iter().map(corner).collect()
 }
 
 /// The kinds of a plot's edge: what it faces.
@@ -678,7 +690,7 @@ pub enum Update {
         phase: String,
         params: BTreeMap<String, Value>,
     },
-    /// The ground's: planting on it, the georeference from the base points (`ground::keep`).
+    /// The ground's: planting on it (`ground::keep`).
     Ground(crate::ground::Update),
     /// A car park laid out again, or one gone (`carpark::keep`): after the shapes, as it reads its area from its props.
     CarPark(crate::carpark::Update),

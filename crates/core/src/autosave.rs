@@ -2,7 +2,6 @@
 //! late autosave can never resurrect a file removed by Save/Discard. No UI toolkit or model lock.
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak, mpsc};
 
@@ -31,7 +30,9 @@ fn suffixed(project: &Path, suffix: &str) -> PathBuf {
 
 /// Flush a complete file in the destination directory, then replace the old one atomically.
 /// Never fall back to truncating the destination, including on Windows.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write as _;
     let write = || -> Result<(), Box<dyn std::error::Error>> {
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let mut staged = tempfile::NamedTempFile::new_in(parent)?;
@@ -44,6 +45,12 @@ pub fn atomic_write(path: &Path, text: &str) -> Result<(), String> {
         Ok(())
     };
     write().map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// A browser has no disk: a project is saved through the session's files (`files::Files`).
+#[cfg(target_arch = "wasm32")]
+pub fn atomic_write(path: &Path, _: &str) -> Result<(), String> {
+    Err(format!("{}: there is no disk to write to", path.display()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

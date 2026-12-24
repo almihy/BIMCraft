@@ -7,18 +7,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bimcraft_core::family::Kind as Holds;
+use bimcraft_core::files::Given;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
 use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, table};
 use bimcraft_i18n::msg;
 use egui::containers::menu::{MenuButton, MenuConfig};
 use egui::{
-    Align, Button, ComboBox, Context, Grid, Id as UiId, Label, Layout, PopupCloseBehavior, RichText, ScrollArea, TextEdit, Ui, WidgetInfo,
+    Align, Button, Context, Grid, Id as UiId, Label, Layout, PopupCloseBehavior, RichText, ScrollArea, TextEdit, Ui, WidgetInfo,
     WidgetType, vec2,
 };
 use serde_json::{Value, json};
 
 use crate::BimApp;
+use crate::dialog::Ask;
 use crate::lang::{self, t, tf};
 use crate::popup::{self, Modal};
 use crate::style::pal;
@@ -63,7 +65,7 @@ fn scope_name(s: Scope) -> &'static str {
 /// A drop-down of Instance and Type, read by assistive tools as `label`. Whether it changed.
 fn scope_combo(ui: &mut Ui, salt: impl egui::AsIdSalt, now: &mut Scope, label: &str) -> bool {
     let was = *now;
-    let combo = ComboBox::from_id_salt(salt).selected_text(t(scope_name(*now))).width(80.0).show_ui(ui, |ui| {
+    let combo = crate::icons::combo(salt).selected_text(t(scope_name(*now))).width(80.0).show_ui(ui, |ui| {
         for s in [Scope::Instance, Scope::Type] {
             ui.selectable_value(now, s, t(scope_name(s)));
         }
@@ -386,8 +388,8 @@ pub(crate) struct ParameterManager {
     family_to: BTreeSet<String>,
     // Dictionaries.
     open: Option<Open>,
-    /// Each loaded dictionary's file, by its path: read when the tab opens, and none where it can't be read.
-    loaded: Option<Arc<BTreeMap<String, Option<Dictionary>>>>,
+    /// Each loaded dictionary's file, by its path: read when the tab opens, or why it can't be read.
+    loaded: Option<Arc<BTreeMap<String, Result<Dictionary, String>>>>,
     /// The name of the loaded dictionary in use.
     pick: Option<String>,
 }
@@ -447,10 +449,10 @@ impl ParameterManager {
         ops
     }
 
-    /// The loaded dictionaries' files, read once.
-    fn loaded(&mut self, m: &Model) -> Arc<BTreeMap<String, Option<Dictionary>>> {
+    /// The loaded dictionaries' files, read once: from what was `given`, else the disk.
+    fn loaded(&mut self, m: &Model, given: &Given) -> Arc<BTreeMap<String, Result<Dictionary, String>>> {
         let loaded = self.loaded.get_or_insert_with(|| {
-            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(&r.path).ok();
+            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(given, &r.path);
             Arc::new(m.dictionaries.values().map(|r| (r.path.clone(), read(r))).collect())
         });
         Arc::clone(loaded)
@@ -458,13 +460,13 @@ impl ParameterManager {
 
     /// The dictionary in use, as it's picked: the one picked before, else the first that's a dictionary's file. A Revit shared
     /// parameter file a parameter came from is listed as a source, and has nothing here to edit.
-    fn settle_pick(&mut self, m: &Model, remembered: Option<String>) {
+    fn settle_pick(&mut self, m: &Model, given: &Given, remembered: Option<String>) {
         let usable = |n: &String| m.dictionaries.get(n).is_some_and(|r| is_dictionary_file(&r.path));
         let pick = self.pick.clone().or(remembered).filter(usable).or_else(|| m.dictionaries.keys().find(|n| usable(n)).cloned());
         let path = pick.as_ref().and_then(|n| m.dictionaries.get(n)).map(|r| r.path.clone());
         if self.open.as_ref().map(|o| &o.path) != path.as_ref() {
-            let loaded = self.loaded(m);
-            let file = path.as_ref().and_then(|p| loaded.get(p).cloned().flatten());
+            let loaded = self.loaded(m, given);
+            let file = path.as_ref().and_then(|p| loaded.get(p)).and_then(|f| f.as_ref().ok()).cloned();
             self.open = path.zip(file).map(|(p, f)| Open::of(&p, f));
         }
         self.pick = pick;
@@ -575,7 +577,8 @@ impl BimApp {
     /// Loads the dictionary at `path` in the project and puts it in use, making it if there is none yet.
     pub(crate) fn parameters_open_dictionary(&mut self, path: &str) {
         let Some(mut d) = self.parameter_manager.take() else { return };
-        let made = std::path::Path::new(path).exists() || self.manage(&mut d, "dictionary", json!({"path": path})).is_some();
+        let made = self.session.files.given.size(std::path::Path::new(path)).is_ok()
+            || self.manage(&mut d, "dictionary", json!({"path": path})).is_some();
         if made && let Some(r) = self.manage(&mut d, "dictionary_mount", json!({"path": path})) {
             d.pick = r["name"].as_str().map(String::from);
             d.open = None;
@@ -599,7 +602,7 @@ impl BimApp {
     /// Parameters read from a file, added to the Families tab's table, tied to their definitions.
     pub(crate) fn parameters_family_import(&mut self, path: &str) {
         let Some(mut d) = self.parameter_manager.take() else { return };
-        match table::read_file(path) {
+        match table::read_file(&self.session.files.given, path) {
             Ok(read) => {
                 let source = read.dictionary.as_ref().map_or_else(|| table::stem(path), |s| s.name.clone());
                 for q in &read.definitions {
@@ -639,7 +642,7 @@ impl BimApp {
             }
         }
         if self.manage(d, "dictionary", p).is_some() {
-            match table::read_dictionary_file(path) {
+            match table::read_dictionary_file(&self.session.files.given, path) {
                 Ok(dictionary) => {
                     if let Some(open) = &mut d.open {
                         let checked: BTreeSet<Option<Guid>> = open.rows.iter().filter(|r| r.checked).map(|r| r.definition.guid).collect();
@@ -764,14 +767,14 @@ impl BimApp {
             ui.menu_button(t("Import/Export"), |ui| {
                 if ui.button(t("Import...")).clicked() {
                     ui.close();
-                    let dialog = rfd::AsyncFileDialog::new()
+                    let dialog = Ask::new()
                         .add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"])
                         .add_filter(t("Revit shared parameters"), &["txt"]);
                     self.ask_file(ctx, dialog, false, |app, path| app.parameters_import_from(&path.to_string_lossy()));
                 }
                 if ui.button(t("Export...")).clicked() {
                     ui.close();
-                    let dialog = rfd::AsyncFileDialog::new()
+                    let dialog = Ask::new()
                         .add_filter(t("Excel workbook"), &["xlsx"])
                         .add_filter(t("CSV table"), &["csv"])
                         .add_filter(t("Dictionary"), &[parameters::DICTIONARY_EXTENSION])
@@ -850,7 +853,7 @@ impl BimApp {
                     let source = r.dictionary.as_ref().map_or_else(|| t("Project").to_string(), |n| tf("Shared: {}", &[n]));
                     ui.label(source);
                     let kinds =
-                        ComboBox::from_id_salt(("parameter-kind", i)).selected_text(t(kind_name(r.kind))).width(90.0).show_ui(ui, |ui| {
+                        crate::icons::combo(("parameter-kind", i)).selected_text(t(kind_name(r.kind))).width(90.0).show_ui(ui, |ui| {
                             for (k, name) in KINDS {
                                 ui.selectable_value(&mut r.kind, k, t(name));
                             }
@@ -945,7 +948,7 @@ impl BimApp {
             }
             ui.separator();
             ui.label(t("Merge Checked Into:"));
-            ComboBox::from_id_salt("parameter-merge-into").selected_text(d.merge_into.clone()).width(180.0).show_ui(ui, |ui| {
+            crate::icons::combo("parameter-merge-into").selected_text(d.merge_into.clone()).width(180.0).show_ui(ui, |ui| {
                 for name in model.parameters.keys() {
                     if ui.selectable_label(d.merge_into == *name, name).clicked() {
                         d.merge_into = name.clone();
@@ -994,7 +997,7 @@ impl BimApp {
                         Some(None) => t("Leave Out").to_string(),
                         None => t("Choose...").to_string(),
                     };
-                    let combo = ComboBox::from_id_salt(("map", raw)).selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                    let combo = crate::icons::combo(("map", raw)).selected_text(shown).width(180.0).show_ui(ui, |ui| {
                         if ui.selectable_label(matches!(now, Some(None)), t("Leave Out")).clicked() {
                             review.map.insert(raw.clone(), None);
                             again = true;
@@ -1088,7 +1091,7 @@ impl BimApp {
                             "skip" => t("Skip"),
                             _ => t("Choose..."),
                         };
-                        let combo = ComboBox::from_id_salt(("resolve", &name)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+                        let combo = crate::icons::combo(("resolve", &name)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
                             for (value, label) in
                                 [("same", msg!("The Same Parameter")), ("separate", msg!("Keep Separate")), ("skip", msg!("Skip"))]
                             {
@@ -1193,9 +1196,9 @@ impl BimApp {
                         }
                     });
                 });
-                let loaded = d.loaded(model);
+                let loaded = d.loaded(model, &self.session.files.given);
                 for (source, r) in &model.dictionaries {
-                    let Some(file) = loaded.get(&r.path).and_then(Option::as_ref) else { continue };
+                    let Some(file) = loaded.get(&r.path).and_then(|f| f.as_ref().ok()) else { continue };
                     let mut picked = None;
                     ui.menu_button(tf("From {}", &[source]), |ui| {
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -1213,12 +1216,12 @@ impl BimApp {
             ui.menu_button(t("Import/Export"), |ui| {
                 if ui.button(t("Import...")).clicked() {
                     ui.close();
-                    let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"]);
+                    let dialog = Ask::new().add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"]);
                     self.ask_file(ctx, dialog, false, |app, path| app.parameters_family_import(&path.to_string_lossy()));
                 }
                 if ui.add_enabled(!d.family_rows.is_empty(), Button::new(t("Export..."))).clicked() {
                     ui.close();
-                    let dialog = rfd::AsyncFileDialog::new()
+                    let dialog = Ask::new()
                         .add_filter(t("Excel workbook"), &["xlsx"])
                         .add_filter(t("CSV table"), &["csv"])
                         .add_filter(t("Dictionary"), &[parameters::DICTIONARY_EXTENSION])
@@ -1336,7 +1339,7 @@ impl BimApp {
                             if tied {
                                 ui.label(t(family_kind_name(r.kind)));
                             } else {
-                                let kinds = ComboBox::from_id_salt(("family-kind", i)).selected_text(t(family_kind_name(r.kind))).width(84.0).show_ui(ui, |ui| {
+                                let kinds = crate::icons::combo(("family-kind", i)).selected_text(t(family_kind_name(r.kind))).width(84.0).show_ui(ui, |ui| {
                                     for (k, name) in FAMILY_KINDS {
                                         ui.selectable_value(&mut r.kind, k, t(name));
                                     }
@@ -1384,7 +1387,7 @@ impl BimApp {
             let [left, right] = cols else { return };
             left.horizontal(|ui| {
                 ui.label(t("Family:"));
-                let combo = ComboBox::from_id_salt("family-source").selected_text(d.family.clone()).width(240.0).show_ui(ui, |ui| {
+                let combo = crate::icons::combo("family-source").selected_text(d.family.clone()).width(240.0).show_ui(ui, |ui| {
                     for name in model.families.keys() {
                         if ui.selectable_label(d.family == *name, name).clicked() {
                             d.family = name.clone();
@@ -1476,7 +1479,7 @@ impl BimApp {
 
     fn dictionaries_tab(&mut self, ui: &mut Ui, ctx: &Context, d: &mut ParameterManager, model: &Arc<Model>) {
         let remembered = ctx.data(|m| m.get_temp::<String>(pick_memory()));
-        d.settle_pick(model, remembered);
+        d.settle_pick(model, &self.session.files.given, remembered);
         ctx.data_mut(|m| match &d.pick {
             Some(n) => {
                 m.insert_temp(pick_memory(), n.clone());
@@ -1489,7 +1492,7 @@ impl BimApp {
         if model.dictionaries.is_empty() {
             ui.label(RichText::new(t("No dictionary is loaded in this project yet.")).color(pal().muted));
         }
-        let loaded = d.loaded(model);
+        let loaded = d.loaded(model, &self.session.files.given);
         let mut update: Option<String> = None;
         ScrollArea::vertical().id_salt("dictionaries-used-rows").max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
             Grid::new("dictionaries-used").striped(true).num_columns(5).spacing([12.0, 4.0]).show(ui, |ui| {
@@ -1502,7 +1505,8 @@ impl BimApp {
                 for (name, r) in &model.dictionaries {
                     ui.label(name);
                     ui.label(&r.version);
-                    let file = loaded.get(&r.path).and_then(Option::as_ref).map(|f| f.revision);
+                    let read = loaded.get(&r.path);
+                    let file = read.and_then(|f| f.as_ref().ok()).map(|f| f.revision);
                     let said = match file {
                         None if !is_dictionary_file(&r.path) => RichText::new(t("Imported from this file")).color(pal().muted),
                         None => RichText::new(tf("{}; the file can't be read", &[&r.revision.to_string()])).color(pal().error),
@@ -1513,7 +1517,13 @@ impl BimApp {
                         }
                         Some(_) => RichText::new(tf("{}, up to date", &[&r.revision.to_string()])),
                     };
-                    ui.label(said);
+                    let said = ui.label(said);
+                    // Why it can't be read.
+                    if let Some(Err(why)) = read
+                        && is_dictionary_file(&r.path)
+                    {
+                        said.on_hover_text(why);
+                    }
                     wrapped(ui, r.path.as_str(), 320.0);
                     if ui
                         .add_enabled(!r.path.is_empty(), Button::new(tf("Check {}", &[name])))
@@ -1539,7 +1549,7 @@ impl BimApp {
             let names: Vec<&String> = model.dictionaries.iter().filter(|(_, r)| is_dictionary_file(&r.path)).map(|(n, _)| n).collect();
             ui.add_enabled_ui(!dirty && !names.is_empty(), |ui| {
                 let shown = d.pick.clone().unwrap_or_default();
-                let combo = ComboBox::from_id_salt("dictionary-in-use").selected_text(shown).width(220.0).show_ui(ui, |ui| {
+                let combo = crate::icons::combo("dictionary-in-use").selected_text(shown).width(220.0).show_ui(ui, |ui| {
                     for n in &names {
                         let tip = model.dictionaries.get(*n).map(|r| r.path.as_str()).unwrap_or_default();
                         if ui.selectable_label(d.pick.as_ref() == Some(*n), n.as_str()).on_hover_text(tip).clicked() {
@@ -1555,12 +1565,11 @@ impl BimApp {
             });
             let filter = parameters::DICTIONARY_EXTENSION;
             if ui.add_enabled(!dirty, Button::new(t("New Dictionary..."))).clicked() {
-                let dialog =
-                    rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]).set_file_name(format!("parameters.{filter}"));
+                let dialog = Ask::new().add_filter(t("Dictionary"), &[filter]).set_file_name(format!("parameters.{filter}"));
                 self.ask_file(ctx, dialog, true, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
             }
             if ui.add_enabled(!dirty, Button::new(t("Open Dictionary..."))).clicked() {
-                let dialog = rfd::AsyncFileDialog::new().add_filter(t("Dictionary"), &[filter]);
+                let dialog = Ask::new().add_filter(t("Dictionary"), &[filter]);
                 self.ask_file(ctx, dialog, false, |app, path| app.parameters_open_dictionary(&path.to_string_lossy()));
             }
             if ui
@@ -1627,7 +1636,7 @@ impl BimApp {
                 }
                 if ui.button(t("Merge File...")).clicked() {
                     ui.close();
-                    let dialog = rfd::AsyncFileDialog::new().add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"]);
+                    let dialog = Ask::new().add_filter(t("Parameters"), &["xlsx", "csv", "bimparams", "txt"]);
                     self.ask_file(ctx, dialog, false, |app, path| app.parameters_merge_into_dictionary(&path.to_string_lossy()));
                 }
                 if ui.add_enabled(any, Button::new(t("Remove Checked"))).clicked() {
@@ -1721,7 +1730,7 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
     if let Some(g) = q.guid {
         name.on_hover_text(g.to_string());
     }
-    let kinds = ComboBox::from_id_salt(("dictionary-kind", i)).selected_text(t(kind_name(q.kind))).width(80.0).show_ui(ui, |ui| {
+    let kinds = crate::icons::combo(("dictionary-kind", i)).selected_text(t(kind_name(q.kind))).width(80.0).show_ui(ui, |ui| {
         for (k, name) in KINDS {
             ui.selectable_value(&mut q.kind, k, t(name));
         }

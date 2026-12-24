@@ -646,18 +646,15 @@ impl BimApp {
         let units = self.session.model.units;
         let mut p = Props::new();
         let length = |s: &str| units.parse(s.trim()).filter(|x| *x > 0.0);
-        match tool {
-            SiteTool::Road => {
-                if let Some(w) = length(&self.site.road_width) {
-                    p.insert("width".into(), json!(w));
-                }
-                if self.site.road_use == "road"
-                    && let Some(n) = number(&self.site.road_lanes).filter(|n| *n >= 1.0)
-                {
-                    p.insert("lanes".into(), json!(n.round() as i64));
-                }
+        if tool == SiteTool::Road {
+            if let Some(w) = length(&self.site.road_width) {
+                p.insert("width".into(), json!(w));
             }
-            _ => {}
+            if self.site.road_use == "road"
+                && let Some(n) = number(&self.site.road_lanes).filter(|n| *n >= 1.0)
+            {
+                p.insert("lanes".into(), json!(n.round() as i64));
+            }
         }
         p
     }

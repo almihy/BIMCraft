@@ -2,7 +2,7 @@
 //! are clipped to it and pictures cut to its pixels, and the view moves with it, so a pixel of what is left is still where
 //! it was in the model.
 
-use super::{Drawing, Prim, View};
+use super::{Drawing, Prim};
 
 /// The part of segment `a`–`b` inside the box, as fractions along it (Liang–Barsky); none when none of it is.
 fn clip_segment(a: (f32, f32), b: (f32, f32), lo: (f32, f32), hi: (f32, f32)) -> Option<(f32, f32)> {
@@ -104,7 +104,7 @@ fn clip_ring(ring: &[(f32, f32)], lo: (f32, f32), hi: (f32, f32)) -> Vec<(f32, f
 impl Drawing {
     /// What of it lies in the rectangle `lo`–`hi` of its pixels, drawn with that rectangle's top left corner as its own:
     /// the drawing, and for each primitive of it the one it was cut from. `view` is the drawing's view made the same; another
-    /// view of the same pixels (a plan's in the model) is moved with [`View::cropped`].
+    /// view of the same pixels (a plan's in the model) is moved with [`super::View::cropped`].
     pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> (Drawing, Vec<usize>) {
         let mut d = Drawing::new(self.view.cropped(lo, hi));
         d.notes = self.notes.clone();
@@ -117,23 +117,27 @@ impl Drawing {
             d.owners.push(self.owners.get(i).copied().flatten());
             d.parts.push(self.parts.get(i).copied().unwrap_or_default());
             d.pens.push(self.pens.get(i).copied().flatten());
+            d.halftone.push(self.half(i));
+            d.subs.push(self.subs.get(i).copied().flatten());
             from.push(i);
         };
         for (i, p) in self.prims.iter().enumerate() {
             match p {
-                Prim::Line { pts, width, color, dash, closed } => {
+                Prim::Line { pts, width, color, dash, closed, alpha } => {
                     let inside = pts.iter().all(|q| q.0 >= lo.0 && q.0 <= hi.0 && q.1 >= lo.1 && q.1 <= hi.1);
                     if inside {
                         let pts = pts.iter().map(|q| shift(*q)).collect();
-                        keep(&mut d, i, Prim::Line { pts, width: *width, color: *color, dash: dash.clone(), closed: *closed });
+                        let line = Prim::Line { pts, width: *width, color: *color, dash: dash.clone(), closed: *closed, alpha: *alpha };
+                        keep(&mut d, i, line);
                         continue;
                     }
                     for piece in clip_line(pts, *closed, lo, hi) {
                         let pts = piece.into_iter().map(shift).collect();
-                        keep(&mut d, i, Prim::Line { pts, width: *width, color: *color, dash: dash.clone(), closed: false });
+                        let line = Prim::Line { pts, width: *width, color: *color, dash: dash.clone(), closed: false, alpha: *alpha };
+                        keep(&mut d, i, line);
                     }
                 }
-                Prim::Fill { rings, color } => {
+                Prim::Fill { rings, color, rule, alpha } => {
                     let rings: Vec<Vec<(f32, f32)>> = rings
                         .iter()
                         .map(|r| clip_ring(r, lo, hi))
@@ -141,7 +145,7 @@ impl Drawing {
                         .map(|r| r.into_iter().map(shift).collect())
                         .collect();
                     if !rings.is_empty() {
-                        keep(&mut d, i, Prim::Fill { rings, color: *color });
+                        keep(&mut d, i, Prim::Fill { rings, color: *color, rule: *rule, alpha: *alpha });
                     }
                 }
                 Prim::Image { at, width, height, rgba, ink } => {
@@ -168,30 +172,20 @@ impl Drawing {
     }
 }
 
-impl View {
-    /// The same view of the rectangle `lo`–`hi` of its pixels, that rectangle's top left corner its own: each point of the
-    /// model is where it was, `lo` pixels up and left.
-    pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> View {
-        let (w, h) = ((hi.0 - lo.0).round().max(1.0), (hi.1 - lo.1).round().max(1.0));
-        let centre = self.mm((lo.0 + w / 2.0, lo.1 + h / 2.0));
-        View { cx: centre.0, cy: centre.1, width: w as u32, height: h as u32, ..*self }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geom::P2;
-    use crate::render::Rgb;
+    use crate::render::{Rgb, View};
 
     #[test]
     fn a_crop_cuts_lines_and_fills_at_its_edge_and_keeps_the_model_where_it_was() {
         let view = View { angle: 30.0, scale: 0.1, cx: 500.0, cy: 200.0, width: 400, height: 300 };
         let mut d = Drawing::new(view);
         // A line across the whole drawing, a square half in, and one wholly out.
-        d.push(Prim::Line { pts: vec![(0.0, 150.0), (400.0, 150.0)], width: 1.0, color: Rgb(0, 0, 0), dash: None, closed: false });
-        d.push(Prim::Fill { rings: vec![vec![(50.0, 50.0), (150.0, 50.0), (150.0, 150.0), (50.0, 150.0)]], color: Rgb(9, 9, 9) });
-        d.push(Prim::Fill { rings: vec![vec![(350.0, 0.0), (390.0, 0.0), (390.0, 40.0)]], color: Rgb(9, 9, 9) });
+        d.push(Prim::line(vec![(0.0, 150.0), (400.0, 150.0)], 1.0, Rgb(0, 0, 0), None, false));
+        d.push(Prim::fill(vec![vec![(50.0, 50.0), (150.0, 50.0), (150.0, 150.0), (50.0, 150.0)]], Rgb(9, 9, 9)));
+        d.push(Prim::fill(vec![vec![(350.0, 0.0), (390.0, 0.0), (390.0, 40.0)]], Rgb(9, 9, 9)));
         let (c, from) = d.cropped((100.0, 100.0), (300.0, 200.0));
         assert_eq!(from, vec![0, 1], "what lies outside is gone");
         assert_eq!((c.view.width, c.view.height), (200, 100));

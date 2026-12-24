@@ -11,10 +11,10 @@
 //! size, its lines and its fields are capped, its numbers are whole and in range, its GUIDs are GUIDs, and what isn't one
 //! is refused naming its line.
 
-use std::io::Read;
 use std::path::Path;
 
 use crate::family::{Category, Kind, nameable};
+use crate::files::{Files, Given};
 use crate::ids::Guid;
 use crate::model::MAX_TEXT;
 
@@ -256,15 +256,15 @@ fn flag(what: &str, text: &str) -> Result<bool, String> {
 }
 
 impl SharedFile {
-    /// A file at `path`, read: refused when it is too large, isn't text or isn't a shared parameters file.
-    pub fn read(path: &Path) -> Result<SharedFile, String> {
+    /// The file at `path` (the one `given` there, else the disk's), read: refused when it is too large, isn't text or isn't
+    /// a shared parameters file.
+    pub fn read(given: &Given, path: &Path) -> Result<SharedFile, String> {
         let at = path.display();
-        let size = std::fs::metadata(path).map_err(|e| format!("{at}: {e}"))?.len();
+        let size = given.size(path).map_err(|e| format!("{at}: {e}"))?;
         if size > MAX_FILE {
             return Err(format!("{at} is too large ({size} bytes; a shared parameters file is at most {MAX_FILE})"));
         }
-        let mut bytes = Vec::new();
-        std::fs::File::open(path).and_then(|f| f.take(MAX_FILE + 1).read_to_end(&mut bytes)).map_err(|e| format!("{at}: {e}"))?;
+        let bytes = given.read(path).map_err(|e| format!("{at}: {e}"))?;
         if bytes.len() as u64 > MAX_FILE {
             return Err(format!("{at} is too large (a shared parameters file is at most {MAX_FILE} bytes)"));
         }
@@ -422,15 +422,20 @@ impl SharedFile {
         out
     }
 
-    /// Written to `path`, UTF-8 with a byte order mark; refused when it would be too large to read back.
-    pub fn write(&self, path: &Path) -> Result<(), String> {
+    /// Written to `path` through `files`, UTF-8 with a byte order mark; refused when it would be too large to read back.
+    /// When the session keeps its writes, the file is given at `path` too, so the next [`SharedFile::read`] of it finds it, as
+    /// on a disk.
+    pub fn write(&self, files: &mut Files, path: &Path) -> Result<(), String> {
         let text = self.to_text();
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
         bytes.extend(text.as_bytes());
         if bytes.len() as u64 > MAX_FILE {
             return Err(format!("{}: it would be larger than {MAX_FILE} bytes", path.display()));
         }
-        std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+        if files.keeps_writes() {
+            files.give(&path.to_string_lossy(), bytes.clone());
+        }
+        files.write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// Its group named `name`.
@@ -473,5 +478,23 @@ impl SharedFile {
         }
         self.parameters.push(p);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_session_keeps_is_read_back_by_its_path() {
+        let mut files = Files::default();
+        files.keep_writes = true;
+        let path = Path::new("shared/office.txt");
+        let mut file = SharedFile::default();
+        file.write(&mut files, path).unwrap();
+        file.add_group("Doors").unwrap();
+        file.write(&mut files, path).unwrap();
+        assert!(SharedFile::read(&files.given, path).unwrap().group("Doors").is_some());
+        assert_eq!(files.take_written().len(), 1, "and the front end takes it once");
     }
 }

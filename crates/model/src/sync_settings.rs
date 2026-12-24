@@ -18,9 +18,13 @@
 //!   changes came one at a time: so whoever tells a copy a change of one phase tells it every phase the room holds with it
 //!   (Arqiflow's page does), and the order is then the room's own, whatever order the changes came in;
 //! - `phase_overrides/<status>`, `object_styles/<category>`, `subcategory_styles/<category>/<subcategory>` (its one key,
-//!   its slash written `%2F`), `site_figures/<name>`, `title_values/<key>`: maps of a fixed
-//!   vocabulary, not of names a person gives: no GUID, the key is the entry's, its value the entry's JSON;
-//! - every other setting (units, language, line weights, standard, georeference…) stays one key, replaced whole.
+//!   its slash written `%2F`), `site_figures/<name>`, `title_values/<key>`, `demand_factors/<classification>`,
+//!   `parameter_map/<a file's word for a category>`: maps of a fixed
+//!   vocabulary, not of names a person gives: no GUID, the key is the entry's, its value the entry's JSON (the text `null` is a
+//!   value too, a word matched to no category; an entry taken out has no text);
+//! - every other setting (units, language, line weights, standard, georeference, coordinates, building codes…) stays one key,
+//!   replaced whole. The file's own numbers (`format`, `lineage`, `upstream`) are told, so that what is kept of a room says what
+//!   shapes it holds, and never taken: a copy keeps its own.
 //!
 //! What a body holds that points at another entry (a layer's material, a view's template) holds its GUID, as a file does, and
 //! so does an element's JSON ([`crate::model::Model::element_to_file`]): renaming an entry changes no body and no element, only
@@ -55,7 +59,8 @@ use crate::library::{Entry, Kind, Library};
 use crate::model::Model;
 
 /// The settings that are a map of entries by name.
-const MAPS: [&str; 28] = [
+#[doc(hidden)]
+pub const MAPS: [&str; 34] = [
     "materials",
     "images",
     "clouds",
@@ -63,6 +68,8 @@ const MAPS: [&str; 28] = [
     "image_types",
     "families",
     "parameters",
+    "dictionaries",
+    "parameter_map",
     "view_filters",
     "view_templates",
     "phase_filters",
@@ -76,24 +83,32 @@ const MAPS: [&str; 28] = [
     "region_types",
     "text_types",
     "dimension_types",
+    "spot_coordinate_types",
     "detail_groups",
     "title_blocks",
     "site_figures",
     "title_values",
     "reinforcement",
+    "print_sets",
+    "publish_sets",
     "voltages",
     "distribution_systems",
     "wire_types",
+    "demand_factors",
 ];
-/// The maps whose keys are a fixed vocabulary (a status, a category, Arqiflow's name for a figure): no library entries.
-const FIXED: [&str; 5] = ["phase_overrides", "object_styles", "subcategory_styles", "site_figures", "title_values"];
+/// The maps whose keys are a fixed vocabulary (a status, a category, Arqiflow's name for a figure, a classification of loads, what
+/// a file read calls a category): no library entries.
+#[doc(hidden)]
+pub const FIXED: [&str; 7] =
+    ["phase_overrides", "object_styles", "subcategory_styles", "site_figures", "title_values", "demand_factors", "parameter_map"];
 const TYPES: &str = "types";
 const RUNS: &str = "runs";
 const PHASES: &str = "phases";
 /// The last part of the key of an entry's name.
 const NAME: &str = "name";
 /// The categories whose types are fields of `types` of their own, by their key in the file and their kind in the library.
-const CATEGORIES: [(&str, &str); 12] = [
+#[doc(hidden)]
+pub const CATEGORIES: [(&str, &str); 14] = [
     ("wall", "wall"),
     ("floor", "floor"),
     ("door", "door"),
@@ -102,6 +117,8 @@ const CATEGORIES: [(&str, &str); 12] = [
     ("roof", "roof"),
     ("ceiling", "ceiling"),
     ("railing", "railing"),
+    ("room", "room"),
+    ("stair", "stair"),
     ("structural_column", "structuralcolumn"),
     ("footing", "footing"),
     ("curtain_panel", "curtainpanel"),
@@ -194,6 +211,8 @@ fn in_step(m: &Model) -> std::borrow::Cow<'_, Model> {
 pub(crate) fn without_elements(m: &Model) -> Model {
     Model {
         format: m.format,
+        lineage: m.lineage.clone(),
+        upstream: m.upstream,
         name: m.name.clone(),
         uid: m.uid,
         units: m.units,
@@ -208,6 +227,8 @@ pub(crate) fn without_elements(m: &Model) -> Model {
         image_types: m.image_types.clone(),
         families: m.families.clone(),
         parameters: m.parameters.clone(),
+        dictionaries: m.dictionaries.clone(),
+        parameter_map: m.parameter_map.clone(),
         view_filters: m.view_filters.clone(),
         view_templates: m.view_templates.clone(),
         phases: m.phases.clone(),
@@ -216,6 +237,10 @@ pub(crate) fn without_elements(m: &Model) -> Model {
         option_sets: m.option_sets.clone(),
         line_weights: m.line_weights.clone(),
         standard: m.standard,
+        building_code: m.building_code.clone(),
+        stair_rules: m.stair_rules.clone(),
+        electrical_methods: m.electrical_methods.clone(),
+        building_codes: m.building_codes.clone(),
         object_styles: m.object_styles.clone(),
         subcategory_styles: m.subcategory_styles.clone(),
         line_patterns: m.line_patterns.clone(),
@@ -224,11 +249,14 @@ pub(crate) fn without_elements(m: &Model) -> Model {
         region_types: m.region_types.clone(),
         text_types: m.text_types.clone(),
         dimension_types: m.dimension_types.clone(),
+        spot_coordinate_types: m.spot_coordinate_types.clone(),
         detail_groups: m.detail_groups.clone(),
         title_blocks: m.title_blocks.clone(),
         site_figures: m.site_figures.clone(),
         title_values: m.title_values.clone(),
         reinforcement: m.reinforcement.clone(),
+        print_sets: m.print_sets.clone(),
+        publish_sets: m.publish_sets.clone(),
         voltages: m.voltages.clone(),
         distribution_systems: m.distribution_systems.clone(),
         wire_types: m.wire_types.clone(),
@@ -236,6 +264,8 @@ pub(crate) fn without_elements(m: &Model) -> Model {
         pinned: m.pinned.clone(),
         wall_joins: m.wall_joins.clone(),
         temporary_dimensions: m.temporary_dimensions,
+        demand_factors: m.demand_factors.clone(),
+        coordinates: m.coordinates.clone(),
         elements: crate::ids::Elements::new(),
         library: m.library.clone(),
         loaded: std::collections::BTreeMap::new(),
@@ -245,11 +275,13 @@ pub(crate) fn without_elements(m: &Model) -> Model {
 }
 
 /// The project's settings as the file has them, by key: everything but what each copy has of its own, and what points at a
-/// library entry holding its GUID. A map of entries the file leaves out when it is empty or the default is there all the same
-/// (as the entries it has).
+/// library entry holding its GUID, but for the active site, which is named: `coordinates` is told whole and its library entries
+/// are not, so another copy has other GUIDs for them. A map of entries the file leaves out when it is empty or the default is
+/// there all the same (as the entries it has).
 pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     let mut bare = without_elements(m);
     bare.refs_to_file();
+    bare.coordinates.active.clone_from(&m.coordinates.active);
     let Value::Object(mut out) = serde_json::to_value(&bare).map_err(|e| e.to_string())? else {
         return Err("a project is not an object".into());
     };
@@ -263,6 +295,10 @@ pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     ] {
         out.insert(k.into(), v.map_err(|e| e.to_string())?);
     }
+    // The shapes are this version's, whatever the model was made from.
+    out.insert("format".into(), Value::from(crate::convert::MERGED_FORMAT));
+    out.insert("lineage".into(), Value::from(crate::convert::LINEAGE));
+    out.insert("upstream".into(), Value::from(crate::model::FORMAT));
     Ok(out)
 }
 
@@ -860,7 +896,8 @@ fn put_object(map: &mut Map<String, Value>, path: &[String], entries: Map<String
 }
 
 /// The settings that are a map of entries, and what each entry is in the library.
-fn named_kinds() -> [(&'static str, Kind); 24] {
+#[doc(hidden)]
+pub fn named_kinds() -> [(&'static str, Kind); 28] {
     [
         ("materials", Kind::Material),
         ("images", Kind::Picture),
@@ -869,6 +906,7 @@ fn named_kinds() -> [(&'static str, Kind); 24] {
         ("image_types", Kind::Image),
         ("families", Kind::Family),
         ("parameters", Kind::Parameter),
+        ("dictionaries", Kind::Dictionary),
         ("view_filters", Kind::ViewFilter),
         ("view_templates", Kind::ViewTemplate),
         ("phase_filters", Kind::PhaseFilter),
@@ -879,9 +917,12 @@ fn named_kinds() -> [(&'static str, Kind); 24] {
         ("region_types", Kind::FilledRegionType),
         ("text_types", Kind::TextType),
         ("dimension_types", Kind::DimensionType),
+        ("spot_coordinate_types", Kind::SpotCoordinateType),
         ("detail_groups", Kind::DetailGroup),
         ("title_blocks", Kind::TitleBlock),
         ("reinforcement", Kind::ReinforcementPreset),
+        ("print_sets", Kind::PrintSet),
+        ("publish_sets", Kind::PublishSet),
         ("voltages", Kind::Voltage),
         ("distribution_systems", Kind::DistributionSystem),
         ("wire_types", Kind::WireType),

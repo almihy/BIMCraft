@@ -126,7 +126,7 @@ impl BimApp {
                         Some(n) => n.clone(),
                         None => t("<in-session>").to_string(),
                     };
-                    egui::ComboBox::from_id_salt("print-set-name").width(260.0).selected_text(shown).show_ui(ui, |ui| {
+                    crate::icons::combo("print-set-name").width(260.0).selected_text(shown).show_ui(ui, |ui| {
                         for name in model.print_sets.keys() {
                             if ui.selectable_label(d.current.as_ref() == Some(name), name).clicked() {
                                 then = Some(Some(name.clone()));

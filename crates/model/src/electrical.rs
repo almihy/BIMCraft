@@ -928,26 +928,3 @@ pub(crate) fn check_circuits(m: &Model) -> Result<(), String> {
     }
     Ok(())
 }
-
-/// What is amiss in the circuits without making the model wrong: a circuit with no device (a spare), and a breaker that its
-/// hot wire cannot carry.
-pub(crate) fn circuit_warnings(m: &Model) -> Vec<String> {
-    let mut out = Vec::new();
-    for (&id, e) in m.elements.iter() {
-        let Element::Circuit(c) = e else { continue };
-        let on = m.elements.id(c.panel).map(|p| format!(" of board {p}")).unwrap_or_default();
-        if c.devices.is_empty() {
-            out.push(format!("circuit {id} (no. {}){on} has no devices: it is a spare", c.number));
-        }
-        if let Some(w) = &c.wires
-            && let Some(carries) = m.wire_ampacity(&w.hot.wire_type, w.hot.section)
-            && c.rating_a > carries
-        {
-            out.push(format!(
-                "circuit {id} (no. {}){on}: its {} A breaker is more than the {carries} A its {} mm² {} hot wire carries",
-                c.number, c.rating_a, w.hot.section, w.hot.wire_type
-            ));
-        }
-    }
-    out
-}

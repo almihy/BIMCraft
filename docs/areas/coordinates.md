@@ -52,8 +52,8 @@ triangulation's grid assume small numbers. Shared values are bounded by `MAX_MAP
 `Coordinates::check` (from `Model::check`) refuses a point out of range, more than `MAX_LOCATIONS` sites, a name that is empty
 or more than a line, the active name listed again among the others, and a site out of bounds (`Georeference::check`).
 
-**FORMAT 34.** A build that reads up to 33 would refuse a georeference without a CRS and lose the points and sites, so files
-with coordinates are 34. Files of 19 and 33 need no step: their georeference is the active site, both points at the
+**Format.** Every file is written as 91 (`convert::lineage`), so a build that would refuse a georeference without a CRS, or
+lose the points and sites, refuses the file. Files of 19 and 33 need no step: their georeference is the active site, both points at the
 internal origin. #284's own files (its unreleased builds wrote 19) keep their points; its `locations` and `crs` are left
 out and `open` lists them (`left_out`).
 
@@ -138,16 +138,17 @@ in feet); its x axis is the site's rotation; and its scale, as
 IFC4 has it, carries the unit with the ground-to-grid scale (0.9996 in metres is 0.0009996, as IfcOpenShell's `xyz2enh`
 takes it). For `shared` the conversion turns and moves nothing, its scale only the unit; the site's placement can move and
 turn but not scale, so there a point lies at its ground distance from the origin, not its grid one. The conversion and its
-`IfcProjectedCRS` (named and described by the georeference's `crs` and texts) are written only when a coordinate reference
-system is named. The context's `TrueNorth` is written whenever the project has a site, from its rotation (straight up for
+`IfcProjectedCRS` are written whenever the project's site is not its internal coordinates as they are
+(`coordinates::NONE`): named and described by the georeference's `crs` and texts, or, where it names no coordinate reference
+system, as the survey's own shared coordinates (`ifc::SHARED_CRS`: "Shared Coordinates", "Survey Point"). The context's `TrueNorth` is written whenever the project has a site, from its rotation (straight up for
 `shared`). IFC4's single Scale scales heights too, which the model never does, so a reader drifts heights by the grid
 factor; IFC4.3's FactorZ is written 1.
 
 This fixes #342's merge, which kept main's conversion beside #284's: main's was anchored at the internal origin whatever
 `ifc_origin` said, so it was off by the origin's offset (and twice for shared).
 
-Import (`import::georeference`) reads the first conversion to a named CRS back as the site, composed with the shift a far
-model is moved by; without one, the context's `TrueNorth` and that shift make a site with no CRS, so what went out at map
+Import (`import::georeference`) reads the first conversion to a named CRS back as the site (the shared coordinates' own pair
+reads back as no CRS), composed with the shift a far model is moved by; without one, the context's `TrueNorth` and that shift make a site with no CRS, so what went out at map
 coordinates comes back keeping them. Tests: `coordinates_io_tests.rs` (`one_map_conversion_is_placed_at_the_files_origin`,
 and the round trip from every origin), `georef_tests.rs`.
 

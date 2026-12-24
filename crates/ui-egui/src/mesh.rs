@@ -13,7 +13,7 @@ use crate::lang::{t, tf};
 impl BimApp {
     /// Insert > Import 3D Model: the file the user picks, brought in.
     pub(crate) fn import_mesh_dialog(&mut self, ctx: &Context) {
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t("3D models (OBJ, glTF)"), &["obj", "gltf", "glb"]);
+        let dialog = crate::dialog::Ask::new().add_filter(t("3D models (OBJ, glTF)"), &["obj", "gltf", "glb"]);
         self.ask_files(ctx, dialog, |app, paths| {
             if let Some(path) = paths.into_iter().next() {
                 app.import_mesh_path(path);

@@ -91,8 +91,7 @@ left, or flipped its right. Its From Room and To Room are Revit's: set as it is 
 swings to or a window faces (its exterior, so a window faced out of a house has its room as From Room), and kept on the
 element (`Opening::to_room_side`, the side of its wall) through `flip`, a wall's flip and `modify`, as Revit's do not
 follow a flip; `flip_from_to_room` (Revit's Flip From/To Room, on the right-click menu too) swaps them. A file of format
-19 has them from the swing, once, as it is read, and a project is written as 20 only when some door's or window's
-To Room is not where its swing would put it (or it holds images: `Model::written_format`), so an older build opens the rest. `Rooms::from_to` finds the rooms on those sides (looked for `ROOM_PROBE`
+19 has them from the swing, once, as it is read. `Rooms::from_to` finds the rooms on those sides (looked for `ROOM_PROBE`
 past the faces at the middle, and on past any room-bounding wall alongside, a lining, as far again past its far face:
 `Rooms::past_walls`), and `Rooms::swings_into` the room a door opens into now; both among the rooms standing in the
 project's last phase, as Revit's FamilyInstance.FromRoom (`Rooms::room_in_last_phase`; a room stands from its Phase Created
@@ -1104,8 +1103,8 @@ Editor's Duplicate, rename and Delete Type do the same to its lists); `rename_ty
 (`Library::move_entry`, `Family::rename_type`) and a type taken away (`types: {name: null}`, `delete_type`, purge) takes
 itself out of them, a form or symbol of it alone going with it (`Family::forget_type`), never left of no type and so of
 every one. A form's `show` is Revit's Visibility Settings: the detail levels and the views that draw it, carried on its
-`Piece` and, in the 3D scene, on its `Solid::Mesh` and every `Tri` as a `view3d::Vis` (its bits and the family's x axis in
-plan). A plan draws a component's form when `show.plan` and its detail level say so (`Piece::in_plan`), a family opening's
+`Piece` and, in the 3D scene, on its `Solid::Mesh` and every `Tri` as `vis: u32` (`family::visibility::packed`: its bits and the
+family's x axis in plan; 0 is every view, and a `Tri` says its `part` too). A plan draws a component's form when `show.plan` and its detail level say so (`Piece::in_plan`), a family opening's
 at Coarse where its `show` says Coarse, and one that says nothing at every level, as Revit's default (`render.rs::opening` draws what `Piece::in_plan_cut` says); a section or an elevation
 draws one by `show.front` where it looks along the family's y within 45° and `show.side` along its x, at its detail level;
 a 3D view by its own detail level, which a 3D view now has as Revit's do (`detail {view: "{3D}"}`, the view control bar;
@@ -1129,9 +1128,8 @@ read only. A `text` parameter holds words (`Val::Text`), shown in Properties and
 schedule lists its families' parameters as a component's does), which no formula reads; a parameter's `unit` is said
 beside a number and its `group` is the bar Properties and Type Properties list it under. `family {path}` and the inline
 command take `materials: {name: {color, transparency?}}`, added where the project has none of that name, and the whitelist
-of a file's keys takes all of the above; a caller's `source` is laid over the file's. A project is written as format 22
-only when a family uses `types`, `show`, a symbol's `view`, `outline`, `cut` or a text parameter, which a build that reads
-up to 20 would misread (`Model::written_format`); the rest an older build leaves out. `family_library` lists BIMCraft's own
+of a file's keys takes all of the above; a caller's `source` is laid over the file's. Every project is written as format 91 (`lineage` "arqiflow":
+`convert::lineage`), whatever its families use. `family_library` lists BIMCraft's own
 families (the starter set, named in the project's language, and the symbol sets) for Load Family, and replies one's
 definition as a family file holds it, at no undo step. The sample `crates/core/testdata/families/sample-two-type-flush-door.json`
 (original) has all of it; `family_revit_tests.rs` drives it.
@@ -1218,10 +1216,8 @@ other as the check and the fallback (`snapshot` forms and symbols), and checks e
   their own style, and values set on a nested part, a string dimension's locked segments and a line-meets-arc corner read as
   formulas. Curves are drawn to within half a millimetre. A screen's lines keep their weight's width as the view zooms in, as
   Revit's (the retained path too); a sheet's and a picture's follow the paper.
-- **Format 25 is new.** A project that holds subcategory styles, line patterns, void cuts measured from the instance or a
-  subcategory's pens or pattern is written as format 25, which a build that reads up to 24 reads as newer rather than refusing
-  a field it does not know; parametric families stay 24, per-type forms 23. A project's subcategory style outlives its
-  family. A build that reads only up to 24 says the file is from a newer version; it does not open it.
+- **No format of its own.** Subcategory styles, line patterns, void cuts and a subcategory's pens or pattern raise no format:
+  every project is written as 91 (`convert::lineage`). A project's subcategory style outlives its family.
 - **The translator.** B (a bound number) becomes an `Expr`: a number, `ref(Name) + offset` (the offset itself bound where
   it follows parameters), `scale * Param + offset`, or `(formula)`; then taken into the family's axes: `x + x_offset`,
   `y_sign × y + y_offset` (and `x_sign × x + x_offset`), `z - z_minus`, where `z_minus` that names a plane (a window's sill) becomes the parameter
@@ -1235,8 +1231,8 @@ other as the check and the fallback (`snapshot` forms and symbols), and checks e
   package (`family`, `definition`, `nested_families`, each nested one loaded first and, if it can't be what it says, as a
   generic one; `loadable` gives a material named but not brought a grey, cuts a long text, drops a door's own
   `Wall Thickness` and lists a nested family's subcategories), named after the file without `.arqiflow-family`, and gives
-  back its `place` (Load Family starts placing that type). The reply and the list say `editable` and `check`. A project
-  using any of it is written as format 23 (`Model::written_format`; 22 is `TYPES_FORMAT`, 21 `PDF_FORMAT`). The Family Editor's References
+  back its `place` (Load Family starts placing that type). The reply and the list say `editable` and `check`. Using it
+  changes no format: every project is written as 91. The Family Editor's References
   tab lists the planes (where each is in the type previewed), the dimensions, the nested families and each type's check,
   and the window says "Editable" or "As in Revit (not yet editable)" with the reason; a blend, a sweep and Revit's result
   are kept as they came and only their material, visibility and void are edited. `family_parametric_tests.rs` drives it
@@ -1303,7 +1299,7 @@ project: the starter fixtures (`fixtures.rs`) are in every project, and 76 more 
 `symbol_set {set, names?}` command adds a set's families to the project (the Electrical tab's Symbols > Load AREI Symbols
 button runs it); a family the project has by that name stays as it is, so loading twice changes nothing and an edited family is
 never overwritten (`loaded` and `kept` in the reply). Each family has one type, `Standard`, no forms, and the symbols of
-`crates/core/data/arei-symbols.json`, in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a
+`crates/model/data/arei-symbols.json`, in the family `symbols` schema (mm, y up, the origin at the symbol's own origin): a
 switch is in category `switch`, a socket in `outlet`, a data socket in `dataoutlet`, a light point or luminaire in `lighting`
 and everything else (appliances, consumers, sources, domotics, protection) in `generic`, so the Device and Lighting Fixture
 tools list their own kinds and the others are placed with the Component tool. They have no connectors, loads or 3D forms: they
@@ -1497,7 +1493,8 @@ Generic components go to IFC as `IfcBuildingElementProxy`.
 
 Moved from the root `CLAUDE.md`'s module map, which names the files and points here for what each owns.
 
-In `crates/core`: `family.rs`, `family/validate.rs`, `csg.rs`, `fixtures.rs`, `favorites.rs`, `shared_parameters.rs`:
+`family.rs`, `family/validate.rs`, `fixtures.rs` and `favorites.rs` are in `crates/model`, `csg.rs` is in `crates/geom` and
+`shared_parameters.rs` in `crates/core`:
 families, what's wrong with one and what's worth knowing about it (its formulas, its checks, its forms' boxes), solids cut
 from solids, the starter fixtures, the user's favorites, the shared parameters file. `hosting.rs`: the project's reference
 planes, components hosted on them or on faces (Place on Face), and where a component's family axes are. The rest of

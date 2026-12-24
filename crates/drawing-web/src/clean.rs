@@ -752,6 +752,7 @@ pub(crate) fn counts(o: &Opened, m: &Measured, params: &str) -> Result<Value, St
     let rule = Rule::read(&s, &p, "counts", &["open", "depth"])?;
     let mut total = 0_usize;
     let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+    #[allow(clippy::type_complexity)]
     let mut per_layer: HashMap<&str, (usize, BTreeMap<&str, usize>, BTreeMap<String, usize>)> = HashMap::new();
     let mut per_linetype: HashMap<&str, BTreeMap<String, usize>> = HashMap::new();
     let mut placed: HashMap<&str, (usize, BTreeSet<&str>)> = HashMap::new();

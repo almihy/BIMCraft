@@ -25,16 +25,10 @@ const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// A vertex (see [`Vertex`]) as the card takes it: its position as three floats, its two normals as four 16-bit signed fractions
 /// each (the fourth 0), and its four words. 44 bytes, not the 52 of floats.
 const STRIDE: u64 = 44;
-<<<<<<< HEAD
-const GLOBALS: u64 = 12 * 16;
-||||||| 445c3dcfb
-const GLOBALS: u64 = 11 * 16;
-=======
-/// The view's 11 vec4s, and its two marks' 7 each.
-const GLOBALS: u64 = (11 + MARKS as u64 * 7) * 16;
+/// The view's 12 vec4s, and its two marks' 7 each.
+const GLOBALS: u64 = (12 + MARKS as u64 * 7) * 16;
 /// How many marks a picture has room for: the work plane and its patch.
 pub(crate) const MARKS: usize = 2;
->>>>>>> bim-par-upstream-moved-s1b
 /// A section box: its least corner and its greatest, in the model.
 type Cut = Option<([f64; 3], [f64; 3])>;
 /// An owner's edge and tint colours, a skin's parts and a segment's ends and colour: 2, 3 and 3 vec4s.
@@ -1140,14 +1134,6 @@ impl Gpu {
     /// next frame, until it is.
     #[cfg(test)]
     pub fn draw_cut(&mut self, mesh: &Arc<Mesh>, cam: &Camera, tints: &[(Id, Rgb)], ground: Rgb, cut: Cut) -> Result<bool, String> {
-<<<<<<< HEAD
-        // What a browser's card said of earlier work, which no frame could wait for.
-        if let Some(e) = late() {
-            (self.mesh, self.targets) = (None, None);
-            return Err(e);
-        }
-||||||| 445c3dcfb
-=======
         self.draw_capped(mesh, cam, tints, ground, cut, None)
     }
 
@@ -1161,7 +1147,11 @@ impl Gpu {
         cut: Cut,
         caps: Option<&Arc<Caps>>,
     ) -> Result<bool, String> {
->>>>>>> bim-par-upstream-moved-s1b
+        // What a browser's card said of earlier work, which no frame could wait for.
+        if let Some(e) = late() {
+            (self.mesh, self.parked, self.parked_owner, self.targets) = (None, None, None, None);
+            return Err(e);
+        }
         let guard = scopes(&self.device);
         let drawn = self.encode(mesh, cam, tints, ground, cut, caps);
         let full = out_of_memory(guard);
@@ -1469,11 +1459,8 @@ impl Gpu {
         let (lo, hi) = (from(lo), from(hi));
         put(&mut globals, &[lo[0], lo[1], lo[2], if cut.is_some() { 1.0 } else { 0.0 }]);
         put(&mut globals, &[hi[0], hi[1], hi[2], 0.0]);
-<<<<<<< HEAD
         let [sx, sy] = view.shift;
         put(&mut globals, &[sx, sy, 2.0 * sx / width, -2.0 * sy / height]);
-||||||| 445c3dcfb
-=======
         // The marks, from the mesh's origin; a mark not there is drawn nowhere.
         for k in 0..MARKS {
             match self.marks.get(k) {
@@ -1494,7 +1481,6 @@ impl Gpu {
             }
         }
         let marked = !self.marks.is_empty();
->>>>>>> bim-par-upstream-moved-s1b
         write(&self.globals, &globals);
         // What this frame draws of the surfaces: nothing where they are drawn already for this camera (a tint changes only the
         // picture); the next part of the exact drawing while the camera stays; else, the camera moved, all it sees if that fits
@@ -2181,6 +2167,14 @@ mod tests {
     use bimcraft_core::view3d::{AZIMUTH, ELEVATION, Scene};
 
     #[test]
+    fn globals_are_as_long_as_the_shader_says() {
+        // `Globals` in gpu.wgsl, by hand: 12 vec4<f32> of 16 bytes, `right` to `shift` (192), and `marks`, 2 of a `Mark`'s
+        // 7 vec4<f32> (2 * 112).
+        assert_eq!(GLOBALS, 416);
+        assert_eq!(GLOBALS % 16, 0);
+    }
+
+    #[test]
     fn only_a_software_card_may_differ_by_a_few_pixels_and_a_real_one_must_match_to_the_byte() {
         for real in [wgpu::DeviceType::DiscreteGpu, wgpu::DeviceType::IntegratedGpu, wgpu::DeviceType::VirtualGpu] {
             assert_eq!(pixels_that_may_differ_on(real), 0, "{real:?}");
@@ -2586,7 +2580,9 @@ floor {}"#,
             edge_width: 1.0,
         };
         let far_cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
-        for (k, (z, cam)) in [(1500.0, far_cam), (0.0, far_cam), (1500.0, inside(&s, far_cam))].into_iter().enumerate() {
+        // A lens shift moves where the aim shows: the plane goes with the model.
+        let shifted = Camera { shift: [90.0, -60.0], ..far_cam };
+        for (k, (z, cam)) in [(1500.0, far_cam), (0.0, far_cam), (1500.0, inside(&s, far_cam)), (1500.0, shifted)].into_iter().enumerate() {
             let marks = vec![
                 mark(z, (-6000.0, -5000.0), (6000.0, 5000.0), [30, 70, 140, 60], 1000.0),
                 mark(z, (-5500.0, -4500.0), (-4500.0, -3500.0), [0, 90, 200, 110], 0.0),

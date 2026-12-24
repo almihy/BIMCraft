@@ -34,8 +34,11 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
     match &mut e {
         Element::Level(_) => return Err(bad(c, format!("level {id} has no place in plan; change its elevation, or add a level"))),
         Element::Sheet(_) => return Err(bad(c, format!("sheet {id} has no place in plan; move the views on it"))),
-        Element::Schedule(_) | Element::PlanView(_) => {
+        Element::Schedule(_) | Element::PanelSchedule(_) | Element::PlanView(_) => {
             return Err(bad(c, format!("{category} {id} has no place in plan; move its viewport on its sheet")));
+        }
+        Element::ProjectInfo(_) => {
+            return Err(bad(c, format!("{id} is the project's information, which has no place in plan; a project has one")));
         }
         // A camera view has a place in plan: its mark. The camera goes as a whole (the plan point of its eye and its
         // target, each keeping its height), so moving, copying, turning or mirroring it keeps it looking the same way.
@@ -75,7 +78,10 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
             (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
             n.leader = n.leader.map(f);
         }
-        Element::Spot(sp) => sp.at = f(sp.at),
+        Element::Spot(sp) => {
+            sp.at = f(sp.at);
+            sp.end = sp.end.map(f);
+        }
         Element::DetailLine(l) => l.curve = l.curve.map(|p| micron(f(p))),
         // Its sketch went with it, above; its pattern goes too.
         Element::FilledRegion(r) => (r.pattern_origin, r.pattern_angle) = turned(f, r.pattern_origin, r.pattern_angle),
@@ -89,6 +95,17 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
             r.mirrored ^= mo.mirror;
         }
         // A link is moved and turned as a whole; its file stays as it is.
+        // Placed by base points or shared coordinates, where it stands is worked out, never moved by hand.
+        Element::Link(l) if !l.by.is_default() => {
+            return Err(bad(
+                c,
+                format!(
+                    "link `{}` stands by {}, worked out each time: `modify` it with `by: manual` (and `at`, `angle`) to place it by hand",
+                    l.name,
+                    if l.by == crate::link::By::Shared { "shared coordinates" } else { "base points" }
+                ),
+            ));
+        }
         Element::Link(l) => (l.at, l.angle) = turned(f, l.at, l.angle),
         Element::Viewport(v) => v.at = f(v.at),
         Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
@@ -100,17 +117,39 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
             cp.mirrored ^= mo.mirror;
         }
         // A mirror image turns the other way at its landings.
-        Element::Stair(Stair { start, angle, landings, flights, sketched, .. }) => {
-            (*start, *angle) = turned(f, *start, *angle);
-            if mo.mirror {
-                landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
-            }
+        Element::Stair(st) => {
+            (st.start, st.angle) = turned(f, st.start, st.angle);
             // A stair by component: its runs and its landings' outlines taken as they are drawn.
-            for r in flights.iter_mut() {
+            for r in &mut st.flights {
                 (r.start, r.end) = (f(r.start), f(r.end));
             }
-            for q in sketched.iter_mut().flatten() {
+            for q in st.sketched.iter_mut().flatten() {
                 *q = f(*q);
+            }
+            // One drawn along a path goes with it, point by point; a mirror image's arcs and corners turn the other way.
+            for seg in &mut st.path {
+                seg.to = f(seg.to);
+                if mo.mirror {
+                    seg.arc = -seg.arc + 0.0;
+                }
+            }
+            // One drawn by hand goes with it, riser by riser.
+            for step in &mut st.sketch {
+                step.riser = [f(step.riser[0]), f(step.riser[1])];
+                step.outline = step.outline.iter().map(|q| f(*q)).collect();
+                if mo.mirror {
+                    step.riser.swap(0, 1);
+                }
+            }
+            // And stands to the other side of its line.
+            if mo.mirror {
+                st.landings.iter_mut().for_each(|l| l.turn = -l.turn + 0.0);
+                st.offset = -st.offset + 0.0;
+                st.line = match st.line {
+                    crate::model::StairLine::Left => crate::model::StairLine::Right,
+                    crate::model::StairLine::Right => crate::model::StairLine::Left,
+                    line => line,
+                };
             }
         }
         // A ramp by sketch: its path's points taken, a mirrored arc turning the other way.
@@ -159,6 +198,19 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
             }
         }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
+        // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
+        Element::RefPlane(rp) => {
+            let lift = |p: [f64; 3]| {
+                let q = f(P2(p[0], p[1]));
+                [q.0, q.1, p[2]]
+            };
+            // A direction, taken a long way out so the micron a point is kept to costs it nothing.
+            const FAR: f64 = 1e6;
+            let o = f(P2(0.0, 0.0));
+            let up = f(P2(rp.up[0] * FAR, rp.up[1] * FAR));
+            rp.up = [(up.0 - o.0) / FAR, (up.1 - o.1) / FAR, rp.up[2]];
+            (rp.start, rp.end) = (lift(rp.start), lift(rp.end));
+        }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::Rebar(rb) => {
             for q in &mut rb.path {
@@ -234,18 +286,6 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
                 sd.openings.iter_mut().for_each(|o| o.reverse());
             }
         }
-        // The survey point clipped takes the shared coordinates with it (its own stay, everything else's change: the
-        // project is relocated on the survey); unclipped, it moves alone, its shared coordinates read where it now is. As
-        // Revit's. The project base point moves alone, its shared coordinates read where it now is.
-        Element::SurveyPoint(b) => {
-            let to = f(b.at);
-            if !b.clipped {
-                let [east, north, _] = m.shared(to, b.elevation);
-                (b.east, b.north) = (east, north);
-            }
-            b.at = to;
-        }
-        Element::ProjectBasePoint(b) => b.at = f(b.at),
         // A frozen room's boundary goes with it.
         Element::Room(r) => {
             r.point = f(r.point);
@@ -308,12 +348,21 @@ pub fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion, with: 
         }
         // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
         Element::Tag(_) => {}
+        // A circuit has no place: it follows its board and its devices.
+        Element::Circuit(_) => {}
         Element::Section(v) | Element::Elevation(v) => {
-            (v.start, v.end) = (f(v.start), f(v.end));
+            (v.start, v.end, v.mark) = (f(v.start), f(v.end), v.mark.map(|q| micron(f(q))));
             // A mirror image of it looks the mirrored way round: to the left of its line again.
             if mo.mirror {
                 std::mem::swap(&mut v.start, &mut v.end);
             }
+            // The line an elevation looks at goes with it when it is carried along with other things; taken on its own
+            // (or with other marks), the line stays and it looks at it from where it comes to stand.
+            let marks = |id: &Id| matches!(m.elements.get(*id), Some(Element::Section(_) | Element::Elevation(_)));
+            if !with.iter().all(marks) {
+                v.reference = v.reference.map(|[a, b]| [micron(f(a)), micron(f(b))]);
+            }
+            crate::elevation_mark::settle(v);
         }
     }
     Ok(e)

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::curves::Curve;
 use crate::geom::{self, P2, Region};
 use crate::ids::{Guid, Id};
+use crate::masterplan::PropertyLine;
 use crate::model::{Element, MAX_COORD, MAX_POINTS, Model, TOL};
 
 /// A straight line, from one end to the other.
@@ -701,8 +702,9 @@ impl Model {
     /// because a file from before it (or an IFC or Revit file with a keyhole slab) may break it and still open: a floor's,
     /// ceiling's or roof's outline and each of its openings or courtyards, and a shaft's outline, that a command made or
     /// changed is simple, as the sketch of its edges solves: no edge across another or along it, none ending part way along
-    /// one, no spike or keyhole. `before` is the project the command began with. The engine asks it after every command
-    /// that is an undo step, but Insert from File.
+    /// one, no spike or keyhole. A property line's boundary it made or changed crosses itself nowhere ([`crossings`]), and a
+    /// family's formulas say only names it has ([`crate::family::check_family_edits`]). `before` is the project the command
+    /// began with. The engine asks it after every command that is an undo step, but Insert from File.
     ///
     /// An outline that was as bad before passes: a move, copy, rotation or mirror of a floor a file holds with a bow tie or an
     /// edge half a millimetre long makes it no worse, so it is let by; what changes its shape, or makes a clean one bad, is
@@ -717,6 +719,10 @@ impl Model {
             crate::model::Changed::All => Box::new(self.elements.iter().map(|(id, e)| (*id, e))),
         };
         for (id, e) in changed {
+            if let Element::PropertyLine(pl) = e {
+                self.check_property_edit(before, &given, id, pl, &mut work)?;
+                continue;
+            }
             let Some(now) = rings_of(e) else { continue };
             if before.elements.get(id).and_then(rings_of).is_some_and(|was| was == now) {
                 continue;
@@ -755,8 +761,78 @@ impl Model {
                 }
             }
         }
-        Ok(())
+        crate::family::check_family_edits(self, before)
     }
+
+    /// [`Model::check_edits`] of property line `pl`, element `id`: refused when its boundary crosses itself, unless the line
+    /// it was, or one the command was `given` that it is a copy of, did so in the same shape.
+    fn check_property_edit(&self, before: &Model, given: &[Id], id: Id, pl: &PropertyLine, work: &mut usize) -> Result<(), String> {
+        let line = |id: &Id| match before.elements.get(*id) {
+            Some(Element::PropertyLine(was)) => Some(was),
+            _ => None,
+        };
+        let there = before.elements.get(id).is_some();
+        let pool: Vec<&PropertyLine> = if there { line(&id).into_iter().collect() } else { given.iter().filter_map(line).collect() };
+        if there && pool.iter().any(|was| was.points == pl.points) {
+            return Ok(());
+        }
+        let Some(said) = crossings(pl) else { return Ok(()) };
+        let now = corners_and_arcs(pl);
+        if pool.into_iter().any(|was| congruent(&corners_and_arcs(was), &now, work)) {
+            return Ok(());
+        }
+        Err(if there {
+            format!(
+                "property line {id}: its boundary crosses itself: {said}; give `property_line_edit` its corners in order round the plot"
+            )
+        } else {
+            format!("property line: its boundary crosses itself: {said}; give its corners in order round the plot")
+        })
+    }
+}
+
+/// Where a property line's boundary crosses itself, lies along itself or comes back to a point, said by its edges (edge 0 is
+/// from its first point to its second); none where it does not. Its arcs are taken as arcs. An edge of no length (a corner
+/// given twice) is no fault, and a boundary with more points or arcs than can be looked at is not judged.
+pub(crate) fn crossings(pl: &PropertyLine) -> Option<String> {
+    let n = pl.points.len();
+    let sound = pl.points.iter().all(|p| p.iter().all(|v| v.is_finite()) && p[0].abs() <= MAX_COORD && p[1].abs() <= MAX_COORD);
+    if !(3..=MAX_POINTS).contains(&n) || !sound {
+        return None;
+    }
+    let (mut edges, mut lines) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for (i, (p, q)) in pl.points.iter().zip(pl.points.iter().cycle().skip(1)).enumerate() {
+        let (a, b) = (P2(p[0], p[1]), P2(q[0], q[1]));
+        let mut line = SketchLine::new(a, b);
+        // An arc that rises no more than TOL over its chord, or of a circle too big to draw, is as good as straight.
+        if p[2].abs() * a.dist(b) / 2.0 > TOL {
+            let arc = SketchLine::from(Curve::arc(a, b, (4.0 * p[2].atan()).to_degrees()));
+            if arc.in_range() && arc.curve.sound("it").is_ok() {
+                line = arc;
+            }
+        }
+        if line.curve.length() > TOL {
+            edges.push(i);
+            lines.push(line);
+        }
+    }
+    let mut problems = solve(&lines).err()?;
+    problems.retain(|p| matches!(p, Problem::Cross { .. } | Problem::Overlap { .. } | Problem::Branch { .. }));
+    (!problems.is_empty()).then(|| say(&problems, &|i| format!("edge {}", edges.get(i).copied().unwrap_or(i))))
+}
+
+/// A property line's corners, with the top of each arc between its two: what [`congruent`] tells one boundary from another by.
+fn corners_and_arcs(pl: &PropertyLine) -> Vec<P2> {
+    let mut out = Vec::with_capacity(pl.points.len());
+    for (p, q) in pl.points.iter().zip(pl.points.iter().cycle().skip(1)) {
+        let (a, b) = (P2(p[0], p[1]), P2(q[0], q[1]));
+        out.push(a);
+        if p[2].abs() > 1e-9 {
+            // A positive bulge turns counter-clockwise, so its arc lies to the right of the way from `a` to `b`.
+            out.push(a + (b - a) * 0.5 - (b - a).perp() * (p[2] / 2.0));
+        }
+    }
+    out
 }
 
 /// What to say to whoever made `e`, in `m`, with the ring `name` that is not simple, by where it came from: the mass it was
@@ -1432,6 +1508,82 @@ mod tests {
         let moved: Vec<P2> = outline.iter().map(|p| *p + P2(10.0, 0.0)).collect();
         assert!(!draws(&ls, &moved, &[]));
         assert!(!draws(&ls, &outline, std::slice::from_ref(&outline)));
+    }
+
+    /// A property line through `points`, on level `level`.
+    fn plot(level: Guid, points: &[[f64; 3]]) -> PropertyLine {
+        PropertyLine { name: "Plot".into(), level, points: points.to_vec(), edges: Vec::new(), params: Default::default() }
+    }
+
+    /// Four corners out of order: edge 1 crosses edge 3.
+    const CROSSED: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [9000.0, 0.0, 0.0], [0.0, 4000.0, 0.0], [5000.0, 4000.0, 0.0]];
+
+    #[test]
+    fn an_old_fault_lets_other_commands_by_and_no_new_one() {
+        use serde_json::json;
+        let mut before = Model::new("Plots");
+        let level = before.elements.keys().next().map(|id| before.guid(*id)).unwrap_or_default();
+        let id = before.insert(Element::PropertyLine(plot(level, &CROSSED)));
+        // What a command makes of the project: its line changed by `f`.
+        let after = |f: &dyn Fn(&mut PropertyLine)| {
+            let mut m = before.clone();
+            match m.elements.get_mut(id) {
+                Some(Element::PropertyLine(pl)) => f(pl),
+                _ => panic!("no property line"),
+            }
+            m
+        };
+        let moved = after(&|pl| pl.points.iter_mut().for_each(|p| (p[0], p[1]) = (p[0] + 1234.5, p[1] - 70.25)));
+        assert_eq!(moved.check_edits(&before, "move", &json!({"ids": [id], "by": [1234.5, -70.25]})), Ok(()));
+        let turned = after(&|pl| pl.points.iter_mut().for_each(|p| (p[0], p[1]) = (-p[1], p[0])));
+        assert_eq!(turned.check_edits(&before, "rotate", &json!({"ids": [id], "angle": 90})), Ok(()));
+        let told = after(&|pl| {
+            pl.params.insert("Owner".into(), json!("Nobody"));
+        });
+        assert_eq!(told.check_edits(&before, "modify", &json!({"id": id, "params": {"Owner": "Nobody"}})), Ok(()));
+        // A copy is as bad as what it was made of; one drawn like it is a new fault.
+        let mut copied = before.clone();
+        copied.insert(Element::PropertyLine(plot(level, &CROSSED.map(|p| [p[0] + 20000.0, p[1], p[2]]))));
+        assert_eq!(copied.check_edits(&before, "copy", &json!({"ids": [id], "by": [20000, 0]})), Ok(()));
+        let e = copied.check_edits(&before, "property_line", &json!({"points": CROSSED})).unwrap_err();
+        assert!(e.contains("crosses itself") && e.contains("edge 1 and edge 3"), "{e}");
+        // Another shape that crosses itself is refused, and a clean one taken.
+        let worse = after(&|pl| pl.points[1][0] = 8000.0);
+        let e = worse.check_edits(&before, "property_line_edit", &json!({"id": id})).unwrap_err();
+        assert!(e.contains(&id.to_string()) && e.contains("property_line_edit"), "{e}");
+        let clean = after(&|pl| pl.points.swap(2, 3));
+        assert_eq!(clean.check_edits(&before, "property_line_edit", &json!({"id": id})), Ok(()));
+        // The project that holds it says so.
+        let warned = before.review();
+        assert!(warned.iter().any(|w| w.rule == "property_line_crosses" && w.elements == [before.guid(id)]), "{warned:?}");
+        assert!(clean.review().iter().all(|w| w.rule != "property_line_crosses"));
+        // And one brought up to date from its warnings says the same as one looked at whole.
+        for m in [&moved, &told, &worse, &clean] {
+            assert_eq!(m.review_since(&before, &warned), m.review());
+        }
+    }
+
+    #[test]
+    fn a_property_lines_arcs_are_judged_as_arcs_and_a_corner_given_twice_is_no_fault() {
+        let said = |points: &[[f64; 3]]| crossings(&plot(Guid::default(), points));
+        let square = [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0], [10000.0, 10000.0, 0.0], [0.0, 10000.0, 0.0]];
+        assert_eq!(said(&square), None);
+        // Its bottom edge an arc up into the plot, over a corner between its ends or clear of one.
+        let dented = |tip: f64| {
+            let mut points = square.to_vec();
+            points[0][2] = -0.8;
+            points.insert(3, [5000.0, tip, 0.0]);
+            points
+        };
+        assert_eq!(said(&dented(6000.0)), None);
+        assert!(said(&dented(2000.0)).is_some());
+        let mut twice = square.to_vec();
+        twice.insert(1, square[1]);
+        assert_eq!(said(&twice), None);
+        // An arc of almost no rise is a straight edge, however big its circle.
+        let mut flat = square.to_vec();
+        flat[2][2] = 1e-9;
+        assert_eq!(said(&flat), None);
     }
 }
 

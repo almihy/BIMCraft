@@ -63,6 +63,7 @@ pub(super) struct Draft {
     picked: usize,
     /// Its reference planes: drawn and moved in its plans and elevations.
     planes: Vec<RefPlane>,
+    lines: Vec<RefLine>,
     /// Its dimensions: drawn, labelled and locked in its plans and elevations.
     dimensions: Vec<bimcraft_core::family::FamilyDimension>,
     /// Its options: Family Category and Parameters' table, Properties' Other group.
@@ -70,6 +71,8 @@ pub(super) struct Draft {
     /// Its nested families and their instances (T6a).
     nested: Vec<bimcraft_core::family::NestedFamily>,
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
+    /// What the editor keeps as it came: each type's check and identity data go with the type.
+    kept: Family,
 }
 
 impl Draft {
@@ -86,11 +89,20 @@ impl Draft {
             adaptive: ed.adaptive.clone(),
             picked: ed.picked,
             planes: ed.planes.clone(),
+            lines: ed.lines.clone(),
             dimensions: ed.dimensions.clone(),
             options: ed.options.clone(),
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
+            kept: ed.kept.clone(),
         }
+    }
+
+    /// The family it is, as the editor would make it.
+    pub(super) fn family(&self) -> Result<Family, String> {
+        let mut ed = FamilyEditor::of("", &Family::default());
+        self.clone().restore(&mut ed);
+        ed.family()
     }
 
     fn restore(self, ed: &mut FamilyEditor) {
@@ -101,13 +113,16 @@ impl Draft {
         ed.types = self.types;
         ed.forms = self.forms;
         ed.symbols = self.symbols;
+        ed.connectors = self.connectors;
         ed.adaptive = self.adaptive;
         ed.picked = self.picked;
         ed.planes = self.planes;
+        ed.lines = self.lines;
         ed.dimensions = self.dimensions;
         ed.options = self.options;
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
+        ed.kept = self.kept;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         ed.modeller.selection.retain(|id| nodes.contains(id));
@@ -159,6 +174,54 @@ impl FamilyEditor {
     /// The draft `d` was saved or loaded into the project: changes are counted from it.
     pub(super) fn saved_as(&mut self, d: Draft) {
         self.document.clean = Some(d);
+    }
+
+    /// The draft has gone into the project (or the family it is nested in), which has it as `f`: its types' checks, whether it can
+    /// be edited, and why its dimensions can't hold are `f`'s from now on, with the planes and dimensions that is said of, or the
+    /// next load would write the old ones back. So in the history's steps too, a type of another name then keeping its own. Its
+    /// planes and dimensions take the ids they have in `f`, so one drawn here is the one `f` has.
+    pub(super) fn loaded_as(&mut self, f: &Family) {
+        let was = self.kept.clone();
+        let same = |k: &mut Family| {
+            k.editable.clone_from(&f.editable);
+            k.unsolved.clone_from(&f.unsolved);
+            k.planes.clone_from(&f.planes);
+            k.dimensions.clone_from(&f.dimensions);
+        };
+        let ids = |planes: &mut [RefPlane], dims: &mut [bimcraft_core::family::FamilyDimension]| {
+            for p in planes.iter_mut().filter(|p| !p.guid.is_nil()) {
+                if let Some(now) = f.planes.iter().find(|x| x.guid == p.guid) {
+                    p.id = now.id;
+                }
+            }
+            for d in dims.iter_mut().filter(|d| !d.guid.is_nil()) {
+                if let Some(now) = f.dimensions.iter().find(|x| x.guid == d.guid) {
+                    d.id = now.id;
+                }
+            }
+        };
+        same(&mut self.kept);
+        self.kept.check.clone_from(&f.check);
+        ids(&mut self.planes, &mut self.dimensions);
+        let State { undo, redo, mark, .. } = &mut self.document;
+        for d in undo.iter_mut().chain(redo).chain(mark) {
+            ids(&mut d.planes, &mut d.dimensions);
+            if d.kept == was {
+                d.kept.clone_from(&self.kept);
+                continue;
+            }
+            same(&mut d.kept);
+            for (name, c) in &mut d.kept.check {
+                if let Some(now) = f.check.get(name) {
+                    c.clone_from(now);
+                }
+            }
+        }
+    }
+
+    /// The family as it was when the dialog open was opened or last applied.
+    pub(super) fn as_dialog_opened(&self) -> Option<Family> {
+        self.document.dialog_saved.as_ref().and_then(|d| d.family().ok())
     }
 
     /// Whether Preview Visibility is on: the preview shows the family as placed.
@@ -306,15 +369,18 @@ fn form_context(ed: &FamilyEditor, i: usize) -> &'static str {
         (FormKind::Extrusion, false) => msg!("Modify | Extrusion"),
         (FormKind::Blend, false) => msg!("Modify | Blend"),
         (FormKind::Revolve, false) => msg!("Modify | Revolve"),
-        (FormKind::Sweep, false) => msg!("Modify | Sweep"),
+        (FormKind::Sweep | FormKind::Sweep3d, false) => msg!("Modify | Sweep"),
         (FormKind::SweptBlend, false) => msg!("Modify | Swept Blend"),
         (FormKind::Extrusion, true) => msg!("Modify | Void Extrusion"),
         (FormKind::Blend, true) => msg!("Modify | Void Blend"),
         (FormKind::Revolve, true) => msg!("Modify | Void Revolve"),
-        (FormKind::Sweep, true) => msg!("Modify | Void Sweep"),
+        (FormKind::Sweep | FormKind::Sweep3d, true) => msg!("Modify | Void Sweep"),
         (FormKind::SweptBlend, true) => msg!("Modify | Void Swept Blend"),
     }
 }
+
+/// Where the name a reference plane had is kept while a new one is typed.
+const PLANE_NAMING: &str = "family-plane-naming";
 
 /// What a family document's view tab and title call its view.
 pub(crate) const VIEW: &str = "{3D}";
@@ -870,6 +936,17 @@ impl BimApp {
     /// family that isn't adaptive, the family and its forms and symbols.
     pub(crate) fn family_properties(&mut self, ui: &mut Ui) {
         let Some(mut ed) = self.take_family() else { return };
+        // A reference plane's name typed in a field that went away meanwhile: the formulas reading the plane by its name follow, in
+        // the very frame another thing is selected, so the name and the formulas are one step to undo.
+        let naming = ui.data(|d| d.get_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)));
+        if let Some((g, was)) = naming
+            && (!ui.ctx().text_edit_focused() || ed.selected_plane() != Some(g))
+        {
+            ui.data_mut(|d| d.remove_temp::<(bimcraft_core::ids::Guid, String)>(UiId::new(PLANE_NAMING)));
+            if let Some(now) = ed.planes.iter().find(|p| p.guid == g).map(|p| p.name.clone()).filter(|now| *now != was) {
+                ed.plane_renamed(&was, &now);
+            }
+        }
         // A form being sketched: what it will be.
         if ed.sketching() {
             self.form_sketch_properties(ui, &mut ed);
@@ -897,15 +974,36 @@ impl BimApp {
             ui.add_space(6.0);
             if let Some(p) = ed.planes.iter_mut().find(|p| p.guid == g) {
                 let datum = p.datum();
+                let before = p.name.clone();
+                let mut typed = None;
                 group(ui, msg!("Identity Data"), |ui| {
                     let l = ui.label(t("Name"));
                     if datum {
                         ui.label(t(&p.name)).labelled_by(l.id);
                     } else {
-                        ui.add(TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY)).labelled_by(l.id);
+                        let r = ui.add(TextEdit::singleline(&mut p.name).desired_width(f32::INFINITY)).labelled_by(l.id);
+                        // Its name as the typing began, for the formulas that read it by that.
+                        if r.changed() {
+                            ui.data_mut(|d| {
+                                d.get_temp_mut_or_insert_with(UiId::new(PLANE_NAMING), || (g, before.clone()));
+                            });
+                        }
+                        // Typed: they follow in the same frame, so the name and the formulas are one step to undo. Only a note of
+                        // this plane is taken: another one clicked meanwhile has this field now.
+                        if r.lost_focus() {
+                            typed = ui.data_mut(|d| {
+                                let id = UiId::new(PLANE_NAMING);
+                                let (_, was) = d.get_temp::<(bimcraft_core::ids::Guid, String)>(id).filter(|(of, _)| *of == g)?;
+                                d.remove_temp::<(bimcraft_core::ids::Guid, String)>(id);
+                                Some((was, p.name.clone()))
+                            });
+                        }
                     }
                     ui.end_row();
                 });
+                if let Some((was, now)) = typed.filter(|(was, now)| was != now) {
+                    ed.plane_renamed(&was, &now);
+                }
                 if !datum && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
                     self.status = Status { text: e, error: true };
                 }
@@ -1218,7 +1316,7 @@ impl BimApp {
         let mut over = ui.new_child(UiBuilder::new().id_salt("family-view-tabs").max_rect(pane));
         // While the bar is drawn the document is in its place, so its tabs are named.
         self.put_family(ed);
-        let foot = card.show(&mut over, |ui| self.view_tabs(ui));
+        let foot = card.show(&mut over, |ui| self.view_tabs(ui, false));
         let Some(mut ed) = self.take_family() else {
             self.tabs_foot = foot.response.rect.bottom();
             return;
@@ -1319,7 +1417,7 @@ impl BimApp {
                 } else {
                     planes.iter().find(|(p, _)| *p == ed.modeller.work_plane).map(|(_, n)| n.clone()).unwrap_or_default()
                 };
-                let list = ComboBox::from_id_salt("family-placement-plane").selected_text(shown).width(280.0).show_ui(ui, |ui| {
+                let list = crate::icons::combo("family-placement-plane").selected_text(shown).width(280.0).show_ui(ui, |ui| {
                     // As Revit's: Pick first, a plane picked in the view.
                     if ui.selectable_label(ed.modeller.picking_plane, t(PICK)).clicked() {
                         ed.modeller.picking_plane = true;
@@ -1647,7 +1745,7 @@ impl BimApp {
         });
         if dialog == DocDialog::Types {
             // Name and Parameter Properties, over Family Types.
-            super::types_dialog::over(ctx, ed);
+            super::types_dialog::over(ctx, ed, &self.session.files.given);
         }
         // A formula that doesn't read is refused, as Revit's Family Types refuses it, with T9's words; Cancel still goes back.
         if (ok || apply)
@@ -1730,7 +1828,7 @@ fn category_body(ed: &mut FamilyEditor, ui: &mut Ui, units: Units) {
         if ed.category.hosted() {
             let l = ui.label(t("Operation"));
             let shown = ed.operation.map_or(t("(none)"), |op| t(op.label()));
-            let c = ComboBox::from_id_salt("family-operation").selected_text(shown).width(value_w).show_ui(ui, |ui| {
+            let c = crate::icons::combo("family-operation").selected_text(shown).width(value_w).show_ui(ui, |ui| {
                 if ui.selectable_label(ed.operation.is_none(), t("(none)")).clicked() {
                     ed.operation = None;
                 }
@@ -1999,12 +2097,12 @@ impl BimApp {
         if ed.orbit.fitted.is_some_and(|at| at != (w, h)) {
             (ed.orbit.camera, ed.orbit.fitted) = (None, None);
         }
-        if !ed.orbit.prepare(ui.ctx(), &model, (w, h), None, card_ready) {
+        if !ed.orbit.prepare(ui.ctx(), &model, None, (w, h), None, card_ready) {
             let error = ed.orbit.loading_error.clone();
             ed.orbit.wait(ui.ctx(), &p, &self.card, pane, error.as_deref().unwrap_or(t("Building 3D view…")), error.is_some());
             return;
         }
-        if let Some(error) = ed.orbit.prepare_fit(ui.ctx(), &model) {
+        if let Some(error) = ed.orbit.prepare_fit(ui.ctx(), &model, None) {
             self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true };
         }
         let (Some((_, scene)), Some(camera)) = (ed.orbit.scene.clone(), ed.orbit.camera) else { return };

@@ -10,22 +10,17 @@ use krilla::configure::{Archival, ConfigurationBuilder, PdfVersion};
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::{BitsPerComponent, CustomImage, Image, ImageColorspace};
 use krilla::metadata::{DateTime, Metadata};
+use krilla::num::NormalizedF32;
 use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Paint, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::{Document, SerializeSettings};
-use serde::{Deserialize, Serialize};
 
+pub use crate::export::pdf::{Archive, Settings, Version};
 use crate::geom::P2;
-<<<<<<< HEAD
-use crate::prim::Prim;
+use crate::prim::{OPAQUE, Prim, Rgb, Rule};
 use crate::render::Drawing;
-||||||| 445c3dcfb
-use crate::render::{Drawing, Prim};
-=======
-use crate::render::{Drawing, Prim, Rgb};
->>>>>>> bim-par-upstream-moved-s1b
 
 /// Where a drawing lies on its page: `k` paper mm to the drawing's pixel, its pixel (0, 0) `at` mm from the paper's top left
 /// corner, and drawn only inside `clip` (left, top, width, height, mm from the top left) when there is one.
@@ -39,29 +34,6 @@ pub struct Place {
 /// A page made a picture: width and height in pixels and their RGBA, covering the whole paper.
 pub type Picture = (u32, u32, Vec<u8>);
 
-<<<<<<< HEAD
-/// A page's content stream: the drawing's pixels mapped onto `paper` mm in points, y up; and its
-/// pictures, RGB and the alpha of one not all there, in the order the stream names them (`/Im0`, `/Im1`…).
-#[doc(hidden)]
-pub fn contents(d: &Drawing, paper: P2) -> (String, Vec<Picture>) {
-    let k = 72.0 / 25.4 / d.view.scale;
-    let mut s = format!("{k:.6} 0 0 {:.6} 0 {:.3} cm 1 J 0 j\n", -k, paper.1 * 72.0 / 25.4);
-    let color = |c: crate::prim::Rgb| format!("{:.3} {:.3} {:.3}", f32::from(c.0) / 255.0, f32::from(c.1) / 255.0, f32::from(c.2) / 255.0);
-    let path = |s: &mut String, pts: &[(f32, f32)], closed: bool| {
-        for (i, (x, y)) in pts.iter().enumerate() {
-            let _ = write!(s, "{x:.2} {y:.2} {} ", if i == 0 { "m" } else { "l" });
-||||||| 445c3dcfb
-/// A page's content stream: the drawing's pixels mapped onto `paper` mm in points, y up; and its
-/// pictures, RGB and the alpha of one not all there, in the order the stream names them (`/Im0`, `/Im1`…).
-pub(crate) fn contents(d: &Drawing, paper: P2) -> (String, Vec<Picture>) {
-    let k = 72.0 / 25.4 / d.view.scale;
-    let mut s = format!("{k:.6} 0 0 {:.6} 0 {:.3} cm 1 J 0 j\n", -k, paper.1 * 72.0 / 25.4);
-    let color =
-        |c: crate::render::Rgb| format!("{:.3} {:.3} {:.3}", f32::from(c.0) / 255.0, f32::from(c.1) / 255.0, f32::from(c.2) / 255.0);
-    let path = |s: &mut String, pts: &[(f32, f32)], closed: bool| {
-        for (i, (x, y)) in pts.iter().enumerate() {
-            let _ = write!(s, "{x:.2} {y:.2} {} ", if i == 0 { "m" } else { "l" });
-=======
 /// A page: a drawing on `paper` mm, where `place` puts it (none, at full size from the corner: a sheet on its own paper), and
 /// its title in the file's bookmarks, if it has one. `marks` are hairlines on the paper (mm from its top left: a tiled page's
 /// cut marks), and `picture`, when there is one, is printed in the drawing's place: the page made a picture.
@@ -81,111 +53,27 @@ impl<'a> Page<'a> {
     }
 }
 
-/// Which archive standard a file keeps to. The `a` levels (tagged, for accessibility) are not offered: a drawing has no
-/// reading order to tag.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Archive {
-    /// An ordinary PDF.
-    #[default]
-    None,
-    /// PDF/A-1b (ISO 19005-1): PDF 1.4, nothing see-through (a picture's clear parts are made white).
-    A1b,
-    /// PDF/A-2b (ISO 19005-2), the usual archive: PDF 1.7.
-    A2b,
-    /// PDF/A-2u: 2b, every letter mapped to Unicode (a drawing's letters are strokes, so the same file).
-    A2u,
-    /// PDF/A-3b (ISO 19005-3): 2b, and files may be attached.
-    A3b,
-    /// PDF/A-4 (ISO 19005-4): PDF 2.0.
-    A4,
-}
-
-impl Archive {
-    pub const ALL: [Archive; 6] = [Archive::None, Archive::A1b, Archive::A2b, Archive::A2u, Archive::A3b, Archive::A4];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Archive::None => "None",
-            Archive::A1b => "PDF/A-1b",
-            Archive::A2b => "PDF/A-2b",
-            Archive::A2u => "PDF/A-2u",
-            Archive::A3b => "PDF/A-3b",
-            Archive::A4 => "PDF/A-4",
-        }
-    }
-
-    fn krilla(self) -> Option<Archival> {
-        match self {
-            Archive::None => None,
-            Archive::A1b => Some(Archival::A1_B),
-            Archive::A2b => Some(Archival::A2_B),
-            Archive::A2u => Some(Archival::A2_U),
-            Archive::A3b => Some(Archival::A3_B),
-            Archive::A4 => Some(Archival::A4),
-        }
+/// The archive standard `a` as krilla names it; none for an ordinary PDF.
+fn archival(a: Archive) -> Option<Archival> {
+    match a {
+        Archive::None => None,
+        Archive::A1b => Some(Archival::A1_B),
+        Archive::A2b => Some(Archival::A2_B),
+        Archive::A2u => Some(Archival::A2_U),
+        Archive::A3b => Some(Archival::A3_B),
+        Archive::A4 => Some(Archival::A4),
     }
 }
 
-/// The PDF version of a file that isn't an archive (an archive's is its standard's).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Version {
-    #[serde(rename = "1.4")]
-    V14,
-    #[serde(rename = "1.5")]
-    V15,
-    #[serde(rename = "1.6")]
-    V16,
-    #[default]
-    #[serde(rename = "1.7")]
-    V17,
-    #[serde(rename = "2.0")]
-    V20,
-}
-
-impl Version {
-    pub const ALL: [Version; 5] = [Version::V14, Version::V15, Version::V16, Version::V17, Version::V20];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Version::V14 => "1.4",
-            Version::V15 => "1.5",
-            Version::V16 => "1.6",
-            Version::V17 => "1.7",
-            Version::V20 => "2.0",
-        }
+/// The version `v` as krilla names it.
+fn pdf_version(v: Version) -> PdfVersion {
+    match v {
+        Version::V14 => PdfVersion::Pdf14,
+        Version::V15 => PdfVersion::Pdf15,
+        Version::V16 => PdfVersion::Pdf16,
+        Version::V17 => PdfVersion::Pdf17,
+        Version::V20 => PdfVersion::Pdf20,
     }
-
-    fn krilla(self) -> PdfVersion {
-        match self {
-            Version::V14 => PdfVersion::Pdf14,
-            Version::V15 => PdfVersion::Pdf15,
-            Version::V16 => PdfVersion::Pdf16,
-            Version::V17 => PdfVersion::Pdf17,
-            Version::V20 => PdfVersion::Pdf20,
-        }
-    }
-}
-
-/// How a PDF file is written, besides its pages.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Settings {
-    pub archive: Archive,
-    /// Ignored for an archive, which has its standard's.
-    pub version: Version,
-    /// Each page a picture at the page setup's resolution instead of lines: for a printer or a reader that struggles
-    /// with a big drawing, or a file nobody should take the lines out of.
-    pub raster: bool,
-    /// On a drawing tiled across pages, a hairline in the margin at each edge that meets another page: where to cut it.
-    pub cut_marks: bool,
-    /// The document's title (none, the first page's bookmark or the file's name), author, subject and keywords.
-    pub title: Option<String>,
-    pub author: Option<String>,
-    pub subject: Option<String>,
-    pub keywords: Vec<String>,
-    /// When it was made, seconds since 1970 (UTC); none, no date.
-    pub created: Option<u64>,
 }
 
 /// Points to the mm.
@@ -227,6 +115,11 @@ impl CustomImage for Pixels {
     }
 }
 
+/// A channel `c`, `a` opaque, laid on white.
+fn over_white(c: u8, a: u8) -> u8 {
+    ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8
+}
+
 /// RGBA pixels as an image: their alpha kept where any isn't opaque, unless `opaque` asks it laid on white (PDF/A-1 has
 /// nothing see-through). None when the pixels aren't as many as the size says.
 fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
@@ -236,7 +129,6 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
     }
     let pixels = rgba.as_chunks::<4>().0;
     let clear = pixels.iter().any(|[.., a]| *a < 255);
-    let over_white = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
     let rgb: Vec<u8> = if clear && opaque {
         pixels.iter().flat_map(|[r, g, b, a]| [over_white(*r, *a), over_white(*g, *a), over_white(*b, *a)]).collect()
     } else {
@@ -253,6 +145,16 @@ fn colour(c: Rgb) -> krilla::color::rgb::Color {
     krilla::color::rgb::Color::new(c.0, c.1, c.2)
 }
 
+/// What a fill or line of `c`, `alpha` opaque (255 all), is painted in and how opaque; laid on white where `opaque` asks it
+/// (PDF/A-1 has nothing see-through).
+fn ink(c: Rgb, alpha: u8, opaque: bool) -> (Paint, NormalizedF32) {
+    if opaque {
+        let on = |x: u8| over_white(x, alpha);
+        return (colour(Rgb(on(c.0), on(c.1), on(c.2))).into(), NormalizedF32::ONE);
+    }
+    (colour(c).into(), NormalizedF32::new(f32::from(alpha) / f32::from(OPAQUE)).unwrap_or(NormalizedF32::ONE))
+}
+
 /// A path through `pts`, closed or not; none when it has no length to draw.
 fn path(rings: &[&[(f32, f32)]], closed: bool) -> Option<krilla::geom::Path> {
     let mut pb = PathBuilder::new();
@@ -262,7 +164,6 @@ fn path(rings: &[&[(f32, f32)]], closed: bool) -> Option<krilla::geom::Path> {
         pb.move_to(*x, *y);
         for (x, y) in points {
             pb.line_to(*x, *y);
->>>>>>> bim-par-upstream-moved-s1b
         }
         if closed {
             pb.close();
@@ -292,66 +193,39 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
     pushed += 1;
     for (i, p) in d.prims.iter().enumerate() {
         match p {
-<<<<<<< HEAD
             // What is drawn in no ink is there for the cursor (a curtain wall's extents), not for paper.
             Prim::Fill { alpha: 0, .. } | Prim::Line { alpha: 0, .. } => {}
-            Prim::Fill { rings, color: c, rule, alpha } => {
-                let see = seen_through(&mut s, *alpha);
-                let _ = write!(s, "{} rg ", color(*c));
-                for r in rings {
-                    path(&mut s, r, true);
-                }
-                s.push_str(if *rule == crate::prim::Rule::EvenOdd { "f*" } else { "f" });
-                s.push_str(if see { " Q\n" } else { "\n" });
-||||||| 445c3dcfb
-            Prim::Fill { rings, color: c } => {
-                let _ = write!(s, "{} rg ", color(*c));
-                for r in rings {
-                    path(&mut s, r, true);
-                }
-                s.push_str("f\n");
-=======
-            Prim::Fill { rings, color } => {
+            Prim::Fill { rings, color, rule, alpha } => {
                 let rings: Vec<&[(f32, f32)]> = rings.iter().map(Vec::as_slice).collect();
                 let Some(path) = path(&rings, true) else { continue };
+                let (paint, opacity) = ink(*color, *alpha, opaque);
+                let rule = if *rule == Rule::EvenOdd { FillRule::EvenOdd } else { FillRule::NonZero };
                 surface.set_stroke(None);
-                surface.set_fill(Some(Fill { paint: colour(*color).into(), rule: FillRule::NonZero, ..Fill::default() }));
+                surface.set_fill(Some(Fill { paint, opacity, rule }));
                 surface.draw_path(&path);
->>>>>>> bim-par-upstream-moved-s1b
             }
-<<<<<<< HEAD
-            Prim::Line { pts, width, color: c, dash, closed, alpha } => {
-                let see = seen_through(&mut s, *alpha);
-                let dash = dash.as_ref().map_or_else(|| "[] 0 d".to_string(), |d| format!("[{}] 0 d", crate::render::spaced(d)));
-                let _ = write!(s, "{} RG {width} w {} j {dash} ", color(*c), if d.mitred(i) { 0 } else { 1 });
-                path(&mut s, pts, *closed);
-                s.push_str(if see { "S Q\n" } else { "S\n" });
-||||||| 445c3dcfb
-            Prim::Line { pts, width, color: c, dash, closed } => {
-                let dash = dash.as_ref().map_or_else(|| "[] 0 d".to_string(), |d| format!("[{}] 0 d", crate::render::spaced(d)));
-                let _ = write!(s, "{} RG {width} w {} j {dash} ", color(*c), if d.mitred(i) { 0 } else { 1 });
-                path(&mut s, pts, *closed);
-                s.push_str("S\n");
-=======
-            Prim::Line { pts, width, color, dash, closed } => {
-                let Some(path) = path(&[pts], *closed) else { continue };
+            Prim::Line { pts, width, color, dash, closed, alpha } => {
+                // krilla leaves out what has no size; a line that ends where it starts is a dot, its round caps.
+                let dot = pts.first().filter(|p| pts.len() > 1 && pts.iter().all(|q| q == *p)).map(|p| [*p, (p.0 + 0.01, p.1)]);
+                let pts = dot.as_ref().map_or(pts.as_slice(), |d| d.as_slice());
+                let Some(path) = path(&[pts], *closed && dot.is_none()) else { continue };
                 let dash = dash
                     .as_ref()
                     .filter(|d| !d.is_empty() && d.iter().all(|x| x.is_finite() && *x >= 0.0) && d.iter().sum::<f32>() > 0.0)
                     .map(|d| StrokeDash { array: d.clone(), offset: 0.0 });
                 let join = if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round };
+                let (paint, opacity) = ink(*color, *alpha, opaque);
                 surface.set_fill(None);
                 surface.set_stroke(Some(Stroke {
-                    paint: colour(*color).into(),
+                    paint,
                     width: if width.is_finite() { width.max(0.0) } else { 0.0 },
                     miter_limit: 10.0,
                     line_cap: LineCap::Round,
                     line_join: join,
+                    opacity,
                     dash,
-                    ..Stroke::default()
                 }));
                 surface.draw_path(&path);
->>>>>>> bim-par-upstream-moved-s1b
             }
             Prim::Image { at, width, height, rgba, .. } => {
                 let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
@@ -381,145 +255,8 @@ fn marks(surface: &mut Surface, marks: &[[P2; 2]]) {
     surface.draw_path(&path);
 }
 
-/// Starts what is drawn `alpha` opaque, when it is less than all: its graphics state (`/GA<alpha>`, which the page's
-/// resources hold, [`alphas`]) in a state of its own. Whether it did, so the state is ended after.
-fn seen_through(s: &mut String, alpha: u8) -> bool {
-    if alpha == crate::prim::OPAQUE {
-        return false;
-    }
-    let _ = write!(s, "q /GA{alpha} gs ");
-    true
-}
-
-/// The graphics states a drawing's see-through fills and lines take, by their opacity: a page's `/ExtGState` entries.
-fn alphas(d: &Drawing) -> String {
-    let used: std::collections::BTreeSet<u8> = d
-        .prims
-        .iter()
-        .filter_map(|p| match p {
-            Prim::Fill { alpha: 0, .. } | Prim::Line { alpha: 0, .. } => None,
-            Prim::Fill { alpha, .. } | Prim::Line { alpha, .. } => Some(*alpha),
-            Prim::Image { .. } => None,
-        })
-        .filter(|a| *a != crate::prim::OPAQUE)
-        .collect();
-    used.iter().map(|a| format!("/GA{a} << /Type /ExtGState /ca {0:.4} /CA {0:.4} >> ", f32::from(*a) / 255.0)).collect()
-}
-
 /// The pages, each a drawing of `paper` mm, as a PDF file.
 pub fn pdf(pages: &[(&Drawing, P2)]) -> Vec<u8> {
-<<<<<<< HEAD
-    let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut offsets = vec![0usize; 3];
-    let object = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, n: usize, dict: &str, stream: Option<&[u8]>| {
-        if offsets.len() <= n {
-            offsets.resize(n + 1, 0);
-        }
-        if let Some(o) = offsets.get_mut(n) {
-            *o = out.len();
-        }
-        out.extend(format!("{n} 0 obj\n{dict}\n").bytes());
-        if let Some(bytes) = stream {
-            out.extend(b"stream\n");
-            out.extend(bytes);
-            out.extend(b"\nendstream\n");
-        }
-        out.extend(b"endobj\n");
-    };
-    // 1 the catalog, 2 the page tree; then a page, its contents and its images, page by page.
-    let mut kids = Vec::new();
-    let mut next = 3;
-    for (d, paper) in pages {
-        let (page, stream) = (next, next + 1);
-        let (text, images) = contents(d, *paper);
-        // Each image's object, and its mask's after it if it has one.
-        let mut numbers = Vec::with_capacity(images.len());
-        next = stream + 1;
-        for (.., alpha) in &images {
-            numbers.push(next);
-            next += if alpha.is_some() { 2 } else { 1 };
-        }
-        kids.push(format!("{page} 0 R"));
-        let xobjects: String = numbers.iter().enumerate().map(|(i, n)| format!("/Im{i} {n} 0 R ")).collect();
-        let (w, h) = (paper.0 * 72.0 / 25.4, paper.1 * 72.0 / 25.4);
-        let dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Resources << /XObject << {xobjects}>> /ExtGState << {}>> >> /Contents {stream} 0 R >>",
-            alphas(d)
-        );
-        object(&mut out, &mut offsets, page, &dict, None);
-        let body = deflate(text.as_bytes());
-        object(&mut out, &mut offsets, stream, &format!("<< /Length {} /Filter /FlateDecode >>", body.len()), Some(&body));
-        for ((iw, ih, rgb, alpha), n) in images.iter().zip(&numbers) {
-            let body = deflate(rgb);
-            let mask = alpha.as_ref().map_or_else(String::new, |_| format!("/SMask {} 0 R ", n + 1));
-            let dict = format!(
-                "<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 {mask}/Filter /FlateDecode /Length {} >>",
-                body.len()
-            );
-            object(&mut out, &mut offsets, *n, &dict, Some(&body));
-            if let Some(alpha) = alpha {
-                let body = deflate(alpha);
-                let dict = format!(
-                    "<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>",
-                    body.len()
-                );
-                object(&mut out, &mut offsets, n + 1, &dict, Some(&body));
-||||||| 445c3dcfb
-    let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut offsets = vec![0usize; 3];
-    let object = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, n: usize, dict: &str, stream: Option<&[u8]>| {
-        if offsets.len() <= n {
-            offsets.resize(n + 1, 0);
-        }
-        if let Some(o) = offsets.get_mut(n) {
-            *o = out.len();
-        }
-        out.extend(format!("{n} 0 obj\n{dict}\n").bytes());
-        if let Some(bytes) = stream {
-            out.extend(b"stream\n");
-            out.extend(bytes);
-            out.extend(b"\nendstream\n");
-        }
-        out.extend(b"endobj\n");
-    };
-    // 1 the catalog, 2 the page tree; then a page, its contents and its images, page by page.
-    let mut kids = Vec::new();
-    let mut next = 3;
-    for (d, paper) in pages {
-        let (page, stream) = (next, next + 1);
-        let (text, images) = contents(d, *paper);
-        // Each image's object, and its mask's after it if it has one.
-        let mut numbers = Vec::with_capacity(images.len());
-        next = stream + 1;
-        for (.., alpha) in &images {
-            numbers.push(next);
-            next += if alpha.is_some() { 2 } else { 1 };
-        }
-        kids.push(format!("{page} 0 R"));
-        let xobjects: String = numbers.iter().enumerate().map(|(i, n)| format!("/Im{i} {n} 0 R ")).collect();
-        let (w, h) = (paper.0 * 72.0 / 25.4, paper.1 * 72.0 / 25.4);
-        let dict = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3} {h:.3}] /Resources << /XObject << {xobjects}>> >> /Contents {stream} 0 R >>"
-        );
-        object(&mut out, &mut offsets, page, &dict, None);
-        let body = deflate(text.as_bytes());
-        object(&mut out, &mut offsets, stream, &format!("<< /Length {} /Filter /FlateDecode >>", body.len()), Some(&body));
-        for ((iw, ih, rgb, alpha), n) in images.iter().zip(&numbers) {
-            let body = deflate(rgb);
-            let mask = alpha.as_ref().map_or_else(String::new, |_| format!("/SMask {} 0 R ", n + 1));
-            let dict = format!(
-                "<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 {mask}/Filter /FlateDecode /Length {} >>",
-                body.len()
-            );
-            object(&mut out, &mut offsets, *n, &dict, Some(&body));
-            if let Some(alpha) = alpha {
-                let body = deflate(alpha);
-                let dict = format!(
-                    "<< /Type /XObject /Subtype /Image /Width {iw} /Height {ih} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>",
-                    body.len()
-                );
-                object(&mut out, &mut offsets, n + 1, &dict, Some(&body));
-=======
     let pages: Vec<Page> = pages.iter().map(|(drawing, paper)| Page::new(drawing, *paper)).collect();
     // An ordinary PDF of pages that can be drawn is always written.
     document(&pages, &Settings::default()).unwrap_or_default()
@@ -527,7 +264,7 @@ pub fn pdf(pages: &[(&Drawing, P2)]) -> Vec<u8> {
 
 /// A date krilla writes, of seconds since 1970.
 fn date(secs: u64) -> Option<DateTime> {
-    let s = crate::ifc::utc(secs);
+    let s = crate::files::utc(secs);
     let n = |a: usize, b: usize| s.get(a..b).and_then(|x| x.parse::<u8>().ok());
     let year = s.get(0..4).and_then(|x| x.parse::<u16>().ok())?;
     Some(DateTime::new(year).month(n(5, 7)?).day(n(8, 10)?).hour(n(11, 13)?).minute(n(14, 16)?).second(n(17, 19)?))
@@ -539,11 +276,13 @@ pub fn document(pages: &[Page], settings: &Settings) -> Result<Vec<u8>, String> 
     document_with(pages, settings, true)
 }
 
-fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<Vec<u8>, String> {
+/// [`document`], its content streams deflated or, for a test to read, left as text.
+#[doc(hidden)]
+pub fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<Vec<u8>, String> {
     let mut configuration = ConfigurationBuilder::new();
-    match settings.archive.krilla() {
+    match archival(settings.archive) {
         Some(a) => configuration = configuration.with_archival_validator(a),
-        None => configuration = configuration.with_version(settings.version.krilla()),
+        None => configuration = configuration.with_version(pdf_version(settings.version)),
     }
     let configuration = configuration.finish().map_err(|e| format!("the PDF can't be written so: {e:?}"))?;
     let mut doc = Document::new_with(SerializeSettings {
@@ -566,7 +305,6 @@ fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<
                 if let (Some(img), Some(size)) = (image(*pw, *ph, rgba, true), Size::from_wh(w, h)) {
                     surface.draw_image(img, size);
                 }
->>>>>>> bim-par-upstream-moved-s1b
             }
             None => draw(&mut surface, page.drawing, page.place, opaque),
         }
@@ -595,9 +333,8 @@ fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<
     if !keywords.is_empty() {
         metadata = metadata.keywords(keywords);
     }
-    // An archive is dated (PDF/A-1 needs it): now, unless the settings say when.
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs());
-    let created = settings.created.or_else(|| (settings.archive != Archive::None).then(now).flatten());
+    // An archive is dated (PDF/A-1 needs it): 1970 unless the settings say when, so the same drawing is the same file.
+    let created = settings.created.or_else(|| (settings.archive != Archive::None).then_some(0));
     if let Some(d) = created.and_then(date) {
         metadata = metadata.creation_date(d);
     }
@@ -612,8 +349,67 @@ fn document_with(pages: &[Page], settings: &Settings, compress: bool) -> Result<
 }
 
 /// A one-page file of `d` on `paper`, its content streams left as text: what the tests read.
-#[cfg(test)]
-pub(crate) fn contents(d: &Drawing, paper: P2) -> (String, Vec<u8>) {
-    let bytes = document_with(&[Page::new(d, paper)], &Settings::default(), false).unwrap();
+#[doc(hidden)]
+pub fn contents(d: &Drawing, paper: P2) -> (String, Vec<u8>) {
+    let bytes = document_with(&[Page::new(d, paper)], &Settings::default(), false).unwrap_or_default();
     (String::from_utf8_lossy(&bytes).into_owned(), bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A drawing of one square, `alpha` opaque, filled by `rule`.
+    fn square(alpha: u8, rule: Rule) -> Drawing {
+        let mut d = Drawing::new(crate::prim::View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 100, height: 100 });
+        let ring = vec![(10.0, 10.0), (60.0, 10.0), (60.0, 60.0), (10.0, 60.0)];
+        d.push(Prim::Fill { rings: vec![ring], color: Rgb(255, 0, 0), rule, alpha });
+        d
+    }
+
+    /// Whether `text` has a line that is `op` alone: a content stream's operator without operands.
+    fn paints(text: &str, op: &str) -> bool {
+        text.lines().any(|l| l == op)
+    }
+
+    #[test]
+    fn a_see_through_fill_prints_see_through() {
+        let (text, _) = contents(&square(128, Rule::NonZero), P2(100.0, 100.0));
+        assert!(text.contains("ExtGState"), "{text}");
+        let after = text.split("/ca ").nth(1).unwrap();
+        let ca: f32 = after.split(|c: char| !(c.is_ascii_digit() || c == '.')).next().unwrap().parse().unwrap();
+        assert!((ca - 0.5).abs() < 0.01, "{ca}");
+        assert!(paints(&text, "f"), "{text}");
+        // One all there asks for no opacity, and an even-odd one is filled so.
+        let (text, _) = contents(&square(OPAQUE, Rule::EvenOdd), P2(100.0, 100.0));
+        assert!(!text.contains("/ca ") && paints(&text, "f*"), "{text}");
+    }
+
+    #[test]
+    fn a_fill_with_no_alpha_is_not_printed() {
+        let mut d = square(0, Rule::NonZero);
+        d.push(Prim::Line { pts: vec![(0.0, 0.0), (50.0, 50.0)], width: 2.0, color: Rgb(0, 0, 0), dash: None, closed: false, alpha: 0 });
+        let (text, _) = contents(&d, P2(100.0, 100.0));
+        assert!(text.starts_with("%PDF-"), "{text}");
+        assert!(!["f", "f*", "S"].iter().any(|op| paints(&text, op)), "{text}");
+    }
+
+    #[test]
+    fn a_line_that_ends_where_it_starts_prints_as_a_dot() {
+        let mut d = square(0, Rule::NonZero);
+        d.push(Prim::line(vec![(20.0, 20.0), (20.0, 20.0)], 4.0, Rgb(0, 0, 0), None, false));
+        let (text, _) = contents(&d, P2(100.0, 100.0));
+        assert!(paints(&text, "S"), "{text}");
+    }
+
+    #[test]
+    fn an_archive_with_nothing_see_through_takes_a_see_through_fill_laid_on_white() {
+        let d = square(128, Rule::NonZero);
+        let settings = Settings { archive: Archive::A1b, ..Settings::default() };
+        let file = || document_with(&[Page::new(&d, P2(100.0, 100.0))], &settings, false);
+        let bytes = file().unwrap();
+        assert!(bytes.starts_with(b"%PDF-1.4"));
+        assert!(!String::from_utf8_lossy(&bytes).contains("/ca "));
+        assert_eq!(bytes, file().unwrap(), "no clock in it: the same drawing is the same file");
+    }
 }

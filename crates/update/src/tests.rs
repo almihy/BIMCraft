@@ -330,9 +330,10 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
     assert!(sha256_file(Path::new("/no/such/file")).is_err());
 }
 
-/// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
-/// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
+/// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the updater,
+/// the one crate built that reaches the network by HTTPS (the assistant, kept and not built, may name them too), and the updater,
+/// the assistant and Co-Work's transport are dependencies of the desktop (`apps/bimcraft`, which attaches them, and
+/// `crates/ui-egui`, which draws them) and of nothing else.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     let owners = ["crates/update/", "crates/assistant/"];
     let desktop = ["apps/bimcraft/", "crates/ui-egui/"];
@@ -341,7 +342,7 @@ fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
     for (path, text) in manifests {
         for dep in ["ureq", "rustls", "reqwest", "hyper"] {
             if depends(text, dep) && !owners.iter().any(|o| path.starts_with(o)) {
-                bad.push(format!("{path} depends on {dep}: only the updater and the assistant reach the network"));
+                bad.push(format!("{path} depends on {dep}: only the updater reaches the network"));
             }
         }
         for dep in ["bimcraft-update", "bimcraft-assistant", "bimcraft-cowork"] {
@@ -356,32 +357,17 @@ fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
 #[test]
 fn only_the_desktop_app_can_reach_the_network() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-<<<<<<< HEAD
-    for manifest in [
-        "crates/core/Cargo.toml",
-        "crates/geom/Cargo.toml",
-        "crates/icons/Cargo.toml",
-        "crates/mep-calc/Cargo.toml",
-        "crates/model/Cargo.toml",
-        "apps/bimcraft-cli/Cargo.toml",
-    ] {
-        let text = std::fs::read_to_string(root.join(manifest)).unwrap();
-        for dep in ["bimcraft-update", "ureq", "rustls", "reqwest", "hyper"] {
-            assert!(!text.contains(dep), "{manifest} depends on {dep}: the core, the CLI and the MCP server never phone home");
-||||||| 445c3dcfb
-    for manifest in ["crates/core/Cargo.toml", "apps/bimcraft-cli/Cargo.toml"] {
-        let text = std::fs::read_to_string(root.join(manifest)).unwrap();
-        for dep in ["bimcraft-update", "ureq", "rustls", "reqwest", "hyper"] {
-            assert!(!text.contains(dep), "{manifest} depends on {dep}: the core, the CLI and the MCP server never phone home");
-=======
     let mut manifests = Vec::new();
     for folder in ["crates", "apps"] {
         for entry in std::fs::read_dir(root.join(folder)).unwrap() {
             let dir = entry.unwrap().path();
+            // The updater reaches the network by design; the live sharing and the assistant are not built.
+            if ["update", "cowork", "assistant"].iter().any(|n| dir.ends_with(n)) {
+                continue;
+            }
             if let Ok(text) = std::fs::read_to_string(dir.join("Cargo.toml")) {
                 manifests.push((format!("{folder}/{}/Cargo.toml", dir.file_name().unwrap().to_string_lossy()), text));
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     assert!(manifests.len() > 8, "the manifests were found: {}", manifests.len());

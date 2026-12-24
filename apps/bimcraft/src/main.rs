@@ -78,14 +78,10 @@ fn pressure() -> Option<bimcraft_core::memory::Pressure> {
 }
 
 fn main() -> ExitCode {
-<<<<<<< HEAD
     // A debug build runs as fast as a release one: the model's self-checks are its tests' (`selfcheck`).
     bimcraft_core::selfcheck::off();
-||||||| 445c3dcfb
-=======
     bimcraft_core::memory::install(meter());
     bimcraft_core::memory::install_pressure(pressure);
->>>>>>> bim-par-upstream-moved-s1b
     // An update runs the installer from a copy of this program, once the app has exited: nothing else here applies to it.
     if let Some(finish) = bimcraft_update::install::parse(std::env::args_os().skip(1)) {
         return bimcraft_update::install::run(&finish);
@@ -116,13 +112,6 @@ fn main() -> ExitCode {
         }
     };
     let mut session = Session::new();
-<<<<<<< HEAD
-||||||| 445c3dcfb
-    session.dwg = dwg_reader();
-=======
-    session.dwg = dwg_reader();
-    dwg_writer(&mut session);
->>>>>>> bim-par-upstream-moved-s1b
     // A blank project starts in the interface's language: its levels named in it.
     if args.is_empty() {
         let _ = session.execute("new", &json!({"language": language.project().code()}));
@@ -277,8 +266,6 @@ fn main() -> ExitCode {
         {
             updates.check_at_startup();
         }
-        // The assistant reaches the network only when the user gives it a key and sends a message (`bimcraft-assistant`).
-        app.assistant.attach(std::sync::Arc::new(bimcraft_assistant::net::Ureq::new()));
         // The 3D mouse is read on a thread of its own too, which wakes the window as its cap moves.
         let ctx = cc.egui_ctx.clone();
         app.space_mouse = bimcraft_ui_egui::spacemouse::SpaceMouse::start(move || ctx.request_repaint());
@@ -300,7 +287,6 @@ fn main() -> ExitCode {
     }
 }
 
-<<<<<<< HEAD
 /// What this program does when it's started as the worker that reads a DWG first (`cadcraft_dwg::worker`): none when it
 /// isn't. Otherwise it says to read each new DWG first in such a worker, a copy of itself, so a file that brings the
 /// decoder down costs only that copy.
@@ -309,61 +295,6 @@ fn dwg_worker() -> Option<ExitCode> {
         return Some(ExitCode::from(u8::try_from(code).unwrap_or(1)));
     }
     cadcraft_dwg::worker::use_own_worker();
-||||||| 445c3dcfb
-/// The DWG reader a session is given: `bimcraft-dwg`'s, which reads a drawing in a child process of this program, behind the
-/// `dwg` feature. A build without it hands none, and a DWG says to save it as DXF.
-#[cfg(feature = "dwg")]
-fn dwg_reader() -> Option<DwgReader> {
-    bimcraft_dwg::reader()
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_reader() -> Option<DwgReader> {
-    None
-}
-
-/// What this program does when it's started as the child that reads a DWG (`bimcraft_dwg::CHILD_ARG`): none when it isn't.
-#[cfg(feature = "dwg")]
-fn dwg_child(args: &[String]) -> Option<ExitCode> {
-    bimcraft_dwg::child_main(args)
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_child(_: &[String]) -> Option<ExitCode> {
-=======
-/// The DWG reader a session is given: `bimcraft-dwg`'s, which reads a drawing in a child process of this program, behind the
-/// `dwg` feature. A build without it hands none, and a DWG says to save it as DXF.
-#[cfg(feature = "dwg")]
-fn dwg_reader() -> Option<DwgReader> {
-    bimcraft_dwg::reader()
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_reader() -> Option<DwgReader> {
-    None
-}
-
-/// The DWG writer a session's exports are given: `bimcraft-dwg`'s, which writes a drawing in a child process of this program,
-/// behind the `dwg` feature. A build without it leaves DWG listed as planned.
-#[cfg(feature = "dwg")]
-fn dwg_writer(session: &mut Session) {
-    if let Some(w) = bimcraft_dwg::writer() {
-        session.exports.register(w);
-    }
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_writer(_: &mut Session) {}
-
-/// What this program does when it's started as the child that reads a DWG (`bimcraft_dwg::CHILD_ARG`): none when it isn't.
-#[cfg(feature = "dwg")]
-fn dwg_child(args: &[String]) -> Option<ExitCode> {
-    bimcraft_dwg::child_main(args)
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_child(_: &[String]) -> Option<ExitCode> {
->>>>>>> bim-par-upstream-moved-s1b
     None
 }
 

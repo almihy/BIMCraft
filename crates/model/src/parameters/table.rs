@@ -4,9 +4,12 @@
 //! so one this reader doesn't know is passed over. Every file is hostile: sizes are capped, and a row that can't be read is
 //! listed in `left_out` and the rest come in.
 
+use std::path::Path;
+
 use serde_json::Value;
 
 use super::{DICTIONARY_EXTENSION, DICTIONARY_FORMAT, Definition, Dictionary, kind_word};
+use crate::files::Given;
 use crate::ids::Guid;
 use crate::model::{MAX_TEXT, ParameterKind, Scope};
 use crate::xlsx::{self, Cell};
@@ -43,7 +46,8 @@ pub struct Read {
 }
 
 impl Read {
-    pub(crate) fn leave_out(&mut self, why: String) {
+    #[doc(hidden)]
+    pub fn leave_out(&mut self, why: String) {
         if self.left_out.len() < MAX_LEFT_OUT {
             self.left_out.push(why);
         }
@@ -52,22 +56,22 @@ impl Read {
 
 /// A path's file name, less its extension.
 pub fn stem(path: &str) -> String {
-    let s = std::path::Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("Dictionary");
+    let s = Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or("Dictionary");
     s.chars().take(MAX_TEXT).collect()
 }
 
-fn bytes_of(path: &str) -> Result<Vec<u8>, String> {
-    let size = std::fs::metadata(path).map_err(|e| format!("{path}: {e}"))?.len();
+fn bytes_of(given: &Given, path: &str) -> Result<Vec<u8>, String> {
+    let size = given.size(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     if size >= MAX_FILE {
         return Err(format!("{path} is {size} bytes; a parameter file holds up to {MAX_FILE}"));
     }
-    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+    given.read(Path::new(path)).map_err(|e| format!("{path}: {e}"))
 }
 
-/// The definitions in the file at `path`, by its extension.
-pub fn read_file(path: &str) -> Result<Read, String> {
+/// The definitions in the file at `path`, given or on disk, by its extension.
+pub fn read_file(given: &Given, path: &str) -> Result<Read, String> {
     let lower = path.to_lowercase();
-    let bytes = bytes_of(path)?;
+    let bytes = bytes_of(given, path)?;
     if lower.ends_with(".xlsx") {
         let rows = xlsx::read(&bytes).map_err(|e| format!("{path}: {e}"))?;
         return Ok(from_rows(&rows));
@@ -84,9 +88,9 @@ pub fn read_file(path: &str) -> Result<Read, String> {
     Err(format!("{path}: a path ending .xlsx, .csv, .txt (a Revit shared parameter file) or .{DICTIONARY_EXTENSION}"))
 }
 
-/// The dictionary in the file at `path`.
-pub fn read_dictionary_file(path: &str) -> Result<Dictionary, String> {
-    let read = read_dictionary(&decode(&bytes_of(path)?)).map_err(|e| format!("{path}: {e}"))?;
+/// The dictionary in the file at `path`, given or on disk.
+pub fn read_dictionary_file(given: &Given, path: &str) -> Result<Dictionary, String> {
+    let read = read_dictionary(&decode(&bytes_of(given, path)?)).map_err(|e| format!("{path}: {e}"))?;
     let source = read.dictionary.clone();
     Ok(Dictionary {
         format: DICTIONARY_FORMAT,
