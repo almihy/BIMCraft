@@ -140,6 +140,8 @@ pub fn link_of(m: &Arc<Model>, id: Id) -> Option<Id> {
         return None;
     }
     let mut out = (**m).clone();
+    // Numbered as [`seen`] numbers them, from [`LINKED`] up, and none of the ids this copy was given are taken.
+    out.blocks = Default::default();
     for (lid, e) in &m.elements {
         let Element::Link(l) = e else { continue };
         let Some(other) = m.loaded.get(&l.path) else { continue };

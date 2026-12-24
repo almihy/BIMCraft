@@ -88,7 +88,8 @@ struct Entry {
 /// A query validates only its own element, up to two levels, and its used type's
 /// dimensions. Material colours do not invalidate boxes. Covers columns/footings,
 /// straight runs and supported component envelopes. Component bounds conservatively
-/// invalidate on any family-map edit without retaining its data. Unsupported
+/// invalidate on any family-map edit without retaining its data; one on a host is
+/// never kept. Unsupported
 /// categories/forms return [`Bounds::Unknown`].
 pub struct BoundsCache {
     budget: usize,
@@ -148,6 +149,12 @@ impl BoundsCache {
     }
 
     pub fn get(&mut self, m: &Model, id: Id) -> Bounds {
+        // On a host, a component stands as its host does (a plane may tilt under it), which the key doesn't hold: its box is
+        // worked out each time.
+        if matches!(m.elements.get(id), Some(crate::model::Element::Component(c)) if c.host.is_some()) {
+            self.stats.built += 1;
+            return primitive(m, id);
+        }
         let key = Key::of(m, id);
         let component = matches!(m.elements.get(id), Some(crate::model::Element::Component(_)));
         // Avoid generation aliasing even on an exhausted usage counter.
