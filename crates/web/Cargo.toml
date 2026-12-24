@@ -17,3 +17,6 @@ serde_json = { workspace = true }
 js-sys = "0.3"
 wasm-bindgen = "=0.2.129"
 getrandom = { workspace = true, features = ["wasm_js"] }
+
+[dev-dependencies]
+flate2 = { workspace = true }
