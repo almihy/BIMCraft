@@ -149,8 +149,11 @@ mod tests {
         let level = s.model.levels()[0].0;
         let view = View { angle: 0.0, scale: 0.1, cx: 3000.0, cy: -400.0, width: 800, height: 400 };
         let all = lines(&draw(&s.model, level, view), Some(wall));
-        // The arc itself is drawn in stretches of about 220.
-        let across = |(a, b): &(P2, P2)| a.dist(*b) > 300.0 && ((*a + *b) * 0.5).dist(P2(3000.0, -804.0)) < 480.0;
+        // Along a face the wall's own arc is drawn in stretches of about 220.
+        let on_face = |q: P2| ((q.dist(P2(3000.0, 5196.15)) - 6000.0).abs() - 100.0).abs() < 1.0;
+        let across = |(a, b): &(P2, P2)| {
+            on_face(*a) && on_face(*b) && a.dist(*b) > 300.0 && ((*a + *b) * 0.5).dist(P2(3000.0, -804.0)) < 480.0
+        };
         assert!(!all.iter().any(across), "no line across the hole: {all:?}");
         for x in [2500.0, 3500.0] {
             let jamb = |(a, b): &(P2, P2)| (a.0 - x).abs() < 1.0 && (b.0 - x).abs() < 1.0 && (a.dist(*b) - 200.7).abs() < 1.0;
