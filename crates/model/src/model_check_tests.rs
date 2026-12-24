@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 
-use crate::model::Model;
+use crate::geom;
+use crate::model::{Id, Model, Wall};
+use crate::phasing::{self, CREATED, DEMOLISHED, OPTION, OptionSet};
+use crate::walls;
 
 /// The rules that warn of what no rule warned of before.
 const FAMILY: &str = "family_fault";
@@ -87,11 +90,11 @@ fn what_ours_saved_is_never_refused_on_opening() {
             Some(STAIR),
         ),
         (
-            "a title block that defines an automatic field",
+            "a title block that defines a field of the project's information, automatic since",
             "documents",
             |v| {
                 let fields = v["title_blocks"]["Fixture title"]["fields"].as_array_mut().unwrap();
-                fields.push(json!({"key": "SHEET_NUMBER", "scope": "project"}));
+                fields.push(json!({"key": "AUTHOR", "scope": "project"}));
             },
             None,
         ),
@@ -117,17 +120,89 @@ fn the_two_points_hold_the_projects_parameters_alone() {
     assert!(e.contains("Survey Point") && e.contains("`Benchmark`"), "{e}");
     m.coordinates.survey_params.clear();
     // A phase is a value of its own, as an element's is.
-    m.coordinates.base_params.insert(crate::phasing::CREATED.into(), json!(m.phases[0]));
+    m.coordinates.base_params.insert(CREATED.into(), json!(m.phases[0]));
     assert_eq!(m.check(), Ok(()));
+}
+
+#[test]
+fn the_two_points_follow_a_phase_and_an_option_renamed_or_gone() {
+    let mut m = Model::new("Points");
+    let [first, second] = [m.phases[0].clone(), m.phases[1].clone()];
+    m.coordinates.base_params.insert(CREATED.into(), json!(first));
+    m.coordinates.survey_params.insert(DEMOLISHED.into(), json!(second));
+    // A phase only a point names is in use.
+    assert!(phasing::holds_phase(&m, None, &second));
+    for (i, was, now) in [(0, &first, "Before"), (1, &second, "After")] {
+        m.phases[i] = now.into();
+        phasing::move_phase(&mut m, was, Some(now));
+    }
+    m.sync_library();
+    assert_eq!(m.check(), Ok(()));
+    assert_eq!(m.coordinates.base_params.get(CREATED), Some(&json!("Before")));
+    assert_eq!(m.coordinates.survey_params.get(DEMOLISHED), Some(&json!("After")));
+
+    m.option_sets.insert("Entrance".into(), OptionSet { options: vec!["A".into(), "B".into()], primary: "A".into() });
+    m.coordinates.base_params.insert(OPTION.into(), json!("Entrance: A"));
+    m.coordinates.survey_params.insert(OPTION.into(), json!("Entrance: B"));
+    phasing::rename_option(&mut m, "Entrance", "A", "Canopy");
+    phasing::rename_set(&mut m, "Entrance", "Porch");
+    m.sync_library();
+    assert_eq!(m.check(), Ok(()));
+    assert_eq!(m.coordinates.base_params.get(OPTION), Some(&json!("Porch: Canopy")));
+    assert_eq!(m.coordinates.survey_params.get(OPTION), Some(&json!("Porch: B")));
+
+    // An option that goes, and then its set, leave the points in none.
+    m.option_sets.get_mut("Porch").unwrap().options.retain(|o| o != "B");
+    phasing::forget_option(&mut m, "Porch", "B");
+    m.sync_library();
+    assert_eq!(m.check(), Ok(()));
+    m.option_sets.remove("Porch");
+    phasing::forget_set(&mut m, "Porch");
+    m.sync_library();
+    assert_eq!(m.check(), Ok(()));
+    assert!([&m.coordinates.base_params, &m.coordinates.survey_params].iter().all(|p| !p.contains_key(OPTION)));
 }
 
 #[test]
 fn a_parameter_renamed_on_opening_takes_the_points_values_with_it() {
     let mut m = Model::new("Points");
-    let area = json!({"kind": "text", "categories": ["wall", "surveypoint"]});
+    let area = json!({"kind": "text", "categories": ["wall", "surveypoint", "projectbasepoint"]});
     m.parameters.insert("Area".into(), serde_json::from_value(area).unwrap());
     m.coordinates.survey_params.insert("Area".into(), json!("North"));
+    m.coordinates.base_params.insert("Area".into(), json!("South"));
     m.renamed_clashing_parameters();
-    assert_eq!(m.coordinates.survey_params.get("Custom Area"), Some(&json!("North")));
-    assert_eq!(m.coordinates.survey_params.len(), 1);
+    for (params, value) in [(&m.coordinates.survey_params, "North"), (&m.coordinates.base_params, "South")] {
+        assert_eq!(params.get("Custom Area"), Some(&json!(value)));
+        assert_eq!(params.len(), 1);
+    }
+}
+
+/// Joined only to one another, the walls that bound rooms would close loops that are open in what we saved.
+#[test]
+fn a_wall_that_bounds_no_room_still_shapes_the_walls_it_meets() {
+    const BOUNDING: Id = 100_008;
+    let mut v = saved("building");
+    // Two walls that meet at a corner, each drawn on its inner face: joined, they end past the point they are drawn to.
+    for id in ["100008", "100009"] {
+        element(&mut v, id)["location"] = json!("interior-finish");
+    }
+    element(&mut v, "100009")["room_bounding"] = json!(false);
+    let (m, _) = Model::read(&v.to_string()).unwrap();
+    let level = m.wall(BOUNDING).unwrap().level;
+    let index = walls::Index::new(&m);
+    let alone = |w: &Wall| m.room_bounding(w, level);
+    assert_ne!(walls::centre_line_filtered(&m, BOUNDING, None, &alone), walls::centre_line(&m, BOUNDING));
+    assert_ne!(walls::outline_filtered(&m, BOUNDING, None, &alone), walls::outline(&m, BOUNDING));
+
+    for rooms in [false, true] {
+        let ids: Vec<Id> = m.bounding_walls(&level, rooms).collect();
+        assert!(ids.contains(&BOUNDING) && ids.contains(&100_009) != rooms, "{ids:?}");
+        let faces: Vec<_> = ids.iter().flat_map(|id| geom::ring_edges(&walls::outline(&m, *id)).collect::<Vec<_>>()).collect();
+        assert_eq!(m.face_lines_in(level, Some(&index), rooms), faces);
+        let centres: Vec<_> =
+            ids.iter().flat_map(|id| walls::centre_line(&m, *id).windows(2).map(|s| (s[0], s[1])).collect::<Vec<_>>()).collect();
+        // The rooms' lines go on with the separation lines.
+        let lines = if rooms { m.bounding_lines(level) } else { m.wall_lines(level) };
+        assert_eq!(lines.get(..centres.len()), Some(centres.as_slice()));
+    }
 }
