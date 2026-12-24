@@ -61,10 +61,7 @@ impl Format for Bcf {
             return Err("the view is too tall to take a snapshot of".to_string());
         }
         let scene = Scene::new_cancellable(&seen, ctx.cancelled).ok_or("cancelled")?;
-        let image = scene.render_in(&cam, &[], &look);
-        let size = tiny_skia::IntSize::from_wh(image.width, image.height).ok_or("the snapshot has no size")?;
-        let snapshot = tiny_skia::Pixmap::from_vec(image.rgba, size).ok_or("the snapshot's pixels don't fit it")?;
-        let snapshot = snapshot.encode_png().map_err(|e| e.to_string())?;
+        let snapshot = scene.render_in(&cam, &[], &look).png()?;
         // What the view hides: the scene's elements it doesn't show.
         let mut hidden: Vec<crate::model::Id> = Vec::new();
         for f in scene.facets(&Look::default()) {

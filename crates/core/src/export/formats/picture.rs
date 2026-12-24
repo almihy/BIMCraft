@@ -72,9 +72,7 @@ impl Format for Png {
         let (_, paged) = drawing(items)?;
         let mut files = Vec::new();
         for (width, height, rgba) in pages(paged, &options.page, ctx)? {
-            let size = tiny_skia::IntSize::from_wh(width, height).ok_or("the picture's size is out of range")?;
-            let pixmap = tiny_skia::Pixmap::from_vec(rgba, size).ok_or("the picture's pixels don't fit its size")?;
-            files.push(pixmap.encode_png().map_err(|e| e.to_string())?);
+            files.push(render::rgba_png(width, height, &rgba)?);
         }
         Ok(numbered(files))
     }

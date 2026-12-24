@@ -423,12 +423,17 @@ impl SharedFile {
     }
 
     /// Written to `path` through `files`, UTF-8 with a byte order mark; refused when it would be too large to read back.
+    /// When the session keeps its writes, the file is given at `path` too, so the next [`SharedFile::read`] of it finds it, as
+    /// on a disk.
     pub fn write(&self, files: &mut Files, path: &Path) -> Result<(), String> {
         let text = self.to_text();
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
         bytes.extend(text.as_bytes());
         if bytes.len() as u64 > MAX_FILE {
             return Err(format!("{}: it would be larger than {MAX_FILE} bytes", path.display()));
+        }
+        if files.keeps_writes() {
+            files.give(&path.to_string_lossy(), bytes.clone());
         }
         files.write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
     }
@@ -473,5 +478,23 @@ impl SharedFile {
         }
         self.parameters.push(p);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_session_keeps_is_read_back_by_its_path() {
+        let mut files = Files::default();
+        files.keep_writes = true;
+        let path = Path::new("shared/office.txt");
+        let mut file = SharedFile::default();
+        file.write(&mut files, path).unwrap();
+        file.add_group("Doors").unwrap();
+        file.write(&mut files, path).unwrap();
+        assert!(SharedFile::read(&files.given, path).unwrap().group("Doors").is_some());
+        assert_eq!(files.take_written().len(), 1, "and the front end takes it once");
     }
 }

@@ -5,8 +5,8 @@
 //! - **Layers** by the category of the element drawn (`wall`, `door`…, on a sheet too), a sheet's title block on `sheet`
 //!   and what no element draws (a view's title) on `0`.
 //! - **Lines** are LINEs and LWPOLYLINEs with the pen's weight on paper (group 370) and their dashes as a linetype of their
-//!   own; fills are solid HATCHes. Colours are true colours (420), with the nearest standard index (62) for a reader that
-//!   knows only those. Lettering is the lines it is drawn with.
+//!   own; fills are solid HATCHes, and what is see-through says so (440). Colours are true colours (420), with the nearest
+//!   standard index (62) for a reader that knows only those. Lettering is the lines it is drawn with.
 //! - **Left out:** pictures (a section's shading, a 3D view, an image), which DXF holds only as files beside it, and white
 //!   fills, which only hide what is under them on paper.
 //!
@@ -19,7 +19,7 @@ use std::fmt::Write;
 use super::super::{Content, Ctx, Family, Format, Options, Out, Paged, Prepared, Takes};
 use super::styled;
 use crate::prim::DENSITY;
-use crate::render::{Prim, Rgb, View};
+use crate::render::{OPAQUE, Prim, Rgb, Rule, View};
 
 /// How often, in primitives, the writer asks whether to stop.
 const ASK_EVERY: usize = 4096;
@@ -115,6 +115,13 @@ impl Writer {
             self.pair(370, lw);
         }
         self.pair(420, (u32::from(color.0) << 16) | (u32::from(color.1) << 8) | u32::from(color.2));
+    }
+
+    /// How opaque the entity just started is, when it isn't wholly.
+    fn alpha(&mut self, alpha: u8) {
+        if alpha < OPAQUE {
+            self.pair(440, 0x0200_0000 + u32::from(alpha));
+        }
     }
 
     /// A symbol table's start, and its handle for its entries' owner.
@@ -336,6 +343,18 @@ fn tables(w: &mut Writer, layers: &BTreeMap<String, ()>, linetypes: &BTreeMap<Ve
     model
 }
 
+/// A fill's outline or a hole's, where the file has it.
+type Ring = Vec<(f64, f64)>;
+
+/// The hatches a fill is, each its rings. A hatch fills by the odd-even rule, so rings that wind alike, which fill as one
+/// where they overlap, are a hatch each; a ring turned against the others, or an odd-even fill, is one hatch of them all.
+fn hatches(rings: Vec<Ring>, rule: Rule) -> Vec<Vec<Ring>> {
+    let area = |r: &Ring| r.iter().zip(r.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum::<f64>();
+    let areas: Vec<f64> = rings.iter().map(area).collect();
+    let alike = areas.iter().all(|a| *a >= 0.0) || areas.iter().all(|a| *a <= 0.0);
+    if rule == Rule::NonZero && alike { rings.into_iter().map(|r| vec![r]).collect() } else { vec![rings] }
+}
+
 /// The ENTITIES and OBJECTS sections: how many entities were written.
 #[allow(clippy::too_many_arguments)]
 fn entities(
@@ -359,7 +378,7 @@ fn entities(
         match p {
             // Not drawn at all on paper, so not in the file.
             Prim::Line { alpha: 0, .. } | Prim::Fill { alpha: 0, .. } => {}
-            Prim::Line { pts, width, color, dash, closed, .. } => {
+            Prim::Line { pts, width, color, dash, closed, alpha } => {
                 let pts: Vec<(f64, f64)> = pts.iter().map(|q| place(*q)).filter(|q| q.0.is_finite() && q.1.is_finite()).collect();
                 if pts.len() < 2 {
                     continue;
@@ -368,12 +387,14 @@ fn entities(
                 let lw = weight(f64::from(*width) / DENSITY);
                 if pts.len() == 2 && !closed {
                     w.entity("LINE", owner, &layer, lt, *color, Some(lw));
+                    w.alpha(*alpha);
                     w.pair(100, "AcDbLine");
                     for (code, v) in [(10, pts[0].0), (20, pts[0].1), (30, 0.0), (11, pts[1].0), (21, pts[1].1), (31, 0.0)] {
                         w.pair(code, num(v));
                     }
                 } else {
                     w.entity("LWPOLYLINE", owner, &layer, lt, *color, Some(lw));
+                    w.alpha(*alpha);
                     w.pair(100, "AcDbPolyline");
                     w.pair(90, pts.len());
                     w.pair(70, if *closed { 1 } else { 0 } | 128);
@@ -384,8 +405,8 @@ fn entities(
                 }
                 n += 1;
             }
-            Prim::Fill { rings, color, .. } if *color != Rgb(255, 255, 255) => {
-                let rings: Vec<Vec<(f64, f64)>> = rings
+            Prim::Fill { rings, color, rule, alpha } if *color != Rgb(255, 255, 255) => {
+                let rings: Vec<Ring> = rings
                     .iter()
                     .map(|r| r.iter().map(|q| place(*q)).filter(|q| q.0.is_finite() && q.1.is_finite()).collect::<Vec<_>>())
                     .filter(|r| r.len() >= 3)
@@ -393,30 +414,33 @@ fn entities(
                 if rings.is_empty() {
                     continue;
                 }
-                w.entity("HATCH", owner, &layer, None, *color, None);
-                w.pair(100, "AcDbHatch");
-                for (code, v) in [(10, 0), (20, 0), (30, 0), (210, 0), (220, 0), (230, 1)] {
-                    w.pair(code, v);
-                }
-                w.pair(2, "SOLID");
-                w.pair(70, 1);
-                w.pair(71, 0);
-                w.pair(91, rings.len());
-                for r in &rings {
-                    w.pair(92, 2);
-                    w.pair(72, 0);
-                    w.pair(73, 1);
-                    w.pair(93, r.len());
-                    for q in r {
-                        w.pair(10, num(q.0));
-                        w.pair(20, num(q.1));
+                for rings in hatches(rings, *rule) {
+                    w.entity("HATCH", owner, &layer, None, *color, None);
+                    w.alpha(*alpha);
+                    w.pair(100, "AcDbHatch");
+                    for (code, v) in [(10, 0), (20, 0), (30, 0), (210, 0), (220, 0), (230, 1)] {
+                        w.pair(code, v);
                     }
-                    w.pair(97, 0);
+                    w.pair(2, "SOLID");
+                    w.pair(70, 1);
+                    w.pair(71, 0);
+                    w.pair(91, rings.len());
+                    for r in &rings {
+                        w.pair(92, 2);
+                        w.pair(72, 0);
+                        w.pair(73, 1);
+                        w.pair(93, r.len());
+                        for q in r {
+                            w.pair(10, num(q.0));
+                            w.pair(20, num(q.1));
+                        }
+                        w.pair(97, 0);
+                    }
+                    w.pair(75, 0);
+                    w.pair(76, 1);
+                    w.pair(98, 0);
+                    n += 1;
                 }
-                w.pair(75, 0);
-                w.pair(76, 1);
-                w.pair(98, 0);
-                n += 1;
             }
             Prim::Fill { .. } | Prim::Image { .. } => {}
         }
@@ -516,6 +540,27 @@ mod tests {
         assert!(f.entities.iter().any(|e| e.layer == "sheet"));
         assert!(f.entities.iter().any(|e| e.layer == "wall"));
         let _ = P2(0.0, 0.0);
+    }
+
+    #[test]
+    fn a_see_through_fill_stays_so_and_overlapping_rings_leave_no_hole() {
+        let s = project();
+        let m = crate::link::seen(&s.model);
+        let mut p = prepare(&s.model, &m, m.view_named("Level 1"), Takes::Drawing).unwrap();
+        let Content::Drawing(paged) = &mut p.content else { panic!("a plan is a drawing") };
+        let square = |x: f32| vec![(x, 0.0), (x + 20.0, 0.0), (x + 20.0, 20.0), (x, 20.0)];
+        let rings = vec![square(0.0), square(10.0)];
+        let color = Rgb(200, 30, 30);
+        paged.drawing.prims = vec![
+            Prim::Fill { rings: rings.clone(), color, rule: Rule::NonZero, alpha: 60 },
+            Prim::Fill { rings, color, rule: Rule::EvenOdd, alpha: OPAQUE },
+            Prim::Line { pts: vec![(0.0, 0.0), (50.0, 0.0)], width: 1.0, color, dash: None, closed: false, alpha: 128 },
+        ];
+        let out = Dxf.write(&[p], &Options::default(), &Ctx::quiet()).unwrap();
+        let f = read_text(std::str::from_utf8(&out[0].bytes).unwrap()).unwrap();
+        let rings = |e: &crate::dxf::Entity| if let Shape::Fill { rings, .. } = &e.shape { rings.len() } else { 0 };
+        let got: Vec<(usize, u8)> = f.entities.iter().map(|e| (rings(e), e.alpha)).collect();
+        assert_eq!(got, [(1, 60), (1, 60), (2, 255), (0, 128)]);
     }
 
     #[test]
