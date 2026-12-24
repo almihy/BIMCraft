@@ -231,7 +231,10 @@ fn a_box_in_3d_takes_the_levels_it_takes_in_as_it_does_walls() {
     let levels = all(&h, "level");
     let rect = h.state().orbit.rect;
     // Round the whole view, from the left: every level whole inside, the walls too.
+    // A drag on its own turns the view: a box is Shift's.
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
     drag_screen(&mut h, rect.min + vec2(2.0, 2.0), rect.max - vec2(2.0, 2.0), PointerButton::Primary);
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
     let picked = h.state().selection.clone();
     assert!(levels.iter().all(|l| picked.contains(l)), "{levels:?} in {picked:?}");
     assert!(all(&h, "wall").iter().all(|w| picked.contains(w)));

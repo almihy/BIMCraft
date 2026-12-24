@@ -3434,15 +3434,14 @@ fn nothing_a_translated_interface_shows_is_left_in_english() {
     use egui_kittest::kittest::{By, NodeT};
     // A label in English that the table translates is a string the window forgot to translate: a
     // widget's name, or a plain label's text, which egui gives screen readers as its value.
-    // A shortcut key (PR, UP) is not English prose: the Keyboard Shortcuts window shows it as it is in every language.
+    // Two letters a tool lists as its shortcut are keys, not words, the same in every language: Unpin's UP is also Stairs' word
+    // for climbing.
     let keys: Vec<&str> = crate::shortcuts().into_iter().map(|(k, _)| k).collect();
     let english = |h: &Harness<BimApp>, l: Lang| -> Vec<String> {
         h.query_all(By::new())
             .filter_map(|n| n.accesskit_node().label().or_else(|| n.accesskit_node().value()))
             .filter(|s| !keys.contains(&s.as_str()))
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
-            // Two letters a tool lists as its shortcut are keys, not words: Unpin's UP is also Stairs' word for climbing.
-            .filter(|s| !crate::shortcuts().iter().any(|(keys, _)| keys == s))
             .collect()
     };
     let extra = r#"parameter {"name": "Finish Height", "kind": "length", "categories": ["wall"]}
@@ -4834,6 +4833,8 @@ fn a_wall_drawn_beside_a_slanted_one_comes_out_parallel_to_it() {
     let mut h = app(&format!("wall {{\"points\": [[0, 0], [4000, {rise}]]}}"));
     // A wall across the plan is a model-wide reference: the borrowing is what this test shows, and the context has its own.
     h.state_mut().snaps.guides_from_whole_model = true;
+    // An angle increment is asked for, so it would take the point from the direction borrowed.
+    h.state_mut().snap_steps.angles_on = false;
     tool(&mut h, "Wall");
     // South of the wall beside it, well inside the view it is fitted to, and clear of the Options Bar at the view's top.
     let start = P2(800.0, -200.0);
@@ -5050,7 +5051,8 @@ fn q_marks_a_wall_face_before_the_first_point() {
     let u = P2(s, s);
     let n = P2(-s, s);
     let face = P2(20_000.0, 30_000.0);
-    let line = (face - n * 100.0 - u * 4000.0, face - n * 100.0 + u * 4000.0);
+    // Longer one way than the other: the middle of a face is a point to snap to, and this is of its line.
+    let line = (face - n * 100.0 - u * 2000.0, face - n * 100.0 + u * 6000.0);
     let mut h = app(&format!("wall {{\"points\": [[{}, {}], [{}, {}]]}}", line.0.0, line.0.1, line.1.0, line.1.1));
     h.state_mut().snaps.mark_on_hover = false;
     tool(&mut h, "Wall");
@@ -5080,7 +5082,8 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
     let start_face = P2(20_000.0, 30_000.0);
     let q = start_face + n * 4000.0;
     let a = (start_face - n * 100.0 - u * 2000.0, start_face - n * 100.0 + u * 10_000.0);
-    let b = (q - n * 100.0 - u * 3000.0, q - n * 100.0 + u * 3000.0);
+    // Longer one way than the other: the middle of its face is a point to snap to, and this is of the face's line.
+    let b = (q - n * 100.0 - u * 2000.0, q - n * 100.0 + u * 4000.0);
     let mut h = app(&format!(
         "wall {{\"points\": [[{}, {}], [{}, {}]]}}\nwall {{\"points\": [[{}, {}], [{}, {}]]}}",
         a.0.0, a.0.1, a.1.0, a.1.1, b.0.0, b.0.1, b.1.0, b.1.1
@@ -5088,6 +5091,10 @@ fn the_rotated_shaft_marks_the_inner_face_and_snaps_to_their_crossing() {
     h.state_mut().snaps.mark_on_hover = false;
     // The guides are the drawing's own context's: the mark, not every wall of the model, lines up.
     h.state_mut().snaps.guides_from_whole_model = false;
+    // The foot of the perpendicular and an angle increment would land on the face at the crossing by themselves: the guides are
+    // what this test shows.
+    h.state_mut().snaps.perpendicular = false;
+    h.state_mut().snap_steps.angles_on = false;
     tool(&mut h, "Wall");
     click(&mut h, start_face);
     let view = match h.state().sheet {
@@ -5186,7 +5193,9 @@ fn shaft_screenshots() {
 #[test]
 fn a_guide_is_entered_at_8_px_and_left_at_12() {
     use bimcraft_core::alignment::AlignmentAxis;
-    let h = app("wall {\"points\": [[0, 0], [0, 5000]]}");
+    let mut h = app("wall {\"points\": [[0, 0], [0, 5000]]}");
+    // The guides are the drawing's own context's: the chain, not the middle of the wall's faces, lines up.
+    h.state_mut().snaps.guides_from_whole_model = false;
     let m = &h.state().session.model;
     let level = m.levels()[0].0;
     let v = h.state().canvas.current_view(level).expect("a view");
@@ -5426,7 +5435,9 @@ fn a_guide_crossing_beats_a_wall_face_and_one_guide_alone_does_not() {
     use bimcraft_core::model::{Face, Reference};
     use bimcraft_core::render::View;
     use bimcraft_core::snap::Kind;
-    let mut h = app("wall {\"points\":[[0,0],[8000,0]]}\ngrid {\"start\":[2234.7,0],\"end\":[2234.7,8000]}");
+    let mut h = app("wall {\"points\":[[0,0],[8000,0]]}\ngrid {\"start\":[2234.7,1000],\"end\":[2234.7,8000]}");
+    // The guides are the marks', and the grid stops short of the wall: its line crosses the face, and nothing there is a point.
+    h.state_mut().snaps.guides_from_whole_model = false;
     let level = h.state().plan_key().expect("a plan");
     let (wall, ext, face) = {
         let m = &h.state().session.model;
@@ -5436,7 +5447,7 @@ fn a_guide_crossing_beats_a_wall_face_and_one_guide_alone_does_not() {
     };
     let grid = ids(&h, "grid")[0];
     mark(&mut h, PinTarget::Edge { a: face.0, b: face.1, id: Some(wall), face: Face::Left, near: None });
-    mark(&mut h, PinTarget::Edge { a: P2(2234.7, 0.0), b: P2(2234.7, 8000.0), id: Some(grid), face: Face::Centre, near: None });
+    mark(&mut h, PinTarget::Edge { a: P2(2234.7, 1000.0), b: P2(2234.7, 8000.0), id: Some(grid), face: Face::Centre, near: None });
     let v = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 0.0, width: 1280, height: 800 };
     let m = &h.state().session.model;
     let at = P2(2234.7, ext);
@@ -5449,20 +5460,23 @@ fn a_guide_crossing_beats_a_wall_face_and_one_guide_alone_does_not() {
     assert!((p.0 - 2130.0).abs() < 0.01 && (p.1 - ext).abs() < 0.01, "one guide does not take the face's point: {p:?}");
 }
 
-/// A passive 15° step does not take a pick off the wall face under the pointer; Shift's step, which was asked for, does.
+/// A passive 15° step does not take a pick off the wall face under the pointer; Shift's step, which was asked for, does. The
+/// window's own steps are Revit's increments, asked for too, so the passive one is the snap's without them.
 #[test]
 fn a_passive_angle_step_does_not_take_a_pick_off_a_wall_face() {
     use bimcraft_core::render::View;
-    use bimcraft_core::snap::Kind;
+    use bimcraft_core::snap::{Kind, Reach, Snaps, snap};
     let h = app("wall {\"points\":[[0,0],[12000,0]]}");
     let level = h.state().plan_key().expect("a plan");
     let v = View { angle: 0.0, scale: 0.05, cx: 6000.0, cy: 0.0, width: 1280, height: 800 };
     let from = P2(0.0, -40.0);
     let at = P2(8000.0, -100.0);
     let m = &h.state().session.model;
-    let f = h.state().snap(m, level, &v, v.px(at), &[from], false);
+    let reach = Reach { point: crate::canvas::SNAP / v.scale, line: f64::from(crate::canvas::PICK) / v.scale };
+    let passive = Snaps { increments: false, angle: 15.0, ..Snaps::default() };
+    let f = snap(m, level, at, reach, &[from], false, &passive);
     assert_eq!(f.kind, Kind::Nearest, "the face under the pointer: {f:?}");
-    let p = h.state().snap_point(m, level, &v, v.px(at), &[from], false);
+    let p = f.at;
     assert!((p.1 + 100.0).abs() < 0.01, "the point stays on the face, not 60 mm above it: {p:?}");
     let f = h.state().snap(m, level, &v, v.px(at), &[from], true);
     assert_eq!(f.kind, Kind::Angle, "Shift asks for the angle, and keeps it: {f:?}");
