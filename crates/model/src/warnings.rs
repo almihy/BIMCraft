@@ -77,6 +77,7 @@ pub const RULES: &[(&str, &str)] = &[
     ("openings_overlap", "doors or windows that overlap in their wall"),
     ("opening_past_wall", "a door or window wider than its wall's run, or past its end"),
     ("opening_outside_height", "a door or window whose sill is under its wall's base or at or over its top"),
+    ("stair_top_under_foot", "a stair by its runs whose top is at or under its foot"),
     ("walls_overlap", "walls whose bodies overlap"),
     ("identical_instances", "identical elements in the same place"),
     ("wall_off_axis", "a wall or a grid slightly off axis"),
@@ -356,6 +357,7 @@ fn watched(e: &Element) -> bool {
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
             | Element::Circuit(_)
+            | Element::Stair(_)
     )
 }
 
@@ -363,6 +365,7 @@ fn watched(e: &Element) -> bool {
 /// added to `out`. The rooms' are [`room_pass`], the families' own faults [`family_faults`].
 fn compute(m: &Model, scope: &Scope, families: Option<&BTreeSet<&str>>, out: &mut Vec<Warning>) {
     openings(m, scope, out);
+    stairs(m, scope, out);
     walls_and_grids(m, scope, out);
     identical(m, scope, out);
     devices(m, families, out);
@@ -1174,6 +1177,23 @@ fn duplicate_type_marks(m: &Model, out: &mut Vec<Warning>) {
             format!("{category} types {names} have the same Type Mark, `{mark}`: give each its own, so a mark names one type"),
             types.iter().map(|(guid, _)| *guid).collect(),
         ));
+    }
+}
+
+/// The stairs of `scope` by their runs whose top came to or under their foot (a level moved, or the stair's own): they climb the
+/// risers their runs say, so [`Model::check`] takes them. A level's change is a full review.
+fn stairs(m: &Model, scope: &Scope, out: &mut Vec<Warning>) {
+    for (id, e) in scope.elements(m) {
+        let Element::Stair(st) = e else { continue };
+        let (bottom, top) = m.stair_span(st);
+        if !st.flights.is_empty() && top <= bottom + TOL {
+            out.push(Warning::new(
+                "stair_top_under_foot",
+                Severity::Warning,
+                format!("stair {id}: its top ({top} mm) is not above its foot ({bottom} mm); check its levels and offsets"),
+                vec![m.guid(id)],
+            ));
+        }
     }
 }
 
