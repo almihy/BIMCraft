@@ -6,13 +6,15 @@
 //! `car_park_run` (the car park generator, `carpark.rs`). What they make is `ground.rs`'s and `carpark.rs`'s.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use super::{R, absent, bad, element_id, element_json, flag, ids_param, level_param, m2, num, point_req, points, string};
+use super::{Motion, R, absent, bad, element_id, element_json, flag, ids_param, level_param, m2, num, pin, point_req, points, string};
+use crate::coordinates::{Move, Point};
 use crate::engine::Session;
 use crate::geom::{self, P2};
-use crate::ground::{self, BasePoint, GradedFrom, SubDivision};
+use crate::ground::{self, GradedFrom, SubDivision};
 use crate::masterplan::{self, Edge};
 use crate::model::{Element, Floor, Guid, Id, MAX_COORD, MAX_POINTS, Model, TOL};
 use crate::phasing;
@@ -593,7 +595,18 @@ pub(super) fn graded_region(s: &mut Session, p: &Value) -> R {
     }
     let replace = if absent(p.get("replace")) { None } else { Some(toposolid_param(c, &s.model, p, "replace")?) };
     let (new, from, demolish): (Floor, GradedFrom, Option<Id>) = if let Some(text) = text_source {
-        let other = Model::read(&text).map(|(m, _)| m).map_err(|e| bad(c, format!("`source` isn't a project: {e}")))?;
+        let not_one = |e: String| bad(c, format!("`source` isn't a project: {e}"));
+        // The project's text, or the name of a file given to the session.
+        let given = Path::new(&text);
+        let text = if s.files.given.has(given) {
+            let bytes = s.files.given.read(given).map_err(|e| not_one(e.to_string()))?;
+            crate::bimc::unpack(bytes, super::MAX_FILE).map_err(not_one)?
+        } else if text.trim_start().starts_with('{') {
+            text
+        } else {
+            return Err(bad(c, "`source` is a project's text, or the name of a file given to the session: no file of that name was given"));
+        };
+        let other = Model::read(&text).map(|(m, _)| m).map_err(not_one)?;
         let tid = pick(&other, p.get("toposolid"))?;
         let Some(Element::Toposolid(f)) = other.elements.get(tid) else { return Err(bad(c, "no toposolid")) };
         let cut = other.toposolid_cut(f);
@@ -693,42 +706,53 @@ pub(super) fn remove_point(s: &mut Session, p: &Value) -> R {
 
 /// The two points as a command answers them: where each is, its shared coordinates, the angle to true north, the clip.
 fn points_answer(m: &Model) -> Value {
-    let one = |x: Option<(Id, &BasePoint)>| {
-        x.map(|(id, b)| {
-            let [east, north, height] = m.shared(b.at, b.elevation);
-            let r = |v: f64| (v * 1000.0).round() / 1000.0;
-            json!({"id": id, "at": b.at, "elevation": b.elevation, "east": r(east), "north": r(north), "height": r(height), "clipped": b.clipped})
-        })
+    let one = |point: Point| {
+        let [x, y, z] = point.at(&m.coordinates);
+        let [east, north, height] = m.shared(P2(x, y), z);
+        let r = |v: f64| (v * 1000.0).round() / 1000.0;
+        // Only the survey point has a clip to take off.
+        let clipped = point != Point::Survey || m.coordinates.clipped;
+        json!({"id": point.id(m), "at": P2(x, y), "elevation": z, "east": r(east), "north": r(north), "height": r(height), "clipped": clipped})
     };
-    json!({"survey": one(m.survey_point()), "project": one(m.project_base_point()), "angle_to_true_north": m.angle_to_true_north()})
+    json!({"survey": one(Point::Survey), "project": one(Point::Base), "angle_to_true_north": m.angle_to_true_north()})
 }
 
-/// The survey point or project base point, made at the origin (clipped) when the project hasn't it.
-fn base_point_id(m: &mut Model, survey: bool) -> Id {
-    let found = if survey { m.survey_point() } else { m.project_base_point() }.map(|(id, _)| id);
-    found.unwrap_or_else(|| {
-        let b = BasePoint { clipped: true, ..BasePoint::default() };
-        m.insert(if survey { Element::SurveyPoint(b) } else { Element::ProjectBasePoint(b) })
-    })
-}
-
-fn base_mut(m: &mut Model, id: Id) -> Option<&mut BasePoint> {
-    match m.elements.get_mut(id) {
-        Some(Element::SurveyPoint(b) | Element::ProjectBasePoint(b)) => Some(b),
-        _ => None,
+/// Point `point` put at `to`: the project base point alone; the survey point by its clip, the shared coordinates going with it
+/// while it is clipped.
+fn place_point(m: &mut Model, point: Point, to: [f64; 3]) {
+    match point {
+        _ if point.at(&m.coordinates) == to => {}
+        Point::Base => m.coordinates.base = to,
+        Point::Survey => {
+            let how = if m.coordinates.clipped { Move::System } else { Move::Point };
+            m.move_survey(to, how);
+        }
+        Point::Internal => {}
     }
 }
 
-/// The survey point's shared coordinates set so project point `at`, `z` reads `want` (the system moved, the points
-/// staying where they are in the project).
-fn relocate_shared(m: &mut Model, at: P2, z: f64, want: [f64; 3]) {
-    let now = m.shared(at, z);
-    let sp = base_point_id(m, true);
-    if let Some(b) = base_mut(m, sp) {
-        b.east += want[0] - now[0];
-        b.north += want[1] - now[1];
-        b.height += want[2] - now[2];
+/// The survey point and the project base point among what command `c` takes by `mo`, each where `mo` puts it in plan. A pinned
+/// one is refused.
+pub(super) fn move_points(c: &str, s: &mut Session, points: &[(Point, Id)], mo: &Motion) -> Result<(), String> {
+    let held = if c == "rotate" { pin::Held::Rotate } else { pin::Held::Move };
+    pin::refuse_pinned_points(c, &s.model, points, held)?;
+    for (point, _) in points {
+        let [x, y, z] = point.at(&s.model.coordinates);
+        let P2(x, y) = (mo.map)(P2(x, y));
+        place_point(s.model_mut(), *point, [x, y, z]);
     }
+    Ok(())
+}
+
+/// The shared system moved so that project point `at` reads `want`, the points staying where they are in the project. By the
+/// difference from what it reads (`Model::shared`), so it reads just that whatever the site's scale is.
+fn relocate_shared(m: &mut Model, at: [f64; 3], want: [f64; 3]) {
+    let now = m.shared(P2(at[0], at[1]), at[2]);
+    let mut g = m.site().clone();
+    g.eastings += want[0] - now[0];
+    g.northings += want[1] - now[1];
+    g.height += want[2] - now[2];
+    m.set_site(g);
 }
 
 pub(super) fn base_point(s: &mut Session, p: &Value) -> R {
@@ -764,64 +788,45 @@ pub(super) fn base_point(s: &mut Session, p: &Value) -> R {
     if !survey && !absent(p.get("clipped")) {
         return Err(bad(c, "the project base point has no clip (Revit's since 2020.2): only the survey point is clipped"));
     }
-    let id = base_point_id(s.model_mut(), survey);
+    let point = if survey { Point::Survey } else { Point::Base };
     if survey && !absent(p.get("clipped")) {
         let clipped = flag(c, p, "clipped")?;
-        if let Some(b) = base_mut(s.model_mut(), id) {
-            b.clipped = clipped;
+        if s.model.coordinates.clipped != clipped {
+            s.model_mut().coordinates.clipped = clipped;
         }
     }
-    // Moved: as the Modify tools move it, by the clip's rule.
+    // Moved: as the Modify tools move it, by the clip's rule; in plan, not while it is pinned.
     if !absent(p.get("at")) || !absent(p.get("elevation")) {
-        let Some(b) = base_mut(s.model_mut(), id).cloned() else { return Err(bad(c, "no point")) };
-        let at = if absent(p.get("at")) { b.at } else { point_req(c, p, "at")? };
-        let elevation = num(c, p, "elevation")?.unwrap_or(b.elevation);
-        let moved_alone = survey && !b.clipped;
-        let read = s.model.shared(at, elevation);
-        if let Some(b) = base_mut(s.model_mut(), id) {
-            if moved_alone {
-                (b.east, b.north, b.height) = (read[0], read[1], read[2]);
-            }
-            (b.at, b.elevation) = (at, elevation);
+        let [x, y, z] = point.at(&s.model.coordinates);
+        let at = if absent(p.get("at")) { P2(x, y) } else { point_req(c, p, "at")? };
+        let elevation = num(c, p, "elevation")?.unwrap_or(z);
+        if at.dist(P2(x, y)) > 1e-6
+            && let Some(id) = point.id(&s.model)
+        {
+            pin::refuse_pinned_points(c, &s.model, &[(point, id)], pin::Held::Move)?;
         }
+        place_point(s.model_mut(), point, [at.0, at.1, elevation]);
     }
+    let at = point.at(&s.model.coordinates);
     if let Some(a) = angle {
         if !(-360.0..=360.0).contains(&a) {
             return Err(bad(c, format!("`angle` is degrees, -360 to 360, not {a}")));
         }
         // Turned about the project base point: it reads the shared coordinates it did.
-        let Some(b) = base_mut(s.model_mut(), id).cloned() else { return Err(bad(c, "no point")) };
-        let kept = s.model.shared(b.at, b.elevation);
-        if let Some(pb) = base_mut(s.model_mut(), id) {
-            pb.angle = a;
-        }
-        relocate_shared(s.model_mut(), b.at, b.elevation, kept);
+        let kept = s.model.shared(P2(at[0], at[1]), at[2]);
+        let m = s.model_mut();
+        let g = crate::model::Georeference { rotation: a, ..m.site().clone() };
+        m.set_site(g);
+        relocate_shared(m, at, kept);
     }
     if east.is_some() || north.is_some() || height.is_some() {
-        let Some(b) = base_mut(s.model_mut(), id).cloned() else { return Err(bad(c, "no point")) };
-        let now = s.model.shared(b.at, b.elevation);
+        let now = s.model.shared(P2(at[0], at[1]), at[2]);
         let want = [east.unwrap_or(now[0]), north.unwrap_or(now[1]), height.unwrap_or(now[2])];
-        if survey {
-            if let Some(sp) = base_mut(s.model_mut(), id) {
-                (sp.east, sp.north, sp.height) = (want[0], want[1], want[2]);
-            }
-        } else {
-            // Revit's Specify Coordinates at a Point: the project relocated on the survey so the base point reads them.
-            relocate_shared(s.model_mut(), b.at, b.elevation, want);
-        }
+        // The survey point's own; for the project base point, Revit's Specify Coordinates at a Point: the project relocated on
+        // the survey so the base point reads them.
+        relocate_shared(s.model_mut(), at, want);
     }
     Ok(points_answer(&s.model))
-}
-
-/// Writes the georeference's numbers into the survey point and project base point (made when missing): the internal
-/// origin at (eastings, northings, height) of the map, its axes turned by `rotation`.
-pub(super) fn points_from_numbers(m: &mut Model, g: &crate::model::Georeference) {
-    let pb = base_point_id(m, false);
-    if let Some(b) = base_mut(m, pb) {
-        b.angle = g.rotation;
-    }
-    base_point_id(m, true);
-    relocate_shared(m, P2(0.0, 0.0), 0.0, [g.eastings, g.northings, g.height]);
 }
 
 /// A family of the site families or the project's, of `category`: its name and type.
@@ -892,6 +897,9 @@ fn place_on_ground(c: &str, s: &mut Session, p: &Value, default: &str, category:
         mirrored: false,
         moves_with_nearby: false,
         params,
+        adaptive: None,
+        host: None,
+        panel: None,
     };
     let id = s.model_mut().insert(Element::Component(comp));
     Ok(json!({"id": id, "offset": (offset * 100.0).round() / 100.0, "element": element_json(&s.model, id)}))
@@ -1046,7 +1054,7 @@ pub(super) fn property_line_table(s: &mut Session, p: &Value) -> R {
 
 pub(super) fn property_line_edit(s: &mut Session, p: &Value) -> R {
     let c = "property_line_edit";
-    keys(c, p, &["id", "points", "table", "start", "name", "edges", "level"])?;
+    keys(c, p, &["id", "points", "sketch", "table", "start", "name", "edges", "level"])?;
     let id = element_id(c, &s.model, p.get("id").unwrap_or(&Value::Null))?;
     let Some(Element::PropertyLine(mut pl)) = s.model.elements.get(id).cloned() else {
         return Err(bad(c, format!("{id} is no property line")));
@@ -1055,8 +1063,11 @@ pub(super) fn property_line_edit(s: &mut Session, p: &Value) -> R {
     if !absent(p.get("points")) && !absent(p.get("table")) {
         return Err(bad(c, "give `points` or `table`, not both"));
     }
+    let drawn = super::site::sketched_line(c, p)?;
     let mut fresh = None;
-    if let Some((pts, cl)) = table_param(c, &s.model, p)? {
+    if drawn.is_some() {
+        fresh = drawn;
+    } else if let Some((pts, cl)) = table_param(c, &s.model, p)? {
         fresh = Some(pts);
         closure = cl;
     } else if !absent(p.get("points")) {
@@ -1185,6 +1196,9 @@ pub(super) fn parking_component(s: &mut Session, p: &Value) -> R {
         mirrored: flag(c, p, "mirrored")?,
         moves_with_nearby: false,
         params,
+        adaptive: None,
+        host: None,
+        panel: None,
     };
     let id = s.model_mut().insert(Element::Component(comp));
     Ok(json!({"id": id, "offset": offset, "host": host.and_then(|g| s.model.elements.id(g)), "element": element_json(&s.model, id)}))

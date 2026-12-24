@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::family::{Expr, Frame, PlaneRef};
+use crate::geom::v3::{P3, dot, sub};
 use crate::model::{FaceRole, HostRef, Hosted, ReferencePlane};
-use crate::view3d::{P3, dot, sub};
 
 /// `[x, y]` (at `z`) or `[x, y, z]` under `key`, mm within [`MAX_COORD`]: which of the two it was given as, and the point.
 fn point2or3(c: &str, p: &Value, key: &str, z: f64) -> Result<Option<(bool, P3)>, String> {
@@ -183,6 +183,7 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 angle,
                 offset: w[2] - m.elevation(level),
                 mirrored,
+                moves_with_nearby: false,
                 params,
                 host: Some(hosted),
                 panel: None,
@@ -206,6 +207,7 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
                 angle,
                 offset: w[2] - m.elevation(level),
                 mirrored,
+                moves_with_nearby: false,
                 params,
                 host: Some(hosted),
                 panel: None,
@@ -219,8 +221,20 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
             // A family placed on its level, given no height, stands at its Default Elevation; a work plane-based one on its plane,
             // and an adaptive one (`Model::placed_by_points`) where its points put it, as Revit places it by its points alone.
             let at = point_req(c, p, "at")?;
-            let mut comp =
-                Component { adaptive, family, type_name, level, at, angle, offset: 0.0, mirrored, params, host: None, panel: None };
+            let mut comp = Component {
+                adaptive,
+                family,
+                type_name,
+                level,
+                at,
+                angle,
+                offset: 0.0,
+                mirrored,
+                moves_with_nearby: false,
+                params,
+                host: None,
+                panel: None,
+            };
             comp.offset = match offset {
                 Some(o) => o,
                 None if f.work_plane_based || m.placed_by_points(&comp) => 0.0,

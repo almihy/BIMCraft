@@ -1,12 +1,12 @@
 //! The Massing & Site tab's commands (docs/areas/site.md): `site`, `site_edit`, `site_figures`, `site_kinds`,
 //! `property_line`, `toposolid` and `building_pad`. What they make is shaped by `masterplan::keep`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use super::{R, absent, bad, element_id, element_json, level_param, m2, num, points, string};
+use super::{R, absent, bad, element_id, element_json, level_param, m2, micron, num, points, string};
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::masterplan::{self, MassSite, PHASES, PropertyLine, Site};
@@ -288,31 +288,70 @@ pub(super) fn bulged(c: &str, p: &Value, key: &str) -> Result<Vec<[f64; 3]>, Str
     Ok(pts.into_iter().map(|q| [q[0], q[1], (q[2] * 1e9).round() / 1e9]).collect())
 }
 
+/// The name a property line gets when none is given: Property Line 1, 2… in the project's language, the first no other has.
+fn free_name(m: &Model) -> String {
+    let word = m.language.word(bimcraft_i18n::msg!("Property Line"));
+    let taken: BTreeSet<&str> = m
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::PropertyLine(pl) => Some(pl.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    (1..).map(|k| format!("{word} {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
+}
+
+/// A property line drawn as `sketch`, lines and arcs in any order: its corners, each with the bulge of the piece to the next.
+/// It is one loop, given instead of `points` and `table`.
+pub(super) fn sketched_line(c: &str, p: &Value) -> Result<Option<Vec<[f64; 3]>>, String> {
+    let Some(lines) = super::sketch_param(c, p, "sketch", &[])? else { return Ok(None) };
+    if ["points", "table"].iter().any(|k| !absent(p.get(*k))) {
+        return Err(bad(c, "give the boundary as `sketch`, `points` or `table`, one of them"));
+    }
+    match crate::sketch::chain(&lines) {
+        Ok((points, true)) => Ok(Some(points.into_iter().map(corner).collect())),
+        Ok((_, false)) => Err(bad(c, "the sketch doesn't close: a property line is one ring")),
+        Err(e) => Err(bad(c, format!("the sketch isn't one ring: {e}"))),
+    }
+}
+
+/// A corner to the micron, its bulge to a billionth.
+fn corner([x, y, bulge]: [f64; 3]) -> [f64; 3] {
+    let q = micron(P2(x, y));
+    [q.0, q.1, (bulge * 1e9).round() / 1e9]
+}
+
 pub(super) fn property_line(s: &mut Session, p: &Value) -> R {
     let c = "property_line";
-    keys(c, p, &["points", "table", "start", "edges", "level", "name", "cad"])?;
+    keys(c, p, &["points", "sketch", "table", "start", "edges", "level", "name", "cad"])?;
     let mut closure = None;
-    let (points, level) = match super::cad_pick::picked_outline(c, &s.model, p, &["points", "table"])? {
+    let (points, level) = match super::cad_pick::picked_outline(c, &s.model, p, &["points", "sketch", "table"])? {
         Some((level, outline, _)) => {
             let level = if absent(p.get("level")) { level } else { level_param(c, &s.model, p, "level")? };
             (outline.into_iter().map(|q| [q.0, q.1, 0.0]).collect(), level)
         }
-        None => match super::ground::table_param(c, &s.model, p)? {
-            Some((pts, cl)) => {
+        None => match (sketched_line(c, p)?, super::ground::table_param(c, &s.model, p)?) {
+            (Some(pts), _) => (pts, level_param(c, &s.model, p, "level")?),
+            (None, Some((pts, cl))) => {
                 closure = cl;
                 (pts, level_param(c, &s.model, p, "level")?)
             }
-            None => (bulged(c, p, "points")?, level_param(c, &s.model, p, "level")?),
+            (None, None) => (bulged(c, p, "points")?, level_param(c, &s.model, p, "level")?),
         },
     };
     let edges = super::ground::edges_param(c, p, points.len(), &[])?.unwrap_or_default();
-    let mut pl = PropertyLine { name: string(c, p, "name")?.unwrap_or_default(), level, points, edges, params: BTreeMap::new() };
+    let name = match string(c, p, "name")? {
+        Some(n) => n,
+        None => free_name(&s.model),
+    };
+    let mut pl = PropertyLine { name: name.clone(), level, points, edges, params: BTreeMap::new() };
     // Counter-clockwise, as the plan's areas run: reversed, each arc's bulge and each edge on the segment now before it.
     super::ground::counter_clockwise(&mut pl.points, &mut pl.edges);
     masterplan::check_property_line(c, &pl)?;
     let area = pl.area();
     let id = s.model_mut().insert(Element::PropertyLine(pl));
-    let mut out = json!({"id": id, "area_m2": m2(area)});
+    let mut out = json!({"id": id, "name": name, "area_m2": m2(area)});
     if let Some((d, az)) = closure {
         out["closure"] = json!({"distance": (d * 100.0).round() / 100.0, "bearing": super::ground::bearing_text(az)});
     }
