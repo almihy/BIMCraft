@@ -283,6 +283,23 @@ pub fn manifold_trial() -> String {
 mod tests {
     use super::*;
 
+    /// A saved project given by its text, as a page gives it: it opens with every element its sidecar counts, but the survey
+    /// point and the project base point, which are the project's coordinates and no elements.
+    #[test]
+    fn a_project_given_by_its_text_opens() {
+        let packed: &[u8] = include_bytes!("../../core/tests/baseline/saved/ours-33-building.bimcraft.gz");
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(packed), &mut text).unwrap();
+        let side: Value = serde_json::from_str(include_str!("../../core/tests/baseline/saved/ours-33-building.json")).unwrap();
+        let counted: u64 = (side["counts"].as_object().unwrap().iter())
+            .filter(|(kind, _)| !["surveypoint", "projectbasepoint"].contains(&kind.as_str()))
+            .filter_map(|(_, n)| n.as_u64())
+            .sum();
+        let mut e = Engine::new();
+        e.open_project(&text).unwrap();
+        assert_eq!(e.s.model.elements.len() as u64, counted);
+    }
+
     /// A slide's plan block names a plan view by its guid, or a level by its name: the views listed, and either drawn with
     /// the view it is drawn through.
     #[test]

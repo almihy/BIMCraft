@@ -111,6 +111,7 @@ impl BimApp {
             Sheet::Paper(k) => ("sheet", Some(k)),
             Sheet::Schedule(_) => ("schedule", None),
             Sheet::Table(k) => ("schedule", Some(k)),
+            Sheet::Family(..) => ("family view", None),
         }
     }
 
