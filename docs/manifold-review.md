@@ -1,6 +1,6 @@
 # Review of geom/manifold (ce5521de..bc3b6742)
 
-Reviewer: read the whole diff (geom::solid, slice, curved, mesh; family/cutting.rs and the check; view3d/element_solids.rs and
+Reviewer: read the whole diff (geom::solid, slice, curved, mesh; family/solid_cut.rs and the check; view3d/element_solids.rs and
 the Scene cache; quantities.rs; render/section_cut.rs and render.rs's `cut_model`; the vendored sys crate and workspace
 wiring; the four docs). Ran on Windows (vcvars, `-j 4`, `CARGO_TARGET_DIR=D:\cargo-targets\manifold-elements`):
 
@@ -124,11 +124,11 @@ it already uses for columns and runs, so `work_cancellable` reuses them for unch
 
 ## 5. Near-coplanar void faces leave a skin on the kernel path (proven); Revit families do this
 
-**Where:** `crates/model/src/family/cutting.rs:55-79` (`cut`: closed form minus closed voids goes to `Solid3::difference_all`,
+**Where:** `crates/model/src/family/solid_cut.rs:55-79` (`cut`: closed form minus closed voids goes to `Solid3::difference_all`,
 which is exact). The old cutter treated faces within `COPLANAR = 0.1` mm as one (`crates/geom/src/csg.rs:12-15`, added the day
 before as K13 because Revit families' voids sit 0.02-0.06 mm off the faces they are meant to be flush with).
 
-**Proven** (throwaway test in `cutting.rs`'s tests): a 1000 x 1000 x 100 slab, a 200 x 200 void from z = 0.04 to 110 (its bottom
+**Proven** (throwaway test in `solid_cut.rs`'s tests): a 1000 x 1000 x 100 slab, a 200 x 200 void from z = 0.04 to 110 (its bottom
 0.04 mm above the slab's underside). Kernel result: volume 96,001,600 mm3, i.e. a **0.04 mm skin of 1,600 mm3 closes the hole**
 (should be 96,000,000). (`csg::subtract` on the same pair gave 96,001,066.7: it is not clean either in this case, but that is the
 older cutter's own matter.) The skin is invisible in 3D but shows in a plan or section cut through the hole as a closed face, and
@@ -137,7 +137,7 @@ the hole is not a hole for anything that asks the solid.
 No family in this repository hits it: there are no Revit families under `samples/` or the tests (the Revit families arrive at
 runtime from the add-in), and the built-in families' voids are exact. The K13 fix says the owner's Revit families do.
 
-**Fix (snap before the boolean).** In `cutting::cut`, before `difference_all`, for each closed void: collect the form's face
+**Fix (snap before the boolean).** In `solid_cut::cut`, before `difference_all`, for each closed void: collect the form's face
 planes (normal, offset; group the form's triangles by plane). For each void vertex, for each form plane whose normal is parallel
 (|dot| > 1 - 1e-9) to a void face plane through that vertex and whose distance is <= 0.1 mm, move the vertex onto the form's
 plane, then push it 0.01 mm further out of the form along the void face's outward normal (so the void face goes cleanly through
@@ -247,7 +247,7 @@ pictures.
   (which, as far as I know, empties a non-finite manifold rather than throwing). Cheap to check `matrix.0` is finite.
 * **C++ aborts in wasm**: Manifold 3.5 returns status codes on bad input; with `-fno-exceptions` only implicit STL throws (out of
   memory, `at()`) abort, and those already trap in Rust too. Nothing user-reachable found that makes Manifold throw.
-* **Family voids** (`cutting.rs`): order kept (a void cuts only forms listed before it); open forms or voids fall back to
+* **Family voids** (`solid_cut.rs`): order kept (a void cuts only forms listed before it); open forms or voids fall back to
   `csg::subtract` exactly as before (test proves byte-identical output); a void that takes nothing keeps the form's own
   triangles; the family check's new warnings never refuse.
 * **Section rings**: hole-to-outer assignment by the smallest containing outer; crop to the line's range; layer interface lines

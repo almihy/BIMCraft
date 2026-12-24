@@ -21,12 +21,12 @@ use crate::model::{MAX_COORD, MAX_TEXT};
 mod bounds;
 pub mod check;
 pub mod compare;
-mod cutting;
 mod leaves;
 mod parametric;
 pub mod revit;
 mod shapes;
 pub mod site;
+mod solid_cut;
 pub use site::site_library;
 mod validate;
 
@@ -2829,10 +2829,10 @@ impl Family {
         // no longer one round surface, and its outline seen from above is as it was. ponytail: a notch or a hole doesn't show in
         // plan; trace it if it must.
         // A closed form cut by closed voids is cut on the solid kernel, a form or void that isn't closed by `csg` ([`cutting`]).
-        let voids: Vec<(usize, usize, cutting::Void)> =
-            voids.iter().map(|(i, before, tris)| (*i, *before, cutting::Void::new(*i, tris))).collect();
+        let voids: Vec<(usize, usize, solid_cut::Void)> =
+            voids.iter().map(|(i, before, tris)| (*i, *before, solid_cut::Void::new(*i, tris))).collect();
         for (k, piece) in out.iter_mut().enumerate() {
-            let mine: Vec<&cutting::Void> = voids
+            let mine: Vec<&solid_cut::Void> = voids
                 .iter()
                 .filter(|(i, before, _)| match self.cuts_measured.then(|| self.forms[*i].cuts.as_ref()).flatten() {
                     Some(list) => self.forms[of[k]].source.as_ref().is_some_and(|src| list.contains(src)),
@@ -2843,7 +2843,7 @@ impl Family {
             if mine.is_empty() {
                 continue;
             }
-            let tris = cutting::cut(&piece.tris, &mine, cuts)?;
+            let tris = solid_cut::cut(&piece.tris, &mine, cuts)?;
             if tris != piece.tris {
                 let (bottom, top) = heights(&tris);
                 *piece = Piece {
@@ -4698,7 +4698,7 @@ mod tests {
                     let void = if closed {
                         json!({"profile": [[-9000, -9000], [9000, -9000], [9000, 0], [-9000, 0]], "from": -10, "to": 1000, "void": true})
                     } else {
-                        json!({"mesh": cutting::tests::cuboid([-9000.0, -9000.0, -10.0], [9000.0, 0.0, 1000.0], 1), "void": true})
+                        json!({"mesh": solid_cut::tests::cuboid([-9000.0, -9000.0, -10.0], [9000.0, 0.0, 1000.0], 1), "void": true})
                     };
                     (built(json!([solid, void])), started.elapsed())
                 })
@@ -4709,7 +4709,7 @@ mod tests {
         let (pieces, took) = revolve(250.0, true);
         let pieces = pieces.unwrap();
         assert!(volume(&pieces[0].tris) > 0.0, "the revolve is left holding something");
-        assert!(cutting::as_solid(&pieces[0].tris, crate::solid::Origin::new(0, 0)).is_ok(), "and it is one closed solid");
+        assert!(solid_cut::as_solid(&pieces[0].tris, crate::solid::Origin::new(0, 0)).is_ok(), "and it is one closed solid");
         // A debug build is many times slower than the release the limit is for.
         #[cfg(not(debug_assertions))]
         assert!(took.as_secs_f64() < 10.0, "{took:?}: a hang, not a slow machine");

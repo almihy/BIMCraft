@@ -168,7 +168,7 @@ impl Family {
         let mut out = Vec::new();
         for (i, form) in self.forms.iter().enumerate().filter(|(_, f)| !f.snapshot && f.of_type(t)) {
             let Ok(Some(piece)) = self.solid(i, values, &mut read) else { continue };
-            if let Err(why) = super::cutting::as_solid(&piece.tris, bimcraft_geom::solid::Origin::new(0, 0)) {
+            if let Err(why) = super::solid_cut::as_solid(&piece.tris, bimcraft_geom::solid::Origin::new(0, 0)) {
                 let what = if form.void { "void" } else { "form" };
                 out.push(format!("{what} {} is not a closed solid, so it is cut by the older, limited cutter: {why}", i + 1));
             }
