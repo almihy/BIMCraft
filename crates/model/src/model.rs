@@ -6649,11 +6649,6 @@ impl Model {
         self.elements.guid(k).unwrap_or_default()
     }
 
-    /// Whether element `k` is pinned where it is (`pin`), so a command that places, draws or deletes it refuses it.
-    pub fn is_pinned(&self, k: impl Key) -> bool {
-        self.pinned.contains(&self.guid(k))
-    }
-
     pub fn level(&self, id: impl Key) -> Option<&Level> {
         match self.elements.get(id) {
             Some(Element::Level(l)) => Some(l),
@@ -6709,18 +6704,10 @@ impl Model {
         let others: BTreeSet<Id> = lookup.grids().chain(lookup.rare("cadimport")).collect();
         let mut pts = corners.chain(others.into_iter().flat_map(|id| match self.elements.get(id) {
             Some(Element::Grid(g)) => vec![g.start, g.end],
-<<<<<<< HEAD
-            Some(Element::PointCloud(_)) => self.cloud_box(id).map_or(Vec::new(), |(lo, hi)| vec![P2(lo[0], lo[1]), P2(hi[0], hi[1])]),
             // A drawing in one view only is that view's, as Revit's "Current view only" import: it does not stretch
             // the levels every other view shows (a file of a building's every floor side by side, linked under each
             // level, stretched them hundreds of metres past the building in 3D)
             Some(Element::CadImport(c)) if c.view.is_none() => self.cad_box(id).map_or(Vec::new(), |b| b.to_vec()),
-||||||| 445c3dcfb
-            Some(Element::PointCloud(_)) => self.cloud_box(id).map_or(Vec::new(), |(lo, hi)| vec![P2(lo[0], lo[1]), P2(hi[0], hi[1])]),
-            Some(Element::CadImport(_)) => self.cad_box(id).map_or(Vec::new(), |b| b.to_vec()),
-=======
-            Some(Element::CadImport(_)) => self.cad_box(id).map_or(Vec::new(), |b| b.to_vec()),
->>>>>>> bim-par-upstream-moved-s1b
             _ => Vec::new(),
         }));
         // A site survey must not stretch a building's levels; a scan-only project still fits its scans.
@@ -7129,14 +7116,10 @@ impl Model {
             "roof" => names(&self.types.roof),
             "ceiling" => names(&self.types.ceiling),
             "railing" => names(&self.types.railing),
-<<<<<<< HEAD
             "curtainpanel" => names(&self.types.curtain_panel),
             "mullion" => names(&self.types.mullion),
-||||||| 445c3dcfb
-=======
             "room" => names(&self.types.room),
             "stair" => names(&self.types.stair),
->>>>>>> bim-par-upstream-moved-s1b
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -7271,46 +7254,15 @@ impl Model {
 
     /// A door's or window's family's solids and the lines its plan draws, in the family's own axes, turned out with
     /// the opening's flips as mirror images (its hinge on the other jamb, its swing to the wall's other side);
-<<<<<<< HEAD
-    /// none for one that isn't of a family, or doesn't build.
-    pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Mark>)> {
-        self.opening_local_at(e, crate::graphics::Detail::Fine)
-    }
-
-    /// [`Model::opening_local`], its plan marks those drawn at detail level `detail`.
-    fn opening_local_at(&self, e: &Element, detail: crate::graphics::Detail) -> Option<(Vec<Piece>, Vec<crate::family::Mark>)> {
-        let (pieces, marks) = self.opening_local_styled(e, detail)?;
-        Some((pieces, marks.into_iter().map(|(m, _)| m).collect()))
-    }
-
-    /// [`Model::opening_local_at`], each mark with the subcategory of the symbol it came from.
-    fn opening_local_styled(&self, e: &Element, detail: crate::graphics::Detail) -> Option<(Vec<Piece>, Vec<crate::family::Marked>)> {
-||||||| 445c3dcfb
-    /// none for one that isn't of a family, or doesn't build.
-    pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Mark>)> {
-=======
     /// Project-owned industrial doors use the same pieces for their generated equipment; none for an ordinary project type
     /// or a family that doesn't build.
-    pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
+    pub fn opening_local(&self, e: &Element) -> Option<(Vec<Piece>, Vec<crate::family::Marked>)> {
         self.opening_local_at(e, None)
     }
 
     /// [`Model::opening_local`], its marks those a plan at `detail` draws if it says.
-    fn opening_local_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Option<(Vec<Piece>, Vec<crate::family::Tagged>)> {
->>>>>>> bim-par-upstream-moved-s1b
+    fn opening_local_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Option<(Vec<Piece>, Vec<crate::family::Marked>)> {
         let (Element::Door(o) | Element::Window(o)) = e else { return None };
-<<<<<<< HEAD
-        let f = self.families.get(o.family.as_ref()?)?;
-        let values = f.values_in(&o.type_name, &o.params, self.thickness(self.wall(o.host)?)).ok()?;
-        let plan = crate::family::SymbolView::Plan;
-        let others = |n: &str| self.families.get(n);
-        let (pieces, marks) =
-            (f.pieces_with(&o.type_name, &values, &others).ok()?, f.marks_styled(&o.type_name, &values, plan, Some(detail), &others).ok()?);
-||||||| 445c3dcfb
-        let f = self.families.get(o.family.as_ref()?)?;
-        let values = f.values_in(&o.type_name, &o.params, self.thickness(self.wall(o.host)?)).ok()?;
-        let (pieces, marks) = (f.pieces(&values).ok()?, f.marks(&values).ok()?);
-=======
         let (pieces, marks) = if let Some(name) = &o.family {
             let f = self.families.get(name)?;
             let values = f.values_in(&o.type_name, &o.params, self.thickness(self.wall(o.host)?)).ok()?;
@@ -7325,7 +7277,6 @@ impl Model {
             let face = self.thickness(self.wall(o.host)?) / 2.0;
             (crate::doors::pieces(operation, t.width, t.height, face, self.language.word("Metal")).ok()?, Vec::new())
         };
->>>>>>> bim-par-upstream-moved-s1b
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
         let mirrored = fx * fy < 0.0;
         let flip = |p: [f64; 3]| [fx * p[0] + 0.0, fy * p[1] + 0.0, p[2]];
@@ -7346,20 +7297,14 @@ impl Model {
                 Piece { tris: tris.collect(), outline: if mirrored { outline.into_iter().rev().collect() } else { outline }, holes, ..pc }
             })
             .collect();
-<<<<<<< HEAD
         let marks = marks.iter().map(|(k, sub)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), sub.clone())).collect();
-||||||| 445c3dcfb
-        let marks = marks.iter().map(|k| k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0))).collect();
-=======
-        let marks = marks.iter().map(|(k, sub)| (k.map(|q| P2(fx * q.0 + 0.0, fy * q.1 + 0.0)), *sub)).collect();
->>>>>>> bim-par-upstream-moved-s1b
         Some((pieces, marks))
     }
 
     /// The voids a door's or window's family cuts its wall with ([`crate::family::Family::host_voids`]), in the family's own
     /// axes turned out with the opening's flips as [`Model::opening_local`]'s solids are; none for one that isn't of a family,
     /// has none, or doesn't build, whose wall the rectangle of its width and height cuts.
-    pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+    pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::geom::v3::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
         if !f.category.hosted() || !f.forms.iter().any(|x| x.void) {
@@ -7381,7 +7326,7 @@ impl Model {
     }
 
     /// [`Model::opening_voids_local`] where the opening stands, in the model's own axes.
-    pub fn opening_voids(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
+    pub fn opening_voids(&self, e: &Element) -> Vec<Vec<[crate::geom::v3::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
         let Some((at, u, z)) = self.opening_frame(o) else { return Vec::new() };
         let place = |p: [f64; 3]| {
@@ -7413,36 +7358,20 @@ impl Model {
             .collect()
     }
 
-<<<<<<< HEAD
-    /// The marks a door's or window's family draws in plan at detail level `detail`, where it stands.
-    pub fn opening_marks(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Mark> {
-        self.opening_marks_styled(e, detail).into_iter().map(|(m, _)| m).collect()
-    }
-
-    /// [`Model::opening_marks`], each with the subcategory of the symbol it came from.
-    pub fn opening_marks_styled(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Marked> {
-||||||| 445c3dcfb
-    /// The marks a door's or window's family draws in plan, where it stands.
-    pub fn opening_marks(&self, e: &Element) -> Vec<crate::family::Mark> {
-=======
-    /// The marks a door's or window's family draws in plan, where it stands, each with the subcategory it is drawn in
-    /// (`dooropening`; none, its category).
-    pub fn opening_marks(&self, e: &Element) -> Vec<crate::family::Tagged> {
+    /// The marks a door's or window's family draws in plan, where it stands, each with the subcategory of the
+    /// symbol it came from (`Opening`, `Frame`; none, its category).
+    pub fn opening_marks(&self, e: &Element) -> Vec<crate::family::Marked> {
         self.opening_marks_at(e, None)
     }
 
     /// [`Model::opening_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn opening_marks_in(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Tagged> {
+    pub fn opening_marks_in(&self, e: &Element, detail: crate::graphics::Detail) -> Vec<crate::family::Marked> {
         self.opening_marks_at(e, Some(detail))
     }
 
-    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Tagged> {
->>>>>>> bim-par-upstream-moved-s1b
+    fn opening_marks_at(&self, e: &Element, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Marked> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
-<<<<<<< HEAD
-        let (Some((_, marks)), Some((at, u, _))) = (self.opening_local_styled(e, detail), self.opening_frame(o)) else {
-            return Vec::new();
-        };
+        let (Some((_, marks)), Some((at, u, _))) = (self.opening_local_at(e, detail), self.opening_frame(o)) else { return Vec::new() };
         marks.iter().map(|(k, sub)| (k.map(|q| at + u * q.0 + u.perp() * q.1), sub.clone())).collect()
     }
 
@@ -7468,11 +7397,13 @@ impl Model {
         // The family's axes in the model, and where its (x, y, z) stands.
         let place: Box<dyn Fn([f64; 3]) -> [f64; 3]> = match e {
             Element::Component(c) => {
-                let base = self.elevation(c.level) + c.offset;
-                let (sin, cos) = c.angle.to_radians().sin_cos();
+                // Tilted with its plane, it faces no section or elevation squarely, as it has no plan of its own.
+                let placed = self.component_placement(c);
+                if !placed.upright {
+                    return Vec::new();
+                }
                 let flip = if c.mirrored { -1.0 } else { 1.0 };
-                let at = c.at;
-                Box::new(move |p| [at.0 + p[0] * cos - flip * p[1] * sin, at.1 + p[0] * sin + flip * p[1] * cos, base + p[2]])
+                Box::new(move |p| placed.place([p[0], flip * p[1], p[2]]))
             }
             Element::Door(o) | Element::Window(o) => {
                 let Some((at, u, z)) = self.opening_frame(o) else { return Vec::new() };
@@ -7493,8 +7424,7 @@ impl Model {
             None => f.values(type_name, params),
         };
         // Its nested parts' symbols that face the view too (a window's sash, a door's handle).
-        let others = |n: &str| self.families.get(n);
-        let Ok(marks) = values.and_then(|v| f.marks_styled(type_name, &v, view, Some(detail), &others)) else { return Vec::new() };
+        let Ok(marks) = values.and_then(|v| f.marks_view(&v, view, Some(detail))) else { return Vec::new() };
         let lift = |q: P2| if side { place([0.0, q.0, q.1]) } else { place([q.0, 0.0, q.1]) };
         marks
             .into_iter()
@@ -7503,13 +7433,6 @@ impl Model {
                 _ => None,
             })
             .collect()
-||||||| 445c3dcfb
-        let (Some((_, marks)), Some((at, u, _))) = (self.opening_local(e), self.opening_frame(o)) else { return Vec::new() };
-        marks.iter().map(|k| k.map(|q| at + u * q.0 + u.perp() * q.1)).collect()
-=======
-        let (Some((_, marks)), Some((at, u, _))) = (self.opening_local_at(e, detail), self.opening_frame(o)) else { return Vec::new() };
-        marks.iter().map(|(k, sub)| (k.map(|q| at + u * q.0 + u.perp() * q.1), *sub)).collect()
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// The level an element stands on: a door's or window's is its wall's, a tag's its door's or
@@ -7533,7 +7456,6 @@ impl Model {
             Element::Mass(ms) => Some(ms.level),
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
-            Element::PropertyLine(pl) => Some(pl.level),
             Element::Rebar(rb) => Some(rb.level),
             Element::Dimension(d) => Some(d.level),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
@@ -7558,7 +7480,6 @@ impl Model {
             | Element::RepeatingDetail(RepeatingDetail { view, .. }) => self.plan_level(*view).map(|l| self.guid(l)),
             // A plan view stands on its level: it goes with it.
             Element::PlanView(v) => Some(v.level),
-            Element::SurveyPoint(_) | Element::ProjectBasePoint(_) => None,
             Element::Level(_)
             | Element::Grid(_)
             | Element::RefPlane(_)
@@ -8393,15 +8314,9 @@ impl Model {
 
     /// The default 3D view, `{3D}`: the 3D view of that name, once something has made it.
     pub fn default_3d(&self) -> Option<Id> {
-<<<<<<< HEAD
-        // Among the 3D views (the lookup's, once made), not every element: the interface asks for it many times a frame.
+        // Among the 3D views (the lookup's, once made), not every element: the Properties palette asks every frame, and
+        // walking a tower's elements cost a frame.
         self.rare("view3d").into_iter().find(|id| matches!(self.elements.get(*id), Some(Element::View3D(v)) if v.name == "{3D}"))
-||||||| 445c3dcfb
-        self.elements.iter().find_map(|(id, e)| matches!(e, Element::View3D(v) if v.name == "{3D}").then_some(*id))
-=======
-        // A rare kind, kept by the lookup: the Properties palette asks every frame, and walking a tower's elements cost a frame.
-        self.lookup().rare("view3d").find(|id| matches!(self.elements.get(*id), Some(Element::View3D(v)) if v.name == "{3D}"))
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// The level a point at height `z` stands on: the highest level at or below it, else the lowest. A camera stands on the
@@ -8528,7 +8443,6 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.at),
             Element::Component(c) => Some(c.at),
             Element::Room(r) => Some(r.point),
-<<<<<<< HEAD
             // A curtain wall's own: the middle of the panel or the mullion along its wall, a grid line where it stands.
             Element::CurtainPanel(p) => self.wall(p.host).map(|w| walls::Axis::of(w).at((p.span[0] + p.span[1]) / 2.0, 0.0)),
             Element::Mullion(x) => {
@@ -8540,10 +8454,7 @@ impl Model {
                 axis.at(if l.vertical { l.at } else { axis.length() / 2.0 }, 0.0)
             }),
             Element::WallOpening(o) => self.wall(o.host).map(|w| walls::Axis::of(w).at(o.offset, 0.0)),
-||||||| 445c3dcfb
-=======
-            Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
->>>>>>> bim-par-upstream-moved-s1b
+            Element::PropertyLine(pl) => Some(geom::centroid(&pl.ring())),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
@@ -8662,14 +8573,10 @@ impl Model {
             Face::Right => (c.at - v * d - u * w, c.at - v * d + u * w),
             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
-<<<<<<< HEAD
             Face::CoreCentre | Face::CoreLeft | Face::CoreRight => {
                 return Err(format!("{} {} has no core; measure to its centre lines, faces or ends", e.category(), id));
             }
-||||||| 445c3dcfb
-=======
             Face::Edge(_) => return Err(format!("column {id} has no numbered edges; measure to its centre lines or faces")),
->>>>>>> bim-par-upstream-moved-s1b
         })
     }
 
@@ -8715,19 +8622,13 @@ impl Model {
                     Face::Right => (axis.at(a, int), axis.at(b, int)),
                     Face::Start => (axis.at(a, int), axis.at(a, ext)),
                     Face::End => (axis.at(b, int), axis.at(b, ext)),
-<<<<<<< HEAD
                     Face::CoreCentre => {
                         let (ce, ci) = core()?;
                         (axis.at(a, (ce + ci) / 2.0), axis.at(b, (ce + ci) / 2.0))
                     }
                     Face::CoreLeft => (axis.at(a, core()?.0), axis.at(b, core()?.0)),
                     Face::CoreRight => (axis.at(a, core()?.1), axis.at(b, core()?.1)),
-                    Face::Across => {
-||||||| 445c3dcfb
-                    Face::Across => {
-=======
                     Face::Across | Face::Edge(_) => {
->>>>>>> bim-par-upstream-moved-s1b
                         return Err(format!("wall {} has no across line; measure to its centre line, faces or ends", r.id));
                     }
                 })
@@ -8741,13 +8642,7 @@ impl Model {
                     Face::Centre => o.offset,
                     Face::Start => o.offset - t.width / 2.0,
                     Face::End => o.offset + t.width / 2.0,
-<<<<<<< HEAD
-                    Face::Left | Face::Right | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight => {
-||||||| 445c3dcfb
-                    Face::Left | Face::Right | Face::Across => {
-=======
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) => {
->>>>>>> bim-par-upstream-moved-s1b
+                    Face::Left | Face::Right | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight | Face::Edge(_) => {
                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
                     }
                 };
@@ -8769,13 +8664,7 @@ impl Model {
                     Face::Centre => Ok((a, b)),
                     Face::Start => Ok((a - n, a + n)),
                     Face::End => Ok((b - n, b + n)),
-<<<<<<< HEAD
-                    Face::Left | Face::Right | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight => {
-||||||| 445c3dcfb
-                    Face::Left | Face::Right | Face::Across => {
-=======
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) => {
->>>>>>> bim-par-upstream-moved-s1b
+                    Face::Left | Face::Right | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight | Face::Edge(_) => {
                         Err(format!("detail line {} has a line and two ends; measure to one of those", r.id))
                     }
                 }
@@ -8870,10 +8759,6 @@ impl Model {
     /// column's two centre lines and four faces, a door's or a window's centre and jambs, a grid's line.
     pub fn reference_lines(&self, id: impl Key) -> Vec<(Reference, Line)> {
         let id = self.guid(id);
-<<<<<<< HEAD
-        let core = matches!(self.elements.get(id), Some(Element::Wall(w)) if walls::core_faces(self, w).is_some());
-||||||| 445c3dcfb
-=======
         // A stair's edges in plan, each by its place.
         if let Some(Element::Stair(st)) = self.elements.get(id) {
             return crate::stairs::reference_edges(self, st)
@@ -8882,7 +8767,7 @@ impl Model {
                 .map(|(i, l)| (Reference::line(id, Face::Edge(i as u32)), l))
                 .collect();
         }
->>>>>>> bim-par-upstream-moved-s1b
+        let core = matches!(self.elements.get(id), Some(Element::Wall(w)) if walls::core_faces(self, w).is_some());
         let faces: &[Face] = match self.elements.get(id) {
             Some(Element::Wall(_)) if core => {
                 &[Face::Centre, Face::Left, Face::Right, Face::CoreCentre, Face::CoreLeft, Face::CoreRight, Face::Start, Face::End]
@@ -9053,17 +8938,9 @@ impl Model {
                     Face::Left => ext,
                     Face::Right => int,
                     Face::Centre => (ext + int) / 2.0,
-<<<<<<< HEAD
-                    Face::Start | Face::End | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight => {
+                    Face::Start | Face::End | Face::Across | Face::CoreCentre | Face::CoreLeft | Face::CoreRight | Face::Edge(_) => {
                         return Err(format!("wall {}'s ends are straight; {what}", r.id));
                     }
-||||||| 445c3dcfb
-                    Face::Start | Face::End | Face::Across => return Err(format!("wall {}'s ends are straight; {what}", r.id)),
-=======
-                    Face::Start | Face::End | Face::Across | Face::Edge(_) => {
-                        return Err(format!("wall {}'s ends are straight; {what}", r.id));
-                    }
->>>>>>> bim-par-upstream-moved-s1b
                 };
                 Ok((c, radius - sweep.signum() * off, a0, sweep))
             }
