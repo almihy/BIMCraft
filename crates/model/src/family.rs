@@ -2383,6 +2383,12 @@ pub const MAX_INTEGER: f64 = 9_007_199_254_740_992.0;
 /// `formula` with every name in it that is `from` said `to` instead: names as the formula reader reads them (a name may hold
 /// spaces, so `Door Width` is not `Width`), and never a function's nor the plane's a `ref` names.
 pub fn renamed_in_formula(formula: &str, from: &str, to: &str) -> String {
+    reworded(formula, false, &|name| (name == from).then_some(to))
+}
+
+/// `formula` with each name in it said as `to` has it, where it has one: its parameters' names, or with `planes` those of the
+/// planes its `ref`s name, never the others.
+fn reworded<'t>(formula: &str, planes: bool, to: &dyn Fn(&str) -> Option<&'t str>) -> String {
     let chars: Vec<char> = formula.chars().collect();
     let mut out = String::with_capacity(formula.len());
     let mut at = 0;
@@ -2422,11 +2428,12 @@ pub fn renamed_in_formula(formula: &str, from: &str, to: &str) -> String {
             let call = chars[at..].iter().find(|c| !c.is_whitespace()) == Some(&'(');
             // What follows `ref(` is a plane's name, not a parameter's.
             let of_plane = std::mem::replace(&mut plane, call && name.eq_ignore_ascii_case("ref"));
-            if name == from && !call && !of_plane {
-                out.push_str(to);
-                out.push_str(&run[name.len()..]);
-            } else {
-                out.push_str(&run);
+            match to(name).filter(|_| !call && of_plane == planes) {
+                Some(to) => {
+                    out.push_str(to);
+                    out.push_str(&run[name.len()..]);
+                }
+                None => out.push_str(&run),
             }
         } else {
             out.push(c);
@@ -2515,23 +2522,26 @@ impl Family {
     /// parameter must be walked here, so a rename never leaves one behind: a new such part adds its arm. The library
     /// entry (its GUID) and the components' values are the model's to follow (`Library::renamed`).
     pub fn rename_parameter(&mut self, old: &str, new: &str) {
-        // Adaptive: every formula of its points and forms (what "=" ties to a parameter), and its forms made of a material
-        // parameter.
+        self.formulas_mut(&mut |f| *f = renamed_in_formula(f, old, new));
+        // Adaptive: its forms made of a material parameter.
         let material = self.material_parameter(old);
         if let Some(d) = &mut self.adaptive {
-            d.rename_parameter(old, new, material, &|f| renamed_in_formula(f, old, new));
+            d.rename_parameter(old, new, material, &|f| f.to_string());
         }
-        let mut expr = |e: &mut Expr| {
-            if let Expr::Formula(f) = e {
-                *f = renamed_in_formula(f, old, new);
+        // The parameters of its nested instances that hold words name a host parameter whole.
+        for i in 0..self.nested_instances.len() {
+            let words: Vec<String> = self.instance_words(&self.nested_instances[i]).into_iter().map(String::from).collect();
+            for (_, e) in self.nested_instances[i].params.iter_mut().filter(|(k, _)| words.contains(k)) {
+                if let Expr::Formula(f) = e
+                    && f == old
+                {
+                    *f = new.to_string();
+                }
             }
-        };
+        }
         for p in &mut self.parameters {
             if p.name == old {
                 p.name = new.to_string();
-            }
-            if let Some(f) = &mut p.formula {
-                *f = renamed_in_formula(f, old, new);
             }
         }
         for values in self.types.values_mut() {
@@ -2540,37 +2550,12 @@ impl Family {
             }
         }
         for form in &mut self.forms {
-            form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
-            [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
-            form.visible.iter_mut().chain(form.at.iter_mut()).for_each(&mut expr);
-            if let Some(p) = &mut form.path3d {
-                let rings = [&mut p.path, &mut p.section, &mut p.section_end].into_iter();
-                rings.chain(&mut p.section_holes).chain(&mut p.section_end_holes).flatten().flatten().for_each(&mut expr);
-                p.arcs.iter_mut().flat_map(|b| b.centre.iter_mut().chain(&mut b.through)).for_each(&mut expr);
-            }
             if form.material == old {
                 form.material = new.to_string();
             }
         }
-        for sym in &mut self.symbols {
-            sym.line.iter_mut().flatten().for_each(&mut expr);
-            if let Some(a) = &mut sym.arc {
-                a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
-                a.start.iter_mut().chain(a.end.iter_mut()).flatten().for_each(&mut expr);
-            }
-            if let Some(l) = &mut sym.text {
-                l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
-                l.value = renamed_in_label(&l.value, old, new);
-            }
-            if let Some(d) = &mut sym.dot {
-                d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
-            }
-            sym.visible.iter_mut().for_each(&mut expr);
-        }
-        self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
-        self.planes.iter_mut().filter_map(|p| p.place.as_mut()).for_each(&mut expr);
-        if let Some(c) = &mut self.cut {
-            [&mut c.width, &mut c.height].into_iter().for_each(&mut expr);
+        for l in self.symbols.iter_mut().filter_map(|y| y.text.as_mut()) {
+            l.value = renamed_in_label(&l.value, old, new);
         }
         // A column of its type catalog sets the parameter it is named after.
         for c in self.catalog.iter_mut().flat_map(|c| &mut c.columns).filter(|c| c.name == old) {
@@ -2587,22 +2572,57 @@ impl Family {
                 piv.parameter = Some(new.to_string());
             }
         }
-        // Its nested instances' places and the host parameters their "=" names: a word parameter's by its whole name.
+    }
+
+    /// Every formula it holds handed to `change`: its parameters', its adaptive definition's, its forms', symbols', planes' and
+    /// connectors', the opening it cuts, its room calculation point's, and its nested instances' (but the words they hold). As
+    /// [`validate::every_formula`] lists them: a new part that holds one adds its arm in both.
+    pub(super) fn formulas_mut(&mut self, change: &mut dyn FnMut(&mut String)) {
+        let mut expr = |e: &mut Expr| {
+            if let Expr::Formula(f) = e {
+                change(f);
+            }
+        };
+        // What "=" ties to a parameter: every formula of its points and forms.
+        if let Some(d) = &mut self.adaptive {
+            d.exprs_mut(&mut expr);
+        }
+        for form in &mut self.forms {
+            form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
+            [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
+            form.visible.iter_mut().chain(form.at.iter_mut()).for_each(&mut expr);
+            if let Some(p) = &mut form.path3d {
+                let rings = [&mut p.path, &mut p.section, &mut p.section_end].into_iter();
+                rings.chain(&mut p.section_holes).chain(&mut p.section_end_holes).flatten().flatten().for_each(&mut expr);
+                p.arcs.iter_mut().flat_map(|b| b.centre.iter_mut().chain(&mut b.through)).for_each(&mut expr);
+            }
+        }
+        for sym in &mut self.symbols {
+            sym.line.iter_mut().flatten().for_each(&mut expr);
+            if let Some(a) = &mut sym.arc {
+                a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
+                a.start.iter_mut().chain(a.end.iter_mut()).flatten().for_each(&mut expr);
+            }
+            if let Some(l) = &mut sym.text {
+                l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
+            }
+            if let Some(d) = &mut sym.dot {
+                d.centre.iter_mut().chain([&mut d.radius]).for_each(&mut expr);
+            }
+            sym.visible.iter_mut().for_each(&mut expr);
+        }
+        self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
+        self.planes.iter_mut().filter_map(|p| p.place.as_mut()).for_each(&mut expr);
+        if let Some(c) = &mut self.cut {
+            [&mut c.width, &mut c.height].into_iter().for_each(&mut expr);
+        }
+        // Its nested instances' places and the host parameters their "=" names, but the words: a word parameter's name one whole.
         for i in 0..self.nested_instances.len() {
             let words: Vec<String> = self.instance_words(&self.nested_instances[i]).into_iter().map(String::from).collect();
             let inst = &mut self.nested_instances[i];
             let place = inst.at.iter_mut().chain([&mut inst.offset, &mut inst.angle]);
             place.chain(inst.visible.iter_mut()).chain(inst.scale.iter_mut()).for_each(&mut expr);
-            for (k, e) in inst.params.iter_mut() {
-                match e {
-                    Expr::Formula(f) if words.contains(k) => {
-                        if f == old {
-                            *f = new.to_string();
-                        }
-                    }
-                    e => expr(e),
-                }
-            }
+            inst.params.iter_mut().filter(|(k, _)| !words.contains(k)).for_each(|(_, e)| expr(e));
         }
         for c in &mut self.connectors {
             c.at.iter_mut().chain(c.direction.iter_mut()).flatten().chain(c.size.iter_mut()).for_each(&mut expr);
@@ -2612,6 +2632,7 @@ impl Family {
                 Load::PerPhase(es) => es.iter_mut().for_each(&mut expr),
             }
         }
+        self.parameters.iter_mut().filter_map(|p| p.formula.as_mut()).for_each(change);
     }
 
     /// Whether `name` is one of its material parameters.
@@ -2829,22 +2850,6 @@ impl Family {
                 values.insert(ref_key(&p.name), Val::Number(*x));
             }
         }
-    }
-
-    /// Where each plane of its own square to one of its axes stands along it (+x, +y or +z) if no dimension moves it: at its
-    /// `place`, or as drawn. One whose `place` can't be worked out is left out.
-    pub(super) fn standing_planes(&self, values: &BTreeMap<String, Val>) -> BTreeMap<Guid, f64> {
-        let mut read = HashMap::new();
-        let mut out = BTreeMap::new();
-        for p in self.planes.iter().filter(|p| !p.datum()) {
-            let z = p.frame().z;
-            let Some(k) = (0..3).find(|&k| z[k].abs() > 1.0 - 1e-9) else { continue };
-            let at = p.place.as_ref().map_or(Ok(p.start[k]), |e| number(e, values, &mut read));
-            if let Ok(x) = at {
-                out.insert(p.guid, x);
-            }
-        }
-        out
     }
 
     /// Parameter `name`'s value, and those it takes from, into `done`; `path`, the formulas being

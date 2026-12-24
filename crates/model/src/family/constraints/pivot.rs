@@ -9,7 +9,7 @@
 //! pivot. The swing row is hard for a parameter and soft for the pivot's own angle, which a dimension may then set.
 
 use super::*;
-use crate::view3d::sub;
+use crate::geom::v3::sub;
 
 /// How far a swing may be, either way, in degrees.
 pub const MAX_SWING: f64 = 360.0;
@@ -638,16 +638,17 @@ pub struct PivotMark {
 }
 
 /// The pivots of `flexed` (`values` the type's) as view `which` of `st` draws them.
-pub fn pivot_marks(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<PivotMark> {
-    let eye = DimView::of(which).eye();
+pub fn pivot_marks(flexed: &Family, values: &BTreeMap<String, Val>, st: &impl Staging, which: impl Into<DimView>) -> Vec<PivotMark> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     for (e, piv) in flexed.pivots() {
         let (Some(element), Ok(r)) = (flexed.pivoted_guid(e), flexed.rotation(e)) else { continue };
         let swing = flexed.swing_value(piv, values);
         let swing = flexed.swing_now(e, swing).unwrap_or(swing);
-        let centre = st.to_view(which, r.frame.origin);
+        let centre = st.seen_at(view, r.frame.origin);
         let along = parallel(r.frame.z, eye);
-        let grip = along.then(|| st.to_view(which, add(r.frame.origin, mul(r.arm, r.reach))));
+        let grip = along.then(|| st.seen_at(view, add(r.frame.origin, mul(r.arm, r.reach))));
         let mut range = Vec::new();
         if along && (piv.min.is_some() || piv.max.is_some()) && r.reach > 1e-6 {
             let (lo, hi) = piv.range();
@@ -657,7 +658,7 @@ pub fn pivot_marks(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::
             for k in 0..=steps {
                 let t = base + (lo + (hi - lo) * k as f64 / steps as f64).to_radians();
                 let p = add(r.frame.origin, add(mul(r.frame.x, r.reach * t.cos()), mul(r.frame.y, r.reach * t.sin())));
-                range.push(st.to_view(which, p));
+                range.push(st.seen_at(view, p));
             }
         }
         out.push(PivotMark { element, centre, grip, range, swing });
@@ -667,8 +668,14 @@ pub fn pivot_marks(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::
 
 /// The points of `flexed` a pivot may be pinned to in view `which` (the view's mm): where the traces of two planes that
 /// hold the way the view looks cross, each reference line's ends and each point of a sketch seen flat.
-pub fn pivot_targets(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<(PivotPoint, P2)> {
-    let eye = DimView::of(which).eye();
+pub fn pivot_targets(
+    flexed: &Family,
+    values: &BTreeMap<String, Val>,
+    st: &impl Staging,
+    which: impl Into<DimView>,
+) -> Vec<(PivotPoint, P2)> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     let traces: Vec<(Guid, Frame)> =
         flexed.planes.iter().map(|p| (p.guid, p.frame())).filter(|(_, f)| dot(f.z, eye).abs() <= 1e-6).collect();
@@ -687,13 +694,13 @@ pub fn pivot_targets(flexed: &Family, values: &BTreeMap<String, Val>, st: &views
             }
             let p = mul(add(mul(cross(nb, d), ca), mul(cross(d, na), cb)), 1.0 / k);
             if p.iter().all(|x| x.is_finite()) {
-                out.push((PivotPoint::Crossing(*a, *b), st.to_view(which, p)));
+                out.push((PivotPoint::Crossing(*a, *b), st.seen_at(view, p)));
             }
         }
     }
     for l in flexed.lines.iter().filter(|l| !l.guid.is_nil()) {
-        out.push((PivotPoint::LineEnd(l.guid, Spot::Start), st.to_view(which, l.start)));
-        out.push((PivotPoint::LineEnd(l.guid, Spot::End), st.to_view(which, l.end)));
+        out.push((PivotPoint::LineEnd(l.guid, Spot::Start), st.seen_at(view, l.start)));
+        out.push((PivotPoint::LineEnd(l.guid, Spot::End), st.seen_at(view, l.end)));
     }
     let mut read = HashMap::new();
     for form in flexed.forms.iter().filter(|f| f.mesh.is_empty() && !f.guid.is_nil()) {
@@ -702,17 +709,15 @@ pub fn pivot_targets(flexed: &Family, values: &BTreeMap<String, Val>, st: &views
             continue;
         }
         for l in form.sketch.iter().filter(|l| !l.guid.is_nil()) {
-            let mut num = |e| number(e, values, &mut read);
-            match &l.curve {
-                FormCurve::Line { start, end, .. } => {
-                    let (Ok(ax), Ok(ay), Ok(bx), Ok(by)) = (num(&start[0]), num(&start[1]), num(&end[0]), num(&end[1])) else { continue };
-                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::Start), st.to_view(which, frame.point(P2(ax, ay), 0.0))));
-                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::End), st.to_view(which, frame.point(P2(bx, by), 0.0))));
+            match told(l, &mut |e| number(e, values, &mut read)) {
+                Ok(Told::Between(a, b, _)) => {
+                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::Start), st.seen_at(view, frame.point(a, 0.0))));
+                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::End), st.seen_at(view, frame.point(b, 0.0))));
                 }
-                FormCurve::Circle { centre, .. } => {
-                    let (Ok(x), Ok(y)) = (num(&centre[0]), num(&centre[1])) else { continue };
-                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::Centre), st.to_view(which, frame.point(P2(x, y), 0.0))));
+                Ok(Told::Whole(c, _)) => {
+                    out.push((PivotPoint::Sketch(form.guid, l.guid, Spot::Centre), st.seen_at(view, frame.point(c, 0.0))));
                 }
+                Err(_) => {}
             }
         }
     }
