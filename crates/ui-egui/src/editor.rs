@@ -11,6 +11,7 @@ pub(crate) mod exists;
 mod extrusion;
 pub(crate) mod lit3d;
 mod nested;
+mod opened;
 pub(crate) mod options;
 mod pivot;
 pub(crate) mod sketch;
@@ -587,6 +588,10 @@ pub(crate) struct FamilyEditor {
     /// check, where it came from, what hosts it, its subcategories, its opening, its flip controls) goes back as it came. Its
     /// types' values are here too, as the family has them, and its planes and dimensions, to tell whether they changed.
     kept: Family,
+    /// The family it was opened from, while a type of it may still be as it came: what a type changed here is told by, and
+    /// marked `edited` (`opened.rs`).
+    opened: Option<opened::Opened>,
+    compared: opened::Compared,
     /// Its options (Family Category and Parameters, Properties' Other group), as the document edits them (`options.rs`).
     options: options::OptionsText,
     /// The plan symbol selected (from the Project Browser's Symbols, or made by the Detail panel), whose Properties show.
@@ -698,7 +703,7 @@ impl FamilyEditor {
             .iter()
             .map(|(n, set)| (n.clone(), own.iter().filter_map(|p| Some((p.name.clone(), value_text(p.kind, set.get(&p.name)?)))).collect()))
             .collect();
-        FamilyEditor {
+        let mut editor = FamilyEditor {
             original: Some(name.to_string()),
             name: name.to_string(),
             category: f.category,
@@ -729,6 +734,8 @@ impl FamilyEditor {
                 nested_instances: Vec::new(),
                 ..f.clone()
             },
+            opened: None,
+            compared: Default::default(),
             options: options::OptionsText::of(f),
             symbol: None,
             connector: None,
@@ -754,7 +761,9 @@ impl FamilyEditor {
             placing: None,
             into_host: false,
             open_nested: None,
-        }
+        };
+        editor.opened = opened::Opened::of(&editor, f);
+        editor
     }
 
     /// Associate Family Parameter, open from a row's "=" (an adaptive element's, or a form's or a symbol's of a family that isn't
@@ -913,6 +922,7 @@ impl FamilyEditor {
             ..self.kept.clone()
         };
         self.options.apply(&mut family);
+        self.mark_changed(&mut family);
         Ok(family)
     }
 
@@ -937,6 +947,9 @@ impl FamilyEditor {
             self.kept.types.insert(new.to_string(), set);
         }
         self.kept.type_like(new, old);
+        if let Some(was) = &mut self.opened {
+            was.type_like(new, old);
+        }
     }
 
     /// Type `old` renamed `new` in the lists of types, and in what is kept by a type's name.
@@ -957,6 +970,9 @@ impl FamilyEditor {
             self.kept.identity.insert(new.to_string(), i);
         }
         self.kept.rename_type(old, new);
+        if let Some(was) = &mut self.opened {
+            was.type_renamed(old, new);
+        }
     }
 
     /// Type `gone` taken away: out of the lists, and what was of it alone with it, as Delete takes it.
@@ -977,6 +993,9 @@ impl FamilyEditor {
         self.kept.types.remove(gone);
         self.kept.identity.remove(gone);
         self.kept.forget_type(gone);
+        if let Some(was) = &mut self.opened {
+            was.type_gone(gone);
+        }
     }
 
     /// The `family` command's parameters making the project's family what's typed: its name, its own and the type it drops.
@@ -1258,15 +1277,17 @@ fn has_check(ed: &FamilyEditor) -> bool {
 /// type's check; what could not be translated. Where a type is drawn as Revit made it, BIMCraft's rebuild is offered in its place.
 fn check_tab(ed: &mut FamilyEditor, ui: &mut Ui) {
     let mut rebuild = false;
-    if let Some(e) = &ed.kept.editable {
+    // As the draft stands: a type changed here is drawn from its rules already.
+    let (mut check, mut editable) = ed.checked();
+    if let Some(e) = &editable {
         let why = e.reason.clone().unwrap_or_default().replace('`', "");
-        let as_revit = ed.kept.check.values().any(|c| c.as_revit());
+        let as_revit = check.values().any(|c| c.as_revit());
         if e.ok {
             ui.label(RichText::new(t("Editable: its parameters flex it as in Revit.")).color(pal().muted));
         } else if as_revit {
             ui.label(RichText::new(tf("As in Revit (not yet editable): {}", &[&why])).color(pal().error));
             rebuild = as_revit_offer_all(ui);
-        } else if ed.kept.check.is_empty() {
+        } else if check.is_empty() {
             ui.label(RichText::new(tf("Not checked against Revit: {}", &[&why])).color(pal().muted));
         } else {
             ui.label(RichText::new(tf("Drawn from its rules, which may differ from Revit's: {}", &[&why])).color(pal().muted));
@@ -1279,14 +1300,14 @@ fn check_tab(ed: &mut FamilyEditor, ui: &mut Ui) {
             f.summarize();
             ed.kept.editable = f.editable;
         }
+        (check, editable) = ed.checked();
     }
-    let k = &ed.kept;
     ui.add_space(6.0);
     ui.label(RichText::new(t("Types against Revit")).strong());
     for (ty, _) in &ed.types {
-        ui.label(format!("{ty}: {}", type_check_text(k.check.get(ty))));
+        ui.label(format!("{ty}: {}", type_check_text(check.get(ty))));
     }
-    if let Some(e) = &k.editable {
+    if let Some(e) = &editable {
         for u in &e.untranslated {
             ui.label(RichText::new(u).color(pal().muted));
         }
@@ -2331,7 +2352,8 @@ mod tests {
         ed.type_renamed("A", "C");
         let now = ed.family().unwrap();
         assert_eq!((now.types.get("C"), now.identity.get("C")), (f.types.get("A"), f.identity.get("A")));
-        assert_eq!((now.check.get("C"), now.forms[0].types.as_slice()), (f.check.get("A"), ["C".to_string()].as_slice()));
+        let check = f.check.get("A").map(|c| bimcraft_core::family::TypeCheck { edited: true, ..c.clone() });
+        assert_eq!((now.check.get("C"), now.forms[0].types.as_slice()), (check.as_ref(), ["C".to_string()].as_slice()));
         assert_eq!(now.nested_instances[0].type_in.get("C").map(String::as_str), Some("Long"));
     }
 
@@ -2470,6 +2492,175 @@ mod tests {
             assert_eq!((&ed.kept.check, &ed.kept.editable), (&now.check, &now.editable), "{load}");
             assert!(!ed.unsaved());
         }
+    }
+
+    /// A family from Revit none of whose types A and B matched: Revit's box 900 high for each, 750 by its rules, and a form of B
+    /// alone. Its parts have the GUIDs a document gives those that have none.
+    fn unmatched() -> Family {
+        let form = |guid: u32, to: u32, more: Value| {
+            let mut v = json!({"guid": format!("6f1c2a3b-4d5e-4f60-8a72-0000000000{guid}"), "to": to,
+                "profile": [[0, 0], ["Width", 0], ["Width", 500], [0, 500]]});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            v
+        };
+        let mut f: Family = serde_json::from_value(json!({
+            "category": "furniture", "parameters": [{"name": "Width", "value": 900}],
+            "types": {"A": {"Width": 900}, "B": {"Width": 1200}},
+            "forms": [form(21, 750, json!({})), form(22, 900, json!({"snapshot": true})), form(23, 100, json!({"types": ["B"]}))],
+            "check": {"A": {"matched": false, "reason": "it differs"}, "B": {"matched": false, "reason": "it differs"}}
+        }))
+        .unwrap();
+        f.summarize();
+        FamilyEditor::of("Unmatched", &f).family().unwrap()
+    }
+
+    /// Which of `f`'s types are drawn as Revit made them.
+    fn as_revit(f: &Family) -> Vec<&str> {
+        f.types.keys().map(String::as_str).filter(|t| f.draws_snapshot(t)).collect()
+    }
+
+    #[test]
+    fn a_type_changed_here_is_drawn_from_its_rules_and_one_changed_back_as_it_was() {
+        let f = unmatched();
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        assert_eq!(ed.family().unwrap(), f, "opened, it is as it was");
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        let now = ed.family().unwrap();
+        assert_eq!(as_revit(&now), ["B"], "A alone was changed");
+        assert!(now.check["A"].edited && !now.check["B"].edited);
+        assert!(now.editable.unwrap().reason.unwrap().contains("type B"), "what is said of it names the type left");
+        ed.types[0].1.insert("Width".into(), "900".into());
+        assert_eq!(ed.family().unwrap(), f, "typed back");
+        // A value of the family's own is every type's, and so is a form.
+        ed.params[0].value = "950".into();
+        assert!(as_revit(&ed.family().unwrap()).is_empty());
+        ed.params[0].value = "900".into();
+        ed.forms[0].to = "760".into();
+        assert!(as_revit(&ed.family().unwrap()).is_empty());
+        ed.forms[0].to = "750".into();
+        assert_eq!(ed.family().unwrap(), f);
+    }
+
+    #[test]
+    fn undo_and_redo_take_the_marking_with_the_change() {
+        let f = unmatched();
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        let ctx = Context::default();
+        let step = |ed: &mut FamilyEditor, undo: bool, redo: bool| ed.history(&ctx, &Asked { undo, redo, ..Asked::default() });
+        step(&mut ed, false, false);
+        // Renamed, then changed: two steps.
+        ed.types[0].0 = "C".into();
+        ed.type_renamed("A", "C");
+        step(&mut ed, false, false);
+        assert_eq!(as_revit(&ed.family().unwrap()), ["B", "C"], "a name alone changes no shape");
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        step(&mut ed, false, false);
+        assert_eq!(as_revit(&ed.family().unwrap()), ["B"]);
+        step(&mut ed, true, false);
+        assert_eq!(as_revit(&ed.family().unwrap()), ["B", "C"]);
+        step(&mut ed, true, false);
+        assert_eq!(ed.family().unwrap(), f);
+        assert!(!ed.unsaved());
+        step(&mut ed, false, true);
+        step(&mut ed, false, true);
+        let now = ed.family().unwrap();
+        assert_eq!((as_revit(&now), now.check["C"].edited), (vec!["B"], true));
+    }
+
+    #[test]
+    fn types_made_renamed_and_taken_away_leave_the_others_as_they_were() {
+        let f = unmatched();
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        let set = ed.types[0].1.clone();
+        ed.type_like("A 2", "A");
+        ed.types.push(("A 2".into(), set));
+        assert_eq!(as_revit(&ed.family().unwrap()), ["A", "A 2", "B"], "a copy is drawn as its original is");
+        ed.types[2].0 = "Copy".into();
+        ed.type_renamed("A 2", "Copy");
+        assert_eq!(as_revit(&ed.family().unwrap()), ["A", "B", "Copy"]);
+        // The copy changed is its own change.
+        ed.types[2].1.insert("Width".into(), "1000".into());
+        assert_eq!(as_revit(&ed.family().unwrap()), ["A", "B"]);
+        // B goes, and the form of it alone with it: A is as it was.
+        ed.types.remove(1);
+        ed.type_gone("B");
+        let now = ed.family().unwrap();
+        assert_eq!((as_revit(&now), now.forms.len()), (vec!["A"], 2));
+    }
+
+    #[test]
+    fn a_type_changed_here_leaves_the_document_marked_every_way_out() {
+        let f = unmatched();
+        let load = |ed: &FamilyEditor| json!({"name": "Unmatched", "definition": ed.family().unwrap(), "overwrite": "version_and_values"});
+        let mut project = Session::new();
+        project.model_mut().families.insert("Unmatched".into(), f.clone());
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        // Unchanged, over the project's: as it was.
+        project.execute("family", &load(&ed)).unwrap();
+        assert_eq!(as_revit(&project.model.families["Unmatched"]), ["A", "B"]);
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        // Over the project's.
+        project.execute("family", &load(&ed)).unwrap();
+        assert_eq!(as_revit(&project.model.families["Unmatched"]), ["B"]);
+        // Where the project has none: the plain command.
+        let mut empty = Session::new();
+        ed.original = None;
+        let p = ed.command(&empty.model).unwrap();
+        empty.execute("family", &p).unwrap();
+        assert_eq!(as_revit(&empty.model.families["Unmatched"]), ["B"]);
+        // Into another family: new there, and over the one it has.
+        for before in [None, Some(f.clone())] {
+            let mut host = FamilyEditor::blank(Category::Furniture);
+            if let Some(before) = before {
+                host.nest("Unmatched", before, None, &BTreeMap::new()).unwrap();
+                assert_eq!(as_revit(host.nested_family("Unmatched").unwrap()), ["A", "B"]);
+            }
+            host.nest("Unmatched", ed.family().unwrap(), Some(false), &BTreeMap::new()).unwrap();
+            assert_eq!(as_revit(host.nested_family("Unmatched").unwrap()), ["B"]);
+        }
+    }
+
+    #[test]
+    fn a_loaded_change_stays_marked_and_the_next_is_told_apart() {
+        let f = unmatched();
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        let now = ed.family().unwrap();
+        ed.loaded_as(&now);
+        ed.saved_as(ed.draft());
+        assert!(!ed.unsaved());
+        assert_eq!(ed.family().unwrap(), now);
+        // Typed back, it is a change of what the project has: the mark is never taken off.
+        ed.types[0].1.insert("Width".into(), "900".into());
+        assert_eq!(as_revit(&ed.family().unwrap()), ["B"]);
+        ed.types[1].1.insert("Width".into(), "1300".into());
+        assert!(as_revit(&ed.family().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn a_family_without_rules_goes_on_as_revit_made_it() {
+        let mut f = unmatched();
+        f.forms.retain(|x| x.snapshot);
+        f.summarize();
+        let mut ed = FamilyEditor::of("Unmatched", &f);
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        assert_eq!(as_revit(&ed.family().unwrap()), ["A", "B"], "there is nothing else to draw");
+    }
+
+    #[test]
+    fn a_definition_is_compared_once_until_it_changes() {
+        let mut ed = FamilyEditor::of("Unmatched", &unmatched());
+        let times = |ed: &FamilyEditor| ed.compared.times();
+        ed.family().unwrap();
+        let first = times(&ed);
+        ed.family().unwrap();
+        ed.types[0].1.insert("Width".into(), "1600".into());
+        ed.family().unwrap();
+        assert_eq!(times(&ed), first, "a type's values are no part of the definition");
+        ed.forms[0].to = "760".into();
+        ed.family().unwrap();
+        ed.family().unwrap();
+        assert_eq!(times(&ed), first + 1);
     }
 
     #[test]
