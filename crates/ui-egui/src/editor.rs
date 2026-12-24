@@ -287,8 +287,10 @@ impl FormText {
         }
         // Unchanged, the axis line stays as it is (its formulas, where sketch mode put it).
         if self.revolve != f.revolves() || (self.revolve && self.axis != axis_text(&f)) {
-            let a = &self.axis;
-            let axis = self.revolve.then(|| [[text_expr(&a[0]), text_expr(&a[1])], [text_expr(&a[2]), text_expr(&a[3])]]);
+            let ([start, end], a) = (f.axis().unwrap_or_default(), &self.axis);
+            let axis = self
+                .revolve
+                .then(|| [[retyped(&start[0], &a[0]), retyped(&start[1], &a[1])], [retyped(&end[0], &a[2]), retyped(&end[1], &a[3])]]);
             f.set_axis(axis.as_ref());
         }
         Ok(f)
@@ -583,7 +585,7 @@ pub(crate) struct FamilyEditor {
     operation: Option<Operation>,
     /// The family as it was opened, less what the editor holds itself: what it has no field for (each type's identity data and
     /// check, where it came from, what hosts it, its subcategories, its opening, its flip controls) goes back as it came. Its
-    /// types' values are here too, as the family has them.
+    /// types' values are here too, as the family has them, and its planes and dimensions, to tell whether they changed.
     kept: Family,
     /// Its options (Family Category and Parameters, Properties' Other group), as the document edits them (`options.rs`).
     options: options::OptionsText,
@@ -722,9 +724,7 @@ impl FamilyEditor {
                 symbols: Vec::new(),
                 connectors: Vec::new(),
                 adaptive: None,
-                planes: Vec::new(),
                 lines: Vec::new(),
-                dimensions: Vec::new(),
                 nested: Vec::new(),
                 nested_instances: Vec::new(),
                 ..f.clone()
@@ -887,6 +887,9 @@ impl FamilyEditor {
         // Each type's identity data and its check stay with the type, and go with it.
         let identity = self.kept.identity.iter().filter(|(t, _)| types.contains_key(*t)).map(|(t, i)| (t.clone(), i.clone())).collect();
         let check = self.kept.check.iter().filter(|(t, _)| types.contains_key(*t)).map(|(t, c)| (t.clone(), c.clone())).collect();
+        // Why its dimensions can't hold is said of the planes and dimensions it was opened with: others are worked out again.
+        let same = self.planes == self.kept.planes && self.dimensions == self.kept.dimensions;
+        let unsolved = self.kept.unsolved.clone().filter(|_| same);
         let mut family = Family {
             category: self.category,
             // A kind the category it now is has no row for goes with the change of category.
@@ -906,6 +909,7 @@ impl FamilyEditor {
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
             check,
+            unsolved,
             ..self.kept.clone()
         };
         self.options.apply(&mut family);
@@ -3291,7 +3295,7 @@ mod tests {
     #[test]
     fn the_editor_gives_back_what_it_does_not_edit() {
         let f = held();
-        let ed = FamilyEditor::of("Chair", &f);
+        let ed = FamilyEditor::of("Held", &f);
         let (was, now) = (serde_json::to_value(&f).unwrap(), serde_json::to_value(ed.family().unwrap()).unwrap());
         for (k, v) in was.as_object().unwrap() {
             assert_eq!(&now[k], v, "`{k}`");
@@ -3319,10 +3323,13 @@ mod tests {
     #[test]
     fn what_is_typed_changes_that_alone() {
         let f = held();
-        let mut ed = FamilyEditor::of("Chair", &f);
+        let mut ed = FamilyEditor::of("Held", &f);
         ed.forms[4].profile = ed.forms[4].profile.replace("0, 50", "0, 60");
+        ed.forms[5].axis[2] = "5".into();
         ed.params[0].value = "950".into();
         let now = ed.family().unwrap();
+        let axis = [[Expr::Number(0.0), Expr::Number(0.0)], [Expr::Number(5.0), Expr::Number(33.3333333333)]];
+        assert_eq!(now.forms[5].axis(), Some(axis), "one number of the axis typed, the others as they were");
         let corners = now.forms[4].corners().unwrap();
         assert_eq!(corners[1][0], Expr::Number(66.6666666666), "the corner left as it was keeps its decimals");
         assert_eq!(corners[2][1], Expr::Number(60.0));
@@ -3335,6 +3342,20 @@ mod tests {
         assert_eq!((now.types.get("C"), now.identity.get("C")), (f.types.get("A"), f.identity.get("A")));
         assert_eq!((now.check.get("C"), now.forms[0].types.as_slice()), (f.check.get("A"), ["C".to_string()].as_slice()));
         assert_eq!(now.nested_instances[0].type_in.get("C").map(String::as_str), Some("Long"));
+    }
+
+    #[test]
+    fn a_change_of_its_dimensions_forgets_why_they_could_not_hold() {
+        let f = held();
+        let mut ed = FamilyEditor::of("Held", &f);
+        ed.params[0].value = "950".into();
+        assert_eq!(ed.family().unwrap().unsolved, f.unsolved, "said whatever the values");
+        ed.dimensions.clear();
+        assert_eq!(ed.family().unwrap().unsolved, None);
+        ed.dimensions = f.dimensions.clone();
+        assert_eq!(ed.family().unwrap().unsolved, f.unsolved, "as after Undo");
+        ed.planes.pop();
+        assert_eq!(ed.family().unwrap().unsolved, None);
     }
 
     #[test]
