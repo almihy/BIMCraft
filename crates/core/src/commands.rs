@@ -16088,7 +16088,8 @@ fn is_part(n: &Value) -> bool {
 
 /// Whether a family typed into a command holds a word only our families had: then all of it is read as one of ours.
 fn our_words(fields: &Map<String, Value>) -> bool {
-    ["references", "embedded"].iter().any(|k| fields.get(*k).is_some_and(|v| !v.is_null()))
+    // Said to be none, `null`, is said too.
+    ["references", "embedded"].iter().any(|k| fields.contains_key(*k))
         || fields.get("source").is_some_and(Value::is_object)
         || items(fields, "dimensions").any(|d| d.get("refs").and_then(Value::as_array).is_some_and(|r| r.iter().any(Value::is_string)))
         || items(fields, "nested").any(is_part)
@@ -16118,11 +16119,12 @@ fn todays_shape(fields: &mut Map<String, Value>, name: &str) -> Vec<String> {
 }
 
 /// The places in a list typed over `old` that say neither an id nor a GUID given those of the part they replace, so what is
-/// made from them keeps its own; one more than there were has a new GUID, never one another part of the family may hold.
-fn keep_places(list: &mut Value, old: &[(Id, Guid)]) {
-    for (i, x) in list.as_array_mut().into_iter().flatten().enumerate() {
+/// made from them keeps its own; one more than there were has a new GUID, never one another part of the family may hold. An `id` is
+/// the family's own where it is `typed`; a file's is another project's, so what says one is left as it is.
+fn keep_places<'a>(list: impl Iterator<Item = &'a mut Value>, old: &[(Id, Guid)], typed: bool) {
+    for (i, x) in list.enumerate() {
         let Some(x) = x.as_object_mut() else { continue };
-        if x.get("guid").is_some_and(|g| !g.is_null()) {
+        if x.get("guid").is_some_and(|g| !g.is_null()) || (!typed && x.get("id").is_some_and(|id| !id.is_null())) {
             continue;
         }
         let was = match x.get("id").and_then(Value::as_u64) {
@@ -16135,6 +16137,77 @@ fn keep_places(list: &mut Value, old: &[(Id, Guid)]) {
         }
         x.insert("guid".into(), json!(guid));
     }
+}
+
+/// The references `list` given over family `old` by their names, which its dimensions say: each keeps its plane's id and GUID
+/// wherever it is listed, and a new one has a new GUID. `typed` as [`keep_places`] has it.
+fn keep_references(list: &mut Value, old: &crate::family::Family, typed: bool) {
+    for r in list.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+        if r.get("guid").is_some_and(|g| !g.is_null()) || (!typed && r.get("id").is_some_and(|id| !id.is_null())) {
+            continue;
+        }
+        let name = r.get("name").and_then(Value::as_str);
+        if let Some(q) = old.planes.iter().find(|q| !q.datum() && Some(q.name.as_str()) == name) {
+            r.insert("id".into(), json!(q.id));
+            r.insert("guid".into(), json!(q.guid));
+        } else {
+            r.insert("guid".into(), json!(Guid::new()));
+        }
+    }
+}
+
+/// The ids and GUIDs of the parts family `f` has under `key`, a list's name in our words.
+fn places(f: &crate::family::Family, key: &str) -> Vec<(Id, Guid)> {
+    match key {
+        "forms" => f.forms.iter().map(|x| (x.id, x.guid)).collect(),
+        "symbols" => f.symbols.iter().map(|x| (x.id, x.guid)).collect(),
+        "connectors" => f.connectors.iter().map(|x| (x.id, x.guid)).collect(),
+        "dimensions" => f.dimensions.iter().map(|x| (x.id, x.guid)).collect(),
+        _ => f.nested_instances.iter().map(|x| (x.id, x.guid)).collect(),
+    }
+}
+
+/// `fields`, family `name` as a file holds it, in a family's shape of today ([`todays_shape`]), and what reading it said. Loaded over
+/// `was`, the family of the name where it goes, each of its parts keeps the id and the GUID of the one at its place there.
+fn file_shape(
+    c: &str,
+    fields: &mut Map<String, Value>,
+    name: &str,
+    was: Option<&crate::family::Family>,
+) -> Result<Vec<String>, String> {
+    // Always there in a family of today, whose parts are kept as it is loaded.
+    if fields.contains_key("planes") {
+        return Ok(todays_shape(fields, name));
+    }
+    if let Some(was) = was {
+        for key in ["forms", "symbols", "connectors", "dimensions", "nested"] {
+            // A dimension that isn't between planes is left out, and a family held is no part placed.
+            let counts = |x: &Value| match key {
+                "dimensions" => x.get("kind").is_none_or(|k| k == "linear"),
+                "nested" => is_part(x),
+                _ => true,
+            };
+            let list = fields.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten();
+            keep_places(list.filter(|x| counts(x)), &places(was, key), false);
+        }
+        if let Some(list) = fields.get_mut("references") {
+            keep_references(list, was, false);
+        }
+    }
+    // What today's shape has no word for, and would be lost where the file can't be read as one of ours.
+    let ours = items(fields, "references").next().is_some()
+        || fields.get("embedded").and_then(Value::as_object).is_some_and(|held| !held.is_empty())
+        || items(fields, "nested").any(is_part);
+    let said = todays_shape(fields, name);
+    if !fields.contains_key("planes") {
+        return if ours && !said.is_empty() { Err(bad(c, said.join("; "))) } else { Ok(said) };
+    }
+    // One of ours says Enable Cutting in Views only where it is on, and never says that a family is shared, which the project does.
+    fields.entry("cut_in_views").or_insert(Value::Null);
+    if was.is_some_and(|w| w.shared) {
+        fields.entry("shared").or_insert(json!(true));
+    }
+    Ok(said)
 }
 
 /// The parameters `list` as formulas over sizes read them: their names, values and formulas, each of a kind our families had.
@@ -16278,18 +16351,8 @@ fn in_our_words(c: &str, name: &str, was: Option<&crate::family::Family>, p: &mu
     if let Some(list) = &references {
         known_keys(c, list, "reference", &["id", "guid", "name", "axis", "at", "is_reference", "origin"])?;
         let mut list = list.clone();
-        // A reference is known by its name, which the dimensions say: it keeps its plane's GUID wherever it is listed.
-        for r in list.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
-            if r.get("guid").is_some_and(|g| !g.is_null()) {
-                continue;
-            }
-            let was_it = own.iter().find(|q| r.get("name").and_then(Value::as_str) == Some(q.name.as_str()));
-            if let Some(q) = was_it {
-                r.insert("id".into(), json!(q.id));
-                r.insert("guid".into(), json!(q.guid));
-            } else if was.is_some() {
-                r.insert("guid".into(), json!(Guid::new()));
-            }
+        if let Some(f) = was {
+            keep_references(&mut list, f, true);
         }
         names = list.as_array().into_iter().flatten().filter_map(|r| r.get("name")?.as_str().map(str::to_string)).collect();
         old.insert("references".into(), list);
@@ -16322,19 +16385,11 @@ fn in_our_words(c: &str, name: &str, was: Option<&crate::family::Family>, p: &mu
         ];
         known_keys(c, list, "nested part", &keys)?;
     }
-    let guids = |f: &crate::family::Family, key: &str| -> Vec<(Id, Guid)> {
-        match key {
-            "forms" => f.forms.iter().map(|x| (x.id, x.guid)).collect(),
-            "symbols" => f.symbols.iter().map(|x| (x.id, x.guid)).collect(),
-            "dimensions" => f.dimensions.iter().map(|x| (x.id, x.guid)).collect(),
-            _ => f.nested_instances.iter().map(|x| (x.id, x.guid)).collect(),
-        }
-    };
     let mut taken = Vec::new();
     for (key, ours) in [("forms", true), ("symbols", true), ("dimensions", named), ("nested", parts)] {
         if ours && let Some(mut list) = p.remove(key).filter(|v| !v.is_null()) {
             if let Some(f) = was {
-                keep_places(&mut list, &guids(f, key));
+                keep_places(list.as_array_mut().into_iter().flatten(), &places(f, key), true);
             }
             old.insert(key.into(), list);
             taken.push(key);
@@ -16396,7 +16451,7 @@ fn shown_words(patch: &mut Map<String, Value>) {
 }
 
 /// `patch`, one form of family `was` drawn again by its corners, its holes or its path in space: its shape as a form holds it. What
-/// it says nothing of, its plane and where it starts and ends, is the form's.
+/// it says nothing of, its plane, where it starts and ends, a revolve's axis and a blend's top, is the form's.
 fn form_patch(
     c: &str,
     p: &Map<String, Value>,
@@ -16443,6 +16498,22 @@ fn form_patch(
                 x.insert(k.into(), json!(e));
             }
         }
+        // Said to be none, `null`, it is a revolve or a blend no longer.
+        if !x.contains_key("axis")
+            && let Some(axis) = form.axis()
+        {
+            x.insert("axis".into(), json!(axis));
+            if !x.contains_key("at")
+                && let Some(at) = &form.at
+            {
+                x.insert("at".into(), json!(if front { at.negated() } else { at.clone() }));
+            }
+        }
+        if !x.contains_key("top") && !form.top.is_empty() {
+            let top = crate::family::Form { sketch: form.top.clone(), ..Default::default() }.corners();
+            let top = top.ok_or_else(|| bad(c, "`form`: it is a blend whose top isn't straight lines alone: say its `top` too"))?;
+            x.insert("top".into(), json!(top));
+        }
     }
     x.insert("guid".into(), json!(form.guid));
     x.insert("void".into(), patch.get("void").cloned().unwrap_or_else(|| json!(form.void)));
@@ -16459,8 +16530,13 @@ fn form_patch(
 
 /// A family to load from `v`: `{path}` (a family file) or `{definition}` (a family as a file holds it), read strictly; the
 /// name it gives itself (`name`, else the file's, else the file's stem), and what reading it said. A file is brought to a family's
-/// shape of today first, a definition where it is typed in our words.
-fn family_source(c: &str, given: &crate::files::Given, v: &Value) -> Result<(crate::family::Family, Option<String>, Vec<String>), String> {
+/// shape of today first, a definition where it is typed in our words. `held`: the families it is loaded among.
+fn family_source(
+    c: &str,
+    given: &crate::files::Given,
+    v: &Value,
+    held: &[crate::family::NestedFamily],
+) -> Result<(crate::family::Family, Option<String>, Vec<String>), String> {
     let path = v.get("path").filter(|x| !x.is_null());
     let definition = v.get("definition").filter(|x| !x.is_null());
     let (mut fields, stem) = match (path, definition) {
@@ -16485,7 +16561,8 @@ fn family_source(c: &str, given: &crate::files::Given, v: &Value) -> Result<(cra
     let own = fields.remove("name").and_then(|n| n.as_str().map(str::to_string));
     let name = v.get("name").and_then(Value::as_str).map(str::to_string).or(own).or(stem);
     let said = if path.is_some() || (our_words(&fields) && !todays_words(&fields)) {
-        todays_shape(&mut fields, name.as_deref().unwrap_or_default().trim())
+        let name = name.as_deref().unwrap_or_default().trim();
+        file_shape(c, &mut fields, name, crate::family::nested::find(held, name).map(|n| &n.family))?
     } else {
         Vec::new()
     };
@@ -16523,7 +16600,7 @@ fn nested_edits(
         if !v.is_object() {
             return Err(bad(c, "`nest` is {path | definition, name?, overwrite?, shared_nested?}: a family loaded into this one"));
         }
-        let (incoming, named, said) = family_source(c, given, v)?;
+        let (incoming, named, said) = family_source(c, given, v, &f.nested)?;
         patches.said.extend(said);
         let nested_name = named.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
         let nested_name = nested_name.ok_or_else(|| bad(c, "`nest` needs the nested family's `name`"))?;
@@ -16729,7 +16806,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         return not_overwritten(c, s, &name, old, &p);
     }
     let mut load = Load { loading: true, keep, held: true, answers, choices, ..Load::default() };
-    let had_planes = fields.contains_key("planes");
+    let (had_planes, had_references) = (fields.contains_key("planes"), fields.contains_key("references"));
     if let Some(outer) = outer {
         let definition = outer.get("definition").cloned().filter(|d| !d.is_null());
         let nested = outer.get("nested_families").cloned();
@@ -16760,19 +16837,27 @@ fn family(s: &mut Session, p: &Value) -> R {
         if rpc {
             fields.insert("rpc".into(), Value::Bool(true));
         }
-        packaged(c, &name, &mut fields, definition.as_ref(), &held, &mut load)?;
+        packaged(c, &name, &mut fields, definition.as_ref(), &held, s.model.families.get(&name), &mut load)?;
     } else if from_file {
-        load.said = todays_shape(&mut fields, &name);
+        load.said = file_shape(c, &mut fields, &name, s.model.families.get(&name))?;
     } else {
         if our_words(&fields) && !todays_words(&fields) {
-            load.said = todays_shape(&mut fields, &name);
+            load.said = file_shape(c, &mut fields, &name, s.model.families.get(&name))?;
         }
         // A command's own definition is read strictly, as any command's params are: a misspelled field is an error.
         serde_json::from_value::<crate::family::Family>(Value::Object(fields.clone())).map_err(|e| bad(c, format!("`definition`: {e}")))?;
     }
-    // One of ours says no dimensions where it has none; those of before were between planes that are gone.
     if !had_planes && fields.contains_key("planes") {
-        fields.entry("dimensions").or_insert_with(|| json!([]));
+        let merged = keep.is_none() && !fields.contains_key("revit") && s.model.families.contains_key(&name);
+        if merged && !had_references {
+            // One of ours that says no references leaves those of the family it is merged over, and what is between them.
+            for key in ["planes", "planes_in_order", "dimensions"] {
+                fields.remove(key);
+            }
+        } else {
+            // It says no dimensions where it has none; those of before were between planes that are gone.
+            fields.entry("dimensions").or_insert_with(|| json!([]));
+        }
     }
     if let Some(place) = place {
         fields.insert("place".into(), place);
@@ -16891,15 +16976,32 @@ fn lacks_nested(f: &crate::family::Family) -> bool {
     f.nested_instances.iter().any(|n| f.nested_family(&n.family).is_none()) || f.nested.iter().any(|n| lacks_nested(&n.family))
 }
 
-/// Family `f`, `name` in project `m`, holding a copy of each of the project's families its nested parts are of.
-fn nested_in(m: &Model, name: &str, f: crate::family::Family) -> crate::family::Family {
+/// Family `f`, `name` in project `m`, holding a copy of each of the project's families its nested parts are of. Those it is the
+/// first to nest are shared by that, in the project too: their names go in `marked`, for [`share`].
+fn nested_in(m: &Model, name: &str, f: crate::family::Family, marked: &mut Vec<String>) -> crate::family::Family {
     if !lacks_nested(&f) {
         return f;
     }
-    let mut m = m.clone();
-    m.families.insert(name.to_string(), f);
-    m.nest_project_families();
-    m.families.remove(name).unwrap_or_default()
+    let mut with = m.clone();
+    with.families.insert(name.to_string(), f);
+    with.nest_project_families();
+    marked.extend(newly_shared(m, &with).into_iter().filter(|n| n != name));
+    with.families.remove(name).unwrap_or_default()
+}
+
+/// The families of `before` that aren't shared there and are in `now`.
+fn newly_shared(before: &Model, now: &Model) -> Vec<String> {
+    let unshared = before.families.iter().filter(|(_, f)| !f.shared).map(|(n, _)| n);
+    unshared.filter(|n| now.families.get(*n).is_some_and(|f| f.shared)).cloned().collect()
+}
+
+/// The families `names` of project `m` made shared: a copy another family holds follows its own.
+fn share(m: &mut Model, names: &[String]) {
+    for n in names {
+        if let Some(f) = m.families.get_mut(n) {
+            f.shared = true;
+        }
+    }
 }
 
 /// The shared family `from` called `to` in the families `f` nests, at every depth, and in the parts placed of it; in a family
@@ -17323,7 +17425,8 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
             f.replace_shared(n, now);
         }
     }
-    f = nested_in(&around, &name, f);
+    let mut marked: Vec<String> = Vec::new();
+    f = nested_in(&around, &name, f, &mut marked);
     // A dimension that measures to what the family hasn't: refused, unless the caller says to delete it (T14's Delete
     // Dimension(s)); a reload can't leave one behind unasked.
     let dangling = f.dangling_dimensions();
@@ -17572,7 +17675,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
                 f.nested.push(n);
             }
         }
-        f = nested_in(&around, &name, f);
+        f = nested_in(&around, &name, f, &mut marked);
         if !not_held.is_empty() {
             f.editable.get_or_insert_with(Default::default).untranslated.extend(not_held);
         }
@@ -17648,6 +17751,9 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
         };
         let mut now = crate::family::nested::family_reload(f.clone(), w, true);
         now.types.retain(|t, _| f.types.contains_key(t));
+        // An instance parameter's default the project keeps is every type's: none is as Revit made it.
+        let mut defaults = f.parameters.iter().zip(&now.parameters);
+        let every = loading && defaults.any(|(q, k)| q.instance && !same(&q.value, &k.value));
         for t in w.types.keys() {
             let (Some(old), Some(new)) = (f.types.get(t), now.types.get(t)) else { continue };
             for (q, k) in f.parameters.iter().zip(&now.parameters).filter(|(q, _)| set(q)) {
@@ -17656,11 +17762,13 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
                 }
             }
         }
+        // Typed, the parameters are as they were typed: only the types' values stay.
+        if !loading {
+            now.parameters.clone_from(&f.parameters);
+        }
         f = now;
-        for t in kept.keys() {
-            if let Some(c) = f.check.get_mut(t) {
-                c.edited = true;
-            }
+        for (t, c) in &mut f.check {
+            c.edited |= every || kept.contains_key(t);
         }
     }
     f.summarize();
@@ -17705,7 +17813,12 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     let bringing = ["nested", "nest"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null()));
     if loading || bringing {
         let project = &around.families;
-        let has = |n: &str| if n == to { None } else { project.get(n).cloned() };
+        // The project's as they will be: one this family is the first to nest is shared.
+        let has = |n: &str| {
+            let mut own = project.get(n).filter(|_| n != to).cloned()?;
+            own.shared |= marked.iter().any(|x| x == n);
+            Some(own)
+        };
         // The caller's `shared` answers for each family it doesn't name in `shared_nested`.
         let mut answers = answers;
         for (n, _) in f.shared_within() {
@@ -17736,6 +17849,10 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
         if loading && keep.is_some() {
             let mut preview = (*around).clone();
             preview.families.insert(to.clone(), f.clone());
+            share(&mut preview, &marked);
+            for (n, material) in &brought {
+                preview.materials.entry(n.clone()).or_insert_with(|| material.clone());
+            }
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
         }
@@ -17785,6 +17902,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
         }
     }
     m.families.insert(to.clone(), f.clone());
+    share(m, &marked);
     // Its subcategories become the project's Object Styles of `Category/Subcategory` (and its line patterns the project's), each
     // unless the project has one of the name: as in Revit, what the project has is kept when a family is loaded.
     m.take_subcategory_styles(&f);
@@ -17990,14 +18108,15 @@ fn pattern_not_held(name: &str) -> String {
 }
 
 /// Family `name` of an export package, `fields`, in a family's shape of today: with the materials and subcategories it names, the
-/// families of `held` its nested parts are of, and Revit's `definition` for the command to translate. What reading it said, and
-/// which of its line patterns can't be held, go in `load`.
+/// families of `held` its nested parts are of, and Revit's `definition` for the command to translate; `was`, the family of the name
+/// it is loaded over. What reading it said, and which of its line patterns can't be held, go in `load`.
 fn packaged(
     c: &str,
     name: &str,
     fields: &mut Map<String, Value>,
     definition: Option<&Value>,
     held: &BTreeMap<String, crate::family::Family>,
+    was: Option<&crate::family::Family>,
     load: &mut Load,
 ) -> Result<(), String> {
     loadable(fields);
@@ -18016,7 +18135,7 @@ fn packaged(
     // What isn't the family's own is no part of its shape.
     let beside: Vec<(String, Value)> =
         ["materials", "like"].into_iter().filter_map(|k| fields.remove(k).map(|v| (k.to_string(), v))).collect();
-    load.said.extend(todays_shape(fields, name));
+    load.said.extend(file_shape(c, fields, name, was)?);
     fields.extend(beside);
     let own = held_by(definition, held);
     if !own.is_empty()
@@ -18065,7 +18184,7 @@ fn load_one(
             fields.remove("cut");
         }
         let mut load = Load { loading: true, held: true, keep, ..Load::default() };
-        if packaged("family", name, &mut fields, definition, held, &mut load).is_err() {
+        if packaged("family", name, &mut fields, definition, held, s.model.families.get(name), &mut load).is_err() {
             continue;
         }
         if shared {
@@ -18165,6 +18284,11 @@ fn load_nested(
         load_one(&mut b, name, v, &held, false, None, &mut load.said);
         if let Some(f) = b.model.families.get(name.as_str()) {
             held.insert(name.clone(), f.clone());
+        }
+        // The project's families it was the first to nest are shared from now.
+        let marked: Vec<String> = newly_shared(&s.model, &b.model).into_iter().filter(|n| n != name).collect();
+        if !marked.is_empty() {
+            share(s.model_mut(), &marked);
         }
         // The materials it brought, which the family holding it names.
         let brought: Vec<(String, crate::model::Material)> =

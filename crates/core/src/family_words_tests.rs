@@ -225,3 +225,129 @@ fn a_form_drawn_again_in_our_words_keeps_its_plane_and_its_ends() {
     assert!(!f.forms[0].visibility.unwrap().front_back && f.forms[0].id == id);
     assert_eq!(f.forms[0].to, Expr::Number(-20.0), "across the front its normal runs against y");
 }
+
+#[test]
+fn a_blend_or_a_revolve_drawn_again_in_our_words_is_one_still() {
+    let mut s = Session::new();
+    let square = || ring(0.0, 0.0, 100.0, 100.0);
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Turned", "category": "generic", "types": {"A": {}},
+               "forms": [{"plane": "xy", "profile": ring(100.0, 0.0, 200.0, 100.0), "axis": [[0, 0], [0, 100]], "from": 0, "to": 360},
+                         {"plane": "xy", "profile": square(), "top": ring(25.0, 25.0, 75.0, 75.0), "from": 0, "to": 80},
+                         {"plane": "xz", "profile": square(), "top": ring(25.0, 25.0, 75.0, 75.0), "from": 10, "to": 80}]}),
+    );
+    let ids: Vec<Id> = s.model.families["Turned"].forms.iter().map(|x| x.id).collect();
+    // The outer edge bulges: half a circle about its middle.
+    let arcs = json!([{"edge": 1, "centre": [200, 50]}]);
+    let form = json!({"id": ids[0], "profile": ring(100.0, 0.0, 200.0, 100.0), "arcs": arcs});
+    run(&mut s, "family", json!({"name": "Turned", "form": form}));
+    let f = &s.model.families["Turned"];
+    assert_eq!(f.forms[0].axis().unwrap()[1], [Expr::Number(0.0), Expr::Number(100.0)]);
+    assert_eq!((f.forms[0].sketch.len(), &f.forms[0].to), (5, &Expr::Number(360.0)));
+    let arcs = json!([{"edge": 1, "centre": [100, 50]}]);
+    for id in &ids[1..] {
+        run(&mut s, "family", json!({"name": "Turned", "form": {"id": id, "profile": square(), "arcs": arcs}}));
+    }
+    let f = &s.model.families["Turned"];
+    let ends = |i: usize| (f.forms[i].top.len(), f.forms[i].from.clone(), f.forms[i].to.clone());
+    assert_eq!(ends(1), (4, Expr::Number(0.0), Expr::Number(80.0)));
+    assert_eq!(ends(2), (4, Expr::Number(-10.0), Expr::Number(-80.0)), "its base is its base still");
+    // A `null` is said: it is a blend no longer.
+    run(&mut s, "family", json!({"name": "Turned", "form": {"id": ids[1], "profile": square(), "arcs": arcs, "top": null}}));
+    assert!(s.model.families["Turned"].forms[1].top.is_empty());
+}
+
+#[test]
+fn a_file_of_ours_loaded_again_keeps_its_parts_and_brings_none_twice() {
+    let form = |x: f64| json!({"plane": "xy", "profile": ring(x, 0.0, x + 10.0, 10.0), "from": 0, "to": 10});
+    let file = json!({"category": "generic", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 600}],
+        "references": [{"name": "Left", "axis": "x", "at": 0, "origin": true}, {"name": "Right", "axis": "x", "at": 600}],
+        "dimensions": [{"refs": ["Left", "Right"], "label": "Width"}],
+        "forms": [form(0.0), form(20.0), form(40.0)], "symbols": [{"line": [[0, 0], [10, 0]]}]});
+    for policy in [json!({}), json!({"keep_values": true}), json!({"keep_values": false})] {
+        let mut s = Session::new();
+        give(&mut s, "Bars.json", &file);
+        run(&mut s, "family", json!({"path": "Bars.json"}));
+        let first = s.model.families["Bars"].forms[0].id;
+        run(&mut s, "family", json!({"name": "Bars", "delete_form": [first]}));
+        let was = s.model.families["Bars"].clone();
+        let mut p = json!({"path": "Bars.json"});
+        for (k, v) in policy.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        run(&mut s, "family", p);
+        let now = &s.model.families["Bars"];
+        let forms = |f: &Family| f.forms.iter().map(|x| (x.id, x.guid)).collect::<Vec<_>>();
+        assert_eq!(forms(now)[..2], forms(&was)[..], "{policy}");
+        // The one more is no other's, though the file's third was worked out the same before.
+        assert!(now.forms.len() == 3 && forms(&was).iter().all(|(_, g)| *g != now.forms[2].guid), "{policy}");
+        let planes = |f: &Family| f.planes.iter().filter(|q| !q.datum()).map(|q| (q.id, q.guid)).collect::<Vec<_>>();
+        assert_eq!(planes(now), planes(&was), "{policy}");
+        assert_eq!((now.symbols[0].guid, now.dimensions[0].guid), (was.symbols[0].guid, was.dimensions[0].guid), "{policy}");
+    }
+}
+
+#[test]
+fn a_dry_run_of_a_reload_takes_the_materials_it_brings() {
+    let mut s = Session::new();
+    give(&mut s, "Cabinet.arqiflow-family.json", &cabinet(600.0, 60.0));
+    run(&mut s, "family", json!({"path": "Cabinet.arqiflow-family.json"}));
+    let mut new = cabinet(700.0, 60.0);
+    new["family"]["parameters"].as_array_mut().unwrap().push(json!({"name": "Finish", "kind": "material", "value": "Smoked oak"}));
+    give(&mut s, "New.arqiflow-family.json", &new);
+    for how in [json!({"keep_values": true}), json!({"overwrite": "version"}), json!({"overwrite": "version_and_values"})] {
+        let mut p = json!({"path": "New.arqiflow-family.json", "name": "Cabinet", "dry_run": true});
+        for (k, v) in how.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        assert_eq!(run(&mut s, "family", p)["materials"], json!(["Smoked oak"]), "{how}");
+        assert!(!s.model.materials.contains_key("Smoked oak"));
+    }
+}
+
+#[test]
+fn a_projects_family_first_nested_by_a_file_is_shared_and_followed() {
+    let mut s = Session::new();
+    let knob = |to: f64| json!([{"plane": "xy", "profile": ring(0.0, 0.0, 50.0, 50.0), "from": 0, "to": to}]);
+    run(&mut s, "family", json!({"name": "Knob", "category": "generic", "types": {"K": {}}, "forms": knob(50.0)}));
+    let shelf = json!({"category": "generic", "types": {"A": {}}, "nested": [{"family": "Knob", "type": "K", "at": [0, 0, 0]}],
+        "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": 10}]});
+    give(&mut s, "Shelf.json", &shelf);
+    let r = run(&mut s, "family", json!({"path": "Shelf.json"}));
+    assert_eq!(r["shared_conflicts"], json!([]));
+    assert!(s.model.families["Knob"].shared);
+    let height = |s: &Session| built(&s.model.families["Shelf"], "A").2[2];
+    for to in [70.0, 90.0] {
+        run(&mut s, "family", json!({"name": "Knob", "forms": knob(to)}));
+        assert!((height(&s) - to).abs() < 0.01, "{} against {to}", height(&s));
+    }
+    // Loaded again from a file of ours, which says nothing of being shared, it is followed still.
+    for to in [30.0, 40.0] {
+        give(&mut s, "Knob.json", &json!({"category": "generic", "types": {"K": {}}, "forms": knob(to)}));
+        run(&mut s, "family", json!({"path": "Knob.json", "keep_values": true}));
+        assert!(s.model.families["Knob"].shared && (height(&s) - to).abs() < 0.01, "{} against {to}", height(&s));
+    }
+}
+
+#[test]
+fn a_file_of_ours_merged_over_a_family_turns_cutting_off_and_leaves_its_references() {
+    let mut s = Session::new();
+    let mut file = json!({"category": "furniture", "types": {"A": {}}, "cut_in_views": true,
+        "references": [{"name": "Left", "axis": "x", "at": 0, "origin": true}, {"name": "Right", "axis": "x", "at": 600}],
+        "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 100.0, 100.0), "from": 0, "to": 50}]});
+    give(&mut s, "Table.json", &file);
+    run(&mut s, "family", json!({"path": "Table.json"}));
+    assert_eq!(s.model.families["Table"].cut_in_views, Some(true));
+    let planes = s.model.families["Table"].planes.clone();
+    file.as_object_mut().unwrap().retain(|k, _| k != "cut_in_views" && k != "references");
+    give(&mut s, "Table.json", &file);
+    run(&mut s, "family", json!({"path": "Table.json"}));
+    let f = &s.model.families["Table"];
+    assert_eq!(f.cut_in_views, None);
+    assert_eq!((&f.planes, f.planes_in_order), (&planes, true));
+    // Said to be none, they go.
+    run(&mut s, "family", json!({"name": "Table", "references": null}));
+    assert!(s.model.families["Table"].planes.iter().all(|q| q.datum()));
+}
