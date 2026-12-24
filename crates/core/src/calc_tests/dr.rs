@@ -28,6 +28,9 @@ mod command {
         assert_eq!(r["missing"], json!(["C3 kitchen"]));
         assert_eq!(r["max_residual_ma"], 30.0);
         assert!(r["not_covered"].as_str().is_some_and(|n| n.contains("volume")), "{r}");
+        assert_eq!(r["standard"], "NBR 5410:2004");
+        assert!(r["standard_source"].as_str().is_some_and(|t| t.contains("5.1.3.2.2") && t.contains("IEC 60364")), "{r}");
+        assert!(c[2]["sources"][0].as_str().is_some_and(|t| t.contains("5.1.3.2.2 d)")), "{r}");
         assert_eq!(crate::engine::find("dr_check").map(|c| c.undoable), Some(false));
     }
 
@@ -64,6 +67,8 @@ mod command {
             json!({"circuits": [{"name": "A", "points": [ok.clone()], "units": 1}]}),
             json!({"building": "castle", "circuits": [{"name": "A", "points": [ok.clone()]}]}),
             json!({"circuits": [{"name": "A", "points": [ok.clone()]}], "units": 1}),
+            json!({"standard": "NEC 2023", "circuits": [{"name": "A", "points": [ok.clone()]}]}),
+            json!({"standard": 5410, "circuits": [{"name": "A", "points": [ok.clone()]}]}),
         ] {
             assert!(s.execute("dr_check", &p).is_err(), "{p}");
         }

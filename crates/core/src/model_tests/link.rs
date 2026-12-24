@@ -102,7 +102,7 @@ fn plans_draw_a_link_in_halftone_and_never_pick_it() {
     let mut s = Session::new();
     run(&mut s, "link", json!({"path": path}));
     let _ = std::fs::remove_file(&path);
-    let view = View { scale: 0.08, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
+    let view = View { angle: 0.0, scale: 0.08, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
     let level = s.model.levels()[0].0;
     let own = render::draw(&direct.model, level, view);
     let linked = render::draw(&seen(&s.model), level, view);
@@ -174,7 +174,7 @@ fn a_link_is_kept_by_its_path_and_read_again_when_the_project_opens() {
     // A relative path is read from the project's folder, and kept as it was given.
     run(&mut s, "link", json!({"path": "arch.bimcraft", "name": "Arch"}));
     run(&mut s, "save", json!({"path": project}));
-    let text = std::fs::read_to_string(&project).unwrap();
+    let text = crate::bimc::read_to_string(&project).unwrap();
     assert!(text.contains("arch.bimcraft") && !text.contains("\"loaded\"") && !text.contains("\"Wall\""), "the file holds the path alone");
     let mut again = Session::new();
     let reply = run(&mut again, "open", json!({"path": project}));
@@ -323,7 +323,7 @@ fn what_a_link_builds_lies_under_what_the_project_draws() {
     run(&mut s, "wall", json!({"points": [[1000, 1000], [7000, 1000]]}));
     run(&mut s, "link", json!({"path": path}));
     let _ = std::fs::remove_file(&path);
-    let view = View { scale: 0.08, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
+    let view = View { angle: 0.0, scale: 0.08, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
     let level = s.model.levels()[0].0;
     let d = render::draw(&seen(&s.model), level, view);
     let first_own = d.owners.iter().position(|o| o.is_some_and(|id| !is_linked(id)));
@@ -356,7 +356,7 @@ fn a_link_brings_no_detail_lines_or_regions_into_the_projects_views() {
     assert!(!kinds.contains(&"line") && !kinds.contains(&"region"), "its annotation stays in it: {kinds:?}");
     // A masking region of the link's would hide this project's wall.
     run(&mut s, "wall", json!({"points": [[500, 1500], [2500, 1500]]}));
-    let view = View { scale: 0.08, cx: 3000.0, cy: 1500.0, width: 600, height: 400 };
+    let view = View { angle: 0.0, scale: 0.08, cx: 3000.0, cy: 1500.0, width: 600, height: 400 };
     let level = s.model.levels()[0].0;
     let d = render::draw(&seen, level, view);
     let linked_fills = d
@@ -408,4 +408,19 @@ fn what_cant_be_a_link_from_text_is_refused() {
     assert!(s.execute("link", &json!({"path": "text:Site"})).unwrap_err().contains("text:"));
     assert!(s.execute("link", &json!({"text": box_text(8000.0), "angle": f64::MAX})).is_err());
     assert!(s.model.elements.iter().all(|(_, e)| !matches!(e, Element::Link(_))), "the model is as it was");
+}
+
+#[test]
+fn a_linked_element_names_its_link() {
+    let path = architect("owner");
+    let mut s = Session::new();
+    let a = run(&mut s, "link", json!({"path": path, "name": "A"}))["id"].as_u64().unwrap();
+    let b = run(&mut s, "link", json!({"path": path, "name": "B", "at": [20_000, 0]}))["id"].as_u64().unwrap();
+    let _ = std::fs::remove_file(&path);
+    let seen = seen(&s.model);
+    for (id, w) in walls(&seen) {
+        let want = if w.start.0 >= 19_000.0 { b } else { a };
+        assert_eq!(link_of(&s.model, id), Some(want));
+    }
+    assert_eq!(link_of(&s.model, a), None, "the link itself is the project's own");
 }

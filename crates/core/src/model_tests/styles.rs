@@ -25,7 +25,7 @@ fn object_styles_are_the_projects_pens_by_category_saved_and_undone() {
     let mut s = Session::new();
     // Asking says each model category's, and changes nothing.
     let r = s.execute("object_styles", &json!({})).unwrap();
-    assert_eq!(r["categories"].as_array().map(Vec::len), Some(MODEL.len()));
+    assert_eq!(r["categories"].as_array().map(Vec::len), Some(MODEL.len() + model_subs().count()));
     assert_eq!(r["categories"][0], json!({"category": "wall", "projection": 4, "cut": 10, "own": false}));
     assert!(s.history().is_empty());
     // Given, by category, a pen or both, in one undo step.
@@ -72,7 +72,9 @@ fn a_category_draws_its_object_styles_pens_cut_and_seen_in_plan_and_section_unde
     .unwrap();
     let (west, floor, section) = (100005, 100006, 100007);
     assert!(matches!(s.model.elements.get(floor), Some(crate::model::Element::Floor(_))));
-    let plan = |s: &Session| crate::render::draw(&s.model, 100000, View { scale: 0.1, cx: 4000.0, cy: 2500.0, width: 1000, height: 800 });
+    let plan = |s: &Session| {
+        crate::render::draw(&s.model, 100000, View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 2500.0, width: 1000, height: 800 })
+    };
     let cut = |s: &Session| {
         let view = crate::render::section_fit(&s.model, section, 800, 600);
         crate::render::section(&s.model, section, view)

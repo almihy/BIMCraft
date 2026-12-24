@@ -943,7 +943,7 @@ fn a_template_controls_the_scale_detail_level_and_visual_style_of_the_views_that
     }
     // Level 1 follows it: its annotation and its detail are the template's, its own settings stay as they were.
     run(&mut s, "scale", json!({"view": 100000, "scale": 50}));
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     let k = |s: &Session| render::annotation(&s.model, 100000, view);
     let layered = |s: &Session| render::draw(&s.model, 100000, view).prims.len();
     let (alone, fine) = (k(&s), layered(&s));

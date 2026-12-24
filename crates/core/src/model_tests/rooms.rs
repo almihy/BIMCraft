@@ -20,7 +20,7 @@ fn brute(m: &Model, r: &Room, at: RoomArea) -> Result<Region, Unbound> {
             .elements
             .iter()
             .filter(|(_, e)| matches!(e, Element::Wall(w) if m.room_bounding(w, r.level)))
-            .any(|(id, _)| geom::contains(&walls::outline_in(m, *id, None), r.point));
+            .any(|(id, _)| geom::contains(&walls::outline_filtered(m, *id, None, &|w| m.room_bounding(w, r.level)), r.point));
         if inside {
             return Err(Unbound::NotEnclosed);
         }

@@ -137,10 +137,10 @@ fn project_parameters_go_out_in_a_property_set_and_come_back_with_their_kinds() 
         s.execute("modify", &json!({"id": id, "params": values})).unwrap();
     }
     let file = crate::ifc::export(&s.model);
-    // One property set for each element with values, and each of the four walls' common set, which says whether it is
-    // external; the elements' quantities are defined by properties too.
+    // One parameter set for each element with values, plus each wall's authored intent; quantities also use relations.
     let (sets, quantities) = (file.matches("IFCPROPERTYSET(").count(), file.matches("IFCELEMENTQUANTITY(").count());
-    assert_eq!((sets, file.matches("IFCRELDEFINESBYPROPERTIES(").count()), (8, sets + quantities));
+    assert_eq!((sets, file.matches("IFCRELDEFINESBYPROPERTIES(").count()), (4 + 4, sets + quantities));
+    assert_eq!(file.matches("'Project Parameters'").count(), 4);
     assert!(file.contains("IFCPROPERTYSINGLEVALUE('Finish Height',$,IFCLENGTHMEASURE(2400.),$)"), "{file}");
     assert!(file.contains("IFCPROPERTYSINGLEVALUE('Accessible',$,IFCBOOLEAN(.T.),$)"));
     let i = ifc(file.as_bytes(), "x").unwrap();
@@ -246,10 +246,15 @@ fn a_rooms_colour_comes_back_from_ifc_and_one_without_stays_without() {
     )
     .unwrap();
     let kitchen = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Room(r) if r.name == "Kitchen")).map(|(id, _)| *id);
-    s.execute("modify", &json!({"id": kitchen, "colour": [214, 229, 210]})).unwrap();
+    s.execute("type", &json!({"category": "room", "name": "Sage", "colour": [214, 229, 210]})).unwrap();
+    s.execute("modify", &json!({"id": kitchen, "type": "Sage"})).unwrap();
     let i = ifc(crate::ifc::export(&s.model).as_bytes(), "x").unwrap();
-    let colours: BTreeMap<String, Option<[u8; 3]>> =
-        i.model.elements.values().filter_map(|e| if let Element::Room(r) = e { Some((r.name.clone(), r.colour)) } else { None }).collect();
+    let colours: BTreeMap<String, Option<[u8; 3]>> = i
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::Room(r) = e { Some((r.name.clone(), i.model.room_colour(r))) } else { None })
+        .collect();
     assert_eq!(colours, BTreeMap::from([("Kitchen".to_string(), Some([214, 229, 210])), ("Hall".to_string(), None)]));
 }
 
@@ -678,4 +683,49 @@ fn nothing_a_phasing_set_holds_stops_a_file_from_opening_or_takes_an_element_wit
             assert!(i.model.check().is_ok(), "{name} = {value:.60}");
         }
     }
+}
+
+/// `file` with 150 mm of brick then 50 of plaster on element `#id`, its usage stacking them
+/// along its own `axis` from where its offset starts them.
+fn layered(file: &str, id: u32, axis: &str, offset: f64) -> String {
+    let set = "#80=IFCMATERIAL('Brick',$,$);
+#81=IFCMATERIAL('Plaster',$,$);
+#82=IFCMATERIALLAYER(#80,150.,$,$,$,'Finish',$);
+#83=IFCMATERIALLAYER(#81,50.,$,$,$,'LoadBearing',$);
+#84=IFCMATERIALLAYERSET((#82,#83),'Brick and plaster',$);";
+    let usage = format!(
+        "#85=IFCMATERIALLAYERSETUSAGE(#84,.{axis}.,.POSITIVE.,{offset:.1},$);\n#86=IFCRELASSOCIATESMATERIAL('m',$,$,$,(#{id}),#85);"
+    );
+    file.replace("ENDSEC;END", &format!("{set}\n{usage}\nENDSEC;END"))
+}
+
+#[test]
+fn a_slab_that_measures_no_thickness_comes_in_as_a_generic_slab_and_the_file_opens() {
+    // Half a millimetre thick, of layers that add up to nothing: no floor type can be made of it, so it comes in as a
+    // component that remembers it's a slab, with its body.
+    let file = layered(&holed("#35=IFCSLAB('f',$,'Slab',$,$,#6,#34,$,.FLOOR.);", 35), 35, "AXIS3", 0.0)
+        .replace("#32=IFCEXTRUDEDAREASOLID(#30,$,#31,200.)", "#32=IFCEXTRUDEDAREASOLID(#30,$,#31,0.5)")
+        .replace("IFCMATERIALLAYER(#80,150.", "IFCMATERIALLAYER(#80,0.")
+        .replace("IFCMATERIALLAYER(#81,50.", "IFCMATERIALLAYER(#81,0.");
+    let i = ifc(file.as_bytes(), "x").unwrap();
+    i.model.check().unwrap();
+    assert!(only(&i.model, "floor").is_empty());
+    assert_eq!(only(&i.model, "component").len(), 1);
+    assert!(i.model.families.values().any(|f| f.ifc.as_ref().is_some_and(|c| c.class == "IFCSLAB")));
+}
+
+#[test]
+fn a_slab_stepped_under_is_as_thick_as_it_holds_over_its_outline() {
+    let rect = |x0: f64, x1: f64, z: f64| vec![[x0, 0.0, z], [x1, 0.0, z], [x1, 4000.0, z], [x0, 4000.0, z]];
+    let outline = |x1: f64| vec![P2(0.0, 0.0), P2(x1, 0.0), P2(x1, 4000.0), P2(0.0, 4000.0)];
+    let mut faces = Vec::new();
+    prism(&mut faces, rect(0.0, 6000.0, 0.0), [0.0, 0.0, 200.0]);
+    assert!((mean_depth(&faces, &outline(6000.0), &[]) - 200.0).abs() < 1e-6);
+    // 60 thick over two thirds of it, 300 over the rest: 140 on average.
+    let mut faces = Vec::new();
+    prism(&mut faces, rect(0.0, 4000.0, 0.0), [0.0, 0.0, 60.0]);
+    prism(&mut faces, rect(4000.0, 6000.0, -240.0), [0.0, 0.0, 300.0]);
+    assert!((mean_depth(&faces, &outline(6000.0), &[]) - 140.0).abs() < 1e-6);
+    // Nothing to hold it over: no depth.
+    assert_eq!(mean_depth(&faces, &[], &[]), 0.0);
 }

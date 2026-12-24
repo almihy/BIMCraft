@@ -3,7 +3,7 @@
 use crate::geom::{self, P2};
 use crate::model::{Element, Id, Model};
 use crate::pen::Pen;
-use crate::prim::{LIGHT_POCHE, PAPER, POCHE, Part, Prim, Rgb, View};
+use crate::prim::{INK, LIGHT_POCHE, PAPER, POCHE, Part, Prim, Rgb, View};
 use crate::view3d::SectionCache;
 use crate::view3d::{self};
 
@@ -16,12 +16,14 @@ fn a_rooms_colour_fills_its_region_on_the_plan_and_the_file_keeps_it() {
     let mut s = house();
     let room = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Room(_))).map(|(id, _)| *id).unwrap();
     let level = s.model.levels()[0].0;
-    let view = View { scale: 0.05, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
+    let view = View { angle: 0.0, scale: 0.05, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
     let fills = |m: &Model| {
         draw(m, level, view).prims.iter().filter(|p| matches!(p, Prim::Fill { color, .. } if *color == Rgb(200, 120, 40))).count()
     };
     assert_eq!(fills(&s.model), 0);
-    s.execute("modify", &serde_json::json!({"ids": [room], "colour": [200, 120, 40]})).unwrap();
+    // The colour is its type's; a room has none of its own.
+    assert!(s.execute("modify", &serde_json::json!({"ids": [room], "colour": [200, 120, 40]})).unwrap_err().contains("its type's"));
+    s.execute("type", &serde_json::json!({"category": "room", "name": "Standard", "colour": [200, 120, 40]})).unwrap();
     assert_eq!(fills(&s.model), 1, "its region, in its colour");
     let (back, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty() && fills(&back) == 1, "{left_out:?}");
@@ -772,7 +774,7 @@ fn a_views_scale_sizes_its_annotation_as_paper_at_that_scale_holds_it() {
     s.execute("scale", &serde_json::json!({"view": 100000, "scale": 50})).unwrap();
     // A tenth of a pixel to the mm: at 1 : 50, annotation is the size it has been all along (10 px lettering is
     // 2 mm of paper, DENSITY px to the mm).
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     let grid = |s: &Session, view: View| {
         let d = draw(&s.model, 100000, view);
         (lettering(&d, 100009), bubble(&d, 100009))
@@ -800,7 +802,7 @@ fn a_sections_scale_sizes_its_annotation_and_a_sheet_keeps_paper_size() {
     let mut s = house();
     s.script("section {\"start\": [-1000, 3000], \"end\": [9000, 3000]}").unwrap();
     // The section's own line, from its start, and up.
-    let view = View { scale: 0.1, cx: 5000.0, cy: 1500.0, width: 1200, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 5000.0, cy: 1500.0, width: 1200, height: 800 };
     s.execute("scale", &serde_json::json!({"view": 100010, "scale": 50})).unwrap();
     let none = lettering(&section(&s.model, 100010, view), 100009);
     assert!((none - 10.0).abs() < 1.0, "{none}");
@@ -843,7 +845,7 @@ fn a_plans_detail_level_takes_patterns_then_layers_then_symbols_away() {
     )
     .unwrap();
     // Walls 3 to 6, the door 7, the window 8, the floor 9; layers 100 mm wide are 20 px, wide enough for their patterns.
-    let view = View { scale: 0.2, cx: 4000.0, cy: 3000.0, width: 2000, height: 1400 };
+    let view = View { angle: 0.0, scale: 0.2, cx: 4000.0, cy: 3000.0, width: 2000, height: 1400 };
     let all = |s: &Session| {
         let d = draw(&s.model, 100000, view);
         (layer_detail(&d, 100002), drawn_by(&d, 100006), drawn_by(&d, 100007), layer_detail(&d, 100008).0)
@@ -909,8 +911,8 @@ fn a_big_scale_leaves_room_round_a_view_for_the_annotation_it_makes_big() {
 #[test]
 fn a_tools_sketch_of_annotation_is_the_size_its_view_would_draw_it() {
     let mut s = house();
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
-    let spot = Element::Spot(crate::model::Spot { view: s.model.guid(100000), at: P2(4000.0, 3000.0), host: None, slope: false });
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let spot = Element::Spot(crate::model::Spot::new(s.model.guid(100000), P2(4000.0, 3000.0)));
     let text = |s: &Session| lettering(&sketch(&s.model, view, 99, &spot), 99);
     s.execute("scale", &serde_json::json!({"view": 100000, "scale": 50})).unwrap();
     let none = text(&s);
@@ -955,7 +957,7 @@ fn a_line_is_its_pens_width_on_the_paper_its_view_stands_for() {
     let wall = first_wall(&s);
     // A tenth of a pixel to the mm at 1 : 50 is 5 px to a mm of paper: a cut wall's outline, pen 10, is as wide as the
     // project's line weights say at 1 : 50.
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     s.execute("scale", &serde_json::json!({"view": 100000, "scale": 50})).unwrap();
     let at_50 = widest(&s, view, wall);
     let mm = s.model.line_weights().at(50.0).mm(Pen::CUT, false) as f32;
@@ -979,12 +981,12 @@ fn pen_0_is_a_hairline_at_any_scale_and_zoom_and_still_prints() {
     s.execute("graphics", &serde_json::json!({"view": 100000, "categories": {"walls": {"cut": {"weight": 0}}}})).unwrap();
     for (n, zoom) in [(50, 0.1), (200, 0.1), (100, 0.5)] {
         s.execute("scale", &serde_json::json!({"view": 100000, "scale": n})).unwrap();
-        let view = View { scale: zoom, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+        let view = View { angle: 0.0, scale: zoom, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
         assert_eq!(widest(&s, view, wall), 0.0, "1 : {n} at {zoom}");
     }
     // Width 0 is the thinnest line the device draws: the PNG draws it, the SVG a pixel that zooming doesn't widen, the
     // PDF its own hairline (`0 w`).
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     let d = draw(&s.model, 100000, view);
     let img = tiny_skia::Pixmap::decode_png(&png(&d).unwrap()).unwrap();
     // The north wall, 200 mm thick on its axis: its outside face.
@@ -998,7 +1000,7 @@ fn pen_0_is_a_hairline_at_any_scale_and_zoom_and_still_prints() {
 #[test]
 fn a_view_always_has_a_scale_and_one_without_its_own_is_at_1_100() {
     let mut s = house();
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     let none = png(&draw(&s.model, 100000, view)).unwrap();
     assert_eq!(s.execute("scale", &serde_json::json!({"view": 100000})).unwrap()["scale"], 100.0);
     s.execute("scale", &serde_json::json!({"view": 100000, "scale": 100})).unwrap();
@@ -1011,7 +1013,7 @@ fn a_view_always_has_a_scale_and_one_without_its_own_is_at_1_100() {
 fn a_cut_walls_outline_is_inked_over_its_poche_and_not_across_its_joins() {
     let s = house();
     // At 1 : 100 a cut outline (pen 10, 0.35 mm on paper) is 35 mm of the model wide; at a fifth of a pixel to the mm, 7 px.
-    let view = View { scale: 0.2, cx: 6000.0, cy: 1000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.2, cx: 6000.0, cy: 1000.0, width: 1000, height: 800 };
     let d = draw(&s.model, 100000, view);
     let png = png(&d).unwrap();
     // Two pixels inside the south wall's outer face (its axis on y = 0, 200 mm thick): the outline, whole.
@@ -1028,7 +1030,7 @@ fn a_wall_on_its_own_is_inked_all_round_as_one_closed_line_square_at_every_corne
     s.script(r#"wall {"points": [[0, 0], [4000, 0]]}"#).unwrap();
     // Half a pixel to the mm: the outline, 35 mm of the model wide at 1 : 100, reaches 17.5 mm past each corner, so 15 mm
     // out each way is ink at a square corner and paper at a round one (21 mm from it).
-    let view = View { scale: 0.5, cx: 2000.0, cy: 0.0, width: 2400, height: 400 };
+    let view = View { angle: 0.0, scale: 0.5, cx: 2000.0, cy: 0.0, width: 2400, height: 400 };
     let d = draw(&s.model, 100000, view);
     let cut: Vec<bool> = d
         .prims
@@ -1053,7 +1055,7 @@ fn where_two_walls_cut_outlines_meet_at_a_corner_they_join_square_with_no_notch(
     // outer corner is at (8100, -100). The outline, 35 mm of the model wide at 1 : 100, reaches 17.5 mm past it each way,
     // a square corner: 15 mm out each way is inside that square, outside a rounded one (21 mm from the corner, past its
     // 17.5 mm radius). Half a pixel to the mm, to see it.
-    let view = View { scale: 0.5, cx: 8000.0, cy: 0.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.5, cx: 8000.0, cy: 0.0, width: 1000, height: 800 };
     let d = draw(&s.model, 100000, view);
     let png = png(&d).unwrap();
     assert_eq!(pixel(&png, view.px(P2(8115.0, -115.0))), (INK.0, INK.1, INK.2), "the outer corner, square");
@@ -1089,4 +1091,328 @@ fn a_plan_views_viewport_is_its_crop_and_says_its_view() {
     let titled = plan(&s.model, level, 800, 600);
     assert_eq!(at, titled.view);
     assert!(bare.prims.len() < titled.prims.len(), "no name lettered under it");
+}
+
+/// The text a drawing letters for element `id`: how many strokes of lettering it owns.
+fn lettered_by(d: &Drawing, id: Id) -> usize {
+    d.owners.iter().zip(&d.parts).filter(|(o, p)| **o == Some(id) && **p == Part::Text).count()
+}
+
+/// The box the lettering element `id` owns in `d` covers, in pixels: `[left, top, right, bottom]`.
+fn lettering_box(d: &Drawing, id: Id) -> [f32; 4] {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for (prim, _) in d.prims.iter().zip(d.owners.iter().zip(&d.parts)).filter(|(_, (o, p))| **o == Some(id) && **p == Part::Text) {
+        if let Prim::Line { pts, .. } = prim {
+            for &(x, y) in pts {
+                b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+            }
+        }
+    }
+    assert!(b[0] <= b[2], "{id} letters something");
+    b
+}
+
+fn apart(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1]
+}
+
+/// Whether the name element `id` letters in `d` touches its own trace: its box within the gap a name keeps from its
+/// trace's end (6 px of annotation) of the dashed line it draws.
+fn named_by_its_own_trace(d: &Drawing, id: Id) -> bool {
+    let r = lettering_box(d, id);
+    let tol = 6.0 * d.k + 1.5;
+    let traces: Vec<&Vec<(f32, f32)>> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter_map(|(p, o)| match p {
+            Prim::Line { pts, dash: Some(_), .. } if *o == Some(id) => Some(pts),
+            _ => None,
+        })
+        .collect();
+    traces.iter().flat_map(|pts| pts.windows(2)).any(|w| {
+        (0..=400).any(|i| {
+            let t = i as f32 / 400.0;
+            let (x, y) = (w[0].0 + (w[1].0 - w[0].0) * t, w[0].1 + (w[1].1 - w[0].1) * t);
+            let dx = (r[0] - x).max(x - r[2]).max(0.0);
+            let dy = (r[1] - y).max(y - r[3]).max(0.0);
+            dx.hypot(dy) <= tol
+        })
+    })
+}
+
+#[test]
+fn a_plan_is_fitted_where_its_drawing_stands_without_being_drawn() {
+    let s = house();
+    for (id, _) in s.model.levels() {
+        for (w, h) in [(800, 600), (1600, 1000), (240, 160)] {
+            assert_eq!(plan_fit(&s.model, id, w, h, false), plan(&s.model, id, w, h).view, "{id} {w} x {h}");
+            assert_eq!(plan_fit(&s.model, id, w, h, true), ceiling_plan(&s.model, id, w, h).view, "{id} {w} x {h} up");
+        }
+    }
+}
+
+/// F10: a family window whose void runs straight through the wall (its slice a rectangle from face to face, no corner
+/// between) draws both jambs across the wall, heavy, as one whose slice has a point in the wall's middle does.
+#[test]
+fn a_void_straight_through_the_wall_draws_both_jambs() {
+    let mut s = Session::new();
+    s.script(include_str!("../../../../ci/family-window.txt")).unwrap();
+    let level = s.model.levels()[0].0;
+    let view = View { angle: 0.0, scale: 0.2, cx: 4000.0, cy: 0.0, width: 800, height: 600 };
+    let d = draw(&s.model, level, view);
+    // The south window, 1200 x 1500 at 4000: its jambs at 3400 and 4600, from the exterior face (y -100) to the interior's.
+    for x in [3400.0, 4600.0] {
+        let across = d.prims.iter().any(|p| match p {
+            Prim::Line { pts, width, .. } if pts.len() == 2 && *width >= 2.0 => {
+                let (a, b) = (view.mm(pts[0]), view.mm(pts[1]));
+                (a.0 - x).abs() < 1.0 && (b.0 - x).abs() < 1.0 && (a.1 - b.1).abs() > 190.0
+            }
+            _ => false,
+        });
+        assert!(across, "a jamb across the wall at {x}");
+    }
+}
+
+/// A room's colour lies behind the model, as Revit's colour fill does: a floor's solid fill doesn't hide it, the floor's
+/// pattern lines and whatever stands in the room are drawn over it.
+#[test]
+fn a_rooms_colour_is_under_the_model_and_over_a_floors_solid_fill() {
+    let mut s = house();
+    let level = s.model.levels()[0].0;
+    s.script(
+        r#"floor {"boundary": [[0,0],[8000,0],[8000,6000],[0,6000]]}
+           column {"at": [6000, 4500]}
+           type {"category": "room", "name": "Standard", "colour": [255, 0, 255]}"#,
+    )
+    .unwrap();
+    let style = serde_json::json!({
+        "foreground": {"pattern": "Horizontal", "color": [0, 0, 0]},
+        "background": {"pattern": "Solid fill", "color": [255, 128, 64]}
+    });
+    s.execute("graphics", &serde_json::json!({"view": "Level 1", "categories": {"floor": {"projection": style}}})).unwrap();
+    let d = draw(&s.model, level, View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 });
+    let pm = tiny_skia::Pixmap::decode_png(&png(&d).unwrap()).unwrap();
+    // The room's inside, clear of its walls, its name and the column.
+    let (lo, hi) = (d.view.px(P2(500.0, 2000.0)), d.view.px(P2(3000.0, 500.0)));
+    let (mut pink, mut orange, mut black) = (0, 0, 0);
+    for y in lo.1.min(hi.1) as u32..lo.1.max(hi.1) as u32 {
+        for x in lo.0 as u32..hi.0 as u32 {
+            let c = pm.pixel(x, y).unwrap();
+            match (c.red(), c.green(), c.blue()) {
+                (255, 0, 255) => pink += 1,
+                (255, 128, 64) => orange += 1,
+                // A thin line's pixels are its ink mixed with what is under it.
+                _ => black += 1,
+            }
+        }
+    }
+    assert_eq!(orange, 0, "the floor's solid fill is under the room's colour");
+    assert!(pink > 10_000, "the room's colour shows: {pink}");
+    assert!(black > 500, "the floor's pattern lines are over it: {black}");
+    let column = pixel(&png(&d).unwrap(), d.view.px(P2(6000.0, 4500.0)));
+    assert_ne!(column, (255, 0, 255), "a column in the room is over its colour");
+    // Where no room is, the floor's solid fill is seen as before.
+    s.execute("type", &serde_json::json!({"category": "room", "name": "Standard", "colour": null})).unwrap();
+    let d = draw(&s.model, level, d.view);
+    assert_eq!(pixel(&png(&d).unwrap(), d.view.px(P2(1000.0, 1020.0))), (255, 128, 64));
+}
+
+#[test]
+fn a_plan_draws_a_grid_as_a_technical_drawing_draws_an_axis() {
+    let s = house();
+    let d = plan(&s.model, 100000, 800, 600);
+    let dash = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .find_map(|(p, o)| match p {
+            Prim::Line { dash: Some(dash), .. } if *o == Some(100009) => Some(dash.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("grid 1's line"));
+    // ISO 128-23 draws an axis as a long dash and a dot, never a plain dash, which reads as a hidden edge.
+    assert_eq!(dash.len(), 4, "a long dash, a gap, a dot, a gap: {dash:?}");
+    assert!(dash[2] < dash[0] / 4.0, "the dot is a dot, not a third dash: {dash:?}");
+}
+
+#[test]
+fn a_spot_coordinate_draws_a_cross_and_its_north_over_its_east() {
+    let mut s = house();
+    s.script(r#"spot_coordinate {"at": [2000, 2000]}"#).unwrap();
+    let d = plan(&s.model, 100000, 800, 600);
+    let png = png(&d).unwrap();
+    let (x, y) = d.view.px(P2(2000.0, 2000.0));
+    let (r, g, b) = pixel(&png, (x + 3.0, y));
+    assert!(r < 200 && g < 200 && b < 200, "its cross");
+    assert_eq!(d.pick((x + 3.0, y), 2.0), Some(100010));
+}
+
+#[test]
+fn the_plan_of_a_level_a_stair_passes_shows_it_going_up_and_coming_from_below() {
+    let mut s = house();
+    s.script(
+        r#"level {"name": "Level 3", "elevation": 6000}
+           stair {"start": [20000, 0], "angle": 90, "width": 1200, "top_level": "Level 3", "multistorey": true}"#,
+    )
+    .unwrap();
+    let id = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Stair(_))).unwrap().0;
+    let levels: Vec<Id> = s.model.levels().into_iter().map(|(id, _)| id).collect();
+    let of = |level: Id| {
+        let d = plan(&s.model, level, 800, 600);
+        let mine: Vec<Prim> = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)).map(|(p, _)| p.clone()).collect();
+        let arrows = mine.iter().filter(|p| matches!(p, Prim::Fill { color, .. } if *color == INK)).count();
+        let dashed = mine.iter().any(|p| matches!(p, Prim::Line { dash: Some(_), .. }));
+        // The stair is in the picture: its far end, 4480 north of its foot.
+        let (x, y) = d.view.px(P2(20000.0, 4400.0));
+        (arrows, dashed, (0.0..800.0).contains(&x) && (0.0..600.0).contains(&y))
+    };
+    // Where it starts: up, the rest dashed over the cut. Where it passes: up to the break mark and down from past it,
+    // nothing dashed, the storey below seen there. Where it ends: down alone.
+    assert_eq!(of(levels[0]), (1, true, true));
+    assert_eq!(of(levels[1]), (2, false, true));
+    assert_eq!(of(levels[2]), (1, false, true));
+}
+
+#[test]
+fn cut_hatches_and_dashes_are_on_the_paper_and_zoom_with_it() {
+    let mut s = Session::new();
+    s.script(
+        r#"material {"name": "Hatched", "cut": "diagonal"}
+           type {"category": "wall", "name": "Hatched Wall", "layers": [{"material": "Hatched", "thickness": 500}]}
+           wall {"points": [[0, 0], [4000, 0]], "type": "Hatched Wall"}
+           beam {"points": [[0, 2000], [4000, 2000]], "offset": 300, "justify": "bottom"}"#,
+    )
+    .unwrap();
+    let wall = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(_)).then_some(*id)).unwrap();
+    let beam = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Beam(_)).then_some(*id)).unwrap();
+    let level = s.model.levels()[0].0;
+    let at = |m: &Model, zoom: f64| draw(m, level, View { angle: 0.0, scale: zoom, cx: 2000.0, cy: 1000.0, width: 2000, height: 1600 });
+    let hatch = |d: &Drawing| {
+        (d.prims.iter().zip(&d.owners).zip(&d.parts))
+            .filter(|((p, o), part)| **o == Some(wall) && **part == Part::Pattern && matches!(p, Prim::Line { .. }))
+            .count()
+    };
+    let dash = |d: &Drawing| {
+        (d.prims.iter().zip(&d.owners)).find_map(|(p, o)| match p {
+            Prim::Line { dash: Some(dash), .. } if *o == Some(beam) => Some(dash.clone()),
+            _ => None,
+        })
+    };
+    let (near, far) = (at(&s.model, 0.2), at(&s.model, 0.1));
+    // The paper zooms: as many hatch lines across the wall however near, each dash twice as long twice as near.
+    assert!(hatch(&far) > 0);
+    assert_eq!(hatch(&near), hatch(&far));
+    let (dn, df) = (dash(&near).unwrap(), dash(&far).unwrap());
+    assert!(dn.iter().zip(&df).all(|(n, f)| (n - 2.0 * f).abs() < 1e-3), "{dn:?} {df:?}");
+    // An override's dash too.
+    s.execute("graphics", &serde_json::json!({"view": level, "elements": {beam.to_string(): {"projection": {"dash": "dotted"}}}})).unwrap();
+    let (dn, df) = (dash(&at(&s.model, 0.2)).unwrap(), dash(&at(&s.model, 0.1)).unwrap());
+    assert!(dn.iter().zip(&df).all(|(n, f)| (n - 2.0 * f).abs() < 1e-3), "{dn:?} {df:?}");
+}
+
+/// F4: a reference plane with a name prints it in plan, beyond its end, as Revit's does; one without prints nothing.
+#[test]
+fn a_named_reference_plane_prints_its_name_in_plan() {
+    let mut s = house();
+    let id = |v: serde_json::Value| v["id"].as_u64().unwrap();
+    let named =
+        id(s.execute("reference_plane", &serde_json::json!({"name": "Axis", "start": [2000, -1000], "end": [2000, 7000]})).unwrap());
+    let bare = id(s.execute("reference_plane", &serde_json::json!({"start": [5000, -1000], "end": [5000, 7000]})).unwrap());
+    let level = s.model.levels()[0].0;
+    let d = plan(&s.model, level, 800, 600);
+    assert!(lettered_by(&d, named) > 0, "its name is lettered");
+    assert_eq!(lettered_by(&d, bare), 0, "an unnamed one letters nothing");
+    assert!(drawn_by(&d, bare) > 0, "and is still drawn");
+}
+
+/// Two named reference planes 100 mm apart, in plan and in a section across them: their names would lie on each other by
+/// the ends they share, so the second is lettered by its other end, the first where it goes alone.
+#[test]
+fn the_names_of_two_planes_close_together_do_not_overlap() {
+    let mut s = house();
+    let id = |v: serde_json::Value| v["id"].as_u64().unwrap();
+    let mut plane = |name: &str, x: f64| {
+        id(s.execute("reference_plane", &serde_json::json!({"name": name, "start": [x, -1000], "end": [x, 7000]})).unwrap())
+    };
+    let (first, second) = (plane("Center (Left/Right)", 2000.0), plane("Edge", 2100.0));
+    let level = s.model.levels()[0].0;
+    let d = plan(&s.model, level, 800, 600);
+    let (a, b) = (lettering_box(&d, first), lettering_box(&d, second));
+    assert!(apart(a, b), "in plan: {a:?} and {b:?}");
+    // The first by its end (the top, 7000), the second by its start, at the bottom.
+    let (top, bottom) = (d.view.px(P2(2000.0, 7000.0)).1, d.view.px(P2(2000.0, -1000.0)).1);
+    assert!(a[3] < top && b[1] > bottom, "the first above its end, the second below its start: {a:?} {b:?}");
+    // Alone, the first is lettered as it was.
+    let mut alone = house();
+    alone
+        .execute("reference_plane", &serde_json::json!({"name": "Center (Left/Right)", "start": [2000, -1000], "end": [2000, 7000]}))
+        .unwrap();
+    let only = alone.model.elements.iter().find_map(|(i, e)| matches!(e, Element::RefPlane(_)).then_some(*i)).unwrap();
+    assert_eq!(lettering_box(&plan(&alone.model, level, 800, 600), only), a, "a plane alone is named where it was");
+    // A section across both: their traces upright, their names inside the frame, apart.
+    let cut = id(s.execute("section", &serde_json::json!({"start": [-1000, 1500], "end": [9000, 1500]})).unwrap());
+    let d = section(&s.model, cut, section_fit(&s.model, cut, 800, 600));
+    let (a, b) = (lettering_box(&d, first), lettering_box(&d, second));
+    assert!(apart(a, b), "in the section: {a:?} and {b:?}");
+    assert!(named_by_its_own_trace(&d, first) && named_by_its_own_trace(&d, second), "each by its own trace");
+    assert!(a[1] >= 0.0 && b[3] <= d.view.height as f32 && b[1] > a[3], "the first at the top, the second at the bottom");
+}
+
+/// Four named planes 100 mm apart, in plan and in a section: every name clear of the others and touching its own trace,
+/// so none can be read as its neighbour's.
+#[test]
+fn crowded_plane_names_stay_clear_and_by_their_own_traces() {
+    let mut s = house();
+    let id = |v: serde_json::Value| v["id"].as_u64().unwrap();
+    let mut planes = Vec::new();
+    for (k, name) in ["Center (Left/Right)", "Edge", "Near", "Inner Face"].iter().enumerate() {
+        let x = 2000.0 + 100.0 * k as f64;
+        planes.push(id(s.execute("reference_plane", &serde_json::json!({"name": name, "start": [x, -1000], "end": [x, 7000]})).unwrap()));
+    }
+    let level = s.model.levels()[0].0;
+    let cut = id(s.execute("section", &serde_json::json!({"start": [-1000, 1500], "end": [9000, 1500]})).unwrap());
+    for (what, d) in [("plan", plan(&s.model, level, 800, 600)), ("section", section(&s.model, cut, section_fit(&s.model, cut, 800, 600)))]
+    {
+        for (i, a) in planes.iter().enumerate() {
+            assert!(named_by_its_own_trace(&d, *a), "{what}: plane {i}'s name by its own trace: {:?}", lettering_box(&d, *a));
+            for b in &planes[i + 1..] {
+                assert!(apart(lettering_box(&d, *a), lettering_box(&d, *b)), "{what}: names {a} and {b} apart");
+            }
+        }
+    }
+}
+
+/// F4: a section or an elevation draws each reference plane square to it as Revit's do: its trace, dashed in the reference
+/// planes' green, with its name; one it looks straight at (parallel to it) is not drawn.
+#[test]
+fn a_section_draws_the_reference_planes_square_to_it() {
+    let mut s = house();
+    let id = |v: serde_json::Value| v["id"].as_u64().unwrap();
+    let across =
+        id(s.execute("reference_plane", &serde_json::json!({"name": "Across", "start": [3000, -2000], "end": [3000, 8000]})).unwrap());
+    let level = id(s
+        .execute("reference_plane", &serde_json::json!({"name": "Sill", "start": [0, 0, 900], "end": [8000, 0, 900], "up": [0, 1, 0]}))
+        .unwrap());
+    let parallel =
+        id(s.execute("reference_plane", &serde_json::json!({"name": "Along", "start": [0, 3000], "end": [8000, 3000]})).unwrap());
+    let cut = id(s.execute("section", &serde_json::json!({"start": [-1000, 1500], "end": [9000, 1500]})).unwrap());
+    let d = section(&s.model, cut, section_fit(&s.model, cut, 800, 600));
+    let dashed_green = |p: Id| {
+        d.prims
+            .iter()
+            .zip(&d.owners)
+            .any(|(prim, o)| *o == Some(p) && matches!(prim, Prim::Line { dash: Some(_), color, .. } if *color == REFERENCE_PLANE))
+    };
+    assert!(dashed_green(across), "an upright plane across the section: its trace, upright");
+    assert!(dashed_green(level), "a level plane: its trace, level, at its height");
+    assert!(lettered_by(&d, across) > 0 && lettered_by(&d, level) > 0, "each named");
+    assert_eq!(drawn_by(&d, parallel), 0, "a plane the section looks straight at has no trace in it");
+    // The upright one's trace stands at its place along the line, 4000 from its start.
+    let x = d.view.px(P2(4000.0, 0.0)).0;
+    let upright = d.prims.iter().zip(&d.owners).any(|(prim, o)| {
+        *o == Some(across)
+            && matches!(prim, Prim::Line { pts, dash: Some(_), .. } if pts.len() == 2 && (pts[0].0 - x).abs() < 1.0 && (pts[1].0 - x).abs() < 1.0)
+    });
+    assert!(upright, "upright, 4000 along");
 }

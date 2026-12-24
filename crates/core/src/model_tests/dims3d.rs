@@ -122,7 +122,7 @@ fn a_3d_views_dimension_prints_on_the_sheet_that_holds_the_view() {
     let strokes = |s: &Session| {
         let d = crate::sheet::draw(&s.model, sheet).unwrap();
         let lines = d.prims.iter().filter(|p| matches!(p, crate::prim::Prim::Line { .. })).count();
-        (lines, crate::pdf::contents(&d, paper).0.matches(" S\n").count())
+        (lines, crate::pdf::contents(&d, paper).0.lines().filter(|l| *l == "S").count())
     };
     let (lines, with) = strokes(&s);
     run(&mut s, "delete", json!({"ids": [id]}));

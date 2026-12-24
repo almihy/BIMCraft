@@ -27,10 +27,14 @@ pub fn owned(d: &Drawing, id: u64) -> Vec<&Prim> {
 }
 
 /// Pen, colour and dash of the lines `id` owns: `u8::MAX` for a line no pen draws (lettering's).
+/// Each line element `id` draws: its pen, its colour and its dashes, px of a sheet's drawing (on the paper, whatever the zoom).
 pub fn lines(d: &Drawing, id: u64) -> Vec<(u8, Rgb, Option<Vec<f32>>)> {
+    let paper = |x: &f32| (x / d.paper() * 100.0).round() / 100.0;
     (d.prims.iter().zip(&d.owners).zip(&d.pens))
         .filter_map(|((p, o), pen)| match p {
-            Prim::Line { color, dash, .. } if *o == Some(id) => Some((pen.map_or(u8::MAX, |p| p.0), *color, dash.clone())),
+            Prim::Line { color, dash, .. } if *o == Some(id) => {
+                Some((pen.map_or(u8::MAX, |p| p.0), *color, dash.as_ref().map(|v| v.iter().map(paper).collect())))
+            }
             _ => None,
         })
         .collect()
