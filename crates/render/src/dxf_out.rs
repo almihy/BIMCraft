@@ -209,8 +209,9 @@ impl Body<'_> {
         let q = match self.place {
             Place::Project => q,
             Place::Survey => {
-                let b = self.m.survey_point().map(|(_, b)| b.clone()).unwrap_or_default();
-                P2(q.0 - b.at.0 + b.east, q.1 - b.at.1 + b.north)
+                let at = self.m.coordinates.survey;
+                let s = self.m.shared(P2(at[0], at[1]), at[2]);
+                P2(q.0 - at[0] + s[0], q.1 - at[1] + s[1])
             }
             Place::Shared => {
                 let s = self.m.shared(q, 0.0);
