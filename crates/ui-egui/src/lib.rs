@@ -2940,11 +2940,6 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::F8) {
             self.toggle_alignment_guides();
         }
-        // Q marks the point or edge under the pointer as a temporary snap reference, before the first point too.
-        if pressed(Modifiers::NONE, Key::Q) && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_)) {
-            self.pin_under_cursor();
-            ctx.request_repaint();
-        }
         let typed: String = ctx.input(|i| {
             i.events
                 .iter()
@@ -2954,6 +2949,17 @@ impl BimApp {
                 })
                 .collect()
         });
+        // Q marks the point or edge under the pointer as a temporary snap reference, before the first point too: pressed afresh
+        // (a held key's repeats would take the mark off again), and not as the last letter of a shortcut (SQ, Snap to Quadrants).
+        let fresh_q = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Key { key: Key::Q, pressed: true, repeat: false, .. })));
+        if pressed(Modifiers::NONE, Key::Q)
+            && fresh_q
+            && matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
+            && !self.q_ends_shortcut(&typed)
+        {
+            self.pin_under_cursor();
+            ctx.request_repaint();
+        }
         // A digit starts a length while a tool is picking its next point, and everything typed
         // after it (feet, inches, fractions, a unit) is the length's until Enter; letters before
         // one are shortcuts.
@@ -2984,6 +2990,16 @@ impl BimApp {
                 self.typed.clear();
             }
         }
+    }
+
+    /// Whether a Q pressed now is the second letter of a shortcut, the person's own or the window's: after the letter waiting
+    /// in `typed`, or after one of `now`, this frame's text. In a typed length it is no shortcut's.
+    fn q_ends_shortcut(&self, now: &str) -> bool {
+        let before = now.split(['q', 'Q']).next().unwrap_or_default();
+        let first = self.typed.chars().chain(before.chars()).rfind(char::is_ascii_alphanumeric);
+        let Some(first) = first.filter(|_| self.typed_length.is_empty()) else { return false };
+        let keys = format!("{}Q", first.to_ascii_uppercase());
+        self.custom_shortcuts.contains_key(&keys) || shortcuts().iter().any(|(k, _)| *k == keys)
     }
 
     /// Revit's two-letter shortcuts: the desktop's own ([`SHORTCUTS`]), then the commands' aliases
@@ -3805,7 +3821,6 @@ impl BimApp {
         Some(P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0))
     }
 
-    /// The point the tool measures its next one from, while it has one.
     /// Rotate or Rotate Project North waiting for its angle (not its centre): digits typed over the view are the angle.
     pub(crate) fn rotating(&self) -> bool {
         matches!(self.tool, Tool::Rotate { place: false, .. } | Tool::RotateNorth { place: false, .. })
@@ -3817,6 +3832,7 @@ impl BimApp {
         self.rotating().then(|| t.parse::<f64>().ok()).flatten().filter(|a| a.is_finite() && a.abs() <= 360.0)
     }
 
+    /// The point the tool measures its next one from, while it has one.
     fn base(&self) -> Option<P2> {
         match &self.tool {
             Tool::Wall(chain) => chain.last().copied(),

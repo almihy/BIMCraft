@@ -1,6 +1,11 @@
 //! The window's keys, pressed: the Ctrl keys, the keys of their own and the two-letter shortcuts, typed without Ctrl, each
-//! to the tool or the command it is for. The shortcuts with nothing to see from outside the window (Thin Lines, the hidden
-//! elements' lists) are left to the Keyboard Shortcuts test.
+//! to the tool or the command it is for.
+//!
+//! Not pressed here, as this test sees only what the window makes public:
+//! - what a view hides, isolates, reveals or overrides: HI, IC, HR, RH, EU, UE, VU, EO; TL (Thin Lines); ZR, ZZ (Zoom Region);
+//! - the masses' MF, WB, FB, RB, UF, MH; the drawing tools' MA, PJ, FL, EX, FR; the groups' GP, UG; LK (Link), RF (Reinforce),
+//!   UN (Units); CL on the Structure tab, where it is the structural column;
+//! - Shift+F, the safe frame of a camera view: `src/tests/cameras.rs` has it.
 
 use std::sync::Arc;
 
@@ -98,6 +103,15 @@ fn key(h: &mut Harness<BimApp>, k: Key) {
 
 fn chord(h: &mut Harness<BimApp>, modifiers: Modifiers, k: Key) {
     h.key_press_modifiers(modifiers, k);
+    h.run();
+}
+
+/// A letter's key as a keyboard sends it: the press and its text in one frame.
+fn press_letter(h: &mut Harness<BimApp>, k: Key, text: &str) {
+    let press = Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+    h.input_mut().events.extend([press, Event::Text(text.into())]);
+    h.run();
+    h.key_up(k);
     h.run();
 }
 
@@ -297,15 +311,28 @@ fn shortcuts_do_their_commands() {
     }
     typed(&mut h, "SS");
     assert!(!says(&h, "(next point)") && !says(&h, "Mid between 2 points"), "SS");
+    // The Q of SQ marks no snap reference; a Q of its own, over the same wall, does.
+    let mut h = app();
+    typed(&mut h, "WA");
+    let over = h.state().screen(P2(3000.0, 0.0));
+    h.hover_at(over);
+    h.run();
+    press_letter(&mut h, Key::S, "s");
+    press_letter(&mut h, Key::Q, "q");
+    assert!(says(&h, "(next point)"), "SQ");
+    assert!(!h.state().status.text.contains("Snap reference"), "SQ: {}", h.state().status.text);
+    press_letter(&mut h, Key::Q, "q");
+    assert!(h.state().status.text.contains("Snap reference"), "Q: {}", h.state().status.text);
 }
 
 fn shortcuts_open_their_windows() {
-    for (letters, title) in [
+    // Each by words that only its window has.
+    for (letters, words) in [
         ("VV", "Visibility/Graphics Overrides for"),
         ("VG", "Visibility/Graphics Overrides for"),
         ("FT", "Filters"),
         ("VT", "View Templates"),
-        ("PH", "Phasing"),
+        ("PH", "Phases, in order:"),
         ("DO", "Design Options"),
         ("GD", "Graphic Display Options"),
         ("TB", "Title Blocks"),
@@ -313,8 +340,13 @@ fn shortcuts_open_their_windows() {
         ("KS", "Keyboard Shortcuts"),
     ] {
         let mut h = app();
+        if letters == "GD" {
+            // The 3D view's own.
+            typed(&mut h, "3D");
+        }
+        assert!(!says(&h, words), "{letters}: {words} is there before");
         typed(&mut h, letters);
-        assert!(says(&h, title), "{letters} opens {title}");
+        assert!(says(&h, words), "{letters}: {words}");
     }
 }
 
@@ -348,6 +380,17 @@ fn keys_of_their_own() {
     let (_, start, end) = walls(&h)[0];
     key(&mut h, Key::Space);
     assert_eq!((walls(&h)[0].1, walls(&h)[0].2), (end, start), "Space flips");
+    // Held, it flips once; with Shift, not at all.
+    h.key_down(Key::Space);
+    h.run();
+    assert_eq!((walls(&h)[0].1, walls(&h)[0].2), (start, end), "Space flips back");
+    h.event(Event::Key { key: Key::Space, physical_key: None, pressed: true, repeat: true, modifiers: Modifiers::NONE });
+    h.run();
+    h.key_up(Key::Space);
+    h.run();
+    assert_eq!((walls(&h)[0].1, walls(&h)[0].2), (start, end), "a held Space's repeat");
+    chord(&mut h, Modifiers::SHIFT, Key::Space);
+    assert_eq!((walls(&h)[0].1, walls(&h)[0].2), (start, end), "Shift+Space");
     reset(&mut h, Vec::new());
     typed(&mut h, "DI");
     key(&mut h, Key::Space);
@@ -381,8 +424,11 @@ fn keys_of_their_own() {
     reset(&mut h, vec![wall]);
     key(&mut h, Key::Delete);
     assert_eq!(walls(&h).len(), 3, "Delete");
-    // Shift+W walks in 3D, and the letters are then the flight's.
+    // Shift+W walks in a camera view in perspective, here the default 3D view given a camera; the letters are then the flight's.
     let mut h = app();
+    let camera = serde_json::json!({"view": "{3D}", "eye": [-4000, 3000, 1600], "target": [4000, 3000, 1600]});
+    let made = h.state_mut().session.execute("camera", &camera);
+    assert!(made.is_ok(), "{made:?}");
     typed(&mut h, "3D");
     chord(&mut h, Modifiers::SHIFT, Key::W);
     typed(&mut h, "WA");
@@ -390,7 +436,6 @@ fn keys_of_their_own() {
     key(&mut h, Key::Escape);
     typed(&mut h, "WA");
     assert_eq!(tool(&h), "Wall([])", "walking over");
-    chord(&mut h, Modifiers::SHIFT, Key::F);
 }
 
 fn ctrl_keys() {
