@@ -35,11 +35,11 @@ const REACH: f64 = 120.0;
 impl Family {
     /// A swinging door family's width, its height and where each of its forms lies, in its first type that works out: none
     /// for a family that is not a door, whose leaves do not swing (a sliding or a fixed door's stand in the wall in plan too)
-    /// or whose symbols draw no arc (its swing), or whose size does not work out.
+    /// or whose symbols draw no arc (its swing) in any view, or whose size does not work out.
     fn swinging(&self) -> Option<(f64, f64, Vec<Shape>)> {
         if self.category != super::Category::Door
             || matches!(self.operation, Some(Operation::Sliding | Operation::DoubleSliding | Operation::Fixed))
-            || !self.symbols.iter().any(|s| s.view == SymbolView::Plan && s.arc.is_some())
+            || !self.symbols.iter().any(|s| s.arc.is_some())
         {
             return None;
         }
@@ -280,5 +280,25 @@ mod tests {
         let was = set.clone();
         assert!(!set.leaves_drawn_open() && !set.parts_hidden_with_leaves());
         assert_eq!(set, was);
+    }
+
+    #[test]
+    fn a_door_whose_only_arc_is_in_elevation_hides_its_leafs_parts_in_plan() {
+        let hidden = Visibility { plan: false, ..Visibility::default() };
+        for view in [SymbolView::Front, SymbolView::Side] {
+            let mut f = door();
+            f.symbols[1].view = view;
+            // Its leaf is hidden in plan already; its kick plate says nothing.
+            let mut said = f.clone();
+            said.forms[0].visibility = Some(hidden);
+            assert!(said.parts_hidden_with_leaves(), "{view:?}");
+            assert_eq!(said.forms[1].visibility, None);
+            assert_eq!(said.forms[2].visibility, Some(Visibility { plan_top: false, plan_cut: false, ..hidden }));
+            // One that says nothing at all has its leaf hidden, and no line of its plan is that arc's open leaf.
+            let symbols = f.symbols.clone();
+            assert!(f.leaves_drawn_open(), "{view:?}");
+            assert_eq!(f.forms[0].visibility, Some(hidden));
+            assert_eq!(f.symbols, symbols);
+        }
     }
 }

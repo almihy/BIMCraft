@@ -332,6 +332,49 @@ fn a_projects_family_first_nested_by_a_file_is_shared_and_followed() {
 }
 
 #[test]
+fn a_family_others_nest_loaded_over_from_where_nothing_does_is_followed_still() {
+    let knob = |to: f64| {
+        json!({"name": "Knob", "category": "generic", "types": {"K": {}},
+               "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 50.0, 50.0), "from": 0, "to": to}]})
+    };
+    // As `family {save}` writes it from a project where nothing nests it: today's shape, saying no `shared`.
+    let saved = |to: f64| {
+        let mut other = Session::new();
+        run(&mut other, "family", knob(to));
+        let mut v = serde_json::to_value(&other.model.families["Knob"]).unwrap();
+        v["name"] = json!("Knob");
+        assert!(v.get("shared").is_none() && v.get("planes").is_some());
+        v
+    };
+    let height = |s: &Session| built(&s.model.families["Shelf"], "A").2[2];
+    for policy in ["version", "version_and_values"] {
+        let mut s = Session::new();
+        run(&mut s, "family", knob(50.0));
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Shelf", "category": "generic", "types": {"A": {}}, "nested": [{"family": "Knob", "type": "K", "at": [0, 0, 0]}],
+                   "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": 10}]}),
+        );
+        assert!(s.model.families["Knob"].shared);
+        give(&mut s, "Knob.json", &saved(120.0));
+        run(&mut s, "family", json!({"path": "Knob.json", "overwrite": policy}));
+        assert!(s.model.families["Knob"].shared, "{policy}");
+        assert!((height(&s) - 120.0).abs() < 0.01, "{policy}: {}", height(&s));
+        // And at a later change of it.
+        run(&mut s, "family", json!({"name": "Knob", "forms": knob(70.0)["forms"]}));
+        assert!((height(&s) - 70.0).abs() < 0.01, "{policy}: {}", height(&s));
+        // One that says it isn't shared is not, and the shelf keeps the copy it has.
+        let mut own = saved(30.0);
+        own["shared"] = json!(false);
+        give(&mut s, "Own.json", &own);
+        run(&mut s, "family", json!({"path": "Own.json", "name": "Knob", "overwrite": policy}));
+        assert!(!s.model.families["Knob"].shared, "{policy}");
+        assert!((height(&s) - 70.0).abs() < 0.01, "{policy}: {}", height(&s));
+    }
+}
+
+#[test]
 fn a_file_of_ours_merged_over_a_family_turns_cutting_off_and_leaves_its_references() {
     let mut s = Session::new();
     let mut file = json!({"category": "furniture", "types": {"A": {}}, "cut_in_views": true,

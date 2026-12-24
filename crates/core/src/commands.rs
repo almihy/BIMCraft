@@ -16976,7 +16976,12 @@ fn family_loaded(s: &mut Session, name: &str, mut fields: Map<String, Value>, p:
     if load.keep.is_some()
         && let Some(old) = s.model.families.get(name)
     {
-        let incoming: crate::family::Family = serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))?;
+        let unsaid = family.get("shared").is_none_or(Value::is_null);
+        let mut incoming: crate::family::Family = serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))?;
+        // A file saved where nothing nested it doesn't say it is shared: here another family holds a copy, which follows it still.
+        if unsaid && old.shared && s.model.families.iter().any(|(n, f)| n != name && holds_shared(f, name)) {
+            incoming.shared = true;
+        }
         if unchanged && !revit && incoming == *old {
             return not_overwritten(c, s, name, old, p);
         }
@@ -17017,6 +17022,11 @@ fn family_loaded(s: &mut Session, name: &str, mut fields: Map<String, Value>, p:
 /// Whether a part of `f`, or of a family it nests, is of a family it doesn't hold.
 fn lacks_nested(f: &crate::family::Family) -> bool {
     f.nested_instances.iter().any(|n| f.nested_family(&n.family).is_none()) || f.nested.iter().any(|n| lacks_nested(&n.family))
+}
+
+/// Whether `f` holds a shared copy of family `name`, at any depth.
+fn holds_shared(f: &crate::family::Family, name: &str) -> bool {
+    f.nested.iter().any(|n| (n.name == name && n.family.shared) || holds_shared(&n.family, name))
 }
 
 /// Family `f`, `name` in project `m`, holding a copy of each of the project's families its nested parts are of. Those it is the

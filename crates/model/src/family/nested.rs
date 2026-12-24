@@ -865,7 +865,8 @@ pub fn nest_into(
     let now = match at {
         Some(i) if work[i].family.same_as(&incoming) => {
             report.unchanged = true;
-            incoming
+            // The list's own, whose parts keep the ids they have.
+            work[i].family.clone()
         }
         Some(i) => {
             let keep = overwrite.unwrap_or(true);
@@ -1343,6 +1344,26 @@ mod tests {
         assert_eq!((draws(&f, "B"), draws(&f, "C")), (b, c));
         assert_eq!((f.forms.len(), f.symbols.len()), (3, 2));
         assert!(f.nested_instances[0].type_in.is_empty() && f.nested_instances[0].types == ["C"]);
+    }
+
+    #[test]
+    fn a_family_nested_again_the_same_leaves_the_list_as_it_was() {
+        let held = |id: u64| {
+            let mut f = before("Lever", json!({"types": {"A": {}}, "forms": [block(0.0, 50.0)]}));
+            f.shared = true;
+            f.forms[0].id = id;
+            f
+        };
+        let entry = |name: &str, family: Family| NestedFamily { name: name.into(), family, ..Default::default() };
+        // The door beside it holds a copy of it too.
+        let mut door = before("Door", json!({"types": {"D": {}}, "forms": [block(0.0, 1000.0)]}));
+        door.nested.push(entry("Lever", held(7)));
+        let was = vec![entry("Lever", held(7)), entry("Door", door)];
+        let mut list = was.clone();
+        assert!(held(7) != held(0) && held(7).same_as(&held(0)));
+        let done = nest_into(&mut list, "Lever", held(0), None, &BTreeMap::new()).unwrap();
+        assert!(done.unchanged && !done.overwritten);
+        assert_eq!(list, was);
     }
 
     #[test]

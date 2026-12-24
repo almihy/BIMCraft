@@ -72,12 +72,31 @@ impl Family {
                     vec![P2(x - r, y - r), P2(x + r, y - r), P2(x + r, y + r), P2(x - r, y + r)]
                 }
                 None => {
-                    // A sketch of arcs or of several loops: every point its lines reach, an arc by its chords' box.
+                    // A sketch of arcs or of several loops: every point its lines reach, an arc by the box of its whole circle.
                     let mut pts = Vec::new();
                     for l in form.boundary().chain(&form.top) {
-                        let drawn = l.curve(&mut |e| num(e).ok_or_else(String::new)).ok()?;
                         let square =
                             |c: P2, r: f64| [P2(c.0 - r, c.1 - r), P2(c.0 + r, c.1 - r), P2(c.0 + r, c.1 + r), P2(c.0 - r, c.1 + r)];
+                        // An arc about a centre its ends aren't as far from is built as a spiral from the one distance to the
+                        // other: within the circle of the larger.
+                        if let sketch::FormCurve::Arc { start, end, centre, through, clockwise } = &l.curve {
+                            let mut pt = |p: &'a [Expr; 2]| Some(P2(num(&p[0])?, num(&p[1])?));
+                            let (a, b) = (pt(start)?, pt(end)?);
+                            let centre = match centre {
+                                Some(c) => Some(pt(c)?),
+                                None => None,
+                            };
+                            let through = match through {
+                                Some(p) => Some(pt(p)?),
+                                None => None,
+                            };
+                            pts.extend([a, b]);
+                            if let Some((c, _)) = sketch::arc_about(a, b, centre, through, *clockwise).ok()? {
+                                pts.extend(square(c, a.dist(c).max(b.dist(c))));
+                            }
+                            continue;
+                        }
+                        let drawn = l.curve(&mut |e| num(e).ok_or_else(String::new)).ok()?;
                         match &drawn.curve {
                             crate::curves::Curve::Circle { centre, radius } => pts.extend(square(*centre, *radius)),
                             crate::curves::Curve::Poly { points, arcs, .. } => {
@@ -146,6 +165,22 @@ mod tests {
         .unwrap();
         let mesh = source.pieces(&BTreeMap::new()).unwrap().into_iter().flat_map(|p| p.tris).collect();
         encloses(&Family { forms: vec![Form { mesh: Arc::new(mesh), ..Default::default() }], ..Default::default() }, &BTreeMap::new());
+    }
+
+    #[test]
+    fn an_arc_whose_ends_are_not_as_far_from_its_centre_is_enclosed() {
+        // Half a turn about the origin, from 1000 off it to 3000 off it, over the line between them or under it.
+        for clockwise in [false, true] {
+            let f: Family = serde_json::from_value(serde_json::json!({"forms": [{"to": 100, "sketch": [
+                {"start": [1000, 0], "end": [-3000, 0], "centre": [0, 0], "clockwise": clockwise},
+                {"start": [-3000, 0], "end": [1000, 0]}]}]}))
+            .unwrap();
+            encloses(&f, &BTreeMap::new());
+            // It reaches further than the arc of a circle through its two ends would, 2000.
+            let pieces = f.pieces(&BTreeMap::new()).unwrap();
+            let reach = pieces.iter().flat_map(|p| p.tris.iter().flatten()).map(|p| p[1].abs()).fold(0.0, f64::max);
+            assert!(reach > 2050.0, "{reach}");
+        }
     }
 
     #[test]
