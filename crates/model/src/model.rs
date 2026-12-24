@@ -5659,7 +5659,13 @@ impl Model {
 
     /// Whether the values `params` give an element of family `name` are its instance parameters' own: what the
     /// element sets of the family are instance parameters, none worked out by a formula, materials in the library.
-    fn family_values_ok(&self, who: &str, name: &str, f: &Family, params: &BTreeMap<String, serde_json::Value>) -> Result<(), String> {
+    pub(crate) fn family_values_ok(
+        &self,
+        who: &str,
+        name: &str,
+        f: &Family,
+        params: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), String> {
         for (k, v) in params {
             let Some(p) = f.parameters.iter().find(|p| p.name == *k) else { continue };
             if !p.instance {
@@ -5689,13 +5695,12 @@ impl Model {
         Ok(())
     }
 
-    /// Whether the dimensions of family `name` can hold the instance values `params` give an element of type `type_name`: Revit
+    /// Whether the dimensions of family `f` can hold the instance values `params` give an element of type `type_name`: Revit
     /// refuses a change that over-constrains ("Constraints are not satisfied") and keeps the old value. A type whose own
     /// values can't be held never blocks placing it: only what the instance values add is refused. `wall` is the thickness
     /// of the wall a door or window stands in.
-    fn family_values_hold(
+    pub(crate) fn family_values_hold(
         &self,
-        who: &str,
         f: &Family,
         type_name: &str,
         params: &BTreeMap<String, serde_json::Value>,
@@ -5714,7 +5719,7 @@ impl Model {
         if holds(&base).is_ok()
             && let Err(e) = holds(&with)
         {
-            return Err(format!("{who}: Constraints are not satisfied: {e}"));
+            return Err(format!("Constraints are not satisfied: {e}"));
         }
         Ok(())
     }
@@ -8550,13 +8555,19 @@ impl Model {
     }
 
     /// What a tag shows: the field of its host it names (as a schedule shows it, in the project's units), `?` while that has no
-    /// value (a door's mark before it has one).
+    /// value (a door's mark before it has one). A property line's, unless it names a field, is its name and, on a line of its own,
+    /// its area.
     pub fn tag_text(&self, t: &Tag) -> String {
         self.tag_text_with(t, &crate::rooms::Rooms::new(self))
     }
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if let (None, Some(Element::PropertyLine(pl))) = (&t.label, self.elements.get(t.host)) {
+            let (area, unit) = self.units.area(pl.area());
+            let area = format!("{area:.2} {unit}");
+            return if pl.name.trim().is_empty() { area } else { format!("{}\n{area}", pl.name) };
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
@@ -10668,7 +10679,7 @@ impl Model {
                 let t = self.opening_dims(e).map_err(|e| format!("{who}: {e}"))?;
                 if let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) {
                     self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
-                    self.family_values_hold(&who, f, &o.type_name, &o.params, self.thickness(w))?;
+                    self.family_values_hold(f, &o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
                     let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
                     f.builds(&values).map_err(|e| format!("{who}: {e}"))?;
                     size(&format!("{who} width"), t.width)?;
@@ -11227,15 +11238,18 @@ impl Model {
                     coord(&format!("{who} offset from host"), h.offset)?;
                 }
                 self.family_values_ok(&who, &c.family, f, &c.params)?;
-                self.family_values_hold(&who, f, &c.type_name, &c.params, crate::family::DEFAULT_WALL)?;
                 if let Some(placement) = &c.adaptive {
                     if f.adaptive.is_none() {
                         return Err(format!("{who}: adaptive placement requires an adaptive family"));
                     }
                     placement.check().map_err(|e| format!("{who}: {e}"))?;
                 }
-                // Its shape, built once for each family, type and values the project's components have.
-                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.builds(&v));
+                // Whether its dimensions hold its values, and its shape: solved and built once for each family, type and values the
+                // project's components have.
+                let build = || {
+                    self.family_values_hold(f, &c.type_name, &c.params, crate::family::DEFAULT_WALL)?;
+                    f.values(&c.type_name, &c.params).and_then(|v| f.builds(&v))
+                };
                 let built = match serde_json::to_string(&c.params) {
                     Ok(values) => shapes.entry((c.family.as_str(), c.type_name.as_str(), values)).or_insert_with(build).clone(),
                     Err(_) => build(),

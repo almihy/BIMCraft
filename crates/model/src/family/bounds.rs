@@ -17,13 +17,6 @@ impl Family {
     /// Conservative local bounds for visible swept profiles and imported meshes.
     /// No triangles or boolean results are constructed. None means unknown/empty;
     /// callers must keep the instance. Visible voids and revolved forms currently
-<<<<<<< HEAD
-    /// return unknown. These envelopes must not replace exact framing extrema.
-    pub fn conservative_bounds<'a>(&'a self, type_name: &str, values: &BTreeMap<String, Val>) -> Option<[P3; 2]> {
-||||||| 445c3dcfb
-    /// return unknown. These envelopes must not replace exact framing extrema.
-    pub fn conservative_bounds<'a>(&'a self, values: &BTreeMap<String, Val>) -> Option<[P3; 2]> {
-=======
     /// return unknown, and so does an adaptive family, whose geometry its instances' points decide. These envelopes must
     /// not replace exact framing extrema.
     pub fn conservative_bounds(&self, values: &BTreeMap<String, Val>) -> Option<[P3; 2]> {
@@ -34,25 +27,19 @@ impl Family {
         }
     }
 
-    /// [`Family::conservative_bounds`] of what is drawn, as it is drawn.
+    /// [`Family::conservative_bounds`] of what is drawn, as it is drawn: the forms of the type `values` are of, Revit's own
+    /// where that type draws Revit's result.
     fn bounds_as_drawn<'a>(&'a self, values: &BTreeMap<String, Val>) -> Option<[P3; 2]> {
         // Nested instances (T6a) are boxed by what they build, as an adaptive family is.
         if self.adaptive.is_some() || !self.nested_instances.is_empty() {
             return None;
         }
->>>>>>> bim-par-upstream-moved-s1b
         let mut read = HashMap::new();
         let mut num = |e: &'a Expr| number(e, values, &mut read).ok();
         let mut out = None;
-        // Nested parts, and forms whose corners don't bound them (an arc bulges past its ends), are unknown here.
-        if !self.nested.is_empty() {
-            return None;
-        }
-        let which = self.draws_snapshot_forms(type_name);
-        for form in self.forms.iter().filter(|f| f.of_type(type_name) && f.snapshot == which) {
-            if !form.path.is_empty() || !form.top.is_empty() || !form.arcs.is_empty() {
-                return None;
-            }
+        let of = type_of(values);
+        let which = self.draws_snapshot_forms(of);
+        for form in self.forms.iter().filter(|f| f.of_type(of) && f.snapshot == which) {
             if let Some(visible) = &form.visible
                 && num(visible)? == 0.0
             {
@@ -71,7 +58,7 @@ impl Family {
                 continue;
             }
             // A sweep's solid follows its path: no box of it without building it.
-            if form.revolves() || form.kind().swept() {
+            if form.revolves() || form.kind().swept() || form.path3d.is_some() {
                 return None;
             }
             // A blend's box is its base's and its top's together, between its ends.
@@ -85,12 +72,31 @@ impl Family {
                     vec![P2(x - r, y - r), P2(x + r, y - r), P2(x + r, y + r), P2(x - r, y + r)]
                 }
                 None => {
-                    // A sketch of arcs or of several loops: every point its lines reach, an arc by its chords' box.
+                    // A sketch of arcs or of several loops: every point its lines reach, an arc by the box of its whole circle.
                     let mut pts = Vec::new();
                     for l in form.boundary().chain(&form.top) {
-                        let drawn = l.curve(&mut |e| num(e).ok_or_else(String::new)).ok()?;
                         let square =
                             |c: P2, r: f64| [P2(c.0 - r, c.1 - r), P2(c.0 + r, c.1 - r), P2(c.0 + r, c.1 + r), P2(c.0 - r, c.1 + r)];
+                        // An arc about a centre its ends aren't as far from is built as a spiral from the one distance to the
+                        // other: within the circle of the larger.
+                        if let sketch::FormCurve::Arc { start, end, centre, through, clockwise } = &l.curve {
+                            let mut pt = |p: &'a [Expr; 2]| Some(P2(num(&p[0])?, num(&p[1])?));
+                            let (a, b) = (pt(start)?, pt(end)?);
+                            let centre = match centre {
+                                Some(c) => Some(pt(c)?),
+                                None => None,
+                            };
+                            let through = match through {
+                                Some(p) => Some(pt(p)?),
+                                None => None,
+                            };
+                            pts.extend([a, b]);
+                            if let Some((c, _)) = sketch::arc_about(a, b, centre, through, *clockwise).ok()? {
+                                pts.extend(square(c, a.dist(c).max(b.dist(c))));
+                            }
+                            continue;
+                        }
+                        let drawn = l.curve(&mut |e| num(e).ok_or_else(String::new)).ok()?;
                         match &drawn.curve {
                             crate::curves::Curve::Circle { centre, radius } => pts.extend(square(*centre, *radius)),
                             crate::curves::Curve::Poly { points, arcs, .. } => {
@@ -131,12 +137,8 @@ mod tests {
     use super::*;
 
     fn encloses(f: &Family, values: &BTreeMap<String, Val>) {
-        encloses_type(f, "", values);
-    }
-
-    fn encloses_type(f: &Family, type_name: &str, values: &BTreeMap<String, Val>) {
-        let [lo, hi] = f.conservative_bounds(type_name, values).unwrap();
-        let pieces = f.pieces(type_name, values).unwrap();
+        let [lo, hi] = f.conservative_bounds(values).unwrap();
+        let pieces = f.pieces(values).unwrap();
         assert!(!pieces.is_empty());
         for p in pieces.iter().flat_map(|p| p.tris.iter().flatten()) {
             assert!((0..3).all(|i| lo[i] <= p[i] && p[i] <= hi[i]), "{p:?} outside {lo:?}..{hi:?}");
@@ -161,8 +163,24 @@ mod tests {
         let source: Family = serde_json::from_value(serde_json::json!({"forms":[{
             "profile":[[0,0],[500,0],[500,300],[0,300]],"from":-20,"to":100}]}))
         .unwrap();
-        let mesh = source.pieces("", &BTreeMap::new()).unwrap().into_iter().flat_map(|p| p.tris).collect();
+        let mesh = source.pieces(&BTreeMap::new()).unwrap().into_iter().flat_map(|p| p.tris).collect();
         encloses(&Family { forms: vec![Form { mesh: Arc::new(mesh), ..Default::default() }], ..Default::default() }, &BTreeMap::new());
+    }
+
+    #[test]
+    fn an_arc_whose_ends_are_not_as_far_from_its_centre_is_enclosed() {
+        // Half a turn about the origin, from 1000 off it to 3000 off it, over the line between them or under it.
+        for clockwise in [false, true] {
+            let f: Family = serde_json::from_value(serde_json::json!({"forms": [{"to": 100, "sketch": [
+                {"start": [1000, 0], "end": [-3000, 0], "centre": [0, 0], "clockwise": clockwise},
+                {"start": [-3000, 0], "end": [1000, 0]}]}]}))
+            .unwrap();
+            encloses(&f, &BTreeMap::new());
+            // It reaches further than the arc of a circle through its two ends would, 2000.
+            let pieces = f.pieces(&BTreeMap::new()).unwrap();
+            let reach = pieces.iter().flat_map(|p| p.tris.iter().flatten()).map(|p| p[1].abs()).fold(0.0, f64::max);
+            assert!(reach > 2050.0, "{reach}");
+        }
     }
 
     #[test]
@@ -171,8 +189,8 @@ mod tests {
         for family in library(crate::language::Language::English).values() {
             for name in family.types.keys() {
                 let values = family.values(name, &BTreeMap::new()).unwrap();
-                if family.conservative_bounds(name, &values).is_some() {
-                    encloses_type(family, name, &values);
+                if family.conservative_bounds(&values).is_some() {
+                    encloses(family, &values);
                     supported += 1;
                 }
             }
@@ -187,23 +205,29 @@ mod tests {
         .unwrap();
         let mut unsupported = f.clone();
         unsupported.forms[0].void = true;
-        assert!(unsupported.conservative_bounds("", &BTreeMap::new()).is_none());
+        assert!(unsupported.conservative_bounds(&BTreeMap::new()).is_none());
         unsupported.forms[0].visible = Some(Expr::Number(0.0));
         unsupported.forms.extend(f.forms.clone());
         encloses(&unsupported, &BTreeMap::new());
         unsupported = f.clone();
-<<<<<<< HEAD
-        unsupported.forms[0].axis = Some([[Expr::Number(0.0), Expr::Number(0.0)], [Expr::Number(0.0), Expr::Number(1.0)]]);
-        assert!(unsupported.conservative_bounds("", &BTreeMap::new()).is_none());
-||||||| 445c3dcfb
-        unsupported.forms[0].axis = Some([[Expr::Number(0.0), Expr::Number(0.0)], [Expr::Number(0.0), Expr::Number(1.0)]]);
-        assert!(unsupported.conservative_bounds(&BTreeMap::new()).is_none());
-=======
         unsupported.forms[0].set_axis(Some(&[[Expr::Number(0.0), Expr::Number(0.0)], [Expr::Number(0.0), Expr::Number(1.0)]]));
         assert!(unsupported.conservative_bounds(&BTreeMap::new()).is_none());
->>>>>>> bim-par-upstream-moved-s1b
+        // A sweep along a path in space.
+        unsupported = f.clone();
+        unsupported.forms[0].path3d = Some(Path3d::default());
+        assert!(unsupported.conservative_bounds(&BTreeMap::new()).is_none());
+        // Only the forms of the type its values are of, by the name they hold.
+        let mut typed = f.clone();
+        typed.types = ["A", "B"].map(|t| (t.to_string(), BTreeMap::new())).into();
+        typed.forms.push(Form { from: Expr::Number(900.0), to: Expr::Number(2000.0), types: vec!["B".into()], ..f.forms[0].clone() });
+        let top = |t: &str| {
+            let values = typed.values(t, &BTreeMap::new()).unwrap();
+            encloses(&typed, &values);
+            typed.conservative_bounds(&values).unwrap()[1][2]
+        };
+        assert!(top("A") < 1000.0 && top("B") >= 2000.0, "{} {}", top("A"), top("B"));
         unsupported = f;
         unsupported.forms[0].to = Expr::Number(f64::NAN);
-        assert!(unsupported.conservative_bounds("", &BTreeMap::new()).is_none());
+        assert!(unsupported.conservative_bounds(&BTreeMap::new()).is_none());
     }
 }

@@ -898,7 +898,7 @@ other_files(
         "Base Point",
         &[],
         "{which?: survey|project, at?: [x,y], elevation?, east?, north?, height?, angle?, clipped?} Revit's Survey Point and Project \
-         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; not in plan while it is pinned): the survey point clipped takes the shared \
+         Base Point, which every project has, at the origin to start with. Moved (`at`, `elevation`; a pin holds it against `move` and the like, not against this): the survey point clipped takes the shared \
          coordinates with it, unclipped it moves alone and reads where it is; the project base point moves alone. `east`, \
          `north`, `height` (mm): the survey point's shared coordinates; on the project base point, the project relocated on the \
          survey so it reads them (Specify Coordinates at a Point). `angle` (the project base point's Angle to True North, \
@@ -4493,6 +4493,14 @@ mod max_file_tests {
         for other in ["bimcraft", "json", "", "ifczip", "IFC"] {
             assert_eq!(max_file(other), MAX_FILE, "{other}");
         }
+    }
+
+    #[test]
+    fn a_project_is_held_to_1_gib_on_the_desktop_and_256_mib_in_a_page() {
+        let most: u64 = if cfg!(target_arch = "wasm32") { 256 * 1024 * 1024 } else { 1024 * 1024 * 1024 };
+        assert_eq!(MAX_FILE, most);
+        // Its text once unpacked too: the reference tower's, of about 340 MB, opens on the desktop.
+        assert_eq!(max_file("bimcraft"), most);
     }
 }
 
@@ -16976,7 +16984,12 @@ fn family_loaded(s: &mut Session, name: &str, mut fields: Map<String, Value>, p:
     if load.keep.is_some()
         && let Some(old) = s.model.families.get(name)
     {
-        let incoming: crate::family::Family = serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))?;
+        let unsaid = family.get("shared").is_none_or(Value::is_null);
+        let mut incoming: crate::family::Family = serde_json::from_value(Value::Object(family)).map_err(|e| bad(c, e))?;
+        // A file saved where nothing nested it doesn't say it is shared: here another family holds a copy, which follows it still.
+        if unsaid && old.shared && s.model.families.iter().any(|(n, f)| n != name && holds_shared(f, name)) {
+            incoming.shared = true;
+        }
         if unchanged && !revit && incoming == *old {
             return not_overwritten(c, s, name, old, p);
         }
@@ -17017,6 +17030,11 @@ fn family_loaded(s: &mut Session, name: &str, mut fields: Map<String, Value>, p:
 /// Whether a part of `f`, or of a family it nests, is of a family it doesn't hold.
 fn lacks_nested(f: &crate::family::Family) -> bool {
     f.nested_instances.iter().any(|n| f.nested_family(&n.family).is_none()) || f.nested.iter().any(|n| lacks_nested(&n.family))
+}
+
+/// Whether `f` holds a shared copy of family `name`, at any depth.
+fn holds_shared(f: &crate::family::Family, name: &str) -> bool {
+    f.nested.iter().any(|n| (n.name == name && n.family.shared) || holds_shared(&n.family, name))
 }
 
 /// Family `f`, `name` in project `m`, holding a copy of each of the project's families its nested parts are of. Those it is the
@@ -17078,8 +17096,8 @@ fn still_unsolved(f: &crate::family::Family) -> Option<String> {
     })
 }
 
-/// `planes`, family `family`'s, as `p` gives them: its own replaced whole (`ref_planes`; the datums, pinned, stay first and as
-/// they are), or one patched by its id or GUID (`ref_plane`).
+/// `planes`, family `family`'s, as `p` gives them: its own replaced whole (`ref_planes`, which [`known_planes`] has said the
+/// ids and GUIDs of; the datums, pinned, stay first and as they are), or one patched by its id or GUID (`ref_plane`).
 fn given_planes(c: &str, family: &str, planes: &mut Vec<crate::family::RefPlane>, p: &Value, patches: &mut Patches) -> Result<(), String> {
     if let Some(v) = p.get("ref_planes").filter(|v| !v.is_null()) {
         let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`ref_planes`: {e}")))?;
@@ -17091,7 +17109,6 @@ fn given_planes(c: &str, family: &str, planes: &mut Vec<crate::family::RefPlane>
                 return Err(bad(c, format!("`ref_planes`: {} is a datum, pinned: it can't be moved or changed", plane.name)));
             }
         }
-        crate::library::keep_parts(planes.get_mut(3..).unwrap_or_default(), &mut own);
         patches.planes_replaced = own.len();
         planes.truncate(3);
         planes.extend(own);
@@ -17101,6 +17118,107 @@ fn given_planes(c: &str, family: &str, planes: &mut Vec<crate::family::RefPlane>
         patches.planes_patched.push(patch_part(c, family, planes.get_mut(3..).unwrap_or_default(), v, "ref_plane")?);
     }
     Ok(())
+}
+
+/// The planes `p` gives whole (`ref_planes`) with neither an id nor a GUID given those of the ones of `held`, the family's, that they
+/// are: each the one of its name, and those left the ones left, in their order. The GUIDs of those that aren't taken for one called
+/// otherwise, whose formulas don't follow: where more or fewer are left than there were, or the name was another plane's.
+fn known_planes(c: &str, held: &[crate::family::RefPlane], p: &mut Value) -> Result<Vec<Guid>, String> {
+    let Some(v) = p.get_mut("ref_planes").filter(|v| !v.is_null()) else { return Ok(Vec::new()) };
+    let given: Vec<crate::family::RefPlane> = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`ref_planes`: {e}")))?;
+    let names: BTreeSet<&str> = held.iter().map(|h| h.name.as_str()).collect();
+    let is_given = |h: &crate::family::RefPlane| given.iter().any(|q| same_part((h.id, h.guid), (q.id, q.guid)));
+    let mut free: Vec<&crate::family::RefPlane> = held.iter().filter(|h| !h.datum() && !is_given(h)).collect();
+    let (mut found, mut left) = (Vec::new(), Vec::new());
+    for (i, q) in given.iter().enumerate().filter(|(_, q)| crate::ids::unset(&q.id) && q.guid.is_nil()) {
+        match free.iter().position(|h| !q.name.is_empty() && h.name == q.name) {
+            Some(at) => found.push((i, free.remove(at))),
+            None => left.push((i, q)),
+        }
+    }
+    let all = left.len() == free.len();
+    let mut others = Vec::new();
+    for ((i, q), h) in left.into_iter().zip(free) {
+        if q.name != h.name && (!all || names.contains(q.name.as_str())) {
+            others.push(h.guid);
+        }
+        found.push((i, h));
+    }
+    for (i, h) in found {
+        if let Some(x) = v.get_mut(i).and_then(Value::as_object_mut) {
+            x.insert("id".into(), json!(h.id));
+            x.insert("guid".into(), json!(h.guid));
+        }
+    }
+    Ok(others)
+}
+
+/// A plane that goes in a change of its family's planes, or whose name does.
+struct Leaving {
+    /// It as the formulas that read it say it: by a name of its own where another plane has its name after the change.
+    plane: crate::family::RefPlane,
+    /// The name it is known by.
+    name: String,
+    /// Whether it is among the family's planes until `delete_ref_plane` takes it away.
+    deleted: bool,
+}
+
+impl Leaving {
+    /// `e`, what [`crate::family::Family::plane_unread`] says of it, by the name it is known by.
+    fn said(&self, e: &str) -> String {
+        if self.plane.name == self.name { e.to_string() } else { e.replace(&self.plane.name, &self.name) }
+    }
+}
+
+/// The planes of `held`, a family's, that go where it has `now`: left out of them and no new one in their stead, one of `others` ([`known_planes`]), or named by
+/// `delete`, the change's `delete_ref_plane`. `now` then calls each as the formulas that read it are to say it ([`call_planes`]).
+fn leaving_planes(
+    held: &[crate::family::RefPlane],
+    now: &mut Vec<crate::family::RefPlane>,
+    others: &[Guid],
+    delete: Option<&Value>,
+) -> Vec<Leaving> {
+    let keys = delete.and_then(Value::as_array).into_iter().flatten();
+    let keys: Vec<Guid> = keys.filter_map(|v| serde_json::from_value::<Guid>(v.clone()).ok()).filter(|g| !g.is_nil()).collect();
+    let mut out = Vec::new();
+    for h in held.iter().filter(|h| !h.datum()) {
+        let at = now.iter().position(|n| same_part((n.id, n.guid), (h.id, h.guid)));
+        let deleted = at.is_some() && keys.iter().any(|k| *k == h.guid || k.pending() == Some(h.id));
+        let renamed = at.is_some() && others.contains(&h.guid);
+        if at.is_some() && !deleted && !renamed {
+            continue;
+        }
+        let mut plane = crate::family::RefPlane { place: None, ..h.clone() };
+        if deleted && let Some(n) = at.and_then(|i| now.get(i)) {
+            plane.name.clone_from(&n.name);
+        }
+        let name = plane.name.clone();
+        // The plane that has its name now: another than it, where it is still among them to be deleted.
+        let mine = |i: usize| Some(i) == at && deleted;
+        let other = now.iter().enumerate().find(|(i, n)| !mine(*i) && !name.is_empty() && n.name == name).map(|(_, n)| n);
+        // A new plane given under its name is there in its stead: what read it reads that one.
+        if !deleted && other.is_some_and(|n| !held.iter().any(|h| same_part((n.id, n.guid), (h.id, h.guid)))) {
+            if let Some(n) = at.and_then(|i| now.get_mut(i)) {
+                n.name = name;
+            }
+            continue;
+        }
+        if other.is_some() {
+            plane.name.push_str(" going");
+            while held.iter().chain(now.iter()).any(|n| n.name == plane.name) {
+                plane.name.push('_');
+            }
+        }
+        match at.and_then(|i| now.get_mut(i)) {
+            Some(n) => n.name.clone_from(&plane.name),
+            None => now.push(plane.clone()),
+        }
+        if renamed && !deleted {
+            plane.guid = Guid::new();
+        }
+        out.push(Leaving { plane, name, deleted });
+    }
+    out
 }
 
 /// Whether two parts of a family with these ids and GUIDs are one: by their GUIDs, or by the id where one has no GUID.
@@ -17127,7 +17245,7 @@ fn follow_planes(f: &mut crate::family::Family, were: &[crate::family::RefPlane]
 }
 
 /// A family changed, made, read or taken away, `p` in the command's own words ([`family`]).
-fn family_change(s: &mut Session, p: Value, load: Load) -> R {
+fn family_change(s: &mut Session, mut p: Value, load: Load) -> R {
     let c = "family";
     let Load { loading, keep, held, said, by_names, mut not_held, answers, choices, asks, brought: shared_brought, beside } = load;
     // The family to read, change or delete; without a name, the project's families are listed.
@@ -17305,11 +17423,15 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     let mut patches = Patches::default();
     // What the family holds says its planes by the names this change gives them, before anything given is put in: that says the
     // names they have after it, and stays as it is said.
-    let planes_were = f.planes.clone();
+    let mut planes_were = f.planes.clone();
+    let mut leaving: Vec<Leaving> = Vec::new();
     if ["ref_planes", "ref_plane"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null())) {
+        let others = known_planes(c, &f.planes, &mut p)?;
         let mut now = f.planes.clone();
         given_planes(c, &name, &mut now, &p, &mut Patches::default())?;
+        leaving = leaving_planes(&f.planes, &mut now, &others, p.get("delete_ref_plane"));
         call_planes(&mut f, &now);
+        planes_were.retain(|w| !others.contains(&w.guid));
     }
     if let Some(v) = p.get("category").filter(|v| !v.is_null()) {
         f.category = serde_json::from_value(v.clone()).map_err(|e| field("category", e))?;
@@ -17351,6 +17473,12 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     // Its reference planes and lines, before the forms that may be drawn on them: whole lists replaced (the datums, pinned,
     // stay first and as they are) or one patched by its id or GUID.
     given_planes(c, &name, &mut f.planes, &p, &mut patches)?;
+    // One that `delete_ref_plane` takes away stays called as what reads it says it.
+    for l in leaving.iter().filter(|l| l.deleted) {
+        if let Some(q) = f.planes.iter_mut().find(|q| same_part((q.id, q.guid), (l.plane.id, l.plane.guid))) {
+            q.name.clone_from(&l.plane.name);
+        }
+    }
     if let Some(v) = p.get("ref_lines").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::RefLine> = serde_json::from_value(v.clone()).map_err(|e| field("ref_lines", e))?;
         crate::library::keep_parts(&mut f.lines, &mut lines);
@@ -17514,7 +17642,11 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
                     let gone = if planes {
                         not_datum(c, Some(v))?;
                         let at = part_at(c, f.planes.get_mut(3..).unwrap_or_default(), v, "ref_plane", &name)? + 3;
-                        f.plane_unread(f.planes[at].guid).map_err(|e| bad(c, e))?;
+                        let going = f.planes[at].guid;
+                        f.plane_unread(going).map_err(|e| {
+                            let of = leaving.iter().find(|l| l.deleted && l.plane.guid == going);
+                            bad(c, of.map_or_else(|| e.clone(), |l| l.said(&e)))
+                        })?;
                         let gone = f.planes.remove(at).guid;
                         // The dimensions measuring to it lose it, as Revit's do.
                         patches.dimensions_dropped += f.forget_reference(gone);
@@ -17657,6 +17789,15 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     let gone: Vec<String> = was.iter().flat_map(|w| w.types.keys()).filter(|t| !f.types.contains_key(*t)).cloned().collect();
     for t in &gone {
         f.forget_type(t);
+    }
+    // A plane left out of `ref_planes` goes as one `delete_ref_plane` names does, refused while a formula reads where it is; so does
+    // the name of one that is called otherwise and isn't known to be the same. Asked once every formula is in and those of the types
+    // that go are out.
+    for l in leaving.iter().filter(|l| !l.deleted && (f.planes_in_order || l.plane.name != l.name)) {
+        f.planes.push(l.plane.clone());
+        let unread = f.plane_unread(l.plane.guid);
+        f.planes.pop();
+        unread.map_err(|e| bad(c, l.said(&e)))?;
     }
     // Where it came from, what hosts it, its subcategories and its flip controls: `null` takes one away.
     match p.get("provenance") {
@@ -18047,7 +18188,7 @@ fn family_change(s: &mut Session, p: Value, load: Load) -> R {
     m.nest_project_families();
     m.refresh_shared();
     let f = m.families.get(&to).cloned().unwrap_or(f);
-    let mut reply = json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
+    let mut reply = json!({"name": to, "family": senses_said(&f), "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
         "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>(),
         "materials": added, "editable": f.editable, "check": f.check});
     if let Some(place) = place {
@@ -18487,8 +18628,20 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
             (t, Value::Object(v.iter().filter(|(k, _)| *k != crate::family::TYPE_KEY).map(|(k, v)| (k.clone(), val(v))).collect()))
         })
         .collect::<Map<String, Value>>();
-    json!({"name": name, "family": f, "options": f.options_json(), "values": Value::Object(values), "warnings": warnings,
+    json!({"name": name, "family": senses_said(f), "options": f.options_json(), "values": Value::Object(values), "warnings": warnings,
         "editable": f.editable, "check": f.check})
+}
+
+/// Family `f` as the command replies it. Where its planes are placed in order, a dimension with no `sense` says so (`null`): sent back
+/// as it is read, under another name too, it measures as it does, where one that leaves it out is given the way its planes are drawn.
+fn senses_said(f: &crate::family::Family) -> Value {
+    let mut said = json!(f);
+    if f.planes_in_order {
+        for d in said.get_mut("dimensions").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+            d.entry("sense").or_insert(Value::Null);
+        }
+    }
+    said
 }
 
 /// A parameter's value worked out, as JSON: a number, or a material's name.

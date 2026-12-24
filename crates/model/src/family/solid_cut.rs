@@ -1,7 +1,8 @@
-//! What a family's voids cut from its forms: a closed form cut by a closed void is cut on the solid kernel
-//! ([`bimcraft_geom::solid`], Manifold), with no limit on how many triangles either has; a form or a void that is not a closed
-//! solid (a triangle soup with holes, as Revit's result can be) is cut by [`csg::subtract`], the older cutter, which has one
-//! ([`csg::MAX_TRIANGLES`]). The family check says which forms are not closed ([`Family::open_forms`]).
+//! What a family's voids, and the solids its forms name, cut from its forms ([`super::cutting`] says which): a closed form cut by
+//! a closed one is cut on the solid kernel ([`bimcraft_geom::solid`], Manifold), with no limit on how many triangles either has;
+//! a form or a cutter that is not a closed solid (a triangle soup with holes, as Revit's result can be) is cut by
+//! [`csg::subtract`], the older cutter, which has one ([`csg::MAX_TRIANGLES`]). The family check says which forms are not closed
+//! ([`Family::open_forms`]).
 
 use std::collections::HashMap;
 
@@ -10,7 +11,7 @@ use bimcraft_geom::solid::{Origin, Solid3};
 use super::csg;
 use crate::geom::v3::{P3, dot};
 
-/// What a form of the family's solid is cut from, and what a void is, to the kernel: told apart in the solids' origins.
+/// What a form of the family's solid is cut from, and what cuts it, to the kernel: told apart in the solids' origins.
 const FORM: Origin = Origin { element: 0, layer: 0, curve: None };
 const VOID: Origin = Origin { element: 0, layer: 1, curve: None };
 
@@ -26,8 +27,9 @@ const THROUGH: f64 = 0.01;
 /// How parallel two unit normals are: their dot's distance from 1.
 const PARALLEL: f64 = 1e-9;
 
-/// A void ready to cut with: its triangles, its box, and its solid where it is a closed one (else why not).
-pub(super) struct Void<'a> {
+/// A void, or a solid that cuts others, ready to cut with: its triangles, its box, and its solid where it is a closed one (else
+/// why not).
+pub(super) struct Cutter<'a> {
     /// Its form's index in the family's list.
     pub form: usize,
     tris: &'a [[P3; 3]],
@@ -35,9 +37,14 @@ pub(super) struct Void<'a> {
     solid: Result<Solid3, String>,
 }
 
-impl<'a> Void<'a> {
-    pub fn new(form: usize, tris: &'a [[P3; 3]]) -> Void<'a> {
-        Void { form, tris, bounds: bounds(tris), solid: as_solid(tris, VOID) }
+impl<'a> Cutter<'a> {
+    pub fn new(form: usize, tris: &'a [[P3; 3]]) -> Cutter<'a> {
+        Cutter { form, tris, bounds: bounds(tris), solid: as_solid(tris, VOID) }
+    }
+
+    /// Whether its box reaches the box `other`.
+    pub fn meets(&self, other: (P3, P3)) -> bool {
+        meet(self.bounds, other)
     }
 }
 
@@ -47,7 +54,7 @@ pub(super) fn as_solid(tris: &[[P3; 3]], origin: Origin) -> Result<Solid3, Strin
 }
 
 /// The corners of the box round `tris`.
-fn bounds(tris: &[[P3; 3]]) -> (P3, P3) {
+pub(super) fn bounds(tris: &[[P3; 3]]) -> (P3, P3) {
     tris.iter().flatten().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
         (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
     })
@@ -63,15 +70,15 @@ fn meet(a: (P3, P3), b: (P3, P3)) -> bool {
 /// (none if the voids swallow it); the form as it was where no void reaches it. Its cut faces are the form's own surface, so
 /// they take its material. Closed voids go to the kernel in one operation; the rest, and every void where the form is not
 /// closed, to [`csg::subtract`], which `meter` counts.
-pub(super) fn cut(form: &[[P3; 3]], voids: &[&Void], meter: &mut csg::Meter) -> Result<Vec<[P3; 3]>, String> {
+pub(super) fn cut(form: &[[P3; 3]], voids: &[&Cutter], meter: &mut csg::Meter) -> Result<Vec<[P3; 3]>, String> {
     let reach = bounds(form);
-    let voids: Vec<&&Void> = voids.iter().filter(|v| meet(reach, v.bounds)).collect();
+    let voids: Vec<&&Cutter> = voids.iter().filter(|v| v.meets(reach)).collect();
     if voids.is_empty() {
         return Ok(form.to_vec());
     }
-    let (mut tris, mut old): (Vec<[P3; 3]>, Vec<&&Void>) = (form.to_vec(), voids.clone());
+    let (mut tris, mut old): (Vec<[P3; 3]>, Vec<&&Cutter>) = (form.to_vec(), voids.clone());
     if let Ok(solid) = as_solid(form, FORM) {
-        let (closed, open): (Vec<&&Void>, Vec<&&Void>) = voids.into_iter().partition(|v| v.solid.is_ok());
+        let (closed, open): (Vec<&&Cutter>, Vec<&&Cutter>) = voids.into_iter().partition(|v| v.solid.is_ok());
         old = open;
         if !closed.is_empty() {
             // A void whose face is a hair off a face of the form is put on it, a hair out: the cut leaves no skin.
@@ -215,7 +222,7 @@ pub(super) mod tests {
     }
 
     fn pieces(f: &Family) -> Vec<Piece> {
-        f.pieces("A", &f.values("A", &BTreeMap::new()).unwrap()).unwrap()
+        f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap()
     }
 
     /// The area of a regular polygon of `n` corners on the circle of radius `r`.

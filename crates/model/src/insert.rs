@@ -18,7 +18,7 @@ use crate::model::{Element, Guid, Id, Model};
 use crate::phasing;
 
 /// What the GUID of a project's information is worked out from, with the project's `uid` ([`Model::set_info`]).
-const INFO: &str = "projectinfo";
+const INFO: &str = crate::project_info::INFO;
 
 /// What an insert made.
 #[derive(Debug, Default, PartialEq)]

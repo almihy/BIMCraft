@@ -1,12 +1,12 @@
 //! Align onto a reference that isn't parallel (FE-10). What can turn turns onto it: a reference plane of the family's own and
 //! a reference line, about where it crosses the reference (or, where it doesn't reach that far, about its end nearer to it,
-//! then slid onto it), as sketch mode's Align turns a line of the sketch (`align::Placement::onto`). A pivoted plane or line
+//! then slid onto it), as sketch mode's Align turns a line of the sketch ([`Placement::onto`]). A pivoted plane or line
 //! turns about its pivot instead, its swing (its parameter, or its own angle) set so it lies on the reference. What a
 //! dimension measures as drawn is named and refused; a form's face doesn't turn.
 
 use super::*;
-use crate::align::Placement;
-use crate::view3d::{add, cross, mul, sub};
+use crate::geom::Placement;
+use crate::geom::v3::{add, cross, mul, sub};
 
 /// A turn of `angle` radians about the line through `about` along `axis` (right-handed), then a move by `by`.
 #[derive(Clone, Copy, Debug)]
@@ -180,7 +180,7 @@ impl Family {
             .sketch
             .iter()
             .map(|l| match &l.curve {
-                FormCurve::Line { start, end, .. } => Ok(Some((at(start)?, at(end)?))),
+                FormCurve::Line { start, end, .. } | FormCurve::Arc { start, end, .. } => Ok(Some((at(start)?, at(end)?))),
                 FormCurve::Circle { .. } => Ok(None),
             })
             .collect::<Result<_, String>>()?;

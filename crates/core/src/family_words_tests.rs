@@ -332,6 +332,49 @@ fn a_projects_family_first_nested_by_a_file_is_shared_and_followed() {
 }
 
 #[test]
+fn a_family_others_nest_loaded_over_from_where_nothing_does_is_followed_still() {
+    let knob = |to: f64| {
+        json!({"name": "Knob", "category": "generic", "types": {"K": {}},
+               "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 50.0, 50.0), "from": 0, "to": to}]})
+    };
+    // As `family {save}` writes it from a project where nothing nests it: today's shape, saying no `shared`.
+    let saved = |to: f64| {
+        let mut other = Session::new();
+        run(&mut other, "family", knob(to));
+        let mut v = serde_json::to_value(&other.model.families["Knob"]).unwrap();
+        v["name"] = json!("Knob");
+        assert!(v.get("shared").is_none() && v.get("planes").is_some());
+        v
+    };
+    let height = |s: &Session| built(&s.model.families["Shelf"], "A").2[2];
+    for policy in ["version", "version_and_values"] {
+        let mut s = Session::new();
+        run(&mut s, "family", knob(50.0));
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Shelf", "category": "generic", "types": {"A": {}}, "nested": [{"family": "Knob", "type": "K", "at": [0, 0, 0]}],
+                   "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": 10}]}),
+        );
+        assert!(s.model.families["Knob"].shared);
+        give(&mut s, "Knob.json", &saved(120.0));
+        run(&mut s, "family", json!({"path": "Knob.json", "overwrite": policy}));
+        assert!(s.model.families["Knob"].shared, "{policy}");
+        assert!((height(&s) - 120.0).abs() < 0.01, "{policy}: {}", height(&s));
+        // And at a later change of it.
+        run(&mut s, "family", json!({"name": "Knob", "forms": knob(70.0)["forms"]}));
+        assert!((height(&s) - 70.0).abs() < 0.01, "{policy}: {}", height(&s));
+        // One that says it isn't shared is not, and the shelf keeps the copy it has.
+        let mut own = saved(30.0);
+        own["shared"] = json!(false);
+        give(&mut s, "Own.json", &own);
+        run(&mut s, "family", json!({"path": "Own.json", "name": "Knob", "overwrite": policy}));
+        assert!(!s.model.families["Knob"].shared, "{policy}");
+        assert!((height(&s) - 70.0).abs() < 0.01, "{policy}: {}", height(&s));
+    }
+}
+
+#[test]
 fn a_file_of_ours_merged_over_a_family_turns_cutting_off_and_leaves_its_references() {
     let mut s = Session::new();
     let mut file = json!({"category": "furniture", "types": {"A": {}}, "cut_in_views": true,
@@ -466,4 +509,137 @@ fn a_plane_a_formula_reads_stays_until_the_formula_is_changed() {
     let f = &s.model.families["Block"];
     let own: Vec<&str> = f.planes.iter().filter(|q| !q.datum()).map(|q| q.name.as_str()).collect();
     assert_eq!((own, f.dimensions.len()), (vec!["Right"], 0));
+}
+
+/// A plane across x as `ref_planes` takes it, saying neither an id nor a GUID.
+fn bare(name: &str, x: f64) -> Value {
+    json!({"name": name, "start": [x, -1000, 0], "end": [x, 1000, 0], "up": [0, 0, 1]})
+}
+
+/// `Pair`: `Left` at 0 and `Right` at 600, placed in order, and a form as high as they are apart.
+fn pair(s: &mut Session) {
+    let form = json!({"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": "ref(Right) - ref(Left)"});
+    let planes = json!([across_x(LEFT, "Left", 0.0), across_x(RIGHT, "Right", 600.0)]);
+    run(
+        s,
+        "family",
+        json!({"name": "Pair", "category": "generic", "types": {"A": {}}, "ref_planes": planes, "planes_in_order": true, "forms": [form]}),
+    );
+}
+
+#[test]
+fn planes_given_with_no_guid_are_the_ones_of_their_names() {
+    let (left, right, new) = (|| bare("Left", 0.0), || bare("Right", 600.0), || bare("New", -100.0));
+    let formula = |f: &str| Expr::Formula(f.into());
+    // What is sent, what the form's formula says after, and where the planes `Left` and `Right` were are now.
+    for (planes, to, at) in [
+        (vec![new(), left(), right()], "ref(Right) - ref(Left)", [1, 2]),
+        (vec![right(), left()], "ref(Right) - ref(Left)", [1, 0]),
+        // The one left of each is called otherwise, wherever it is listed.
+        (vec![right(), bare("West", 0.0)], "ref(Right) - ref(West)", [1, 0]),
+    ] {
+        let mut s = Session::new();
+        pair(&mut s);
+        run(&mut s, "family", json!({"name": "Pair", "ref_planes": planes}));
+        let f = &s.model.families["Pair"];
+        assert_eq!(f.forms[0].to, formula(to), "{planes:?}");
+        assert!((built(f, "A").2[2] - 600.0).abs() < 0.01, "{planes:?}");
+        let own: Vec<String> = f.planes.iter().filter(|q| !q.datum()).map(|q| q.guid.to_string()).collect();
+        assert_eq!([&own[at[0]], &own[at[1]]], [LEFT, RIGHT], "{planes:?}");
+    }
+    // One left out for a new plane of its name is read there.
+    let mut s = Session::new();
+    pair(&mut s);
+    run(&mut s, "family", json!({"name": "Pair", "ref_planes": [across_x(SIDE, "Left", 100.0), across_x(RIGHT, "Right", 600.0)]}));
+    assert!((built(&s.model.families["Pair"], "A").2[2] - 500.0).abs() < 0.01);
+    // One left out goes, refused while the form reads it; so is one of two that could each be it.
+    for planes in [vec![right()], vec![bare("West", 0.0), right(), new()]] {
+        let mut s = Session::new();
+        pair(&mut s);
+        let before = s.model.families["Pair"].clone();
+        let e = s.execute("family", &json!({"name": "Pair", "ref_planes": planes})).unwrap_err();
+        assert!(e.contains("`Left`") && e.contains("form 1") && e.contains("ref(Left)"), "{e}");
+        assert_eq!(s.model.families["Pair"], before);
+        // Read no longer, it goes in the same call.
+        let form = json!({"guid": before.forms[0].guid, "to": "ref(Right)"});
+        run(&mut s, "family", json!({"name": "Pair", "ref_planes": planes, "form": form}));
+        assert_eq!(s.model.families["Pair"].forms[0].to, formula("ref(Right)"));
+    }
+}
+
+#[test]
+fn a_plane_may_take_the_name_of_one_that_goes() {
+    let mut s = Session::new();
+    pair(&mut s);
+    // `Right` is called `Left` and the one there was goes: refused while the form reads that one, by the name it has.
+    let call = json!({"name": "Pair", "ref_plane": {"guid": RIGHT, "name": "Left"}, "delete_ref_plane": [LEFT]});
+    let e = s.execute("family", &call).unwrap_err();
+    assert!(e.contains("plane `Left`") && e.contains("- ref(Left)`") && !e.contains("going"), "{e}");
+    // Reading only the one that stays, the form follows its name; left out of the whole list, the other goes as well.
+    let form = s.model.families["Pair"].forms[0].guid;
+    run(&mut s, "family", json!({"name": "Pair", "form": {"guid": form, "to": "ref(Right)"}}));
+    let whole = json!({"name": "Pair", "ref_planes": [across_x(RIGHT, "Left", 600.0)]});
+    for call in [call, whole] {
+        let mut s = {
+            let mut c = Session::new();
+            c.model = std::sync::Arc::clone(&s.model);
+            c
+        };
+        run(&mut s, "family", call);
+        let f = &s.model.families["Pair"];
+        assert_eq!(f.forms[0].to, Expr::Formula("ref(Left)".into()));
+        let own: Vec<(&str, String)> = f.planes.iter().filter(|q| !q.datum()).map(|q| (q.name.as_str(), q.guid.to_string())).collect();
+        assert_eq!(own, [("Left", RIGHT.to_string())]);
+        assert!((built(f, "A").2[2] - 600.0).abs() < 0.01);
+    }
+}
+
+#[test]
+fn a_family_sent_as_it_is_read_under_another_name_measures_the_same() {
+    let mut s = Session::new();
+    // Said toward +, from the right one to the left one: drawn the other way round.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Old", "category": "generic", "types": {"A": {}}, "parameters": [{"name": "Width", "value": 600}],
+               "references": [{"name": "Left", "axis": "x", "at": 0}, {"name": "Right", "axis": "x", "at": 600}],
+               "dimensions": [{"refs": ["Right", "Left"], "label": "Width"}],
+               "forms": [{"plane": "xy", "profile": ring(0.0, 0.0, 10.0, 10.0), "from": 0, "to": 10}]}),
+    );
+    let mut read = run(&mut s, "family", json!({"name": "Old"}))["family"].clone();
+    assert_eq!(read["dimensions"][0].get("sense"), Some(&Value::Null));
+    read["name"] = json!("Old 2");
+    run(&mut s, "family", read);
+    let placed = |name: &str| {
+        let f = &s.model.families[name];
+        let at = f.placed_planes(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        f.planes.iter().filter(|q| !q.datum()).map(|q| at[&q.guid]).collect::<Vec<_>>()
+    };
+    assert_eq!(s.model.families["Old 2"].dimensions[0].sense, None);
+    assert_eq!(placed("Old 2"), placed("Old"));
+}
+
+#[test]
+fn values_a_nested_part_cannot_be_built_at_are_refused_and_one_held_is_worked_on() {
+    let mut s = Session::new();
+    let shelf = json!({"category": "furniture", "parameters": [{"name": "W", "value": 500}], "types": {"S": {}},
+        "forms": [{"profile": [[0, 0], ["W", 0], ["W", 300], [0, 300]], "to": 20}]});
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cabinet", "category": "furniture", "parameters": [{"name": "Width", "value": 600, "instance": true}],
+               "types": {"A": {}}, "forms": [{"profile": [[0, 0], ["Width", 0], ["Width", 300], [0, 300]], "to": 20}],
+               "nested": [{"name": "Shelf", "family": shelf}],
+               "nested_instances": [{"family": "Shelf", "type": "S", "params": {"W": "Width - 100"}}]}),
+    );
+    run(&mut s, "component", json!({"family": "Cabinet", "type": "A", "at": [0, 0]}));
+    let id = s.model.elements.iter().find(|(_, e)| e.category() == "component").map(|(id, _)| *id).unwrap();
+    let e = s.execute("modify", &json!({"id": id, "params": {"Width": 100}})).unwrap_err();
+    assert!(e.contains("nested instance 1"), "{e}");
+    // A project may hold one: it is moved and copied, and given values it can be built at.
+    let Some(crate::model::Element::Component(c)) = s.model_mut().elements.get_mut(id) else { panic!("no component {id}") };
+    c.params.insert("Width".into(), json!(100));
+    run(&mut s, "move", json!({"ids": [id], "by": [1000, 0]}));
+    run(&mut s, "copy", json!({"ids": [id], "by": [2000, 0]}));
+    run(&mut s, "modify", json!({"id": id, "params": {"Width": 800}}));
 }

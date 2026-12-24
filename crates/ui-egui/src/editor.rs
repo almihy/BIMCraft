@@ -998,6 +998,13 @@ impl FamilyEditor {
                 map.insert(key.into(), v);
             }
         }
+        // A dimension with no `sense` says so, where one is read: left out, the command would give a new one the way its planes are
+        // drawn.
+        if family.planes_in_order {
+            for d in p.get_mut("dimensions").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+                d.entry("sense").or_insert(Value::Null);
+            }
+        }
         match &self.original {
             Some(was) => {
                 p["name"] = json!(was);
@@ -2290,6 +2297,18 @@ mod tests {
         assert_eq!(mesh, [false, true, true, false, false, false]);
         assert!(ed.forms[0].shape == Shape::Sketch);
         assert_eq!((ed.forms[1].describe(), ed.forms[2].describe()), ("Swept Blend".to_string(), "As in Revit".to_string()));
+    }
+
+    #[test]
+    fn a_dimension_with_no_sense_is_sent_saying_so() {
+        let mut f = contradictory();
+        f.dimensions.truncate(1);
+        f.dimensions[0].sense = None;
+        for (in_order, said) in [(true, Some(&Value::Null)), (false, None)] {
+            f.planes_in_order = in_order;
+            let p = FamilyEditor::of("Block", &f).command(&Model::new("x")).unwrap();
+            assert_eq!(p["dimensions"][0].get("sense"), said);
+        }
     }
 
     #[test]

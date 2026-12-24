@@ -15,7 +15,6 @@ bimcraft-i18n = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tiny-skia = { workspace = true }
-flate2 = { workspace = true }
 rayon = { workspace = true }
 i_overlay = { workspace = true }
 # PDF, PDF/A among it (`pdf.rs`).

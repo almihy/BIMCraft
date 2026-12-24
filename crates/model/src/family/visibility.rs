@@ -44,17 +44,42 @@ pub struct Visibility {
     /// elevation or in 3D.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub only_when_cut: bool,
+    /// Revit's Top/Bottom: in a plan that sees it from above, wholly below its cut plane.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub plan_top: bool,
+    /// Revit's When cut in Plan/RCP: in a plan whose cut plane passes through it.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub plan_cut: bool,
 }
 
 impl Default for Visibility {
     fn default() -> Visibility {
-        Visibility { plan: true, front_back: true, left_right: true, coarse: true, medium: true, fine: true, only_when_cut: false }
+        Visibility {
+            plan: true,
+            front_back: true,
+            left_right: true,
+            coarse: true,
+            medium: true,
+            fine: true,
+            only_when_cut: false,
+            plan_top: true,
+            plan_cut: true,
+        }
     }
 }
 
 /// What a symbol with no settings is: drawn at Medium and Fine, as a plan's symbols always were (Coarse left them out).
-pub const SYMBOL_DEFAULT: Visibility =
-    Visibility { plan: true, front_back: true, left_right: true, coarse: false, medium: true, fine: true, only_when_cut: false };
+pub const SYMBOL_DEFAULT: Visibility = Visibility {
+    plan: true,
+    front_back: true,
+    left_right: true,
+    coarse: false,
+    medium: true,
+    fine: true,
+    only_when_cut: false,
+    plan_top: true,
+    plan_cut: true,
+};
 
 impl Visibility {
     /// Whether it shows at detail level `d`.
@@ -76,6 +101,8 @@ impl Visibility {
             medium: self.medium && o.medium,
             fine: self.fine && o.fine,
             only_when_cut: self.only_when_cut || o.only_when_cut,
+            plan_top: self.plan_top && o.plan_top,
+            plan_cut: self.plan_cut && o.plan_cut,
         }
     }
 
@@ -94,14 +121,15 @@ impl Visibility {
             Ok(())
         } else {
             Err("a symbol is drawn only in plan: its `visibility` takes `coarse`, `medium` and `fine`, not `plan`, \
-                 `front_back`, `left_right` or `only_when_cut`"
+                 `front_back`, `left_right`, `only_when_cut`, `plan_top` or `plan_cut`"
                 .into())
         }
     }
 
-    /// Whether a plan (or a ceiling plan) at `detail` draws it, `cut` saying whether its cut plane passes through it.
+    /// Whether a plan (or a ceiling plan) at `detail` draws it, `cut` saying whether its cut plane passes through it; if not, it
+    /// is seen from above. A built form's own height is weighed by [`Piece::in_plan_cut`](super::Piece::in_plan_cut).
     pub fn in_plan(self, detail: Detail, cut: bool) -> bool {
-        self.plan && self.at(detail) && (cut || !self.only_when_cut)
+        self.plan && self.at(detail) && if cut { self.plan_cut } else { self.plan_top && !self.only_when_cut }
     }
 
     /// Whether a view along `class` at `detail` draws it, in projection (`cut` false) or as its poché (`cut` true).
@@ -168,7 +196,8 @@ const ONLY_CUT: u32 = 1 << 6;
 const ANGLE_SHIFT: u32 = 8;
 
 /// Settings `v` of a part whose component's x axis runs along `x` in plan, packed for a triangle: 0 for none. The flags say
-/// what hides it; the axis is kept to a half turn, which is all [`class`] reads.
+/// what hides it; the axis is kept to a half turn, which is all [`class`] reads. Top/Bottom and When cut in Plan/RCP aren't
+/// among them: they are a plan's, which draws no triangles.
 pub fn packed(v: Option<Visibility>, x: P2) -> u32 {
     let Some(v) = v else { return 0 };
     let mut bits = SET;
@@ -205,6 +234,7 @@ pub fn unpacked(bits: u32) -> Option<(Visibility, P2)> {
         medium: !off(MEDIUM),
         fine: !off(FINE),
         only_when_cut: off(ONLY_CUT),
+        ..Visibility::default()
     };
     let turn = f64::from((bits >> ANGLE_SHIFT) & 0xffff) / 65535.0 * std::f64::consts::PI;
     Some((v, P2(turn.cos(), turn.sin())))
@@ -255,6 +285,11 @@ mod tests {
         let bits = packed(Some(leaf), P2(1.0, 0.0));
         let at = |seen, detail| FormView { seen, detail };
         assert!(!leaf.in_plan(Detail::Fine, true));
+        // Top/Bottom is what a plan seeing it from above asks, When cut in Plan/RCP what one cutting it does.
+        let handle = Visibility { plan_top: false, ..Visibility::default() };
+        assert!(handle.in_plan(Detail::Fine, true) && !handle.in_plan(Detail::Fine, false));
+        let step = Visibility { plan_cut: false, ..Visibility::default() };
+        assert!(!step.in_plan(Detail::Fine, true) && step.in_plan(Detail::Fine, false));
         assert!(at(Seen::Along(P2(0.0, 1.0)), Detail::Fine).shows(bits, false));
         assert!(!at(Seen::Along(P2(0.0, 1.0)), Detail::Coarse).shows(bits, false));
         assert!(at(Seen::ThreeD, Detail::Medium).shows(bits, false));

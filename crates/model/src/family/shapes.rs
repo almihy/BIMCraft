@@ -1,9 +1,9 @@
-//! The forms Revit has beside an extrusion and a revolve: an extrusion with holes in its profile, a blend (a bottom profile
-//! and a top one, the sides ruled between them) and a sweep (a profile along a path, mitred at each corner of it), with a swept
-//! blend's profile changing along the way. Each comes out as triangles turned out, which [`along`] and [`blend`] make sure of
-//! by their volume's sign.
+//! What Revit's forms are drawn with beside what a sketch says: the arcs of a profile or a path as chords, how a blend's two
+//! ends are joined where they are drawn of as many curves, or by their lengths ([`paired`]), and a sweep along a path in space
+//! ([`along_holed`]), mitred at each corner of it, with a swept blend's profile changing along the way: its triangles are turned
+//! out, by its volume's sign.
 
-use super::{P2, P3, Plane, cap, embed};
+use super::{P2, P3, cap};
 use crate::geom::v3::{add, cross, mul};
 
 fn sub(a: P3, b: P3) -> P3 {
@@ -35,28 +35,6 @@ fn outward(mut tris: Vec<[P3; 3]>) -> Vec<[P3; 3]> {
 /// `ring` counter-clockwise.
 fn ccw(ring: Vec<P2>) -> Vec<P2> {
     if crate::geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring }
-}
-
-/// `ring` (counter-clockwise) with `holes` in it swept across `plane` from `from` to `to`: its caps cut round the holes, its
-/// sides and the holes' sides, every triangle turned out.
-pub(crate) fn holed(ring: &[P2], holes: &[Vec<P2>], from: f64, to: f64, plane: Plane) -> Result<Vec<[P3; 3]>, String> {
-    let holes: Vec<Vec<P2>> = holes.iter().map(|h| ccw(h.clone()).into_iter().rev().collect()).collect();
-    let t = crate::triangulation::constrained(ring, &holes, &[], &[]).map_err(|e| format!("its profile and its holes: {e}"))?;
-    let pt = |i: usize| t.points.get(i).copied().unwrap_or_default();
-    let at = |p: P2, z: f64| embed(plane, p, z);
-    let mut tris = Vec::new();
-    for [a, b, c] in &t.triangles {
-        tris.push([at(pt(*a), to), at(pt(*b), to), at(pt(*c), to)]);
-        tris.push([at(pt(*a), from), at(pt(*c), from), at(pt(*b), from)]);
-    }
-    for r in std::iter::once(ring).chain(holes.iter().map(Vec::as_slice)) {
-        for (a, b) in crate::geom::ring_edges(r) {
-            let (a0, b0, a1, b1) = (at(a, from), at(b, from), at(a, to), at(b, to));
-            tris.push([a0, b0, b1]);
-            tris.push([a0, b1, a1]);
-        }
-    }
-    Ok(outward(tris))
 }
 
 /// The point of closed `ring` at `s` of the way round it (0 to 1) from its first corner, by length.
@@ -92,7 +70,7 @@ fn rotated<T: Copy>(ring: &[T], at: usize) -> Vec<T> {
 }
 
 /// `ring` counter-clockwise, its `breaks` (the corners where one curve ends and the next begins) following it.
-fn ccw_marked(ring: Vec<P2>, breaks: Vec<usize>) -> (Vec<P2>, Vec<usize>) {
+pub(super) fn ccw_marked(ring: Vec<P2>, breaks: Vec<usize>) -> (Vec<P2>, Vec<usize>) {
     if crate::geom::area(&ring) < 0.0 {
         let n = ring.len();
         let mut breaks: Vec<usize> = breaks.into_iter().filter(|b| *b < n).map(|b| n - 1 - b).collect();
@@ -137,7 +115,8 @@ fn run_at(pts: &[P2], s: f64, places: &[f64]) -> P2 {
 /// runs to curve k, each pair with a corner put where the other has one along their lengths, so a line's ends join a line's ends
 /// and an arc's an arc's, as Revit rules them. Else `top` is turned to start at its corner nearest `bottom`'s first; one for one
 /// where they have as many corners, else each with a corner put where the other has one, along the lengths of the rings.
-pub(crate) fn paired(bottom: &[P2], bottom_breaks: &[usize], top: &[P2], top_breaks: &[usize]) -> (Vec<P2>, Vec<P2>) {
+/// `twist` moves where `top` starts on by so many of its curves, or of its corners.
+pub(crate) fn paired((bottom, bottom_breaks): (&[P2], &[usize]), (top, top_breaks): (&[P2], &[usize]), twist: i32) -> (Vec<P2>, Vec<P2>) {
     let middle = |r: &[P2]| {
         let n = r.len().max(1) as f64;
         P2(r.iter().map(|p| p.0).sum::<f64>() / n, r.iter().map(|p| p.1).sum::<f64>() / n)
@@ -159,7 +138,10 @@ pub(crate) fn paired(bottom: &[P2], bottom_breaks: &[usize], top: &[P2], top_bre
         d.min(std::f64::consts::TAU - d)
     };
     let candidates: Vec<usize> = if by_curve { tb.clone() } else { (0..top.len()).collect() };
-    let first = candidates.iter().copied().min_by(|i, j| gap(angle(top[*i], mt)).total_cmp(&gap(angle(top[*j], mt)))).unwrap_or(0);
+    let nearest = (0..candidates.len())
+        .min_by(|i, j| gap(angle(top[candidates[*i]], mt)).total_cmp(&gap(angle(top[candidates[*j]], mt))))
+        .map_or(0, |k| (k as i64 + i64::from(twist)).rem_euclid(candidates.len() as i64) as usize);
+    let first = candidates.get(nearest).copied().unwrap_or(0);
     let turned = rotated(top, first);
     if by_curve {
         let bottom = rotated(bottom, bb[0]);
@@ -194,37 +176,6 @@ pub(crate) fn paired(bottom: &[P2], bottom_breaks: &[usize], top: &[P2], top_bre
     at.sort_by(f64::total_cmp);
     at.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     (at.iter().map(|s| at_length(bottom, *s)).collect(), at.iter().map(|s| at_length(&turned, *s)).collect())
-}
-
-/// A blend: `bottom` at `from` and `top` at `to` across `plane`, their corners paired ([`paired`]; `bottom_breaks` and
-/// `top_breaks` are the corners where each curve of a ring starts), its sides ruled between them, every triangle turned out.
-pub(crate) fn blend(
-    (bottom, bottom_breaks): (&[P2], &[usize]),
-    (top, top_breaks): (&[P2], &[usize]),
-    from: f64,
-    to: f64,
-    plane: Plane,
-) -> Result<Vec<[P3; 3]>, String> {
-    let ((bottom, bottom_breaks), (top, top_breaks)) =
-        (ccw_marked(bottom.to_vec(), bottom_breaks.to_vec()), ccw_marked(top.to_vec(), top_breaks.to_vec()));
-    let (b, t) = paired(&bottom, &bottom_breaks, &top, &top_breaks);
-    let mut tris = Vec::new();
-    for [x, y, z] in cap(&bottom)? {
-        tris.push([embed(plane, bottom[x], from), embed(plane, bottom[z], from), embed(plane, bottom[y], from)]);
-    }
-    for [x, y, z] in cap(&top)? {
-        tris.push([embed(plane, top[x], to), embed(plane, top[y], to), embed(plane, top[z], to)]);
-    }
-    let n = b.len();
-    for i in 0..n {
-        let j = (i + 1) % n;
-        let (a0, b0, a1, b1) = (embed(plane, b[i], from), embed(plane, b[j], from), embed(plane, t[i], to), embed(plane, t[j], to));
-        if a0 != b0 || a1 != b1 {
-            tris.push([a0, b0, b1]);
-            tris.push([a0, b1, a1]);
-        }
-    }
-    Ok(outward(tris))
 }
 
 /// `v` turned the way that takes unit `from` to unit `to` (Rodrigues).
@@ -472,29 +423,9 @@ pub(crate) fn arc3(a: P3, b: P3, centre: P3, normal: P3, clockwise: bool) -> Vec
         .collect()
 }
 
-/// `ring` with each of `bends` (the edge from corner `edge` to the next, its centre, clockwise) drawn as its true arc:
-/// the arc's points put in after the corner. An edge past the ring's end is left straight.
-pub(crate) fn bent2(ring: Vec<P2>, bends: &[(usize, P2, bool)]) -> Vec<P2> {
-    bent2_marked(ring, bends).0
-}
-
-/// [`bent2`], and where each of the ring's own corners now is among its points: where one curve (a line, or an arc drawn as many
-/// corners) ends and the next begins.
-pub(crate) fn bent2_marked(ring: Vec<P2>, bends: &[(usize, P2, bool)]) -> (Vec<P2>, Vec<usize>) {
-    let n = ring.len();
-    let mut out = Vec::with_capacity(n);
-    let mut breaks = Vec::with_capacity(n);
-    for (i, p) in ring.iter().enumerate() {
-        breaks.push(out.len());
-        out.push(*p);
-        if let Some((_, c, cw)) = bends.iter().find(|(e, _, _)| *e == i) {
-            out.extend(arc2(*p, ring[(i + 1) % n], *c, *cw));
-        }
-    }
-    (out, breaks)
-}
-
-/// [`bent2`] in 3D, for a sweep's path (`closed`: its last corner joins its first) and its profiles.
+/// `ring` with each of `bends` (the edge from corner `edge` to the next, its centre, what it turns about, clockwise) drawn as its
+/// true arc, the arc's points put in after the corner: a sweep's path (`closed`: its last corner joins its first) or one of its
+/// profiles. An edge past the ring's end is left straight.
 pub(crate) fn bent3(ring: Vec<P3>, bends: &[(usize, P3, P3, bool)], closed: bool) -> Vec<P3> {
     let n = ring.len();
     let mut out = Vec::with_capacity(n);
@@ -512,7 +443,10 @@ pub(crate) fn bent3(ring: Vec<P3>, bends: &[(usize, P3, P3, bool)], closed: bool
 
 #[cfg(test)]
 mod tests {
+    use super::super::Frame;
+    use super::super::forms::{Ended, blend};
     use super::*;
+    use crate::geom::Region;
 
     fn square(s: f64) -> Vec<P2> {
         vec![P2(0.0, 0.0), P2(s, 0.0), P2(s, s), P2(0.0, s)]
@@ -520,12 +454,14 @@ mod tests {
 
     #[test]
     fn a_holed_profile_a_blend_and_a_sweep_enclose_what_they_should() {
-        let hole = vec![P2(25.0, 25.0), P2(75.0, 25.0), P2(75.0, 75.0), P2(25.0, 75.0)];
-        let v = volume(&holed(&square(100.0), &[hole], 0.0, 10.0, Plane::Xy).unwrap());
+        let hole = vec![P2(25.0, 75.0), P2(75.0, 75.0), P2(75.0, 25.0), P2(25.0, 25.0)];
+        let holed = Region { outer: square(100.0), holes: vec![hole] };
+        let v = volume(&super::super::sweep(&[holed], 0.0, 10.0, &Frame::LEVEL).unwrap().0);
         assert!((v - 7500.0 * 10.0).abs() < 1.0, "{v}");
         // A frustum from 100 square to 50 square, 30 tall: h/3 (A1 + A2 + sqrt(A1 A2)).
         let top: Vec<P2> = square(50.0).into_iter().map(|p| P2(p.0 + 25.0, p.1 + 25.0)).collect();
-        let v = volume(&blend((&square(100.0), &[]), (&top, &[]), 0.0, 30.0, Plane::Xy).unwrap());
+        let ended = |ring: Vec<P2>| Ended { ring, breaks: Vec::new() };
+        let v = volume(&blend(&ended(square(100.0)), &ended(top), (0.0, 30.0), 0, None, &Frame::LEVEL).unwrap());
         assert!((v - 10.0 * (10000.0 + 2500.0 + 5000.0)).abs() < 1.0, "{v}");
         // A 10 x 10 profile along an L of 100 and 100: 2 x 100 x 100 with the mitre in.
         let section = [[0.0, -5.0, -5.0], [0.0, 5.0, -5.0], [0.0, 5.0, 5.0], [0.0, -5.0, 5.0]];
@@ -543,8 +479,22 @@ mod tests {
         assert!((v - want).abs() < want * 0.01, "{v} against {want}, path {path:?}");
         // Blend rings of different counts pair along their lengths.
         let tri = vec![P2(0.0, 0.0), P2(10.0, 0.0), P2(5.0, 8.0)];
-        let (a, b) = paired(&square(10.0), &[], &tri, &[]);
+        let (a, b) = paired((&square(10.0), &[]), (&tri, &[]), 0);
         assert_eq!(a.len(), b.len());
+    }
+
+    /// `ring` with each of `bends` drawn as its true arc, and where each of the ring's own corners now is among its points.
+    fn bent2_marked(ring: Vec<P2>, bends: &[(usize, P2, bool)]) -> (Vec<P2>, Vec<usize>) {
+        let n = ring.len();
+        let (mut out, mut breaks) = (Vec::new(), Vec::new());
+        for (i, p) in ring.iter().enumerate() {
+            breaks.push(out.len());
+            out.push(*p);
+            if let Some((_, c, cw)) = bends.iter().find(|(e, _, _)| *e == i) {
+                out.extend(arc2(*p, ring[(i + 1) % n], *c, *cw));
+            }
+        }
+        (out, breaks)
     }
 
     /// A line and an arc, the line first: its corners and where each curve starts.
@@ -563,7 +513,7 @@ mod tests {
         assert_ne!(bottom.0.len(), top.0.len(), "rings of different counts, which the whole ring pairs by share of its length");
         let on_line = |p: &P2| p.1.abs() < 1e-9;
         let checked = |bottom: &(Vec<P2>, Vec<usize>), top: &(Vec<P2>, Vec<usize>)| {
-            let (b, t) = paired(&bottom.0, &bottom.1, &top.0, &top.1);
+            let (b, t) = paired((&bottom.0, &bottom.1), (&top.0, &top.1), 0);
             assert_eq!(b.len(), t.len());
             for (p, q) in b.iter().zip(&t) {
                 assert_eq!(on_line(p), on_line(q), "a side runs from {p:?} to {q:?}: a line's point to an arc's");
@@ -593,8 +543,26 @@ mod tests {
         checked(&bottom, &arc_first);
         let n = top.0.len();
         let backwards = (top.0.iter().rev().copied().collect::<Vec<_>>(), top.1.iter().map(|b| n - 1 - b).collect::<Vec<_>>());
-        let solid = blend((&bottom.0, &bottom.1), (&backwards.0, &backwards.1), 0.0, 100.0, Plane::Xy).unwrap();
+        let ended = |(ring, breaks): &(Vec<P2>, Vec<usize>)| {
+            let (ring, breaks) = ccw_marked(ring.clone(), breaks.clone());
+            Ended { ring, breaks }
+        };
+        let solid = blend(&ended(&bottom), &ended(&backwards), (0.0, 100.0), 0, None, &Frame::LEVEL).unwrap();
         assert!(volume(&solid) > 0.0, "a blend of them encloses a volume");
+    }
+
+    #[test]
+    fn a_twist_starts_the_top_from_a_later_curve() {
+        let ring = square(10.0);
+        let corners = [0, 1, 2, 3];
+        for (twist, first) in [(0, 0), (1, 1), (-1, 3), (6, 2)] {
+            // Curve to curve, and corner to corner where the curves aren't told.
+            for breaks in [&corners[..], &[]] {
+                let (b, t) = paired((&ring, breaks), (&ring, breaks), twist);
+                assert_eq!((b.len(), t.len()), (4, 4));
+                assert!(b[0].dist(ring[0]) < 1e-9 && t[0].dist(ring[first]) < 1e-9, "{twist}: {t:?}");
+            }
+        }
     }
 
     #[test]

@@ -8,12 +8,16 @@
 //! that is accepted solves for any values but those that can't stand (a labelled length of 0 or less). Nothing solved is
 //! stored: [`Family::flexed`] works it out from the values each time the family is built, so a type's geometry depends on
 //! its values alone, never on the type flexed before it.
+//!
+//! A family whose planes are placed in order (`planes_in_order`, one from Revit) has them placed first, by the dimensions between
+//! planes alone ([`Family::placed_planes`]), as Revit's results were matched with; those dimensions may agree with each other and be
+//! labelled by a number or the wall's thickness. The rest is solved as here, the planes held where they were put.
 
 use super::sketch::{FormCurve, FormLine};
 use super::*;
+use crate::geom::v3::{dot, sub};
 use crate::ids::{Guid, Id};
 use crate::model::{Lock, TOL};
-use crate::view3d::{dot, sub};
 
 mod pivot;
 mod turn;
@@ -21,7 +25,7 @@ pub use pivot::{MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint, Piv
 
 /// Dimensions one family may hold, and references one dimension may measure between.
 pub const MAX_DIMENSIONS: usize = 1000;
-pub const MAX_DIM_REFS: usize = 64;
+pub const MAX_DIM_REFS: usize = 256;
 /// Unknowns one connected group of constraints may hold.
 const MAX_UNKNOWNS: usize = 512;
 /// How much arithmetic one solve, or one check of every type, may do: past it, refused.
@@ -41,7 +45,7 @@ pub const NOT_SATISFIED: &str = "Constraints are not satisfied";
 /// Dimension(s) or Cancel on seeing it (T14).
 pub const INVALID_DIMENSIONS: &str = "measure to references the family no longer has";
 
-/// The family view a dimension is drawn in, as [`views::Which`] names them.
+/// The family view a dimension is drawn in: its plans and its elevations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DimView {
@@ -55,40 +59,29 @@ pub enum DimView {
 }
 
 impl DimView {
-    pub fn which(self) -> views::Which {
-        use views::{Side, Which};
-        match self {
-            DimView::Plan => Which::Plan,
-            DimView::Ceiling => Which::Ceiling,
-            DimView::Front => Which::Elevation(Side::Front),
-            DimView::Back => Which::Elevation(Side::Back),
-            DimView::Left => Which::Elevation(Side::Left),
-            DimView::Right => Which::Elevation(Side::Right),
-        }
-    }
-
-    pub fn of(which: views::Which) -> DimView {
-        use views::{Side, Which};
-        match which {
-            Which::Plan => DimView::Plan,
-            Which::Ceiling => DimView::Ceiling,
-            Which::Elevation(Side::Front) => DimView::Front,
-            Which::Elevation(Side::Back) => DimView::Back,
-            Which::Elevation(Side::Left) => DimView::Left,
-            Which::Elevation(Side::Right) => DimView::Right,
-        }
+    /// The view `which` is, as what draws the family's views names it.
+    pub fn of(which: impl Into<DimView>) -> DimView {
+        which.into()
     }
 
     /// The way the view looks, in the family's axes: what a dimension drawn in it may not measure along.
     pub fn eye(self) -> P3 {
-        match self.which() {
-            views::Which::Plan | views::Which::Ceiling => [0.0, 0.0, 1.0],
-            views::Which::Elevation(side) => {
-                let l = side.looking();
-                [l.0, l.1, 0.0]
-            }
+        match self {
+            DimView::Plan | DimView::Ceiling => [0.0, 0.0, 1.0],
+            DimView::Front => [0.0, 1.0, 0.0],
+            DimView::Back => [0.0, -1.0, 0.0],
+            DimView::Left => [1.0, 0.0, 0.0],
+            DimView::Right => [-1.0, 0.0, 0.0],
         }
     }
+}
+
+/// The views of a family made ready to draw, as what places marks in them needs them: the drawing's own, above this crate.
+pub trait Staging {
+    /// Where point `p` (the family's axes) is in view `view` (its mm).
+    fn seen_at(&self, view: DimView, p: P3) -> P2;
+    /// The outline form `i` of `family` is drawn as in `view`, sized by `values` (the view's mm); empty where it draws nothing.
+    fn outline_of(&self, family: &Family, values: &BTreeMap<String, Val>, view: DimView, i: usize) -> Vec<P2>;
 }
 
 /// Which end of an extrusion: its `from` (Revit's Extrusion Start) or its `to` (Extrusion End).
@@ -289,6 +282,10 @@ pub struct FamilyDimension {
     /// Aligned (between parallel references), or a circle's radius or diameter (F7b): one reference, a circle of a sketch.
     #[serde(default, skip_serializing_if = "DimKind::is_aligned")]
     pub kind: DimKind,
+    /// Which way each reference is from the one before it, along the family's own axis they are square to: +1 (toward +x, +y or
+    /// +z) or -1, one for each gap; none, +1. Read where the planes are placed in order ([`Family::planes_in_order`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sense: Option<Vec<i8>>,
 }
 
 impl FamilyDimension {
@@ -687,6 +684,39 @@ struct Layout {
     points: Vec<Vec<(usize, Spot)>>,
 }
 
+/// A line of a sketch as a type has it: between two points with its turn in degrees (none for a straight one), or a whole circle
+/// about a point, of a radius.
+enum Told {
+    Between(P2, P2, f64),
+    Whole(P2, f64),
+}
+
+/// Line `l`, its numbers read by `num`. An arc about a centre or through a point is told by the turn it comes to, one back to its
+/// own start as a circle.
+fn told<'a>(l: &'a FormLine, num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>) -> Result<Told, String> {
+    Ok(match &l.curve {
+        FormCurve::Line { start, end, turn } => {
+            let a = P2(num(&start[0])?, num(&start[1])?);
+            let b = P2(num(&end[0])?, num(&end[1])?);
+            let t = match turn {
+                Some(t) => num(t)?,
+                None => 0.0,
+            };
+            Told::Between(a, b, t)
+        }
+        FormCurve::Circle { centre, radius } => Told::Whole(P2(num(&centre[0])?, num(&centre[1])?), num(radius)?),
+        FormCurve::Arc { start, end, .. } => match l.curve(num)?.curve {
+            crate::curves::Curve::Circle { centre, radius } => Told::Whole(centre, radius),
+            crate::curves::Curve::Poly { arcs, .. } => {
+                let a = P2(num(&start[0])?, num(&start[1])?);
+                let b = P2(num(&end[0])?, num(&end[1])?);
+                Told::Between(a, b, arcs.first().copied().unwrap_or(0.0))
+            }
+            _ => return Err("an arc of its sketch is no arc".into()),
+        },
+    })
+}
+
 /// The sketch of `form` read for `values` ([`Layout`]).
 fn layout<'a>(
     form: &'a Form,
@@ -728,15 +758,8 @@ fn layout<'a>(
         v
     };
     for (k, l) in form.plane_lines().enumerate() {
-        let mut num = |e: &'a Expr| number(e, values, read);
-        match &l.curve {
-            FormCurve::Line { start, end, turn } => {
-                let a = P2(num(&start[0])?, num(&start[1])?);
-                let b = P2(num(&end[0])?, num(&end[1])?);
-                let t = match turn {
-                    Some(t) => num(t)?,
-                    None => 0.0,
-                };
+        match told(l, &mut |e| number(e, values, read))? {
+            Told::Between(a, b, t) => {
                 let va = join(&mut out, a, l.axis, k, Spot::Start);
                 let vb = join(&mut out, b, l.axis, k, Spot::End);
                 out.ends.push((va, vb));
@@ -744,9 +767,7 @@ fn layout<'a>(
                 out.radius.push(if t == 0.0 { 0.0 } else { arc_radius(a, b, t.to_radians()) });
                 out.turn.push(t);
             }
-            FormCurve::Circle { centre, radius } => {
-                let c = P2(num(&centre[0])?, num(&centre[1])?);
-                let r = num(radius)?;
+            Told::Whole(c, r) => {
                 if r <= 0.0 {
                     return Err(format!("line {}: a circle's radius is {r}; it needs one above zero", k + 1));
                 }
@@ -1175,7 +1196,10 @@ impl<'f> Problem<'f> {
     /// itself (F7c).
     fn unknowns_of(&self, r: &DimRef, kind: DimKind, add: &mut dyn FnMut(Unknown)) {
         let f = self.family;
-        let own = |g: Guid| f.planes.iter().position(|p| p.guid == g && !p.datum() && !p.defines_origin && p.pivot.is_none());
+        // One placed in order stands where it was put ([`Family::held_planes`]).
+        let in_order = |p: &RefPlane| f.planes_in_order && p.in_order().is_some();
+        let own =
+            |g: Guid| f.planes.iter().position(|p| p.guid == g && !p.datum() && !p.defines_origin && p.pivot.is_none() && !in_order(p));
         // A plane a pivot turns: its turn, whatever measures it (F7d).
         let pivoted = |g: Guid| f.planes.iter().position(|p| p.guid == g && p.pivot.is_some() && !p.datum());
         let line = |g: Guid, add: &mut dyn FnMut(Unknown)| {
@@ -1385,9 +1409,9 @@ fn degrees(a: f64) -> f64 {
 
 /// Two axes across the way view `view` looks, which an angular dimension's angles are measured in.
 fn view_axes(view: DimView) -> (P3, P3) {
-    match view.which() {
-        views::Which::Plan | views::Which::Ceiling => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-        views::Which::Elevation(_) => {
+    match view {
+        DimView::Plan | DimView::Ceiling => ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        _ => {
             let e = view.eye();
             ([-e[1], e[0], 0.0], [0.0, 0.0, 1.0])
         }
@@ -1449,7 +1473,7 @@ fn parallel(a: P3, b: P3) -> bool {
 
 impl Family {
     /// Whether parameter `name` is a reporting one.
-    fn reporting(&self, name: &str) -> bool {
+    pub(super) fn reporting(&self, name: &str) -> bool {
         self.parameters.iter().any(|p| p.name == name && p.reporting)
     }
 
@@ -1457,8 +1481,10 @@ impl Family {
     /// its references (each once; a radial or diameter one, one circle), parallel and lying across its view; a label naming a
     /// length parameter on a dimension of one segment; locks on segments it has; Align's lock of two references, locked at 0;
     /// and no label worked out from a reporting parameter another dimension measures, which would be measured from itself.
-    /// Where a sketch line faces is a type's ([`Family::check_dimensions_for`]).
-    pub(super) fn check_dimensions(&self) -> Result<(), String> {
+    /// Where a sketch line faces is a type's ([`Family::check_dimensions_for`]). Of a family whose planes are placed in order,
+    /// what is wrong with a dimension between planes is said in `faults` and refuses nothing: its planes stand where they do
+    /// without it.
+    pub(super) fn check_dimensions(&self, faults: &mut Vec<String>) -> Result<(), String> {
         if self.dimensions.len() > MAX_DIMENSIONS {
             return Err(format!("it has more than {MAX_DIMENSIONS} dimensions"));
         }
@@ -1468,102 +1494,11 @@ impl Family {
             if !d.guid.is_nil() && !guids.insert(d.guid) {
                 return Err(format!("{who}: another dimension holds its GUID"));
             }
-            if d.refs.len() < 2 && !d.kind.is_round() || d.refs.len() > MAX_DIM_REFS {
-                return Err(format!("{who}: it measures between 2 to {MAX_DIM_REFS} references, not {}", d.refs.len()));
-            }
-            if d.kind.is_round() && d.refs.len() != 1 {
-                return Err(format!("{who}: a radial or diameter dimension measures one circle, not {} references", d.refs.len()));
-            }
-            if !d.at.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD) {
-                return Err(format!("{who}: its `at` is a point within {MAX_COORD} mm"));
-            }
-            let mut seen = BTreeSet::new();
-            for r in &d.refs {
-                if !seen.insert(format!("{r}")) {
-                    return Err(format!("{who}: it measures to {r} twice"));
+            match self.check_dimension(&who, d) {
+                Err(e) if self.planes_in_order && d.kind.is_aligned() && d.refs.iter().all(|r| matches!(r, DimRef::Plane(_))) => {
+                    faults.push(e);
                 }
-                self.reference_ok(r, d.kind).map_err(|e| format!("{who}: {e}"))?;
-            }
-            if d.kind.is_aligned() && d.refs.iter().all(DimRef::is_point) {
-                return Err(format!("{who}: it measures between points alone: give it a plane or a line to measure along"));
-            }
-            let problem = Problem::bare(self);
-            if d.kind == DimKind::Angular {
-                // Lines in its view, whatever the values: planes and reference lines (sketch lines are a type's).
-                if d.equal && d.refs.len() < 3 {
-                    return Err(format!("{who}: EQ keeps the angles of three lines or more equal"));
-                }
-                let mut seen = Vec::new();
-                for r in &d.refs {
-                    match r {
-                        DimRef::Plane(_) | DimRef::Line(..) => {
-                            let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
-                            seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
-                        }
-                        DimRef::Sketch(..) => {}
-                        _ => return Err(format!("{who}: {ANGULAR_REFS}")),
-                    }
-                }
-                if seen.len() == d.refs.len() {
-                    let (a, b) = view_axes(d.view);
-                    ray_signs(&seen, P2(dot(d.at, a), dot(d.at, b))).map_err(|e| format!("{who}: {e}"))?;
-                }
-            }
-            // The ways what is drawn faces, whatever the values: planes, extrusion ends and reference lines.
-            let mut normals = Vec::new();
-            for r in d.refs.iter().filter(|r| d.kind.is_aligned() && matches!(r, DimRef::Plane(_) | DimRef::Form(..) | DimRef::Line(..))) {
-                if let Some(n) = problem.direction(r).map_err(|e| format!("{who}: {e}"))? {
-                    normals.push(n);
-                }
-            }
-            if let Some(&m) = normals.first() {
-                if normals.iter().any(|n| !parallel(*n, m)) {
-                    return Err(format!("{who}: its references aren't parallel; a dimension measures between parallel ones"));
-                }
-                if dot(m, d.view.eye()).abs() > PARALLEL {
-                    return Err(format!("{who}: it measures the way its view looks; draw it in a view its references are seen edge on in"));
-                }
-            }
-            let segments = d.segments();
-            if let Some(l) = &d.label {
-                let p = self
-                    .parameters
-                    .iter()
-                    .find(|p| &p.name == l)
-                    .ok_or_else(|| format!("{who}: its label: {}", not_a_parameter(l, &self.parameters)))?;
-                if d.kind == DimKind::Angular && p.kind != Kind::Angle {
-                    return Err(format!("{who}: its label `{l}` is {}; an angular dimension's label is an angle", p.kind.said()));
-                }
-                if d.kind != DimKind::Angular && p.kind != Kind::Length {
-                    return Err(format!("{who}: its label `{l}` is {}; a dimension's label is a length", p.kind.said()));
-                }
-                if segments != 1 {
-                    return Err(format!("{who}: it has {segments} segments; only a dimension of one segment takes a label"));
-                }
-                if d.alignment {
-                    return Err(format!("{who}: an Align lock takes no label"));
-                }
-            }
-            for l in &d.locked {
-                if l.segment >= segments {
-                    return Err(format!("{who}: segment {} is locked; it has {segments}", l.segment));
-                }
-                if d.kind == DimKind::Angular && !(l.length.is_finite() && (0.0..MAX_ANGLE).contains(&l.length)) {
-                    return Err(format!("{who}: a locked angle is from 0 up to {MAX_ANGLE}°, not {}", l.length));
-                }
-                if !l.length.is_finite() || l.length < 0.0 || l.length > MAX_COORD {
-                    return Err(format!("{who}: a locked length is from 0 to {MAX_COORD} mm, not {}", l.length));
-                }
-            }
-            if d.kind.is_round() && (d.equal || d.alignment) {
-                return Err(format!("{who}: a radial or diameter dimension takes a label or a lock, no EQ and no Align"));
-            }
-            if d.kind == DimKind::Angular && d.alignment {
-                return Err(format!("{who}: an angular dimension is no Align lock"));
-            }
-            if d.alignment && (segments != 1 || d.equal || !matches!(d.locked.as_slice(), [Lock { segment: 0, length }] if *length == 0.0))
-            {
-                return Err(format!("{who}: an Align lock holds two references, its one segment locked at 0"));
+                checked => checked?,
             }
         }
         // A label worked out from a reporting parameter measured by a dimension: the solve would read its own result.
@@ -1578,6 +1513,111 @@ impl Family {
                     ));
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// [`Family::check_dimensions`] of dimension `d` alone, `who` saying which it is.
+    fn check_dimension(&self, who: &str, d: &FamilyDimension) -> Result<(), String> {
+        if d.refs.len() < 2 && !d.kind.is_round() || d.refs.len() > MAX_DIM_REFS {
+            return Err(format!("{who}: it measures between 2 to {MAX_DIM_REFS} references, not {}", d.refs.len()));
+        }
+        if d.kind.is_round() && d.refs.len() != 1 {
+            return Err(format!("{who}: a radial or diameter dimension measures one circle, not {} references", d.refs.len()));
+        }
+        if !d.at.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD) {
+            return Err(format!("{who}: its `at` is a point within {MAX_COORD} mm"));
+        }
+        let mut seen = BTreeSet::new();
+        for r in &d.refs {
+            if !seen.insert(format!("{r}")) {
+                return Err(format!("{who}: it measures to {r} twice"));
+            }
+            self.reference_ok(r, d.kind).map_err(|e| format!("{who}: {e}"))?;
+        }
+        if d.kind.is_aligned() && d.refs.iter().all(DimRef::is_point) {
+            return Err(format!("{who}: it measures between points alone: give it a plane or a line to measure along"));
+        }
+        let problem = Problem::bare(self);
+        if d.kind == DimKind::Angular {
+            // Lines in its view, whatever the values: planes and reference lines (sketch lines are a type's).
+            if d.equal && d.refs.len() < 3 {
+                return Err(format!("{who}: EQ keeps the angles of three lines or more equal"));
+            }
+            let mut seen = Vec::new();
+            for r in &d.refs {
+                match r {
+                    DimRef::Plane(_) | DimRef::Line(..) => {
+                        let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
+                        seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
+                    }
+                    DimRef::Sketch(..) => {}
+                    _ => return Err(format!("{who}: {ANGULAR_REFS}")),
+                }
+            }
+            if seen.len() == d.refs.len() {
+                let (a, b) = view_axes(d.view);
+                ray_signs(&seen, P2(dot(d.at, a), dot(d.at, b))).map_err(|e| format!("{who}: {e}"))?;
+            }
+        }
+        // The ways what is drawn faces, whatever the values: planes, extrusion ends and reference lines.
+        let mut normals = Vec::new();
+        for r in d.refs.iter().filter(|r| d.kind.is_aligned() && matches!(r, DimRef::Plane(_) | DimRef::Form(..) | DimRef::Line(..))) {
+            if let Some(n) = problem.direction(r).map_err(|e| format!("{who}: {e}"))? {
+                normals.push(n);
+            }
+        }
+        if let Some(&m) = normals.first() {
+            if normals.iter().any(|n| !parallel(*n, m)) {
+                return Err(format!("{who}: its references aren't parallel; a dimension measures between parallel ones"));
+            }
+            if dot(m, d.view.eye()).abs() > PARALLEL {
+                return Err(format!("{who}: it measures the way its view looks; draw it in a view its references are seen edge on in"));
+            }
+        }
+        let segments = d.segments();
+        if let Some(l) = &d.label {
+            // What places planes in order may be labelled by any number, or by the thickness of the wall it stands in.
+            if !self.labels_a_wall(d) {
+                let p = self
+                    .parameters
+                    .iter()
+                    .find(|p| &p.name == l)
+                    .ok_or_else(|| format!("{who}: its label: {}", not_a_parameter(l, &self.parameters)))?;
+                if d.kind == DimKind::Angular && p.kind != Kind::Angle {
+                    return Err(format!("{who}: its label `{l}` is {}; an angular dimension's label is an angle", p.kind.said()));
+                }
+                let number = matches!(p.kind, Kind::Number | Kind::Angle) && self.places_planes(d);
+                if d.kind != DimKind::Angular && p.kind != Kind::Length && !number {
+                    return Err(format!("{who}: its label `{l}` is {}; a dimension's label is a length", p.kind.said()));
+                }
+            }
+            if segments != 1 {
+                return Err(format!("{who}: it has {segments} segments; only a dimension of one segment takes a label"));
+            }
+            if d.alignment {
+                return Err(format!("{who}: an Align lock takes no label"));
+            }
+        }
+        for l in &d.locked {
+            if l.segment >= segments {
+                return Err(format!("{who}: segment {} is locked; it has {segments}", l.segment));
+            }
+            if d.kind == DimKind::Angular && !(l.length.is_finite() && (0.0..MAX_ANGLE).contains(&l.length)) {
+                return Err(format!("{who}: a locked angle is from 0 up to {MAX_ANGLE}°, not {}", l.length));
+            }
+            if !l.length.is_finite() || l.length < 0.0 || l.length > MAX_COORD {
+                return Err(format!("{who}: a locked length is from 0 to {MAX_COORD} mm, not {}", l.length));
+            }
+        }
+        if d.kind.is_round() && (d.equal || d.alignment) {
+            return Err(format!("{who}: a radial or diameter dimension takes a label or a lock, no EQ and no Align"));
+        }
+        if d.kind == DimKind::Angular && d.alignment {
+            return Err(format!("{who}: an angular dimension is no Align lock"));
+        }
+        if d.alignment && (segments != 1 || d.equal || !matches!(d.locked.as_slice(), [Lock { segment: 0, length }] if *length == 0.0)) {
+            return Err(format!("{who}: an Align lock holds two references, its one segment locked at 0"));
         }
         Ok(())
     }
@@ -1697,14 +1737,50 @@ impl Family {
         None
     }
 
-    /// Whether it has a dimension that constrains anything: else flexing has nothing to do.
+    /// Whether it has a dimension that constrains anything, a pivot, or planes placed in order one of which says its place: else
+    /// flexing has nothing to do.
     pub fn constrained(&self) -> bool {
         let reporting = |l: &str| self.reporting(l);
-        self.dimensions.iter().any(|d| d.constrains(&reporting)) || !self.pivots().is_empty()
+        self.dimensions.iter().any(|d| d.constrains(&reporting))
+            || !self.pivots().is_empty()
+            || self.planes_in_order && self.planes.iter().any(|p| p.place.is_some())
+    }
+
+    /// Where the planes a family places in order go for `values`: each that stands elsewhere than it is drawn, its place in
+    /// `planes` and its offset along its normal. Where its dimensions can't place them, at their `place`, or as drawn. `pins` put
+    /// planes where they say, and the labels of the dimensions `free` (by place) are let go, of a family flexed already. None in
+    /// a family whose planes are moved by the least change.
+    fn held_planes(&self, values: &BTreeMap<String, Val>, pins: &[Pin], free: &[usize]) -> Result<Vec<(usize, f64)>, Unsat> {
+        if !self.planes_in_order {
+            return Ok(Vec::new());
+        }
+        // Told along the plane's normal, placed along the family's own axis.
+        let along = |p: &RefPlane| p.in_order().map(|a| (a.index(), p.frame().z[a.index()].signum()));
+        let told: Vec<(Guid, f64)> = pins
+            .iter()
+            .filter_map(|pin| match *pin {
+                Pin::Plane(g, at) => Some((g, at * along(self.planes.iter().find(|p| p.guid == g)?)?.1)),
+                Pin::Ref(..) => None,
+            })
+            .collect();
+        let placed = if told.is_empty() && free.is_empty() {
+            self.placed_planes(values).unwrap_or_else(|_| self.standing_planes(values))
+        } else {
+            self.dragged_planes(values, &told, free)?
+        };
+        let mut out = Vec::new();
+        for (i, p) in self.planes.iter().enumerate().filter(|(_, p)| !p.datum()) {
+            let (Some((k, way)), Some(x)) = (along(p), placed.get(&p.guid)) else { continue };
+            if (x - p.start[k]).abs() > 1e-9 {
+                out.push((i, dot(p.start, p.frame().z) + (x - p.start[k]) * way));
+            }
+        }
+        Ok(out)
     }
 
     /// Its dimensions solved for `values`: where the planes, extrusion ends and sketch points they hold go, the least change
-    /// from where they are drawn that holds them all.
+    /// from where they are drawn that holds them all. Planes placed in order go where [`Family::placed_planes`] puts them, or stand
+    /// at their `place` or as drawn where it can't, which is no error here.
     pub fn solve(&self, values: &BTreeMap<String, Val>) -> Result<Solution, Unsat> {
         self.solve_with(values, &[], &[], &mut Meter::default())
     }
@@ -1713,11 +1789,16 @@ impl Family {
     /// held, and the work counted on `meter`.
     fn solve_with(&self, values: &BTreeMap<String, Val>, pins: &[Pin], free: &[usize], meter: &mut Meter) -> Result<Solution, Unsat> {
         let reporting = |l: &str| self.reporting(l);
-        if !self.constrained() && pins.is_empty() {
-            return Ok(Solution::default());
-        }
+        // The planes placed in order first: held there while the rest is solved, the dimensions that placed them done with.
+        let held = self.held_planes(values, pins, free)?;
+        let in_order = |g: Guid| self.planes_in_order && self.planes.iter().any(|p| p.guid == g && p.in_order().is_some());
+        let pins: Vec<Pin> = pins.iter().copied().filter(|p| !matches!(*p, Pin::Plane(g, _) if in_order(g))).collect();
+        let pins = pins.as_slice();
         let constraining: Vec<(usize, &FamilyDimension)> =
-            self.dimensions.iter().enumerate().filter(|(_, d)| d.constrains(&reporting)).collect();
+            self.dimensions.iter().enumerate().filter(|(_, d)| d.constrains(&reporting) && !self.places_planes(d)).collect();
+        if constraining.is_empty() && pins.is_empty() && self.pivots().is_empty() {
+            return Ok(Solution { planes: held, ..Solution::default() });
+        }
         let mut read = HashMap::new();
         // The sketches pivots are pinned to are read too (F7d).
         let pivot_refs: Vec<DimRef> = self
@@ -1745,6 +1826,7 @@ impl Family {
                     unknowns.push(u);
                 }
             };
+            held.iter().for_each(|(i, _)| add(Unknown::Plane(*i)));
             for (_, d) in &constraining {
                 for r in &d.refs {
                     problem.unknowns_of(r, d.kind, &mut add);
@@ -1795,7 +1877,7 @@ impl Family {
         let turns = problem.unknowns.iter().any(Unknown::turns)
             || constraining.iter().any(|(_, d)| d.kind == DimKind::Angular && d.refs.iter().any(|r| matches!(r, DimRef::Sketch(..))));
         let mut memo = Memo { record: true, ..Memo::default() };
-        let mut rows = self.rows(&problem, &constraining, pins, free, values, &mut read, &mut memo)?;
+        let mut rows = self.rows(&problem, &held, &constraining, pins, free, values, &mut read, &mut memo)?;
         // An extrusion's end, a sketch's vertex, a circle's radius and an arc's turn give way before a plane or a reference
         // line does: what a plane or a line holds them to, they follow. A line's angle gives way as its end moves.
         let give: Vec<f64> = problem
@@ -1832,7 +1914,7 @@ impl Family {
                 }
                 problem.at = x.to_vec();
                 memo.replay();
-                self.rows(&problem, &constraining, pins, free, values, &mut read, &mut memo).ok()
+                self.rows(&problem, &held, &constraining, pins, free, values, &mut read, &mut memo).ok()
             };
             let mut gone = None;
             match again(&x, meter) {
@@ -1933,7 +2015,7 @@ impl Family {
         let mut lines: BTreeMap<usize, [f64; 4]> = BTreeMap::new();
         for (u, v) in problem.unknowns.iter().zip(&x) {
             match *u {
-                Unknown::Plane(i) => out.planes.push((i, *v)),
+                Unknown::Plane(i) => out.planes.push((i, held.iter().find(|(k, _)| *k == i).map_or(*v, |(_, at)| *at))),
                 Unknown::End(i, end) => out.ends.push((i, end, *v)),
                 Unknown::Vertex(i, vx, axis) => {
                     let p = vertices.entry((i, vx)).or_insert_with(|| problem.drawn(i, vx));
@@ -1965,22 +2047,44 @@ impl Family {
                 out.turned_planes.push((i, frame, *v));
             }
         }
+        let mut arcs: BTreeSet<(usize, usize)> = BTreeSet::new();
         for ((i, vx), p) in vertices {
             let at = problem.layouts.get(&i).and_then(|l| l.points.get(vx));
             for (k, spot) in at.into_iter().flatten() {
                 out.points.push((i, *k, *spot, p));
+                if problem.drawn(i, vx).dist(p) > 1e-9 {
+                    arcs.insert((i, *k));
+                }
+            }
+        }
+        // An arc about a centre or through a point is told by its turn, or a whole one by its radius, once one of them or its ends
+        // went: the centre it was given is no longer its.
+        arcs.extend(out.radii.iter().map(|(i, k, _)| (*i, *k)));
+        for (i, k) in arcs {
+            let arc = self.forms.get(i).and_then(|f| f.plane_line(k)).is_some_and(|l| matches!(l.curve, FormCurve::Arc { .. }));
+            let Some(lay) = problem.layouts.get(&i).filter(|_| arc) else { continue };
+            if lay.shape.get(k) == Some(&Shape::Circle) {
+                if let (Some(r), false) = (lay.radius.get(k), out.radii.iter().any(|x| (x.0, x.1) == (i, k))) {
+                    out.radii.push((i, k, *r));
+                }
+                if let (Some((v, _)), false) = (lay.ends.get(k), out.points.iter().any(|x| (x.0, x.1) == (i, k))) {
+                    out.points.push((i, k, Spot::Centre, problem.drawn(i, *v)));
+                }
+            } else if let (Some(t), false) = (lay.turn.get(k), out.turns.iter().any(|x| (x.0, x.1) == (i, k))) {
+                out.turns.push((i, k, *t));
             }
         }
         Ok(out)
     }
 
-    /// The rows of a solve, linearised where `problem` has got to: dimension after dimension, then the pins, then the soft
-    /// rows keeping sketch lines and reference lines measured across parallel. What depends on where things are drawn (the
+    /// The rows of a solve, linearised where `problem` has got to: the planes `held`, dimension after dimension, then the pins, then
+    /// the soft rows keeping sketch lines and reference lines measured across parallel. What depends on where things are drawn (the
     /// way a segment runs, the sector an angle is) is read the first time (`memo` recording, at the drawn point) and kept.
     #[allow(clippy::too_many_arguments)]
     fn rows<'a>(
         &'a self,
         problem: &Problem<'a>,
+        held: &[(usize, f64)],
         constraining: &[(usize, &FamilyDimension)],
         pins: &[Pin],
         free: &[usize],
@@ -1993,6 +2097,11 @@ impl Family {
         let mut soft: Vec<(Guid, Guid)> = Vec::new();
         let mut keep: Vec<usize> = Vec::new();
         let mut turned_soft: Vec<Row> = Vec::new();
+        for (i, at) in held {
+            if let Some(u) = problem.unknown(Unknown::Plane(*i)) {
+                rows.push(Row::hard(Lin { terms: vec![(u, 1.0)], c: -at }, None));
+            }
+        }
         for &(k, d) in constraining {
             let who = format!("dimension {}", k + 1);
             let at = |e: String| Unsat::from(format!("{who}: {e}"));
@@ -2186,6 +2295,10 @@ impl Family {
             return Ok(Cow::Borrowed(self));
         }
         let s = self.solve_with(values, &[], &[], meter)?;
+        // Every plane where it is drawn, and nothing else held.
+        if s == Solution::default() {
+            return Ok(Cow::Borrowed(self));
+        }
         Ok(Cow::Owned(self.moved(&s)))
     }
 
@@ -2274,23 +2387,31 @@ impl Family {
             }
         }
         let n = |p: &P2| [Expr::Number(p.0), Expr::Number(p.1)];
-        for (i, k, spot, p) in &s.points {
-            let Some(line) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)) else { continue };
-            match (&mut line.curve, spot) {
-                (FormCurve::Line { start, .. }, Spot::Start) => *start = n(p),
-                (FormCurve::Line { end, .. }, Spot::End) => *end = n(p),
-                (FormCurve::Circle { centre, .. }, Spot::Centre) => *centre = n(p),
-                _ => {}
-            }
-        }
+        // The radii and the turns first: an arc told by them becomes a circle, or a line with its turn, whose points come after.
         for (i, k, r) in &s.radii {
-            if let Some(FormCurve::Circle { radius, .. }) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)).map(|l| &mut l.curve) {
+            let Some(line) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)) else { continue };
+            if matches!(line.curve, FormCurve::Arc { .. }) {
+                line.curve = FormCurve::Circle { centre: n(&P2(0.0, 0.0)), radius: Expr::Number(*r) };
+            } else if let FormCurve::Circle { radius, .. } = &mut line.curve {
                 *radius = Expr::Number(*r);
             }
         }
         for (i, k, t) in &s.turns {
-            if let Some(FormCurve::Line { turn, .. }) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)).map(|l| &mut l.curve) {
-                *turn = Some(Expr::Number(*t));
+            let Some(line) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)) else { continue };
+            line.curve = match &line.curve {
+                FormCurve::Line { start, end, .. } | FormCurve::Arc { start, end, .. } => {
+                    FormCurve::Line { start: start.clone(), end: end.clone(), turn: Some(Expr::Number(*t)) }
+                }
+                FormCurve::Circle { .. } => continue,
+            };
+        }
+        for (i, k, spot, p) in &s.points {
+            let Some(line) = f.forms.get_mut(*i).and_then(|x| x.plane_line_mut(*k)) else { continue };
+            match (&mut line.curve, spot) {
+                (FormCurve::Line { start, .. } | FormCurve::Arc { start, .. }, Spot::Start) => *start = n(p),
+                (FormCurve::Line { end, .. } | FormCurve::Arc { end, .. }, Spot::End) => *end = n(p),
+                (FormCurve::Circle { centre, .. }, Spot::Centre) => *centre = n(p),
+                _ => {}
             }
         }
         f
@@ -2373,6 +2494,13 @@ impl Family {
                 over: true,
             });
         }
+        if self.planes_in_order && self.planes[i].reference.host_face() {
+            return Err(Unsat {
+                message: format!("{NOT_SATISFIED}: the plane is a face of the wall, which places it"),
+                dims: Vec::new(),
+                over: true,
+            });
+        }
         let mut meter = Meter::default();
         // The labels it may change: of the dimensions measuring to it, free to take another length.
         let free: Vec<usize> = self
@@ -2394,6 +2522,15 @@ impl Family {
             for &k in &free {
                 let Some(d) = self.dimensions.get(k) else { continue };
                 let Some(l) = d.label.as_deref() else { continue };
+                // Planes placed in order stay in the order their dimension says.
+                let gap = |f: &Family| f.stations(d, values).ok().and_then(|(_, p)| Some(p.get(1)? - p.first()?)).unwrap_or(0.0);
+                if self.places_planes(d) && gap(self) * gap(&moved) < 0.0 {
+                    return Err(Unsat {
+                        message: format!("{NOT_SATISFIED}: dimension {}'s `{l}` would measure the other way round", k + 1),
+                        dims: vec![k],
+                        over: false,
+                    });
+                }
                 let Some(length) = moved.stations(d, values).ok().and_then(|(_, p)| Some((p.get(1)? - p.first()?).abs())) else { continue };
                 if length <= 0.0 || length > MAX_COORD {
                     return Err(Unsat {
@@ -2456,9 +2593,9 @@ impl Family {
         for (i, k, spot, p) in &s.points {
             let Some(line) = self.forms.get(*i).and_then(|f| f.plane_line(*k)) else { continue };
             let was = match (&line.curve, spot) {
-                (FormCurve::Line { start, .. }, Spot::Start) => start,
-                (FormCurve::Line { end, .. }, Spot::End) => end,
-                (FormCurve::Circle { centre, .. }, Spot::Centre) => centre,
+                (FormCurve::Line { start, .. } | FormCurve::Arc { start, .. }, Spot::Start) => start,
+                (FormCurve::Line { end, .. } | FormCurve::Arc { end, .. }, Spot::End) => end,
+                (FormCurve::Circle { centre, .. } | FormCurve::Arc { centre: Some(centre), .. }, Spot::Centre) => centre,
                 _ => continue,
             };
             let (x, y) = (number(&was[0], values, &mut read), number(&was[1], values, &mut read));
@@ -2514,6 +2651,15 @@ impl Family {
         let before = self.dimensions.len();
         for d in &mut self.dimensions {
             while let Some(at) = d.refs.iter().position(|r| r.names(gone)) {
+                // The gaps either side of it become one, which way it is as it is drawn where they were two ways.
+                let gaps = d.refs.len() - 1;
+                if let Some(s) = d.sense.as_mut().filter(|_| gaps > 0) {
+                    s.resize(gaps, 1);
+                    let after = s.remove(at.min(gaps - 1));
+                    if at > 0 && at < gaps && s[at - 1] != after {
+                        s[at - 1] = super::parametric::way_between(&self.planes, &d.refs[at - 1], &d.refs[at + 1]);
+                    }
+                }
                 d.refs.remove(at);
                 // The segments either side of it become one: a lock on either goes, those after move down.
                 d.locked.retain(|l| l.segment + 1 != at && l.segment != at);
@@ -2798,8 +2944,14 @@ pub struct DimMark {
 
 /// The dimensions of `flexed` (`drawn`, the family as drawn, flexed for `values`) drawn in view `which` of `st`. An angular
 /// one measures the sector it was drawn in, whichever way its lines have turned since.
-pub fn marks(drawn: &Family, flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<DimMark> {
-    let view = DimView::of(which);
+pub fn marks(
+    drawn: &Family,
+    flexed: &Family,
+    values: &BTreeMap<String, Val>,
+    st: &impl Staging,
+    which: impl Into<DimView>,
+) -> Vec<DimMark> {
+    let view: DimView = which.into();
     let mut out = Vec::new();
     let mut read = HashMap::new();
     let shown = flexed.dimensions.iter().filter(|d| d.view == view).flat_map(|d| d.refs.iter().copied());
@@ -2830,15 +2982,15 @@ pub fn marks(drawn: &Family, flexed: &Family, values: &BTreeMap<String, Val>, st
             if !(radius > 1e-6 && radius.is_finite()) {
                 continue;
             }
-            let mut points = vec![st.to_view(which, to3(now.vertex))];
+            let mut points = vec![st.seen_at(view, to3(now.vertex))];
             for ((_, w), s) in seen.iter().zip(&signs.rays) {
-                points.push(st.to_view(which, to3(now.vertex + (*w * *s).unit() * radius)));
+                points.push(st.seen_at(view, to3(now.vertex + (*w * *s).unit() * radius)));
             }
             (points, angles.iter().map(|x| degrees(x.v)).collect::<Vec<f64>>())
         } else if d.kind.is_aligned() {
             let Ok((m, p)) = problem.stations(d, values, &mut read) else { continue };
             let base = dot(d.at, m);
-            let points: Vec<P2> = p.iter().map(|s| st.to_view(which, add(d.at, mul(m, s - base)))).collect();
+            let points: Vec<P2> = p.iter().map(|s| st.seen_at(view, add(d.at, mul(m, s - base)))).collect();
             (points, p.windows(2).map(|w| (w[1] - w[0]).abs()).collect::<Vec<f64>>())
         } else {
             let Ok((c, r, frame)) = problem.circle(d) else { continue };
@@ -2847,14 +2999,14 @@ pub fn marks(drawn: &Family, flexed: &Family, values: &BTreeMap<String, Val>, st
             let (toward, _) = frame.local(d.at);
             let way = (toward - centre).unit();
             let way = if way.length() > 0.5 { way } else { P2(1.0, 0.0) };
-            let rim = |k: f64| st.to_view(which, frame.point(centre + way * (r * k), 0.0));
-            let points = if d.kind == DimKind::Radial { vec![st.to_view(which, c), rim(1.0)] } else { vec![rim(-1.0), rim(1.0)] };
+            let rim = |k: f64| st.seen_at(view, frame.point(centre + way * (r * k), 0.0));
+            let points = if d.kind == DimKind::Radial { vec![st.seen_at(view, c), rim(1.0)] } else { vec![rim(-1.0), rim(1.0)] };
             (points, vec![r * d.kind.times()])
         };
         let (Some(&a), Some(&b)) = (points.first(), points.last()) else { continue };
         let along = if d.kind.is_aligned() {
             let m = problem.way(d).unwrap_or([1.0, 0.0, 0.0]);
-            st.to_view(which, add(d.at, m)) - st.to_view(which, d.at)
+            st.seen_at(view, add(d.at, m)) - st.seen_at(view, d.at)
         } else if d.kind == DimKind::Angular {
             points.get(1).map_or(b - a, |p| *p - a)
         } else {
@@ -2885,8 +3037,9 @@ pub fn marks(drawn: &Family, flexed: &Family, values: &BTreeMap<String, Val>, st
 
 /// The extrusion ends of `flexed` view `which` sees edge on, each as the segment it is drawn as (the view's mm): what a
 /// dimension or Align may pick besides the planes.
-pub fn end_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<(DimRef, P2, P2)> {
-    let eye = DimView::of(which).eye();
+pub fn end_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &impl Staging, which: impl Into<DimView>) -> Vec<(DimRef, P2, P2)> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for (i, form) in flexed.forms.iter().enumerate() {
@@ -2899,14 +3052,14 @@ pub fn end_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::St
             continue;
         }
         let Some(dir) = unit3(cross(z, eye)) else { continue };
-        let ring = views::outline(flexed, values, st, which, i);
+        let ring = st.outline_of(flexed, values, view, i);
         if ring.is_empty() {
             continue;
         }
         for end in [Extent::Start, Extent::End] {
             let Ok(t) = number(end_expr(form, end), values, &mut read) else { continue };
             let base = add(frame.origin, mul(z, t));
-            let (o, step) = (st.to_view(which, base), st.to_view(which, add(base, dir)));
+            let (o, step) = (st.seen_at(view, base), st.seen_at(view, add(base, dir)));
             let dv = step - o;
             let l2 = dv.dot(dv);
             if l2 < 1e-12 {
@@ -2925,8 +3078,14 @@ pub fn end_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::St
 /// The straight lines of `flexed`'s sketches view `which` sees edge on (F7b), each as the segment it is drawn as (the view's
 /// mm): a line of a sketch on a plane the view sees flat, where it is drawn; and an extrusion's side where its line runs the
 /// way the view looks, from its start to its end (Revit's face of the extrusion). What a dimension or Align picks of a form.
-pub fn sketch_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<(DimRef, P2, P2)> {
-    let eye = DimView::of(which).eye();
+pub fn sketch_faces(
+    flexed: &Family,
+    values: &BTreeMap<String, Val>,
+    st: &impl Staging,
+    which: impl Into<DimView>,
+) -> Vec<(DimRef, P2, P2)> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for form in &flexed.forms {
@@ -2961,9 +3120,9 @@ pub fn sketch_faces(flexed: &Family, values: &BTreeMap<String, Val>, st: &views:
             }
             let r = DimRef::Sketch(form.guid, l.guid);
             if flat {
-                out.push((r, st.to_view(which, frame.point(a, 0.0)), st.to_view(which, frame.point(b, 0.0))));
+                out.push((r, st.seen_at(view, frame.point(a, 0.0)), st.seen_at(view, frame.point(b, 0.0))));
             } else if parallel(frame.dir((b - a).unit()), eye) {
-                out.push((r, st.to_view(which, frame.point(a, ends.0)), st.to_view(which, frame.point(a, ends.1))));
+                out.push((r, st.seen_at(view, frame.point(a, ends.0)), st.seen_at(view, frame.point(a, ends.1))));
             }
         }
     }
@@ -2995,8 +3154,9 @@ impl Round {
 
 /// The circles and arcs of `flexed`'s sketches on planes view `which` sees flat (F7b, arcs F7c): what a radial dimension
 /// picks, and whose centre a dimension or Align picks.
-pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &views::Staged, which: views::Which) -> Vec<Round> {
-    let eye = DimView::of(which).eye();
+pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &impl Staging, which: impl Into<DimView>) -> Vec<Round> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     let mut read = HashMap::new();
     for form in &flexed.forms {
@@ -3007,21 +3167,13 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
         if !parallel(frame.z, eye) {
             continue;
         }
-        let at = |p: P2| st.to_view(which, frame.point(p, 0.0));
+        let at = |p: P2| st.seen_at(view, frame.point(p, 0.0));
         for l in form.plane_lines().filter(|l| !l.guid.is_nil()) {
             let r = DimRef::Sketch(form.guid, l.guid);
-            let mut num = |e| number(e, values, &mut read);
-            match &l.curve {
-                FormCurve::Circle { centre, radius } => {
-                    let (Ok(x), Ok(y), Ok(radius)) = (num(&centre[0]), num(&centre[1]), num(radius)) else { continue };
-                    out.push(Round { r, centre: at(P2(x, y)), radius, arc: None });
-                }
-                FormCurve::Line { start, end, turn: Some(t) } => {
-                    let (Ok(ax), Ok(ay), Ok(bx), Ok(by), Ok(t)) = (num(&start[0]), num(&start[1]), num(&end[0]), num(&end[1]), num(t))
-                    else {
-                        continue;
-                    };
-                    let (a, b, t) = (P2(ax, ay), P2(bx, by), t.to_radians());
+            match told(l, &mut |e| number(e, values, &mut read)) {
+                Ok(Told::Whole(centre, radius)) => out.push(Round { r, centre: at(centre), radius, arc: None }),
+                Ok(Told::Between(a, b, t)) => {
+                    let t = t.to_radians();
                     if t == 0.0 || a.dist(b) < 1e-9 || !t.is_finite() {
                         continue;
                     }
@@ -3031,7 +3183,7 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
                     let m = c + P2(from.cos(), from.sin()) * radius;
                     out.push(Round { r, centre: at(c), radius, arc: Some([at(a), at(m), at(b)]) });
                 }
-                FormCurve::Line { .. } => {}
+                Err(_) => {}
             }
         }
     }
@@ -3041,11 +3193,12 @@ pub fn sketch_circles(flexed: &Family, values: &BTreeMap<String, Val>, st: &view
 /// The reference lines of `flexed` view `which` sees a face of edge on, each by that face and the segment the line is drawn
 /// as (the view's mm): what a dimension or Align picks of a reference line (its vertical face in a plan of a line drawn on
 /// a level, its horizontal one in an elevation that sees it along).
-pub fn line_faces(flexed: &Family, st: &views::Staged, which: views::Which) -> Vec<(DimRef, P2, P2)> {
-    let eye = DimView::of(which).eye();
+pub fn line_faces(flexed: &Family, st: &impl Staging, which: impl Into<DimView>) -> Vec<(DimRef, P2, P2)> {
+    let view: DimView = which.into();
+    let eye = view.eye();
     let mut out = Vec::new();
     for l in flexed.lines.iter().filter(|l| !l.guid.is_nil()) {
-        let (a, b) = (st.to_view(which, l.start), st.to_view(which, l.end));
+        let (a, b) = (st.seen_at(view, l.start), st.seen_at(view, l.end));
         if a.dist(b) < 1e-6 {
             continue;
         }

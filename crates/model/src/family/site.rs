@@ -8,6 +8,8 @@ use bimcraft_i18n::msg;
 use serde_json::{Value, json};
 
 use super::Family;
+use crate::convert::seed_of;
+use crate::library::{Kind, stable_guid};
 
 pub const TREE: &str = msg!("Tree");
 pub const SHRUB: &str = msg!("Shrub");
@@ -39,6 +41,17 @@ pub const MATERIALS: [(&str, [u8; 3]); 4] =
     [(msg!("Foliage"), [95, 143, 74]), (msg!("Bark"), [107, 79, 58]), ("Metal", [150, 152, 158]), PARKING_PAINT];
 /// What a parking space's pad is painted with.
 pub const PARKING_PAINT: (&str, [u8; 3]) = (msg!("Parking Paint"), [148, 152, 160]);
+
+/// What the GUIDs of the parts of a library's family `name` are worked out from: the same in every project.
+pub(crate) fn library_seed(name: &str) -> u64 {
+    seed_of(stable_guid(0, Some(&Kind::Family), name))
+}
+
+/// Family `name` of a library, `v` as the libraries are written: in the shape families had up to format 33 (`plane`, `show`).
+pub(crate) fn from_library(name: &str, mut v: Value) -> Result<Family, serde_json::Error> {
+    crate::convert::family::from_ours(&mut v, library_seed(name));
+    serde_json::from_value(v)
+}
 
 /// The site's families, by name in `language`.
 pub fn site_library(language: crate::language::Language) -> BTreeMap<String, Family> {
@@ -120,7 +133,7 @@ pub fn site_library(language: crate::language::Language) -> BTreeMap<String, Fam
         }),
     ));
     families.push((w(PARKING_SPACE), parking_space(language)));
-    families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
+    families.into_iter().filter_map(|(name, v)| from_library(&name, v).ok().map(|f| (name, f))).collect()
 }
 
 /// Revit's Parking Space: a bay, its origin in its middle, its x along the aisle and its y into it (its open side, the mouth,
@@ -166,4 +179,27 @@ fn parking_space(language: crate::language::Language) -> Value {
             {"text": {"at": [0, -250], "height": 500, "value": "EV", "align": "center"}, "show": {}, "subcategory": markings, "types": [EV]}
         ]
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::language::Language;
+
+    #[test]
+    fn every_site_family_is_read_whole_and_the_same_each_time() {
+        for language in Language::ALL {
+            let families = site_library(language);
+            assert_eq!(families.len(), 7, "{language:?}");
+            assert_eq!(families, site_library(language));
+            for (name, f) in &families {
+                assert_eq!(f.check(&|_| true), Ok(()), "{language:?}: {name}");
+                assert!(!f.forms.is_empty() && f.symbols.iter().all(|y| y.visibility.is_some()), "{name}: drawn at every level");
+                assert!(f.forms.iter().all(|x| !x.guid.is_nil()), "{name}");
+            }
+        }
+        // The bay's pad is built and drawn in no plan.
+        let bay = &site_library(Language::English)[PARKING_SPACE];
+        assert!(bay.forms[0].visibility.is_some_and(|v| !v.plan));
+    }
 }

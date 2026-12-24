@@ -795,16 +795,11 @@ pub(super) fn base_point(s: &mut Session, p: &Value) -> R {
             s.model_mut().coordinates.clipped = clipped;
         }
     }
-    // Moved: as the Modify tools move it, by the clip's rule; in plan, not while it is pinned.
+    // Moved: as the Modify tools move it, by the clip's rule. A pin holds it against those tools, not against the place given here.
     if !absent(p.get("at")) || !absent(p.get("elevation")) {
         let [x, y, z] = point.at(&s.model.coordinates);
         let at = if absent(p.get("at")) { P2(x, y) } else { point_req(c, p, "at")? };
         let elevation = num(c, p, "elevation")?.unwrap_or(z);
-        if at.dist(P2(x, y)) > 1e-6
-            && let Some(id) = point.id(&s.model)
-        {
-            pin::refuse_pinned_points(c, &s.model, &[(point, id)], pin::Held::Move)?;
-        }
         place_point(s.model_mut(), point, [at.0, at.1, elevation]);
     }
     let at = point.at(&s.model.coordinates);

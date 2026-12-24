@@ -10813,7 +10813,7 @@ msgstr "Proprietà sopra il Navigatore di progetto, a sinistra, come all'inizio"
 #: crates/core/src/commands.rs:618
 #: crates/core/src/commands.rs:9030
 msgid "Property Line"
-msgstr ""
+msgstr "Linea di proprietà"
 
 #: crates/ui-egui/src/assistant.rs:459
 msgid "Provider"
@@ -17297,7 +17297,7 @@ msgstr "Informazioni sul progetto"
 #: crates/ui-egui/src/lang.rs:294
 msgctxt "category"
 msgid "Property Line"
-msgstr ""
+msgstr "Linea di proprietà"
 
 #: crates/ui-egui/src/lang.rs:283
 msgctxt "category"
@@ -17352,7 +17352,7 @@ msgstr "Layout"
 #: crates/ui-egui/src/lang.rs:284
 msgctxt "category"
 msgid "Site"
-msgstr ""
+msgstr "Sito"
 
 #: crates/ui-egui/src/lang.rs:311
 msgctxt "category"
@@ -17642,7 +17642,7 @@ msgstr "Informazioni sul progetto"
 #: crates/ui-egui/src/lang.rs:294
 msgctxt "category-plural"
 msgid "Property Lines"
-msgstr ""
+msgstr "Linee di proprietà"
 
 #: crates/ui-egui/src/lang.rs:283
 msgctxt "category-plural"
@@ -17697,7 +17697,7 @@ msgstr "Layout"
 #: crates/ui-egui/src/lang.rs:284
 msgctxt "category-plural"
 msgid "Site"
-msgstr ""
+msgstr "Sito"
 
 #: crates/ui-egui/src/lang.rs:311
 msgctxt "category-plural"

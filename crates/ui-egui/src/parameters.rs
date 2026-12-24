@@ -1183,7 +1183,7 @@ impl BimApp {
                         .unwrap_or_default();
                     d.family_rows.push(FamilyRow::blank(name));
                 }
-                ui.menu_button(t("From a Project Parameter"), |ui| {
+                crate::submenu(t("From a Project Parameter")).ui(ui, |ui| {
                     ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                         for name in model.parameters.keys() {
                             if ui.button(name).clicked() {
@@ -1200,7 +1200,7 @@ impl BimApp {
                 for (source, r) in &model.dictionaries {
                     let Some(file) = loaded.get(&r.path).and_then(|f| f.as_ref().ok()) else { continue };
                     let mut picked = None;
-                    ui.menu_button(tf("From {}", &[source]), |ui| {
+                    crate::submenu(&tf("From {}", &[source])).ui(ui, |ui| {
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for q in &file.parameters {
                                 if ui.button(&q.name).clicked() {
@@ -1644,7 +1644,7 @@ impl BimApp {
                     open.rows.retain(|r| !r.checked);
                 }
                 ui.add_enabled_ui(any, |ui| {
-                    ui.menu_button(t("Categories of Checked"), |ui| {
+                    crate::submenu(t("Categories of Checked")).ui(ui, |ui| {
                         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                             for cat in PARAMETER_CATEGORIES {
                                 let has = |r: &DictionaryRow| r.definition.categories.iter().any(|c| c == cat);
@@ -1879,4 +1879,51 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use serde_json::json;
+
+    use crate::BimApp;
+
+    /// Clicks `label` where it's on top: the window's, over a ribbon that says the same.
+    fn press(h: &mut Harness<BimApp>, label: &str) {
+        h.query_all_by_label(label).last().unwrap_or_else(|| panic!("no `{label}`")).click();
+        h.run();
+    }
+
+    #[test]
+    fn menus_inside_menus_have_the_arrow_the_pages_font_has() {
+        let folder = tempfile::tempdir().unwrap();
+        let shared = folder.path().join("shared.bimparams").to_string_lossy().into_owned();
+        let mut session = bimcraft_core::engine::Session::new();
+        session.execute("parameter", &json!({"name": "Code", "kind": "text", "categories": ["component"]})).unwrap();
+        let desk = json!({"name": "Desk", "category": "furniture", "parameters": [{"name": "Width", "value": 900}],
+            "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]});
+        session.execute("family", &desk).unwrap();
+        session.execute("dictionary", &json!({"path": shared, "add": [{"name": "Mark", "kind": "text"}]})).unwrap();
+        let mut h = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .with_max_steps(32)
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(session));
+        h.run();
+        press(&mut h, "Manage");
+        press(&mut h, "Project Parameters");
+        press(&mut h, "Dictionaries");
+        h.state_mut().parameters_open_dictionary(&shared);
+        h.run();
+        press(&mut h, "Edit");
+        assert!(h.query_by_label("Categories of Checked ›").is_some());
+        assert!(h.query_all_by_label_contains("⏵").next().is_none());
+        press(&mut h, "Edit");
+        press(&mut h, "Families");
+        press(&mut h, "Add Parameter");
+        assert!(h.query_by_label("From shared ›").is_some());
+        assert!(h.query_all_by_label_contains("⏵").next().is_none());
+        press(&mut h, "From a Project Parameter ›");
+        assert!(h.query_by_label("Code").is_some(), "it opens the project's parameters");
+    }
 }

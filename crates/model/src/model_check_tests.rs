@@ -136,6 +136,68 @@ fn a_stairs_warning_comes_and_goes_with_its_own_change() {
     }
 }
 
+/// A cabinet `Width` wide, each one its own, that nests a shelf 100 narrower: at 100 or less the shelf has no area.
+fn cabinet() -> Value {
+    let ring = |w: Value| json!([[0, 0], [w, 0], [w, 300], [0, 300]]);
+    json!({"category": "furniture", "parameters": [{"name": "Width", "value": 600, "instance": true}], "types": {"A": {}},
+        "forms": [{"profile": ring(json!("Width")), "to": 20}],
+        "nested": [{"name": "Shelf", "family": {
+            "category": "furniture", "parameters": [{"name": "W", "value": 500}], "types": {"S": {}},
+            "forms": [{"profile": ring(json!("W")), "to": 20}]}}],
+        "nested_instances": [{"family": "Shelf", "type": "S", "params": {"W": "if(Width < 101, 0, Width - 100)"}}]})
+}
+
+#[test]
+fn values_a_nested_part_cannot_be_built_at_are_refused_to_a_command_and_held_in_a_project() {
+    let mut m = Model::new("Cabinets");
+    m.families.insert("Cabinet".into(), serde_json::from_value(cabinet()).unwrap());
+    let level = m.elements.keys().next().map(|id| m.guid(*id)).unwrap();
+    let component = |width: f64| -> Element {
+        let c = json!({"family": "Cabinet", "type": "A", "level": level, "at": [0.0, 0.0], "params": {"Width": width}});
+        Element::Component(serde_json::from_value(c).unwrap())
+    };
+    let id = m.insert(component(600.0));
+    m.sync_library();
+    assert_eq!(m.check(), Ok(()));
+    let with = |m: &Model, width: f64| {
+        let mut m = m.clone();
+        let Some(Element::Component(c)) = m.elements.get_mut(id) else { panic!("no component {id}") };
+        c.params.insert("Width".into(), json!(width));
+        m
+    };
+    let modify = json!({"id": id});
+    assert_eq!(with(&m, 700.0).check_edits(&m, "modify", &modify), Ok(()));
+    let held = with(&m, 100.0);
+    let e = held.check_edits(&m, "modify", &modify).unwrap_err();
+    assert!(e.contains(&format!("component {id}")) && e.contains("nested instance 1"), "{e}");
+    // One made so is refused as well.
+    let mut made = m.clone();
+    made.insert(component(100.0));
+    assert!(made.check_edits(&m, "component", &json!({})).is_err());
+
+    // A project that holds it opens, and what is done to it or beside it goes on.
+    assert_eq!(held.check(), Ok(()));
+    assert_eq!(with(&held, 90.0).check_edits(&held, "modify", &modify), Ok(()));
+    let mut copied = held.clone();
+    copied.insert(component(100.0));
+    assert_eq!(copied.check_edits(&held, "copy", &json!({"ids": [id]})), Ok(()));
+    // Copied along with a wall or pasted, no `ids` name it.
+    assert_eq!(copied.check_edits(&held, "paste", &json!({})), Ok(()));
+
+    // Its family changed so that the shelf no longer fits this one: refused, but where it didn't before.
+    let mut narrower = cabinet();
+    narrower["nested_instances"][0]["params"]["W"] = json!("if(Width < 551, 0, Width - 100)");
+    let changed = |m: &Model| {
+        let mut m = m.clone();
+        m.families.insert("Cabinet".into(), serde_json::from_value(narrower.clone()).unwrap());
+        m
+    };
+    let small = with(&m, 550.0);
+    assert_eq!(changed(&m).check_edits(&m, "family", &json!({})), Ok(()));
+    assert!(changed(&small).check_edits(&small, "family", &json!({})).is_err());
+    assert_eq!(changed(&held).check_edits(&held, "family", &json!({})), Ok(()));
+}
+
 #[test]
 fn the_two_points_hold_the_projects_parameters_alone() {
     let mut m = Model::new("Points");
