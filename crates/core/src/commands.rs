@@ -16706,7 +16706,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             }
             // What came in our words, or with Revit's definition, is held as our files are: what they let by, it does.
             let held = said.is_some() || p.get("revit").is_some_and(|v| !v.is_null());
-            return family_change(s, p, Load { keep, held, said: said.unwrap_or_default(), ..Load::default() });
+            return family_change(s, p, Load { keep, held, said: said.unwrap_or_default(), answers, choices, ..Load::default() });
         }
     };
     // The type the person picked to place, which the reply gives back: Load Family starts placing it.
