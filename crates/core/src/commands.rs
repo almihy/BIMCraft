@@ -5412,7 +5412,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     } else {
         // A floor over its own footprint, so it stands on something and the picture has a ground.
         let mut box_ = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-        for shape in family.shapes(&ty, &values) {
+        for shape in family.shapes(&values) {
             box_[0] = box_[0].min(shape.min[0]);
             box_[1] = box_[1].min(shape.min[1]);
             box_[2] = box_[2].max(shape.max[0]);
@@ -16367,7 +16367,7 @@ fn in_our_words(c: &str, name: &str, was: Option<&crate::family::Family>, p: &mu
                 let z = q.frame().z;
                 let k = (0..3).find(|k| z[*k].abs() > 1.0 - 1e-9)?;
                 let at = q.place.as_ref().map_or_else(|| json!(q.start[k]), |e| json!(e));
-                Some(json!({"guid": q.guid, "name": q.name, "axis": ["x", "y", "z"][k], "at": at}))
+                Some(json!({"guid": q.guid, "name": q.name, "axis": (["x", "y", "z"][k]), "at": at}))
             })
             .collect();
         old.insert("references".into(), Value::Array(stubs));
@@ -21475,6 +21475,9 @@ fn reference_way(r: &Reference) -> String {
         Face::Right => "right face",
         Face::Start => "start",
         Face::End => "end",
+        Face::CoreCentre => "core centre line",
+        Face::CoreLeft => "core left face",
+        Face::CoreRight => "core right face",
         Face::Edge(_) => "stair edge",
     };
     match r.point {

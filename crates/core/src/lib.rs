@@ -147,6 +147,8 @@ mod mesh_in_tests;
 #[cfg(test)]
 mod model_tests;
 #[cfg(test)]
+mod open_tests;
+#[cfg(test)]
 mod opening_subcategory_tests;
 #[cfg(test)]
 mod openings_past_top_tests;
