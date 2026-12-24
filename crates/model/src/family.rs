@@ -2352,18 +2352,7 @@ pub fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(|x| Val::Number(truth(x != 0.0))).ok_or_else(|| bad("yes or no")),
         },
-<<<<<<< HEAD
-        Kind::Text => match v {
-            Value::String(s) => Ok(Val::Text(s.clone())),
-            Value::Null => Ok(Val::Text(String::new())),
-            _ => Err(bad("text")),
-        },
-        Kind::Length | Kind::Number | Kind::Angle => match v {
-||||||| 445c3dcfb
-        Kind::Length | Kind::Number | Kind::Angle => match v {
-=======
         Kind::Length | Kind::Number | Kind::Angle | Kind::Area | Kind::Volume => match v {
->>>>>>> bim-par-upstream-moved-s1b
             Value::Null => Ok(Val::Number(0.0)),
             v => v.as_f64().filter(|x| x.is_finite()).map(Val::Number).ok_or_else(|| bad("a number")),
         },
@@ -2401,11 +2390,12 @@ pub fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
 pub const MAX_INTEGER: f64 = 9_007_199_254_740_992.0;
 
 /// `formula` with every name in it that is `from` said `to` instead: names as the formula reader reads them (a name may hold
-/// spaces, so `Door Width` is not `Width`), and never a function's.
+/// spaces, so `Door Width` is not `Width`), and never a function's nor the plane's a `ref` names.
 pub fn renamed_in_formula(formula: &str, from: &str, to: &str) -> String {
     let chars: Vec<char> = formula.chars().collect();
     let mut out = String::with_capacity(formula.len());
     let mut at = 0;
+    let mut plane = false;
     while let Some(&c) = chars.get(at) {
         if c.is_ascii_digit() || c == '.' {
             // A number, with its exponent: `1e6` holds no name `e6`.
@@ -2439,7 +2429,9 @@ pub fn renamed_in_formula(formula: &str, from: &str, to: &str) -> String {
             let run: String = chars[start..at].iter().collect();
             let name = run.trim_end();
             let call = chars[at..].iter().find(|c| !c.is_whitespace()) == Some(&'(');
-            if name == from && !call {
+            // What follows `ref(` is a plane's name, not a parameter's.
+            let of_plane = std::mem::replace(&mut plane, call && name.eq_ignore_ascii_case("ref"));
+            if name == from && !call && !of_plane {
                 out.push_str(to);
                 out.push_str(&run[name.len()..]);
             } else {
@@ -2497,15 +2489,9 @@ impl Family {
         for form in self.forms.iter_mut().filter(|x| !x.material.is_empty() && !params.contains(&x.material)) {
             f(&mut form.material);
         }
-<<<<<<< HEAD
         for m in self.subcategories.iter_mut().filter_map(|s| s.material.as_mut()) {
             f(m);
         }
-        for inner in self.embedded.values_mut() {
-            inner.material_refs_mut(f);
-        }
-||||||| 445c3dcfb
-=======
         // Its nested families' own, at every depth, and the materials its instances name that are no parameter of its.
         for i in 0..self.nested_instances.len() {
             let materials = self.instance_materials(i);
@@ -2532,7 +2518,8 @@ impl Family {
 
     /// Parameter `old` named `new` everywhere the family names it: the parameter itself, its types' values, and every
     /// formula and reference to it (the parameters' formulas, the forms' sizes, materials and `visible`, the symbols' sizes,
-    /// `visible` and `{label}` text, the connectors' values, and the adaptive definition's formulas and forms' materials:
+    /// `visible` and `{label}` text, the planes' places, the opening it cuts, its catalog's columns, the connectors' values, the
+    /// nested instances', and the adaptive definition's formulas and forms' materials:
     /// [`crate::adaptive::Definition::rename_parameter`]). Every part of a family that holds a formula or names a
     /// parameter must be walked here, so a rename never leaves one behind: a new such part adds its arm. The library
     /// entry (its GUID) and the components' values are the model's to follow (`Library::renamed`).
@@ -2564,7 +2551,12 @@ impl Family {
         for form in &mut self.forms {
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
-            form.visible.iter_mut().for_each(&mut expr);
+            form.visible.iter_mut().chain(form.at.iter_mut()).for_each(&mut expr);
+            if let Some(p) = &mut form.path3d {
+                let rings = [&mut p.path, &mut p.section, &mut p.section_end].into_iter();
+                rings.chain(&mut p.section_holes).chain(&mut p.section_end_holes).flatten().flatten().for_each(&mut expr);
+                p.arcs.iter_mut().flat_map(|b| b.centre.iter_mut().chain(&mut b.through)).for_each(&mut expr);
+            }
             if form.material == old {
                 form.material = new.to_string();
             }
@@ -2573,6 +2565,7 @@ impl Family {
             sym.line.iter_mut().flatten().for_each(&mut expr);
             if let Some(a) = &mut sym.arc {
                 a.centre.iter_mut().chain([&mut a.radius, &mut a.from, &mut a.to]).for_each(&mut expr);
+                a.start.iter_mut().chain(a.end.iter_mut()).flatten().for_each(&mut expr);
             }
             if let Some(l) = &mut sym.text {
                 l.at.iter_mut().chain([&mut l.height]).for_each(&mut expr);
@@ -2584,6 +2577,14 @@ impl Family {
             sym.visible.iter_mut().for_each(&mut expr);
         }
         self.room_calculation_point.iter_mut().flatten().for_each(&mut expr);
+        self.planes.iter_mut().filter_map(|p| p.place.as_mut()).for_each(&mut expr);
+        if let Some(c) = &mut self.cut {
+            [&mut c.width, &mut c.height].into_iter().for_each(&mut expr);
+        }
+        // A column of its type catalog sets the parameter it is named after.
+        for c in self.catalog.iter_mut().flat_map(|c| &mut c.columns).filter(|c| c.name == old) {
+            c.name = new.to_string();
+        }
         for d in &mut self.dimensions {
             if d.label.as_deref() == Some(old) {
                 d.label = Some(new.to_string());
@@ -2599,7 +2600,8 @@ impl Family {
         for i in 0..self.nested_instances.len() {
             let words: Vec<String> = self.instance_words(&self.nested_instances[i]).into_iter().map(String::from).collect();
             let inst = &mut self.nested_instances[i];
-            inst.at.iter_mut().chain([&mut inst.offset, &mut inst.angle]).chain(inst.visible.iter_mut()).for_each(&mut expr);
+            let place = inst.at.iter_mut().chain([&mut inst.offset, &mut inst.angle]);
+            place.chain(inst.visible.iter_mut()).chain(inst.scale.iter_mut()).for_each(&mut expr);
             for (k, e) in inst.params.iter_mut() {
                 match e {
                     Expr::Formula(f) if words.contains(k) => {
@@ -2612,13 +2614,13 @@ impl Family {
             }
         }
         for c in &mut self.connectors {
+            c.at.iter_mut().chain(c.direction.iter_mut()).flatten().chain(c.size.iter_mut()).for_each(&mut expr);
             [&mut c.voltage, &mut c.power_factor].into_iter().for_each(&mut expr);
             match &mut c.load_va {
                 Load::One(e) => expr(e),
                 Load::PerPhase(es) => es.iter_mut().for_each(&mut expr),
             }
         }
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// Whether `name` is one of its material parameters.
@@ -2634,13 +2636,7 @@ impl Family {
             out.extend(self.types.values().filter_map(|t| t.get(&p.name)).filter_map(Value::as_str));
         }
         out.extend(self.forms.iter().filter(|f| !self.material_parameter(&f.material)).map(|f| f.material.as_str()));
-<<<<<<< HEAD
         out.extend(self.subcategories.iter().filter_map(|s| s.material.as_deref()));
-        for inner in self.embedded.values() {
-            out.extend(inner.materials());
-        }
-||||||| 445c3dcfb
-=======
         if let Some(d) = &self.adaptive {
             out.extend(
                 d.nodes
@@ -2663,7 +2659,6 @@ impl Family {
         for n in &self.nested {
             out.extend(n.family.materials());
         }
->>>>>>> bim-par-upstream-moved-s1b
         out.retain(|m| !m.is_empty());
         out
     }
@@ -2684,83 +2679,7 @@ impl Family {
             }
         }
         self.forms.iter_mut().filter(|f| f.material == from && !params.contains(&f.material)).for_each(|f| f.material = to.into());
-<<<<<<< HEAD
         self.subcategories.iter_mut().filter(|s| s.material.as_deref() == Some(from)).for_each(|s| s.material = Some(to.into()));
-        self.embedded.values_mut().for_each(|inner| inner.rename_material(from, to));
-    }
-
-    /// A mesh form's traced `outline` that crosses itself taken away, so its hull stands for it, as a draw would have it: tested
-    /// once, as the family is loaded, not at every draw of every type (a ring's pairs of edges are many); in the families it
-    /// holds itself too.
-    pub fn clear_crossing_outlines(&mut self) {
-        for x in &mut self.forms {
-            if x.outline.len() > 2 && crosses_itself(&x.outline.iter().map(|[a, b]| P2(*a, *b)).collect::<Vec<_>>()) {
-                x.outline.clear();
-            }
-        }
-        self.embedded.values_mut().for_each(Family::clear_crossing_outlines);
-    }
-
-    /// Type `from` renamed `to` in the lists of types its forms and symbols are of.
-    pub fn rename_type(&mut self, from: &str, to: &str) {
-        let lists = self
-            .forms
-            .iter_mut()
-            .map(|f| &mut f.types)
-            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
-            .chain(self.nested.iter_mut().map(|n| &mut n.types));
-        lists.flat_map(|l| l.iter_mut()).filter(|t| *t == from).for_each(|t| *t = to.to_string());
-        if let Some(c) = self.check.remove(from) {
-            self.check.insert(to.to_string(), c);
-        }
-        // The type each nested part's parent type chose goes with the type's name.
-        for n in &mut self.nested {
-            if let Some(v) = n.type_in.remove(from) {
-                n.type_in.insert(to.to_string(), v);
-            }
-        }
-    }
-
-    /// Type `name` gone: taken out of the lists of types its forms and symbols are of, and a form or a symbol that was of it
-    /// alone gone with it (left of no type, it would be of every one).
-    pub fn forget_type(&mut self, name: &str) {
-        let gone = |types: &Vec<String>| !types.is_empty() && types.iter().all(|t| t == name);
-        self.forms.retain(|f| !gone(&f.types));
-        self.symbols.retain(|y| !gone(&y.types));
-        self.nested.retain(|n| !gone(&n.types));
-        let lists = self
-            .forms
-            .iter_mut()
-            .map(|f| &mut f.types)
-            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
-            .chain(self.nested.iter_mut().map(|n| &mut n.types));
-        lists.for_each(|l| l.retain(|t| t != name));
-        self.check.remove(name);
-        self.nested.iter_mut().for_each(|n| {
-            n.type_in.remove(name);
-        });
-    }
-
-    /// Type `new`, made like `old`, is of each form and symbol `old` is of: a duplicated type keeps its forms.
-    pub fn type_like(&mut self, new: &str, old: &str) {
-        let lists = self
-            .forms
-            .iter_mut()
-            .map(|f| &mut f.types)
-            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
-            .chain(self.nested.iter_mut().map(|n| &mut n.types));
-        for l in lists.filter(|l| l.iter().any(|t| t == old) && !l.iter().any(|t| t == new)) {
-            l.push(new.to_string());
-        }
-        self.check_like(new, old);
-        // The copy chooses the nested types its original did, as Revit keeps them.
-        for n in &mut self.nested {
-            if let Some(v) = n.type_in.get(old).cloned() {
-                n.type_in.entry(new.to_string()).or_insert(v);
-            }
-        }
-||||||| 445c3dcfb
-=======
         for i in 0..self.nested_instances.len() {
             let materials = self.instance_materials(i);
             for (k, e) in self.nested_instances[i].params.iter_mut() {
@@ -2776,7 +2695,85 @@ impl Family {
         for n in &mut self.nested {
             n.family.rename_material(from, to);
         }
->>>>>>> bim-par-upstream-moved-s1b
+    }
+
+    /// A mesh form's traced `outline` that crosses itself taken away, so its hull stands for it, as a draw would have it: tested
+    /// once, as the family is loaded, not at every draw of every type (a ring's pairs of edges are many); in the families it
+    /// holds itself too.
+    pub fn clear_crossing_outlines(&mut self) {
+        for x in &mut self.forms {
+            if x.outline.len() > 2 && crosses_itself(&x.outline.iter().map(|[a, b]| P2(*a, *b)).collect::<Vec<_>>()) {
+                x.outline.clear();
+            }
+        }
+        self.nested.iter_mut().for_each(|n| n.family.clear_crossing_outlines());
+    }
+
+    /// Type `from` renamed `to` in the lists of types its forms, symbols and nested instances are of.
+    pub fn rename_type(&mut self, from: &str, to: &str) {
+        let lists = self
+            .forms
+            .iter_mut()
+            .map(|f| &mut f.types)
+            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
+            .chain(self.nested_instances.iter_mut().map(|n| &mut n.types));
+        lists.flat_map(|l| l.iter_mut()).filter(|t| *t == from).for_each(|t| *t = to.to_string());
+        if let Some(c) = self.check.remove(from) {
+            self.check.insert(to.to_string(), c);
+        }
+        // The type each nested part's parent type chose goes with the type's name.
+        for n in &mut self.nested_instances {
+            if let Some(v) = n.type_in.remove(from) {
+                n.type_in.insert(to.to_string(), v);
+            }
+        }
+    }
+
+    /// Type `name` gone: taken out of the lists of types its forms and symbols are of, and a form or a symbol that was of it
+    /// alone gone with it (left of no type, it would be of every one).
+    pub fn forget_type(&mut self, name: &str) {
+        let gone = |types: &Vec<String>| !types.is_empty() && types.iter().all(|t| t == name);
+        let guids: Vec<Guid> = self.forms.iter().filter(|f| gone(&f.types)).map(|f| f.guid).filter(|g| !g.is_nil()).collect();
+        self.forms.retain(|f| !gone(&f.types));
+        // Nothing is cut by, measures to or turns about a form that went.
+        for g in guids {
+            self.forget_cuts(g);
+            self.forget_pivots(g);
+            self.forget_reference(g);
+        }
+        self.symbols.retain(|y| !gone(&y.types));
+        self.nested_instances.retain(|n| !gone(&n.types));
+        let lists = self
+            .forms
+            .iter_mut()
+            .map(|f| &mut f.types)
+            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
+            .chain(self.nested_instances.iter_mut().map(|n| &mut n.types));
+        lists.for_each(|l| l.retain(|t| t != name));
+        self.check.remove(name);
+        self.nested_instances.iter_mut().for_each(|n| {
+            n.type_in.remove(name);
+        });
+    }
+
+    /// Type `new`, made like `old`, is of each form and symbol `old` is of: a duplicated type keeps its forms.
+    pub fn type_like(&mut self, new: &str, old: &str) {
+        let lists = self
+            .forms
+            .iter_mut()
+            .map(|f| &mut f.types)
+            .chain(self.symbols.iter_mut().map(|y| &mut y.types))
+            .chain(self.nested_instances.iter_mut().map(|n| &mut n.types));
+        for l in lists.filter(|l| l.iter().any(|t| t == old) && !l.iter().any(|t| t == new)) {
+            l.push(new.to_string());
+        }
+        self.check_like(new, old);
+        // The copy chooses the nested types its original did, as Revit keeps them.
+        for n in &mut self.nested_instances {
+            if let Some(v) = n.type_in.get(old).cloned() {
+                n.type_in.entry(new.to_string()).or_insert(v);
+            }
+        }
     }
 
     /// Its parameters' values for type `type_name`, a component's `instance` values over them, and
@@ -2791,7 +2788,8 @@ impl Family {
     }
 
     /// [`Family::values_in`], with `seeds` taken as some of its parameters' values over its type's and its own: what a host's
-    /// nested instance sets them to (Revit's "=" on a nested family's parameters).
+    /// nested instance sets them to (Revit's "=" on a nested family's parameters). Beside its parameters they hold the type's
+    /// name ([`TYPE_KEY`]) and, in a family whose planes are placed in order, where each stands (`ref(Name)`).
     pub fn values_seeded(
         &self,
         type_name: &str,
@@ -2808,46 +2806,12 @@ impl Family {
             done.insert(WALL.to_string(), Val::Number(wall));
         }
         done.extend(seeds.iter().map(|(k, v)| (k.clone(), v.clone())));
+        done.insert(TYPE_KEY.to_string(), Val::Text(type_name.to_string()));
         let seeded = done.clone();
         for p in &self.parameters {
             self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
         }
-<<<<<<< HEAD
-        // Where its references are for the type: solved, else where each stands (the check says why it isn't solved).
-        let _ = self.place_references(&mut done);
-        Ok(done)
-    }
-
-    /// [`Family::values_in`] with `given` (a parent family's numbers for a nested part's parameters) over its types' and its
-    /// instance values: what a nested part of it is sized by.
-    pub fn values_given(&self, type_name: &str, given: &BTreeMap<String, f64>, wall: f64) -> Result<BTreeMap<String, Val>, String> {
-        let mut types = self.types.clone();
-        let set = types.get_mut(type_name).ok_or_else(|| format!("type `{type_name}` doesn't exist"))?;
-        let mut instance = BTreeMap::new();
-        for (k, x) in given {
-            let Some(p) = self.parameters.iter().find(|p| p.name == *k && p.formula.is_none()) else { continue };
-            let v = match p.kind {
-                Kind::YesNo => Value::Bool(*x != 0.0),
-                Kind::Length | Kind::Number | Kind::Angle => serde_json::json!(x),
-                Kind::Material | Kind::Text => continue,
-            };
-            if p.instance {
-                instance.insert(k.clone(), v);
-            } else {
-                set.insert(k.clone(), v);
-            }
-        }
-        let set = set.clone();
-        let mut done = BTreeMap::new();
-        if self.category.hosted() {
-            done.insert(WALL.to_string(), Val::Number(wall));
-        }
-        for p in &self.parameters {
-            self.resolve(&p.name, &set, &instance, &mut done, &mut Vec::new())?;
-        }
-        let _ = self.place_references(&mut done);
-||||||| 445c3dcfb
-=======
+        self.place_refs(&mut done);
         // A reporting parameter a dimension measures is what it measures, and the formulas that read it are worked out again
         // over it; no label reads one (`check_dimensions`), so the dimensions come out the same.
         let reported = self.reported(&done);
@@ -2857,9 +2821,39 @@ impl Family {
             for p in &self.parameters {
                 self.resolve(&p.name, set, instance, &mut done, &mut Vec::new())?;
             }
+            self.place_refs(&mut done);
         }
->>>>>>> bim-par-upstream-moved-s1b
         Ok(done)
+    }
+
+    /// `values` with where each plane of its own stands for them added as `ref(Name)`, in a family whose planes are placed in
+    /// order: where its dimensions place it, else where it stands without them ([`Family::faults`] says why they don't).
+    fn place_refs(&self, values: &mut BTreeMap<String, Val>) {
+        if !self.planes_in_order {
+            return;
+        }
+        let placed = self.placed_planes(values).unwrap_or_else(|_| self.standing_planes(values));
+        for p in self.planes.iter().filter(|p| !p.datum() && !p.name.is_empty()) {
+            if let Some(x) = placed.get(&p.guid) {
+                values.insert(ref_key(&p.name), Val::Number(*x));
+            }
+        }
+    }
+
+    /// Where each plane of its own square to one of its axes stands along it (+x, +y or +z) if no dimension moves it: at its
+    /// `place`, or as drawn. One whose `place` can't be worked out is left out.
+    pub(super) fn standing_planes(&self, values: &BTreeMap<String, Val>) -> BTreeMap<Guid, f64> {
+        let mut read = HashMap::new();
+        let mut out = BTreeMap::new();
+        for p in self.planes.iter().filter(|p| !p.datum()) {
+            let z = p.frame().z;
+            let Some(k) = (0..3).find(|&k| z[k].abs() > 1.0 - 1e-9) else { continue };
+            let at = p.place.as_ref().map_or(Ok(p.start[k]), |e| number(e, values, &mut read));
+            if let Ok(x) = at {
+                out.insert(p.guid, x);
+            }
+        }
+        out
     }
 
     /// Parameter `name`'s value, and those it takes from, into `done`; `path`, the formulas being
@@ -2887,16 +2881,10 @@ impl Family {
                 path.push(name.to_string());
                 let x = eval(f, &mut |n: &str| match self.resolve(n, set, instance, done, path)? {
                     Val::Number(x) => Ok(x),
-<<<<<<< HEAD
-                    Val::Text(_) => Err(format!("`{n}` is a material or text, not a number")),
-||||||| 445c3dcfb
-                    Val::Text(_) => Err(format!("`{n}` is a material, not a number")),
-=======
                     Val::Text(_) => {
                         let kind = self.parameters.iter().find(|q| q.name == n).map_or(Kind::Material, |q| q.kind);
                         Err(format!("`{n}` is {}, not a number", kind.said()))
                     }
->>>>>>> bim-par-upstream-moved-s1b
                 });
                 path.pop();
                 let x = x.map_err(|e| format!("parameter `{name}`: {e}"))?;
@@ -2974,24 +2962,45 @@ impl Family {
     /// what their kinds hold; its types setting only the type parameters no formula works out; its
     /// materials in the library (`has_material`); and every type building.
     pub fn check(&self, has_material: &dyn Fn(&str) -> bool) -> Result<(), String> {
-<<<<<<< HEAD
-        self.check_at(has_material, 0)
+        let (mut faults, refused) = self.checked(has_material);
+        faults.extend(refused.err());
+        if faults.is_empty() { Ok(()) } else { Err(faults.join("\n")) }
     }
 
-    /// [`Family::check`] of a family held `depth` deep in another ([`Family::embedded`]).
-    pub(crate) fn check_at(&self, has_material: &dyn Fn(&str) -> bool, depth: usize) -> Result<(), String> {
-||||||| 445c3dcfb
-=======
-        self.check_in(has_material, &mut Vec::new(), &mut 0)
+    /// Whether a saved family is one the engine can hold: [`Family::check`], less what [`Family::faults`] says. What opening a
+    /// project, a live change and every command that doesn't change the family ask, so that a fault it was saved with is kept
+    /// and told, and never a reason not to open.
+    pub fn check_held(&self, has_material: &dyn Fn(&str) -> bool) -> Result<(), String> {
+        self.checked(has_material).1
     }
 
-    /// [`Family::check`], within a tree of nested families: `chain` the names of the families it is nested in, `total` the
-    /// nested definitions counted so far ([`nested`]).
-    pub(crate) fn check_in(&self, has_material: &dyn Fn(&str) -> bool, chain: &mut Vec<String>, total: &mut usize) -> Result<(), String> {
+    /// What is wrong with it that [`Family::check`] refuses and [`Family::check_held`] lets by, a sentence each naming the part:
+    /// a nested instance of a family or a type that isn't there, one that sets what its family hasn't or works out, planes its
+    /// dimensions can't place.
+    pub fn faults(&self, has_material: &dyn Fn(&str) -> bool) -> Vec<String> {
+        self.checked(has_material).0
+    }
+
+    /// Its faults as far as they were looked for, and what it is refused for even as it was saved.
+    pub(super) fn checked(&self, has_material: &dyn Fn(&str) -> bool) -> (Vec<String>, Result<(), String>) {
+        let mut faults = Vec::new();
+        // Its own name isn't known here: a blank stands for it, as no nested family is named so.
+        let refused = self.check_in(has_material, &mut vec![String::new()], &mut 0, &mut faults);
+        (faults, refused)
+    }
+
+    /// [`Family::checked`], within a tree of nested families: `chain` the names of the families it is nested in, `total` the
+    /// nested definitions counted so far ([`nested`]), `faults` where what a saved one is let by with is said.
+    pub(super) fn check_in(
+        &self,
+        has_material: &dyn Fn(&str) -> bool,
+        chain: &mut Vec<String>,
+        total: &mut usize,
+        faults: &mut Vec<String>,
+    ) -> Result<(), String> {
         if let Some(definition) = &self.adaptive {
             definition.check()?;
         }
->>>>>>> bim-par-upstream-moved-s1b
         for (what, n, most) in [
             ("parameters", self.parameters.len(), MAX_PARAMETERS),
             ("forms", self.forms.len(), MAX_FORMS),
@@ -3008,7 +3017,6 @@ impl Family {
         }
         self.check_described()?;
         self.check_parametric()?;
-        self.check_embedded(has_material, depth)?;
         if let Some(kind) = &self.kind {
             let kinds = self.category.kinds();
             if !kinds.iter().any(|(k, _)| k == kind) {
@@ -3025,7 +3033,15 @@ impl Family {
             m.check()?;
         }
         self.check_planes()?;
-        self.check_dimensions()?;
+        let told = faults.len();
+        self.check_dimensions(faults)?;
+        if faults.len() == told
+            && let Some(why) = &self.unsolved
+        {
+            faults.push(format!("its planes stand where they are drawn: {why}"));
+        }
+        // Whether its dimensions can place its planes, as far as can be told without a type's values.
+        let held = faults.len() == told;
         self.check_pivots()?;
         // A sectional or roller door is a gate's: no window opens that way.
         if self.category == Category::Window
@@ -3054,6 +3070,11 @@ impl Family {
             material_ok(&format!("subcategory `{}`", sub.name), sub.material.as_deref().unwrap_or_default())?;
         }
         let long = |f: &str| f.chars().count() > MAX_FORMULA;
+        for p in &self.planes {
+            if matches!(&p.place, Some(Expr::Formula(f)) if long(f)) {
+                return Err(format!("plane `{}`: a formula of it is longer than {MAX_FORMULA} characters", p.name));
+            }
+        }
         let mut names = BTreeSet::new();
         for p in &self.parameters {
             let who = format!("parameter `{}`", p.name);
@@ -3063,39 +3084,22 @@ impl Family {
             if !names.insert(p.name.as_str()) {
                 return Err(format!("{who} is named twice"));
             }
-            for (what, v) in [("unit", &p.unit), ("group", &p.group)] {
-                if let Some(v) = v
-                    && !one_line(v, MAX_TEXT)
-                {
-                    return Err(format!("{who}: its `{what}` is text of 1 to {MAX_TEXT} characters on one line"));
-                }
+            if p.unit.as_ref().is_some_and(|u| !one_line(u, MAX_TEXT)) {
+                return Err(format!("{who}: its `unit` is text of 1 to {MAX_TEXT} characters on one line"));
             }
             match (&p.formula, p.kind) {
                 (Some(_), Kind::Material) => return Err(format!("{who}: a material takes no formula")),
-<<<<<<< HEAD
-                (Some(_), Kind::Text) => return Err(format!("{who}: a text takes no formula")),
-||||||| 445c3dcfb
-=======
                 (Some(_), k) if k.text() => return Err(format!("{who}: {} takes no formula", k.said())),
->>>>>>> bim-par-upstream-moved-s1b
                 (Some(f), _) if long(f) => return Err(format!("{who}: its formula is longer than {MAX_FORMULA} characters")),
                 _ => {}
             }
-<<<<<<< HEAD
+            p.check_own(&who)?;
             match read(p, &p.value)? {
                 Val::Text(m) if p.kind == Kind::Material => material_ok(&who, &m)?,
-                Val::Text(t) if t.chars().count() > MAX_WORDS => {
+                Val::Text(t) if p.kind == Kind::Text && t.chars().count() > MAX_WORDS => {
                     return Err(format!("{who}: its text is longer than {MAX_WORDS} characters"));
                 }
                 _ => {}
-||||||| 445c3dcfb
-            if let Val::Text(m) = read(p, &p.value)? {
-                material_ok(&who, &m)?;
-=======
-            p.check_own(&who)?;
-            if let (Kind::Material, Val::Text(m)) = (p.kind, read(p, &p.value)?) {
-                material_ok(&who, &m)?;
->>>>>>> bim-par-upstream-moved-s1b
             }
         }
         // A shared parameter's GUID is one parameter: two of one family never hold it.
@@ -3122,52 +3126,28 @@ impl Family {
                         "{who}: `{k}` is worked out by its formula `{f}`; change the formula, or take it away to set `{k}`"
                     ));
                 }
-<<<<<<< HEAD
-                match read(p, v)? {
-                    Val::Text(m) if p.kind == Kind::Material => material_ok(&who, &m)?,
-                    Val::Text(t) if t.chars().count() > MAX_WORDS => {
-                        return Err(format!("{who}: `{k}`'s text is longer than {MAX_WORDS} characters"));
-                    }
-                    _ => {}
-||||||| 445c3dcfb
-                if let Val::Text(m) = read(p, v)? {
-                    material_ok(&who, &m)?;
-=======
                 if p.reporting {
                     return Err(format!("{who}: `{k}` is a reporting parameter: its dimension says what it is, and nothing sets it"));
                 }
-                if let (Kind::Material, Val::Text(m)) = (p.kind, read(p, v)?) {
-                    material_ok(&who, &m)?;
->>>>>>> bim-par-upstream-moved-s1b
+                match read(p, v)? {
+                    Val::Text(m) if p.kind == Kind::Material => material_ok(&who, &m)?,
+                    Val::Text(t) if p.kind == Kind::Text && t.chars().count() > MAX_WORDS => {
+                        return Err(format!("{who}: `{k}`'s text is longer than {MAX_WORDS} characters"));
+                    }
+                    _ => {}
                 }
             }
         }
         for (i, form) in self.forms.iter().enumerate() {
             let who = format!("form {}", i + 1);
-<<<<<<< HEAD
-            let ways = usize::from(!form.profile.is_empty())
-                + usize::from(form.circle.is_some())
+            let ways = usize::from(form.boundary().next().is_some())
                 + usize::from(!form.mesh.is_empty())
-                + usize::from(!form.path.is_empty());
-||||||| 445c3dcfb
-            let ways = usize::from(!form.profile.is_empty()) + usize::from(form.circle.is_some()) + usize::from(!form.mesh.is_empty());
-=======
-            let ways = usize::from(form.boundary().next().is_some()) + usize::from(!form.mesh.is_empty());
->>>>>>> bim-par-upstream-moved-s1b
+                + usize::from(form.path3d.as_ref().is_some_and(|p| !p.path.is_empty()));
             if ways != 1 {
-<<<<<<< HEAD
-                return Err(format!("{who}: it takes a `profile`, a `circle`, a `mesh` or a `path`, one of them"));
+                return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`), a `mesh` or a `path3d`, one of them"));
             }
-            if form.path.is_empty() && (!form.section.is_empty() || !form.section_end.is_empty()) {
-                return Err(format!("{who}: a `section` is a sweep's profile, along its `path`"));
-            }
-            if (!form.top.is_empty() || !form.holes.is_empty()) && form.profile.is_empty() {
-                return Err(format!("{who}: a `top` or `holes` go with a `profile`"));
-||||||| 445c3dcfb
-                return Err(format!("{who}: it takes a `profile`, a `circle` or a `mesh`, one of them"));
-=======
-                return Err(format!("{who}: it takes a `sketch` (or its `profile` or `circle`) or a `mesh`, one of them"));
->>>>>>> bim-par-upstream-moved-s1b
+            if form.path3d.is_some() && (!form.top.is_empty() || form.sweep.is_some() || form.revolves()) {
+                return Err(format!("{who}: a `path3d` holds its own profile: it takes no `top`, no `sweep` and no axis line"));
             }
             if form.cuts.is_some() && !form.void {
                 return Err(format!("{who}: `cuts` says what a void cuts; a solid form cuts nothing, so leave it out"));
@@ -3185,35 +3165,15 @@ impl Family {
             if !self.parameters.iter().any(|p| p.name == form.material && p.kind == Kind::Material) {
                 material_ok(&who, &form.material)?;
             }
-<<<<<<< HEAD
             self.check_part(&who, &form.types, form.subcategory.as_deref())?;
-            if let Some(cuts) = &form.cuts
-                && (!form.void || cuts.len() > MAX_FORMS || cuts.iter().any(|c| c.chars().count() > MAX_TEXT))
-            {
-                return Err(format!("{who}: `cuts` is a void's, up to {MAX_FORMS} names of up to {MAX_TEXT} characters"));
-            }
             if form.source.as_ref().is_some_and(|s| s.chars().count() > MAX_TEXT) {
                 return Err(format!("{who}: its `source` is longer than {MAX_TEXT} characters"));
             }
             if form.exprs().into_iter().any(|e| matches!(e, Expr::Formula(f) if long(f))) {
-||||||| 445c3dcfb
-            let circle = form.circle.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
-            let mut exprs = form
-                .profile
-                .iter()
-                .flatten()
-                .chain([&form.from, &form.to])
-                .chain(&form.visible)
-                .chain(circle)
-                .chain(form.axis.iter().flatten().flatten());
-            if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
-=======
-            let mut exprs = form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible);
-            if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
->>>>>>> bim-par-upstream-moved-s1b
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
         }
+        cutting::check_cutting(&self.forms)?;
         if let Some(definition) = &self.adaptive {
             for node in &definition.nodes {
                 if node.is_form()
@@ -3241,19 +3201,6 @@ impl Family {
                 }
             }
         }
-        for (i, y) in self.symbols.iter().enumerate() {
-            let Some(name) = &y.subcategory else { continue };
-            if self.subcategory_key(name).is_none() {
-                let parent = self.category.graphics_category();
-                let has: Vec<&str> = crate::graphics::subcategories(parent).map(|s| s.name).collect();
-                let shown: String = name.chars().take(40).collect();
-                return Err(format!(
-                    "symbol {}: its subcategory `{shown}` isn't one of its category's ({}); leave it out to draw it in the category",
-                    i + 1,
-                    if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
-                ));
-            }
-        }
         let symbol_exprs = self.symbols.iter().flat_map(|y| {
             let label = y.text.iter().flat_map(|l| l.at.iter().chain([&l.height]));
             let dot = y.dot.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
@@ -3269,7 +3216,6 @@ impl Family {
         }
         self.check_options()?;
         self.check_connectors()?;
-<<<<<<< HEAD
         if let Some(cut) = &self.cut {
             if !self.category.hosted() {
                 return Err("a `cut` is a door's or a window's: the opening it makes in its wall".into());
@@ -3278,54 +3224,64 @@ impl Family {
                 return Err(format!("its `cut`: a formula of it is longer than {MAX_FORMULA} characters"));
             }
         }
-||||||| 445c3dcfb
-=======
-        self.check_nested(has_material, chain, total)?;
->>>>>>> bim-par-upstream-moved-s1b
+        self.check_nested(has_material, chain, total, faults)?;
+        // Its own symbols apart from its nested instances', which a saved family may hold and not draw.
+        let own = if self.nested_instances.is_empty() {
+            Cow::Borrowed(self)
+        } else {
+            Cow::Owned(Family { nested: Vec::new(), nested_instances: Vec::new(), ..self.clone() })
+        };
+        const VIEWS: [SymbolView; 3] = [SymbolView::Plan, SymbolView::Front, SymbolView::Side];
         // Each formula read once across the types; past what a family may build, refused.
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
         let mut solving = constraints::Meter::default();
-        let mut meter = nested::Meter::default();
         for t in self.types.keys() {
-            let pieces = self
-                .values(t, &BTreeMap::new())
-                .and_then(|v| {
-<<<<<<< HEAD
-                    self.all_marks(t, &v)?;
-                    self.cut_size(&v)?;
-                    self.build(
-                        t,
-                        &v,
-                        &mut read,
-                        &mut cuts,
-                        Build { snapshot: self.draws_snapshot_forms(t), others: &|_| None, depth: 0, spent: &std::cell::Cell::new(0) },
-                    )
-||||||| 445c3dcfb
-                    self.marks(&v)?;
-                    self.build(&v, &mut read, &mut cuts)
-=======
-                    self.marks_metered(&v, None, &mut meter)?;
-                    self.check_dimensions_for(&v)?;
-                    self.check_pivot_values(&v)?;
-                    // Its dimensions solved for the type: what they hold built where they put it.
-                    let mut pieces = match self.flexed_with(&v, &mut solving).map_err(|e| e.to_string())? {
-                        Cow::Borrowed(_) => {
-                            let mut p = self.build(&v, &mut read, &mut cuts)?;
-                            p.extend(self.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
-                        Cow::Owned(f) => {
-                            let mut p = f.build(&v, &mut HashMap::new(), &mut cuts)?;
-                            p.extend(f.nested_pieces(&v, &mut meter)?);
-                            p
-                        }
-                    };
-                    pieces.shrink_to_fit();
-                    Ok(pieces)
->>>>>>> bim-par-upstream-moved-s1b
-                })
-                .map_err(|e| format!("type `{t}`: {e}"))?;
-            built += pieces.iter().map(|p| p.tris.len()).sum::<usize>();
+            let who = |e: String| format!("type `{t}`: {e}");
+            let v = self.values(t, &BTreeMap::new()).map_err(who)?;
+            let mut placed = held;
+            if self.planes_in_order {
+                // Each type its own, as each is solved when it is drawn.
+                solving = constraints::Meter::default();
+                if placed && let Err(e) = self.placed_planes(&v) {
+                    faults.push(who(e));
+                    placed = false;
+                }
+            }
+            for view in VIEWS {
+                own.marks_view(&v, view, None).map_err(who)?;
+            }
+            self.cut_size(&v).map_err(who)?;
+            self.check_dimensions_for(&v).map_err(who)?;
+            self.check_pivot_values(&v).map_err(who)?;
+            // Its dimensions solved for the type: what they hold built where they put it.
+            let flexed = match self.flexed_with(&v, &mut solving) {
+                Ok(f) => f,
+                Err(e) if self.planes_in_order => {
+                    if placed {
+                        faults.push(who(e.to_string()));
+                    }
+                    continue;
+                }
+                Err(e) => return Err(who(e.to_string())),
+            };
+            let pieces = match &flexed {
+                Cow::Borrowed(_) => self.build(&v, &mut read, &mut cuts),
+                Cow::Owned(f) => f.build(&v, &mut HashMap::new(), &mut cuts),
+            };
+            built += pieces.map_err(who)?.iter().map(|p| p.tris.len()).sum::<usize>();
+            if !self.nested_instances.is_empty() && !self.places_a_missing_type(t) {
+                // Counted for each type on its own, as each is drawn.
+                let mut meter = nested::Meter::default();
+                let placed = flexed.nested_pieces(&v, &mut meter).and_then(|pieces| {
+                    VIEWS.into_iter().try_for_each(|view| self.marks_view(&v, view, None).map(|_| ()))?;
+                    Ok(pieces.iter().map(|p| p.tris.len()).sum::<usize>())
+                });
+                match placed {
+                    // A shared family's copy is the project's own, counted there.
+                    Ok(n) => built += n.saturating_sub(meter.shared()),
+                    Err(e) => faults.push(who(e)),
+                }
+            }
             if built > MAX_BUILT {
                 return Err(format!("its types build more than {MAX_BUILT} triangles together"));
             }
@@ -3419,15 +3375,15 @@ impl Family {
         Ok(())
     }
 
-    /// Whether what it says of itself is sound: its `source`'s fields text on one line; its subcategories named once each,
+    /// Whether what it says of itself is sound: its `provenance`'s fields text on one line; its subcategories named once each,
     /// their materials in the library is [`Family::check`]'s to say.
     fn check_described(&self) -> Result<(), String> {
-        if let Some(src) = &self.source {
+        if let Some(src) = &self.provenance {
             for (what, v) in [("library", &src.library), ("app", &src.app), ("category", &src.category), ("file", &src.file)] {
                 if let Some(v) = v
                     && !one_line(v, MAX_WORDS)
                 {
-                    return Err(format!("`source` `{what}`: text of 1 to {MAX_WORDS} characters on one line"));
+                    return Err(format!("`provenance` `{what}`: text of 1 to {MAX_WORDS} characters on one line"));
                 }
             }
         }
@@ -3475,7 +3431,8 @@ impl Family {
         Ok(())
     }
 
-    /// Whether a form's or a symbol's (`who`) types are the family's, and its subcategory one of its subcategories.
+    /// Whether a form's or a symbol's (`who`) types are the family's, and its subcategory one of the family's own or of its
+    /// category's.
     fn check_part(&self, who: &str, types: &[String], subcategory: Option<&str>) -> Result<(), String> {
         if let Some(t) = types.iter().find(|t| !self.types.contains_key(*t)) {
             let shown: String = t.chars().take(40).collect();
@@ -3483,9 +3440,14 @@ impl Family {
         }
         if let Some(sub) = subcategory
             && !self.subcategories.iter().any(|s| s.name == sub)
+            && self.subcategory_key(sub).is_none()
         {
+            let has: Vec<&str> = crate::graphics::subcategories(self.category.graphics_category()).map(|s| s.name).collect();
             let shown: String = sub.chars().take(40).collect();
-            return Err(format!("{who}: subcategory `{shown}` isn't one of the family's `subcategories`"));
+            return Err(format!(
+                "{who}: its subcategory `{shown}` isn't one of the family's `subcategories`, nor one of its category's ({}); leave it out to draw it in the category",
+                if has.is_empty() { "it has none".to_string() } else { has.join(", ") }
+            ));
         }
         Ok(())
     }

@@ -16,10 +16,11 @@ pub(crate) fn problems(f: &Family, has_material: &dyn Fn(&str) -> bool) -> (Vec<
     let mut errors = Vec::new();
     formulas(f, &mut errors);
     // A room calculation point's name is the check's to refuse too, in the same words: said once.
-    if let Err(e) = f.check(has_material)
-        && !errors.contains(&e)
-    {
-        errors.push(e);
+    let (faults, refused) = f.checked(has_material);
+    for e in faults.into_iter().chain(refused.err()) {
+        if !errors.contains(&e) {
+            errors.push(e);
+        }
     }
     let mut warnings = Vec::new();
     geometry(f, &mut warnings);
@@ -33,76 +34,17 @@ pub(crate) fn problems(f: &Family, has_material: &dyn Fn(&str) -> bool) -> (Vec<
     (errors, warnings)
 }
 
-/// Every formula the family holds, each with what holds it (`parameter `Width``, `form 2`, …): its parameters', its forms'
-/// sizes and `visible`, its symbols' sizes and `visible`, its room calculation point's, its connectors' and its adaptive
-/// definition's. A part that holds a formula is listed here as [`Family::rename_parameter`] walks it, so no formula goes
-/// unread.
 /// Every formula of the family read: the ones that don't read, saying why and where they stop, the ones that say a name it
 /// has no parameter of, and the ones that read words. `Wall Thickness`, the wall's own, counts as one of a door's or a
 /// window's; no other family's formulas may say it.
 fn formulas(f: &Family, out: &mut Vec<String>) {
-<<<<<<< HEAD
-    let refs: Vec<String> = f.references.iter().map(|r| super::ref_key(&r.name)).collect();
-    let given: BTreeSet<&str> = f.parameters.iter().map(|p| p.name.as_str()).chain(refs.iter().map(String::as_str)).collect();
-    let read = |who: &str, formula: &str, out: &mut Vec<String>| {
-||||||| 445c3dcfb
-    let given: BTreeSet<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
-    let read = |who: &str, formula: &str, out: &mut Vec<String>| {
-=======
     for (who, formula) in every_formula(f) {
->>>>>>> bim-par-upstream-moved-s1b
         // A formula longer than what it may be is `Family::check`'s to count, not read again here.
         if formula.chars().count() > MAX_FORMULA {
             continue;
         }
         match names(formula) {
             Err(e) => out.push(format!("{who}: {e}")),
-<<<<<<< HEAD
-            Ok(found) => out.extend(
-                found
-                    .into_iter()
-                    .filter(|n| !given.contains(n.as_str()) && !(f.category.hosted() && n == WALL))
-                    .map(|n| format!("{who}: formula `{formula}` reads `{n}`, which isn't one of its parameters")),
-            ),
-        }
-    };
-    for p in &f.parameters {
-        if let Some(formula) = &p.formula {
-            read(&format!("parameter `{}`", p.name), formula, out);
-        }
-    }
-    for (i, form) in f.forms.iter().enumerate() {
-        for e in form.exprs() {
-            if let Expr::Formula(formula) = e {
-                read(&format!("form {}", i + 1), formula, out);
-||||||| 445c3dcfb
-            Ok(found) => out.extend(
-                found
-                    .into_iter()
-                    .filter(|n| !given.contains(n.as_str()) && !(f.category.hosted() && n == WALL))
-                    .map(|n| format!("{who}: formula `{formula}` reads `{n}`, which isn't one of its parameters")),
-            ),
-        }
-    };
-    for p in &f.parameters {
-        if let Some(formula) = &p.formula {
-            read(&format!("parameter `{}`", p.name), formula, out);
-        }
-    }
-    for (i, form) in f.forms.iter().enumerate() {
-        let circle = form.circle.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
-        let exprs = form
-            .profile
-            .iter()
-            .flatten()
-            .chain([&form.from, &form.to])
-            .chain(&form.visible)
-            .chain(circle)
-            .chain(form.axis.iter().flatten().flatten());
-        for e in exprs {
-            if let Expr::Formula(formula) = e {
-                read(&format!("form {}", i + 1), formula, out);
-=======
             Ok(found) => {
                 for n in found {
                     if !known(f, &n) {
@@ -112,35 +54,18 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
                         out.push(format!("{who}: formula `{formula}` reads `{n}`, which is {}: a formula reads numbers", p.kind.said()));
                     }
                 }
->>>>>>> bim-par-upstream-moved-s1b
             }
         }
     }
-<<<<<<< HEAD
-    for r in &f.references {
-        if let Expr::Formula(formula) = &r.at {
-            read(&format!("reference `{}`", r.name), formula, out);
-        }
-    }
-    for (i, n) in f.nested.iter().enumerate() {
-        for e in n.at.iter().chain([&n.rotation]).chain(&n.visible).chain(&n.scale).chain(n.params.values()) {
-            if let Expr::Formula(formula) = e {
-                read(&format!("nested part {}", i + 1), formula, out);
-            }
-        }
-    }
-    for e in f.cut.iter().flat_map(|c| [&c.width, &c.height]) {
-        if let Expr::Formula(formula) = e {
-            read("its `cut`", formula, out);
-        }
-    }
-||||||| 445c3dcfb
-=======
 }
 
-/// Whether a formula of `f` may say `name`: one of its parameters, or a door's or a window's `Wall Thickness`.
+/// Whether a formula of `f` may say `name`: one of its parameters, a door's or a window's `Wall Thickness`, or `ref(Name)` of a
+/// plane of its own where its planes are placed in order ([`super::ref_key`]).
 fn known(f: &Family, name: &str) -> bool {
-    f.parameters.iter().any(|p| p.name == name) || (f.category.hosted() && name == WALL)
+    let plane = |n: &str| f.planes_in_order && f.planes.iter().any(|p| !p.datum() && p.name == n);
+    f.parameters.iter().any(|p| p.name == name)
+        || (f.category.hosted() && name == WALL)
+        || name.strip_prefix("ref(").and_then(|n| n.strip_suffix(')')).is_some_and(plane)
 }
 
 /// Each name a formula of `f` says that isn't one of its parameters: the formula, the name, and what holds it.
@@ -194,6 +119,10 @@ pub(crate) fn check_family_edits(now: &Model, before: &Model) -> Result<(), Stri
     Ok(())
 }
 
+/// Every formula the family holds, each with what holds it (`parameter `Width``, `form 2`, …): its parameters', its forms'
+/// sizes and `visible`, its symbols' sizes and `visible`, its planes' places, the opening it cuts, its room calculation
+/// point's, its connectors', its adaptive definition's and its nested instances'. A part that holds a formula is listed here
+/// as [`Family::rename_parameter`] walks it, so no formula goes unread.
 pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
     fn add<'a>(out: &mut Vec<(String, &'a str)>, who: &dyn Fn() -> String, e: &'a Expr) {
         if let Expr::Formula(formula) = e {
@@ -207,37 +136,24 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
         }
     }
     for (i, form) in f.forms.iter().enumerate() {
-        let exprs = form.sketch_exprs().chain([&form.from, &form.to]).chain(&form.visible);
-        for e in exprs {
+        for e in form.exprs() {
             add(&mut out, &|| format!("form {}", i + 1), e);
         }
     }
->>>>>>> bim-par-upstream-moved-s1b
     for (i, sym) in f.symbols.iter().enumerate() {
-<<<<<<< HEAD
-        let exprs = sym.line.iter().flatten().chain(&sym.visible).chain(sym.arc.iter().flat_map(super::Curve::exprs));
-||||||| 445c3dcfb
-        let exprs = sym
-            .line
-            .iter()
-            .flatten()
-            .chain(&sym.visible)
-            .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])));
-=======
         let label = sym.text.iter().flat_map(|l| l.at.iter().chain([&l.height]));
         let dot = sym.dot.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
-        let exprs = sym
-            .line
-            .iter()
-            .flatten()
-            .chain(&sym.visible)
-            .chain(sym.arc.iter().flat_map(|c| c.centre.iter().chain([&c.radius, &c.from, &c.to])))
-            .chain(label)
-            .chain(dot);
->>>>>>> bim-par-upstream-moved-s1b
+        let arc = sym.arc.iter().flat_map(super::Curve::exprs);
+        let exprs = sym.line.iter().flatten().chain(&sym.visible).chain(arc).chain(label).chain(dot);
         for e in exprs {
             add(&mut out, &|| format!("symbol {}", i + 1), e);
         }
+    }
+    for (p, e) in f.planes.iter().filter_map(|p| Some((p, p.place.as_ref()?))) {
+        add(&mut out, &|| format!("plane `{}`", p.name), e);
+    }
+    for e in f.cut.iter().flat_map(|c| [&c.width, &c.height]) {
+        add(&mut out, &|| "its `cut`".to_string(), e);
     }
     for e in f.room_calculation_point.iter().flatten() {
         add(&mut out, &|| "`room_calculation_point`".to_string(), e);
@@ -247,7 +163,8 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
             Load::One(e) => std::slice::from_ref(e),
             Load::PerPhase(v) => v,
         };
-        for e in [&c.voltage, &c.power_factor].into_iter().chain(loads) {
+        let placed = c.at.iter().chain(&c.direction).flatten().chain(&c.size);
+        for e in [&c.voltage, &c.power_factor].into_iter().chain(loads).chain(placed) {
             add(&mut out, &|| format!("connector {}", i + 1), e);
         }
     }
@@ -299,30 +216,17 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         let Ok(values) = f.values_in(ty, &BTreeMap::new(), DEFAULT_WALL) else {
             continue;
         };
-<<<<<<< HEAD
-        let shapes = f.shapes(ty, &values);
-||||||| 445c3dcfb
-        let shapes = f.shapes(&values);
-=======
         let shapes = f.shapes(&values);
         let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
->>>>>>> bim-par-upstream-moved-s1b
         for void in shapes.iter().filter(|s| s.void) {
-<<<<<<< HEAD
-            let cut = shapes.iter().any(|solid| !solid.void && void.over(solid) && solid.index < void.index);
-            if !cut {
-||||||| 445c3dcfb
-            let cut = shapes.iter().any(|solid| !solid.void && solid.index < void.index && void.over(solid));
-            if !cut {
-=======
             let cuts = f.forms.get(void.index).map(super::Form::cuts).unwrap_or_default();
-            let cut = cuts.forms() && shapes.iter().any(|solid| !solid.void && solid.index < void.index && void.over(solid));
+            let cut =
+                cuts.forms() && shapes.iter().any(|solid| !solid.void && f.cutter_applies(solid.index, void.index) && void.over(solid));
             // A door's or a window's cuts its wall ([`Family::host_voids`]), where it reaches it, unless it cuts the forms alone.
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.
             if !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0) {
                 let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
->>>>>>> bim-par-upstream-moved-s1b
                 faults
                     .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
                     .or_default()
@@ -332,18 +236,10 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
         if !f.category.hosted() {
             continue;
         }
-<<<<<<< HEAD
         let (width, height) = match f.cut_size(&values) {
             Ok(Some((w, h))) => (Some(w), Some(h)),
             _ => (number(&values, WIDTH), number(&values, HEIGHT)),
         };
-        let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
-||||||| 445c3dcfb
-        let (width, height) = (number(&values, WIDTH), number(&values, HEIGHT));
-        let wall = number(&values, WALL).unwrap_or(DEFAULT_WALL);
-=======
-        let (width, height) = (number(&values, WIDTH), number(&values, HEIGHT));
->>>>>>> bim-par-upstream-moved-s1b
         for solid in shapes.iter().filter(|s| !s.void) {
             if let (Some(w), Some(h)) = (width, height)
                 && w > 0.0
@@ -387,4 +283,213 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
 fn whole(mm: f64) -> String {
     let mm = (mm * 10.0).round() / 10.0 + 0.0;
     format!("{mm}")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::family::{MAX_FORMS, MAX_PARAMETERS, MAX_WORDS};
+    use crate::ids::Guid;
+
+    fn family(v: Value) -> Family {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn any(_: &str) -> bool {
+        true
+    }
+
+    /// A box 100 wide with a length worked out from another, a material and a text.
+    fn handle() -> Value {
+        json!({
+            "parameters": [
+                {"name": "Length", "value": 100},
+                {"name": "Half", "formula": "Length / 2"},
+                {"name": "Finish", "kind": "material"},
+                {"name": "Notes", "kind": "text"}
+            ],
+            "types": {"Standard": {}},
+            "forms": [{"profile": [[0, 0], ["Length", 0], ["Length", 50], [0, 50]], "to": 10}]
+        })
+    }
+
+    /// A family of one type holding `Handle` and placing it as `instance` says.
+    fn holding(instance: Value) -> Value {
+        let mut placed = json!({"family": "Handle", "type": "Standard"});
+        placed.as_object_mut().unwrap().extend(instance.as_object().unwrap().clone());
+        json!({"types": {"A": {}}, "nested": [{"name": "Handle", "family": handle()}], "nested_instances": [placed]})
+    }
+
+    /// A family of one type whose planes, `Left`, `Middle` and `Right` across x and `Front` across y, are placed in order by
+    /// `dimensions` (the planes each measures between, and what else it says).
+    fn planned(dimensions: &[(&[&str], Value)], unsolved: Option<&str>) -> Value {
+        let names = ["Left", "Middle", "Right", "Front"];
+        let guid = |name: &str| Guid::seeded(7, names.iter().position(|n| *n == name).unwrap() as u64);
+        let planes: Vec<Value> = [("Left", -450.0), ("Middle", 0.0), ("Right", 450.0)]
+            .iter()
+            .map(|(n, x)| json!({"guid": guid(n), "name": n, "start": [x, -1000, 0], "end": [x, 1000, 0], "up": [0, 0, 1000]}))
+            .chain([json!({"guid": guid("Front"), "name": "Front", "start": [-1000, 90, 0], "end": [1000, 90, 0], "up": [0, 0, 1000]})])
+            .collect();
+        let dimensions: Vec<Value> = dimensions
+            .iter()
+            .map(|(between, says)| {
+                let refs: Vec<Value> = between.iter().map(|n| json!({"plane": guid(n)})).collect();
+                let mut d = json!({"refs": refs, "at": [0, -500, 0]});
+                d.as_object_mut().unwrap().extend(says.as_object().unwrap().clone());
+                d
+            })
+            .collect();
+        let mut f = json!({
+            "parameters": [{"name": "Width", "value": 900}],
+            "types": {"A": {}},
+            "planes": planes,
+            "planes_in_order": true,
+            "dimensions": dimensions,
+            "forms": [{"profile": [["ref(Left)", 0], ["ref(Right)", 0], ["ref(Right)", 40], ["ref(Left)", 40]], "to": 2100}]
+        });
+        if let Some(why) = unsolved {
+            f["unsolved"] = json!(why);
+        }
+        f
+    }
+
+    #[test]
+    fn a_family_our_check_took_is_held_and_says_its_faults() {
+        let mut spaced = holding(json!({"family": " Handle"}));
+        spaced["nested"][0]["name"] = json!(" Handle");
+        let (width, lock) = (json!({"label": "Width"}), json!({"locked": [{"segment": 0, "length": 500}]}));
+        let rows = [
+            ("a parameter the family lacks", holding(json!({"params": {"Gone": 5}})), "nested instance 1: `Gone` isn't a parameter"),
+            ("a parameter a formula works out", holding(json!({"params": {"Half": 5}})), "nested instance 1: `Half` is worked out"),
+            ("a material set by a number", holding(json!({"params": {"Finish": 5}})), "nested instance 1: `Finish` is a material"),
+            ("a type the family lacks", holding(json!({"type": "Old"})), "nested instance 1: `Handle` has no type `Old`"),
+            ("a family it doesn't hold", holding(json!({"family": "Knob"})), "nested instance 1: it places `Knob`"),
+            (
+                "dimensions that contradict each other",
+                planned(&[(&["Left", "Right"], width.clone()), (&["Left", "Right"], lock.clone())], None),
+                "type `A`: ",
+            ),
+            (
+                "a lock with no value",
+                planned(&[(&["Left", "Right"], json!({}))], Some("dimension 1 is locked but says no length")),
+                "dimension 1 is locked but says no length",
+            ),
+            (
+                "a label over two gaps",
+                planned(&[(&["Left", "Middle", "Right"], width)], Some("dimension 1 is labelled or locked over more than one gap")),
+                "dimension 1: ",
+            ),
+            (
+                "a lock over two gaps",
+                planned(&[(&["Left", "Middle", "Right"], lock)], Some("dimension 1 is labelled or locked over more than one gap")),
+                "dimension 1 is labelled or locked",
+            ),
+            (
+                "a dimension across two axes",
+                planned(&[(&["Left", "Front"], json!({}))], Some("dimension 1 measures between planes along different axes")),
+                "dimension 1: ",
+            ),
+            ("a dimension that names a plane twice", planned(&[(&["Left", "Left", "Right"], json!({}))], None), "dimension 1: "),
+            ("a name with a space before it", spaced, "nested family 1: "),
+        ];
+        for (what, v, says) in rows {
+            let f = family(v);
+            assert_eq!(f.check_held(&any), Ok(()), "{what}");
+            let faults = f.faults(&any);
+            assert!(faults.len() == 1 && faults[0].contains(says), "{what}: {faults:?}");
+            assert_eq!(f.check(&any), Err(faults[0].clone()), "{what}");
+        }
+        // A text of two lines is no fault: a new one may be so too.
+        let mut lines = handle();
+        lines["parameters"][3]["value"] = json!("one\ntwo");
+        lines["types"]["Standard"] = json!({"Notes": "three\nfour"});
+        let f = family(lines);
+        assert_eq!((f.check_held(&any), f.faults(&any), f.check(&any)), (Ok(()), Vec::new(), Ok(())));
+    }
+
+    #[test]
+    fn what_was_never_held_is_refused_as_it_was_saved_too() {
+        let mut f = family(handle());
+        f.forms[0].material = "Oak".into();
+        assert!(f.check_held(&|_| false).is_err_and(|e| e.contains("`Oak`")));
+        assert!(f.faults(&|_| false).is_empty());
+        // In a family it holds, said with its name.
+        let mut f = family(holding(json!({})));
+        f.nested[0].family.parameters[1].formula = Some("Longth / 2".into());
+        assert!(f.check_held(&any).is_err_and(|e| e.contains("nested family `Handle`") && e.contains("Longth")));
+    }
+
+    #[test]
+    fn a_nested_parameter_that_cant_be_set_is_skipped() {
+        let plain = family(holding(json!({})));
+        let odd = family(holding(json!({"params": {"Gone": 5, "Half": 5, "Finish": 5}})));
+        let pieces = |f: &Family| f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+        assert_eq!(pieces(&odd), pieces(&plain));
+        assert_eq!(pieces(&plain).len(), 1);
+        // One of a family that isn't held draws nothing, and stops nothing.
+        assert!(pieces(&family(holding(json!({"family": "Knob"})))).is_empty());
+    }
+
+    #[test]
+    fn a_family_of_forty_types_and_thirty_parts_opens() {
+        // A hundred little pyramids, 400 triangles.
+        let mesh: Vec<Value> = (0..100)
+            .flat_map(|i| {
+                let x = f64::from(i) * 20.0;
+                let [a, b, c, d] = [[x, 0.0, 0.0], [x + 10.0, 0.0, 0.0], [x, 10.0, 0.0], [x, 0.0, 10.0]];
+                [json!([a, c, b]), json!([a, b, d]), json!([b, c, d]), json!([c, a, d])]
+            })
+            .collect();
+        let types: serde_json::Map<String, Value> = (0..40).map(|i| (format!("T{i}"), json!({}))).collect();
+        let parts: Vec<Value> = (0..30).map(|i| json!({"family": "Handle", "type": "Standard", "at": [0, i * 50]})).collect();
+        let mut f = family(json!({
+            "types": types,
+            "nested": [{"name": "Handle", "family": {"shared": true, "types": {"Standard": {}}, "forms": [{"mesh": mesh}]}}],
+            "nested_instances": parts
+        }));
+        assert_eq!((f.check_held(&any), f.faults(&any), f.check(&any)), (Ok(()), Vec::new(), Ok(())));
+        // Its own copies count, a shared family's don't: 480,000 triangles are too many.
+        f.nested[0].family.shared = false;
+        assert!(f.check_held(&any).is_err_and(|e| e.contains("triangles together")));
+    }
+
+    #[test]
+    fn a_family_of_the_old_limits_loads() {
+        let parameters: Vec<Value> = (0..MAX_PARAMETERS)
+            .map(|i| match i {
+                0 => json!({"name": "P0", "value": 10}),
+                1 => json!({"name": "P1", "kind": "text", "value": "a".repeat(MAX_WORDS)}),
+                2 => json!({"name": "P2", "formula": format!("P0{}", " + 1".repeat(255))}),
+                _ => json!({"name": format!("P{i}"), "value": i}),
+            })
+            .collect();
+        let form = json!({"profile": [[0, 0], ["P0", 0], ["P0", 10], [0, 10]], "to": 10});
+        let mut f = family(json!({"parameters": parameters, "types": {"A": {}}, "forms": vec![form; MAX_FORMS]}));
+        assert_eq!((f.parameters.len(), f.forms.len()), (256, 8192));
+        assert_eq!((f.check_held(&any), f.faults(&any)), (Ok(()), Vec::new()));
+        f.forms.push(f.forms[0].clone());
+        assert!(f.check_held(&any).is_err_and(|e| e.contains("more than 8192 forms")));
+        f.forms.truncate(1);
+        f.parameters.push(f.parameters[0].clone());
+        assert!(f.check_held(&any).is_err_and(|e| e.contains("more than 256 parameters")));
+    }
+
+    #[test]
+    fn a_parameter_renamed_is_renamed_in_every_part_and_a_plane_of_its_name_is_not() {
+        let mut v = planned(&[(&["Left", "Right"], json!({"label": "Width"}))], None);
+        v["planes"][3]["place"] = json!("Width / 10");
+        v["forms"][0]["to"] = json!("Width + ref(Width) + ref(Left)");
+        let mut f = family(v);
+        f.planes[4].name = "Width".into();
+        f.rename_parameter("Width", "Span");
+        assert_eq!(f.planes[6].place, Some(Expr::Formula("Span / 10".into())));
+        assert_eq!(f.forms[0].to, Expr::Formula("Span + ref(Width) + ref(Left)".into()));
+        assert_eq!(f.dimensions[0].label.as_deref(), Some("Span"));
+        assert!(unknown_names(&f).is_empty(), "{:?}", unknown_names(&f));
+        // A plane it hasn't is no name a formula may say.
+        f.planes[4].name = "Middle".into();
+        assert_eq!(unknown_names(&f).into_iter().map(|(_, _, n)| n).collect::<Vec<_>>(), ["ref(Width)"]);
+    }
 }

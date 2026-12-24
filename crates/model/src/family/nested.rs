@@ -116,6 +116,9 @@ pub enum Keep {
 #[derive(Debug, Default)]
 pub struct Meter {
     builds: usize,
+    /// The triangles built of shared families, and whether one is being built.
+    shared: usize,
+    in_shared: bool,
 }
 
 impl Meter {
@@ -126,6 +129,11 @@ impl Meter {
         } else {
             Ok(())
         }
+    }
+
+    /// The triangles of the shared families' copies it counted.
+    pub(super) fn shared(&self) -> usize {
+        self.shared
     }
 }
 
@@ -168,7 +176,8 @@ impl Family {
     }
 
     /// Instance `inst`'s parameter values worked out over the host's `values`: the nested family's parameter, its kind, and
-    /// what it comes to. A text-like parameter takes a host parameter's words where it names one, else its own.
+    /// what it comes to. A text-like parameter takes a host parameter's words where it names one, else its own. One its family
+    /// hasn't or works out itself, and words given as a number, set nothing ([`Family::faults`] says them).
     fn instance_seeds(
         &self,
         inst: &NestedInstance,
@@ -178,18 +187,14 @@ impl Family {
         let mut out = BTreeMap::new();
         let mut read = HashMap::new();
         for (name, e) in &inst.params {
-            let p = nested
-                .parameters
-                .iter()
-                .find(|p| p.name == *name)
-                .ok_or_else(|| format!("`{name}` isn't a parameter of nested family `{}`", inst.family))?;
+            let Some(p) = nested.parameters.iter().find(|p| p.name == *name && p.formula.is_none()) else { continue };
             let v = if p.kind.text() {
                 match e {
                     Expr::Formula(s) => match values.get(s.as_str()) {
                         Some(Val::Text(t)) if self.parameters.iter().any(|q| q.name == *s) => Val::Text(t.clone()),
                         _ => Val::Text(s.clone()),
                     },
-                    Expr::Number(x) => Val::Text(x.to_string()),
+                    Expr::Number(_) => continue,
                 }
             } else {
                 let x = number(e, values, &mut read).map_err(|e| format!("`{name}`: {e}"))?;
@@ -201,7 +206,7 @@ impl Family {
     }
 
     /// Nested instance `i`, worked out for the host's `values`: its family, that family's values for its type and its
-    /// parameters, and where it stands; none where `visible` says it isn't there.
+    /// parameters, and where it stands; none where `visible` says it isn't there, or its family isn't nested.
     fn placed_instance(&self, i: usize, values: &BTreeMap<String, Val>) -> Result<Option<Instanced<'_>>, String> {
         let inst = &self.nested_instances[i];
         let mut read = HashMap::new();
@@ -210,7 +215,7 @@ impl Family {
         {
             return Ok(None);
         }
-        let nested = self.nested_family(&inst.family).ok_or_else(|| format!("it places `{}`, which it doesn't nest", inst.family))?;
+        let Some(nested) = self.nested_family(&inst.family) else { return Ok(None) };
         let seeds = self.instance_seeds(inst, &nested.family, values)?;
         let wall = match values.get(WALL) {
             Some(Val::Number(t)) => *t,
@@ -256,7 +261,14 @@ impl Family {
         }
         let Some((nested, own, placed)) = self.placed_instance(i, values)? else { return Ok(out) };
         meter.spend()?;
-        let pieces = nested.pieces_metered(&own, None, meter)?;
+        let within = meter.in_shared;
+        meter.in_shared |= nested.shared;
+        let pieces = nested.pieces_metered(&own, None, meter);
+        meter.in_shared = within;
+        let pieces = pieces?;
+        if nested.shared && !within {
+            meter.shared += pieces.iter().map(|p| p.tris.len()).sum::<usize>();
+        }
         let mirrored = !placed.right_handed();
         for piece in pieces {
             let mut tris: Vec<[P3; 3]> = piece.tris.iter().map(|t| t.map(|p| placed.point(p))).collect();
@@ -375,12 +387,15 @@ impl Family {
     /// Whether its nested families and instances are sound, `chain` the names of the families it is nested in (its own
     /// first, where known) and `total` the definitions counted so far in the tree: names unique and none of the chain's (no
     /// family is loaded into itself), within the caps, each definition sound in turn; each instance of a family it nests and
-    /// one of its types, on one of its planes, setting parameters that family has and may be set.
+    /// one of its types, on one of its planes, setting parameters that family has and may be set. What a saved family may have
+    /// of these and still be held is said in `faults`: an instance of a family or a type that isn't there, or that sets what
+    /// can't be set so, a name with spaces round it, a family of its own that a family it is in is named as.
     pub(super) fn check_nested(
         &self,
         has_material: &dyn Fn(&str) -> bool,
         chain: &mut Vec<String>,
         total: &mut usize,
+        faults: &mut Vec<String>,
     ) -> Result<(), String> {
         if self.nested.len() > MAX_NESTED {
             return Err(format!("it nests more than {MAX_NESTED} families"));
@@ -393,53 +408,65 @@ impl Family {
         }
         for (i, n) in self.nested.iter().enumerate() {
             let who = format!("nested family `{}`", n.name.chars().take(40).collect::<String>());
-            if n.name.trim().is_empty()
-                || n.name.trim() != n.name
-                || n.name.chars().count() > MAX_TEXT
-                || n.name.chars().any(char::is_control)
-            {
-                return Err(format!("nested family {}: a name of 1 to {MAX_TEXT} characters on one line, no spaces round it", i + 1));
+            let named = || format!("nested family {}: a name of 1 to {MAX_TEXT} characters on one line, no spaces round it", i + 1);
+            if !one_line(&n.name, MAX_TEXT) {
+                return Err(named());
+            }
+            if n.name.trim() != n.name {
+                faults.push(named());
             }
             if self.nested[..i].iter().any(|m| m.name == n.name) {
                 return Err(format!("{who}: two nested families have that name"));
             }
             if chain.contains(&n.name) {
-                return Err(format!("{who}: a family can't be loaded into itself, nor into a family it nests"));
+                let itself = format!("{who}: a family can't be loaded into itself, nor into a family it nests");
+                // A copy of its own is another family of the name; a shared one is the family it is in.
+                if n.family.shared {
+                    return Err(itself);
+                }
+                faults.push(itself);
             }
             *total += 1;
             if *total > MAX_NESTED_TOTAL {
                 return Err(format!("its tree holds more than {MAX_NESTED_TOTAL} nested families"));
             }
             chain.push(n.name.clone());
-            let checked = n.family.check_in(has_material, chain, total);
+            let mut its = Vec::new();
+            let checked = n.family.check_in(has_material, chain, total, &mut its);
             chain.pop();
+            faults.extend(its.into_iter().map(|e| format!("{who}: {e}")));
             checked.map_err(|e| format!("{who}: {e}"))?;
         }
         let long = |e: &Expr| matches!(e, Expr::Formula(f) if f.chars().count() > MAX_FORMULA);
         for (i, inst) in self.nested_instances.iter().enumerate() {
             let who = format!("nested instance {}", i + 1);
-            let n = self.nested_family(&inst.family).ok_or_else(|| {
-                format!("{who}: it places `{}`, which the family doesn't nest", inst.family.chars().take(40).collect::<String>())
-            })?;
-            if !n.family.types.contains_key(&inst.type_name) {
-                let names: Vec<&str> = n.family.types.keys().map(String::as_str).collect();
-                return Err(format!(
-                    "{who}: `{}` has no type `{}` (it has {})",
-                    inst.family,
-                    inst.type_name.chars().take(40).collect::<String>(),
-                    names.join(", ")
-                ));
-            }
             self.frame(&inst.host).map_err(|e| format!("{who}: its host: {e}"))?;
             if inst.place_exprs().any(long) || inst.params.values().any(long) {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
+            let Some(n) = self.nested_family(&inst.family) else {
+                let shown: String = inst.family.chars().take(40).collect();
+                faults.push(format!("{who}: it places `{shown}`, which the family doesn't nest"));
+                continue;
+            };
+            for t in self.missing_types(inst, n) {
+                let names: Vec<&str> = n.family.types.keys().map(String::as_str).collect();
+                faults.push(format!(
+                    "{who}: `{}` has no type `{}` (it has {})",
+                    inst.family,
+                    t.chars().take(40).collect::<String>(),
+                    names.join(", ")
+                ));
+            }
             for (name, e) in &inst.params {
-                let p = n.family.parameters.iter().find(|p| p.name == *name).ok_or_else(|| {
-                    format!("{who}: `{}` isn't a parameter of `{}`", name.chars().take(40).collect::<String>(), inst.family)
-                })?;
+                let Some(p) = n.family.parameters.iter().find(|p| p.name == *name) else {
+                    let shown: String = name.chars().take(40).collect();
+                    faults.push(format!("{who}: `{shown}` isn't a parameter of `{}`", inst.family));
+                    continue;
+                };
                 if p.formula.is_some() {
-                    return Err(format!("{who}: `{name}` is worked out by a formula of `{}`: it can't be set from here", inst.family));
+                    faults.push(format!("{who}: `{name}` is worked out by a formula of `{}`: it can't be set from here", inst.family));
+                    continue;
                 }
                 if p.reporting {
                     return Err(format!("{who}: `{name}` is a reporting parameter: it reads a dimension and is set by none"));
@@ -447,35 +474,47 @@ impl Family {
                 if p.kind == Kind::FamilyType {
                     return Err(format!("{who}: `{name}` is a family type: setting one from its host is T24's"));
                 }
-                if p.kind.text() {
-                    let Expr::Formula(s) = e else {
-                        return Err(format!("{who}: `{name}` is {}: it takes words or a parameter's name, not a number", p.kind.said()));
-                    };
-                    if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
-                        return Err(format!("{who}: `{name}`: words of up to {MAX_TEXT} characters on one line"));
-                    }
-                    match self.parameters.iter().find(|q| q.name == *s) {
-                        Some(q) if q.kind != p.kind => {
-                            return Err(format!(
-                                "{who}: `{name}` is {} and `{s}` is {}: associate it with one of its kind",
-                                p.kind.said(),
-                                q.kind.said()
-                            ));
-                        }
-                        Some(_) => {}
-                        None if p.kind == Kind::Material && !has_material(s) => {
-                            return Err(format!("{who}: `{name}`: there's no material or material parameter `{s}`"));
-                        }
-                        None => {}
-                    }
-                } else if let Expr::Number(x) = e
-                    && !(x.is_finite() && x.abs() <= MAX_COORD)
-                {
-                    return Err(format!("{who}: `{name}` is {x}, not a usable number"));
-                }
+                faults.extend(self.param_fault(name, p, e, has_material).map(|e| format!("{who}: {e}")));
             }
         }
         Ok(())
+    }
+
+    /// Why instance parameter `name`, the nested family's `p`, can't be set to `e`, if it can't.
+    fn param_fault(&self, name: &str, p: &Parameter, e: &Expr, has_material: &dyn Fn(&str) -> bool) -> Option<String> {
+        if !p.kind.text() {
+            let Expr::Number(x) = e else { return None };
+            return (!x.is_finite() || x.abs() > MAX_COORD).then(|| format!("`{name}` is {x}, not a usable number"));
+        }
+        let Expr::Formula(s) = e else {
+            return Some(format!("`{name}` is {}: it takes words or a parameter's name, not a number", p.kind.said()));
+        };
+        if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
+            return Some(format!("`{name}`: words of up to {MAX_TEXT} characters on one line"));
+        }
+        match self.parameters.iter().find(|q| q.name == *s) {
+            Some(q) if q.kind != p.kind => {
+                Some(format!("`{name}` is {} and `{s}` is {}: associate it with one of its kind", p.kind.said(), q.kind.said()))
+            }
+            None if p.kind == Kind::Material && !has_material(s) => {
+                Some(format!("`{name}`: there's no material or material parameter `{s}`"))
+            }
+            _ => None,
+        }
+    }
+
+    /// The types instance `inst` is of in some type of this family that `n`, the family it places, hasn't.
+    fn missing_types<'a>(&self, inst: &'a NestedInstance, n: &NestedFamily) -> BTreeSet<&'a str> {
+        let used = self.types.keys().filter(|t| inst.of_type(t)).map(|t| inst.type_for(t));
+        used.filter(|t| !n.family.types.contains_key(*t)).collect()
+    }
+
+    /// Whether one of its instances in type `type_name` is of a type its family hasn't: nothing of that type is drawn then.
+    pub(super) fn places_a_missing_type(&self, type_name: &str) -> bool {
+        self.nested_instances
+            .iter()
+            .filter(|i| i.of_type(type_name))
+            .any(|i| self.nested_family(&i.family).is_some_and(|n| !n.family.types.contains_key(i.type_for(type_name))))
     }
 
     /// Its nested families and instances drawn on the plane or line `guid`: `nested instance 2`.

@@ -1461,8 +1461,10 @@ impl Family {
     /// its references (each once; a radial or diameter one, one circle), parallel and lying across its view; a label naming a
     /// length parameter on a dimension of one segment; locks on segments it has; Align's lock of two references, locked at 0;
     /// and no label worked out from a reporting parameter another dimension measures, which would be measured from itself.
-    /// Where a sketch line faces is a type's ([`Family::check_dimensions_for`]).
-    pub(super) fn check_dimensions(&self) -> Result<(), String> {
+    /// Where a sketch line faces is a type's ([`Family::check_dimensions_for`]). Of a family whose planes are placed in order,
+    /// what is wrong with a dimension between planes is said in `faults` and refuses nothing: its planes stand where they do
+    /// without it.
+    pub(super) fn check_dimensions(&self, faults: &mut Vec<String>) -> Result<(), String> {
         if self.dimensions.len() > MAX_DIMENSIONS {
             return Err(format!("it has more than {MAX_DIMENSIONS} dimensions"));
         }
@@ -1472,102 +1474,11 @@ impl Family {
             if !d.guid.is_nil() && !guids.insert(d.guid) {
                 return Err(format!("{who}: another dimension holds its GUID"));
             }
-            if d.refs.len() < 2 && !d.kind.is_round() || d.refs.len() > MAX_DIM_REFS {
-                return Err(format!("{who}: it measures between 2 to {MAX_DIM_REFS} references, not {}", d.refs.len()));
-            }
-            if d.kind.is_round() && d.refs.len() != 1 {
-                return Err(format!("{who}: a radial or diameter dimension measures one circle, not {} references", d.refs.len()));
-            }
-            if !d.at.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD) {
-                return Err(format!("{who}: its `at` is a point within {MAX_COORD} mm"));
-            }
-            let mut seen = BTreeSet::new();
-            for r in &d.refs {
-                if !seen.insert(format!("{r}")) {
-                    return Err(format!("{who}: it measures to {r} twice"));
+            match self.check_dimension(&who, d) {
+                Err(e) if self.planes_in_order && d.kind.is_aligned() && d.refs.iter().all(|r| matches!(r, DimRef::Plane(_))) => {
+                    faults.push(e);
                 }
-                self.reference_ok(r, d.kind).map_err(|e| format!("{who}: {e}"))?;
-            }
-            if d.kind.is_aligned() && d.refs.iter().all(DimRef::is_point) {
-                return Err(format!("{who}: it measures between points alone: give it a plane or a line to measure along"));
-            }
-            let problem = Problem::bare(self);
-            if d.kind == DimKind::Angular {
-                // Lines in its view, whatever the values: planes and reference lines (sketch lines are a type's).
-                if d.equal && d.refs.len() < 3 {
-                    return Err(format!("{who}: EQ keeps the angles of three lines or more equal"));
-                }
-                let mut seen = Vec::new();
-                for r in &d.refs {
-                    match r {
-                        DimRef::Plane(_) | DimRef::Line(..) => {
-                            let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
-                            seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
-                        }
-                        DimRef::Sketch(..) => {}
-                        _ => return Err(format!("{who}: {ANGULAR_REFS}")),
-                    }
-                }
-                if seen.len() == d.refs.len() {
-                    let (a, b) = view_axes(d.view);
-                    ray_signs(&seen, P2(dot(d.at, a), dot(d.at, b))).map_err(|e| format!("{who}: {e}"))?;
-                }
-            }
-            // The ways what is drawn faces, whatever the values: planes, extrusion ends and reference lines.
-            let mut normals = Vec::new();
-            for r in d.refs.iter().filter(|r| d.kind.is_aligned() && matches!(r, DimRef::Plane(_) | DimRef::Form(..) | DimRef::Line(..))) {
-                if let Some(n) = problem.direction(r).map_err(|e| format!("{who}: {e}"))? {
-                    normals.push(n);
-                }
-            }
-            if let Some(&m) = normals.first() {
-                if normals.iter().any(|n| !parallel(*n, m)) {
-                    return Err(format!("{who}: its references aren't parallel; a dimension measures between parallel ones"));
-                }
-                if dot(m, d.view.eye()).abs() > PARALLEL {
-                    return Err(format!("{who}: it measures the way its view looks; draw it in a view its references are seen edge on in"));
-                }
-            }
-            let segments = d.segments();
-            if let Some(l) = &d.label {
-                let p = self
-                    .parameters
-                    .iter()
-                    .find(|p| &p.name == l)
-                    .ok_or_else(|| format!("{who}: its label: {}", not_a_parameter(l, &self.parameters)))?;
-                if d.kind == DimKind::Angular && p.kind != Kind::Angle {
-                    return Err(format!("{who}: its label `{l}` is {}; an angular dimension's label is an angle", p.kind.said()));
-                }
-                if d.kind != DimKind::Angular && p.kind != Kind::Length {
-                    return Err(format!("{who}: its label `{l}` is {}; a dimension's label is a length", p.kind.said()));
-                }
-                if segments != 1 {
-                    return Err(format!("{who}: it has {segments} segments; only a dimension of one segment takes a label"));
-                }
-                if d.alignment {
-                    return Err(format!("{who}: an Align lock takes no label"));
-                }
-            }
-            for l in &d.locked {
-                if l.segment >= segments {
-                    return Err(format!("{who}: segment {} is locked; it has {segments}", l.segment));
-                }
-                if d.kind == DimKind::Angular && !(l.length.is_finite() && (0.0..MAX_ANGLE).contains(&l.length)) {
-                    return Err(format!("{who}: a locked angle is from 0 up to {MAX_ANGLE}°, not {}", l.length));
-                }
-                if !l.length.is_finite() || l.length < 0.0 || l.length > MAX_COORD {
-                    return Err(format!("{who}: a locked length is from 0 to {MAX_COORD} mm, not {}", l.length));
-                }
-            }
-            if d.kind.is_round() && (d.equal || d.alignment) {
-                return Err(format!("{who}: a radial or diameter dimension takes a label or a lock, no EQ and no Align"));
-            }
-            if d.kind == DimKind::Angular && d.alignment {
-                return Err(format!("{who}: an angular dimension is no Align lock"));
-            }
-            if d.alignment && (segments != 1 || d.equal || !matches!(d.locked.as_slice(), [Lock { segment: 0, length }] if *length == 0.0))
-            {
-                return Err(format!("{who}: an Align lock holds two references, its one segment locked at 0"));
+                checked => checked?,
             }
         }
         // A label worked out from a reporting parameter measured by a dimension: the solve would read its own result.
@@ -1582,6 +1493,107 @@ impl Family {
                     ));
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// [`Family::check_dimensions`] of dimension `d` alone, `who` saying which it is.
+    fn check_dimension(&self, who: &str, d: &FamilyDimension) -> Result<(), String> {
+        if d.refs.len() < 2 && !d.kind.is_round() || d.refs.len() > MAX_DIM_REFS {
+            return Err(format!("{who}: it measures between 2 to {MAX_DIM_REFS} references, not {}", d.refs.len()));
+        }
+        if d.kind.is_round() && d.refs.len() != 1 {
+            return Err(format!("{who}: a radial or diameter dimension measures one circle, not {} references", d.refs.len()));
+        }
+        if !d.at.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD) {
+            return Err(format!("{who}: its `at` is a point within {MAX_COORD} mm"));
+        }
+        let mut seen = BTreeSet::new();
+        for r in &d.refs {
+            if !seen.insert(format!("{r}")) {
+                return Err(format!("{who}: it measures to {r} twice"));
+            }
+            self.reference_ok(r, d.kind).map_err(|e| format!("{who}: {e}"))?;
+        }
+        if d.kind.is_aligned() && d.refs.iter().all(DimRef::is_point) {
+            return Err(format!("{who}: it measures between points alone: give it a plane or a line to measure along"));
+        }
+        let problem = Problem::bare(self);
+        if d.kind == DimKind::Angular {
+            // Lines in its view, whatever the values: planes and reference lines (sketch lines are a type's).
+            if d.equal && d.refs.len() < 3 {
+                return Err(format!("{who}: EQ keeps the angles of three lines or more equal"));
+            }
+            let mut seen = Vec::new();
+            for r in &d.refs {
+                match r {
+                    DimRef::Plane(_) | DimRef::Line(..) => {
+                        let (p, w) = problem.in_view(r, d.view).map_err(|e| format!("{who}: {e}"))?;
+                        seen.push((P2(p.0.v, p.1.v), P2(w.0.v, w.1.v)));
+                    }
+                    DimRef::Sketch(..) => {}
+                    _ => return Err(format!("{who}: {ANGULAR_REFS}")),
+                }
+            }
+            if seen.len() == d.refs.len() {
+                let (a, b) = view_axes(d.view);
+                ray_signs(&seen, P2(dot(d.at, a), dot(d.at, b))).map_err(|e| format!("{who}: {e}"))?;
+            }
+        }
+        // The ways what is drawn faces, whatever the values: planes, extrusion ends and reference lines.
+        let mut normals = Vec::new();
+        for r in d.refs.iter().filter(|r| d.kind.is_aligned() && matches!(r, DimRef::Plane(_) | DimRef::Form(..) | DimRef::Line(..))) {
+            if let Some(n) = problem.direction(r).map_err(|e| format!("{who}: {e}"))? {
+                normals.push(n);
+            }
+        }
+        if let Some(&m) = normals.first() {
+            if normals.iter().any(|n| !parallel(*n, m)) {
+                return Err(format!("{who}: its references aren't parallel; a dimension measures between parallel ones"));
+            }
+            if dot(m, d.view.eye()).abs() > PARALLEL {
+                return Err(format!("{who}: it measures the way its view looks; draw it in a view its references are seen edge on in"));
+            }
+        }
+        let segments = d.segments();
+        if let Some(l) = &d.label {
+            let p = self
+                .parameters
+                .iter()
+                .find(|p| &p.name == l)
+                .ok_or_else(|| format!("{who}: its label: {}", not_a_parameter(l, &self.parameters)))?;
+            if d.kind == DimKind::Angular && p.kind != Kind::Angle {
+                return Err(format!("{who}: its label `{l}` is {}; an angular dimension's label is an angle", p.kind.said()));
+            }
+            if d.kind != DimKind::Angular && p.kind != Kind::Length {
+                return Err(format!("{who}: its label `{l}` is {}; a dimension's label is a length", p.kind.said()));
+            }
+            if segments != 1 {
+                return Err(format!("{who}: it has {segments} segments; only a dimension of one segment takes a label"));
+            }
+            if d.alignment {
+                return Err(format!("{who}: an Align lock takes no label"));
+            }
+        }
+        for l in &d.locked {
+            if l.segment >= segments {
+                return Err(format!("{who}: segment {} is locked; it has {segments}", l.segment));
+            }
+            if d.kind == DimKind::Angular && !(l.length.is_finite() && (0.0..MAX_ANGLE).contains(&l.length)) {
+                return Err(format!("{who}: a locked angle is from 0 up to {MAX_ANGLE}°, not {}", l.length));
+            }
+            if !l.length.is_finite() || l.length < 0.0 || l.length > MAX_COORD {
+                return Err(format!("{who}: a locked length is from 0 to {MAX_COORD} mm, not {}", l.length));
+            }
+        }
+        if d.kind.is_round() && (d.equal || d.alignment) {
+            return Err(format!("{who}: a radial or diameter dimension takes a label or a lock, no EQ and no Align"));
+        }
+        if d.kind == DimKind::Angular && d.alignment {
+            return Err(format!("{who}: an angular dimension is no Align lock"));
+        }
+        if d.alignment && (segments != 1 || d.equal || !matches!(d.locked.as_slice(), [Lock { segment: 0, length }] if *length == 0.0)) {
+            return Err(format!("{who}: an Align lock holds two references, its one segment locked at 0"));
         }
         Ok(())
     }
