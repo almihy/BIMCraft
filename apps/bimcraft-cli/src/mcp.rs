@@ -131,17 +131,11 @@ fn tools() -> Value {
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
             room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. list_commands shows them all with their parameters.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
-<<<<<<< HEAD
         {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. The warnings the whole script made are in the last result as `new_warnings`: a line does not work them out. \
-||||||| 445c3dcfb
-        {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
-=======
-        {"name": "script", "description": "Run several commands, one per line: `wall {\"points\": [[0,0],[4000,0]]}`. Stops at the first failing line and names it; the lines before it stay done, each its own undo step. \
             Name a line `@name = command {json}`; later whole-string values `@name`, `$last`, `$-2` stand for an earlier result's id; \
             a field path such as `@walls.ids.0` reads that field or array item. Names are unique within one script; comments and blank lines do not count. \
             Double a leading @ or $ for literal text (`@@home`, `$$last`); strings are not interpolated. \
             Expanded params are limited per line to 16 MiB (128 bytes/value plus UTF-8 string/key bytes) and 128 levels deep, checked before copying references. \
->>>>>>> bim-par-upstream-moved-s1b
             With `atomic`, all or nothing: a failing line takes back the lines before it, and a script that goes through is one undo step. \
             With `dry_run`, tried all or nothing and taken back: the reply lists what it would make, change and remove (`made`, `changed`, `removed`, by id and category), \
             whether it would change anything else (`other_changes`) and the warnings it would make, those the model has not now (`new_warnings`, as a command's result gives them), and nothing of it stays. A dry run refuses a line that names a file or would save, undo, redo or replace the project, and a `favorite` other than `list`, which would use the user's favorites file.",
@@ -168,13 +162,6 @@ fn tools() -> Value {
 impl Server {
     pub fn new() -> Self {
         let mut session = Session::new();
-<<<<<<< HEAD
-||||||| 445c3dcfb
-        session.dwg = crate::dwg_reader();
-=======
-        session.dwg = crate::dwg_reader();
-        crate::dwg_writer(&mut session);
->>>>>>> bim-par-upstream-moved-s1b
         let plugins = crate::load_plugins(&mut session);
         let seen = plugins.log().len();
         Server { backend: Backend::Own(Box::new(session)), plugins: Some(plugins), seen }

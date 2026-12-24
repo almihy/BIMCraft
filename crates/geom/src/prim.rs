@@ -11,10 +11,20 @@ pub const PAPER: Rgb = Rgb(255, 255, 255);
 pub const DENSITY: f64 = 5.0;
 /// What a drawing is drawn in where nothing says otherwise: a near black.
 pub const INK: Rgb = Rgb(25, 25, 25);
+/// A dash, 2 mm on and 1 mm off on the paper.
+pub const DASHED: [f32; 2] = [10.0, 5.0];
 /// Wall poché, the grey of cut walls.
 pub const POCHE: Rgb = Rgb(168, 168, 168);
 /// A cut compound wall's layers that aren't its structure: lighter.
 pub const LIGHT_POCHE: Rgb = Rgb(212, 212, 212);
+
+/// `pattern`'s on and off lengths, pixels of a sheet's drawing, at `k` times them: none, so a solid line, where a repeat would be
+/// under two pixels or isn't a number, as a line pattern's is.
+pub fn on_paper(pattern: &[f32], k: f32) -> Option<Vec<f32>> {
+    let dash: Vec<f32> = pattern.iter().map(|x| x * k).collect();
+    let repeat: f32 = dash.iter().sum();
+    (repeat.is_finite() && repeat >= 2.0 && dash.iter().all(|x| *x >= 0.0)).then_some(dash)
+}
 
 /// What a primitive draws of its element, for the view's overrides: lines and fills in projection
 /// (what lies below the cut plane, beyond a section's line, annotation) or where the view cuts
@@ -124,21 +134,99 @@ pub struct View {
     pub cy: f64,
     pub width: u32,
     pub height: u32,
+    /// How far the model is turned on screen about the view's middle, degrees counter-clockwise: a plan oriented to true
+    /// north turns it by the angle to true north; 0, project north up.
+    pub angle: f64,
 }
 
 impl View {
+    /// The turn's sine and cosine; none for a view not turned, which takes the plain path.
+    fn turn(&self) -> Option<(f64, f64)> {
+        (self.angle != 0.0 && self.angle.is_finite()).then(|| self.angle.to_radians().sin_cos())
+    }
+
     pub fn px(&self, p: P2) -> (f32, f32) {
-        (
-            (f64::from(self.width) / 2.0 + (p.0 - self.cx) * self.scale) as f32,
-            (f64::from(self.height) / 2.0 - (p.1 - self.cy) * self.scale) as f32,
-        )
+        let (mut dx, mut dy) = (p.0 - self.cx, p.1 - self.cy);
+        if let Some((sin, cos)) = self.turn() {
+            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+        }
+        ((f64::from(self.width) / 2.0 + dx * self.scale) as f32, (f64::from(self.height) / 2.0 - dy * self.scale) as f32)
     }
 
     /// The model point at a pixel: the inverse of [`View::px`].
     pub fn mm(&self, (x, y): (f32, f32)) -> P2 {
-        P2(
-            self.cx + (f64::from(x) - f64::from(self.width) / 2.0) / self.scale,
-            self.cy - (f64::from(y) - f64::from(self.height) / 2.0) / self.scale,
-        )
+        let (mut dx, mut dy) =
+            ((f64::from(x) - f64::from(self.width) / 2.0) / self.scale, -(f64::from(y) - f64::from(self.height) / 2.0) / self.scale);
+        if let Some((sin, cos)) = self.turn() {
+            (dx, dy) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+        }
+        P2(self.cx + dx, self.cy + dy)
+    }
+
+    /// A model direction (a vector, mm) as it runs on screen, px: x right, y down.
+    pub fn along(&self, v: P2) -> (f64, f64) {
+        let (mut dx, mut dy) = (v.0, v.1);
+        if let Some((sin, cos)) = self.turn() {
+            (dx, dy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+        }
+        (dx * self.scale, -dy * self.scale)
+    }
+
+    /// The model box the view shows: its four corners' bounds, the whole of it however it is turned.
+    pub fn shown(&self) -> [P2; 2] {
+        let (w, h) = (self.width as f32, self.height as f32);
+        let corners = [self.mm((0.0, 0.0)), self.mm((w, 0.0)), self.mm((0.0, h)), self.mm((w, h))];
+        let lo = corners.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+        let hi = corners.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+        [lo, hi]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(turned: f64) -> View {
+        View { scale: 2.0, cx: 1234.5, cy: -678.25, width: 801, height: 600, angle: turned }
+    }
+
+    #[test]
+    fn a_view_turned_by_an_angle_gives_back_the_point_it_was_given() {
+        for angle in [0.0, 30.0, -90.0] {
+            let v = view(angle);
+            for p in [P2(1234.5, -678.25), P2(1300.0, -600.0), P2(1100.125, -750.5)] {
+                let back = v.mm(v.px(p));
+                assert!(back.dist(p) < 1e-3, "{angle}: {p:?} came back as {back:?}");
+            }
+        }
+        // It does turn: a quarter counter-clockwise, what ran east runs up the screen.
+        let (x, y) = view(90.0).along(P2(100.0, 0.0));
+        assert!(x.abs() < 1e-9 && (y + 200.0).abs() < 1e-9, "{x}, {y}");
+    }
+
+    #[test]
+    fn a_view_turned_a_quarter_shows_its_box_on_its_side() {
+        // 801 x 600 px at 2 px a mm: 400.5 mm by 300, on its side about the same middle.
+        let [lo, hi] = view(90.0).shown();
+        for (got, want) in [(lo.0, 1234.5 - 150.0), (lo.1, -678.25 - 200.25), (hi.0, 1234.5 + 150.0), (hi.1, -678.25 + 200.25)] {
+            assert!((got - want).abs() < 1e-9, "{lo:?} to {hi:?}");
+        }
+    }
+
+    #[test]
+    fn an_unturned_view_draws_where_it_did() {
+        let v = view(0.0);
+        for p in [P2(0.0, 0.0), P2(1234.5, -678.25), P2(0.1, 0.7), P2(-98765.4321, 45678.9)] {
+            let x = (f64::from(v.width) / 2.0 + (p.0 - v.cx) * v.scale) as f32;
+            let y = (f64::from(v.height) / 2.0 - (p.1 - v.cy) * v.scale) as f32;
+            let at = v.px(p);
+            assert_eq!((at.0.to_bits(), at.1.to_bits()), (x.to_bits(), y.to_bits()), "{p:?}");
+        }
+        for (x, y) in [(0.0f32, 0.0f32), (400.5, 300.0), (13.7, 599.9), (-250.0, 1000.0)] {
+            let mx = v.cx + (f64::from(x) - f64::from(v.width) / 2.0) / v.scale;
+            let my = v.cy - (f64::from(y) - f64::from(v.height) / 2.0) / v.scale;
+            let at = v.mm((x, y));
+            assert_eq!((at.0.to_bits(), at.1.to_bits()), (mx.to_bits(), my.to_bits()), "{x}, {y}");
+        }
     }
 }

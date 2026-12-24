@@ -356,32 +356,17 @@ fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
 #[test]
 fn only_the_desktop_app_can_reach_the_network() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-<<<<<<< HEAD
-    for manifest in [
-        "crates/core/Cargo.toml",
-        "crates/geom/Cargo.toml",
-        "crates/icons/Cargo.toml",
-        "crates/mep-calc/Cargo.toml",
-        "crates/model/Cargo.toml",
-        "apps/bimcraft-cli/Cargo.toml",
-    ] {
-        let text = std::fs::read_to_string(root.join(manifest)).unwrap();
-        for dep in ["bimcraft-update", "ureq", "rustls", "reqwest", "hyper"] {
-            assert!(!text.contains(dep), "{manifest} depends on {dep}: the core, the CLI and the MCP server never phone home");
-||||||| 445c3dcfb
-    for manifest in ["crates/core/Cargo.toml", "apps/bimcraft-cli/Cargo.toml"] {
-        let text = std::fs::read_to_string(root.join(manifest)).unwrap();
-        for dep in ["bimcraft-update", "ureq", "rustls", "reqwest", "hyper"] {
-            assert!(!text.contains(dep), "{manifest} depends on {dep}: the core, the CLI and the MCP server never phone home");
-=======
     let mut manifests = Vec::new();
     for folder in ["crates", "apps"] {
         for entry in std::fs::read_dir(root.join(folder)).unwrap() {
             let dir = entry.unwrap().path();
+            // The updater reaches the network by design; the live sharing and the assistant are not built.
+            if ["update", "cowork", "assistant"].iter().any(|n| dir.ends_with(n)) {
+                continue;
+            }
             if let Ok(text) = std::fs::read_to_string(dir.join("Cargo.toml")) {
                 manifests.push((format!("{folder}/{}/Cargo.toml", dir.file_name().unwrap().to_string_lossy()), text));
             }
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
     assert!(manifests.len() > 8, "the manifests were found: {}", manifests.len());
