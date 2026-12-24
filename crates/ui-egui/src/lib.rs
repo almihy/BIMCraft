@@ -2821,7 +2821,7 @@ impl BimApp {
             self.toggle_properties();
         }
         if pressed(Modifiers::COMMAND, Key::P) && !self.hosted {
-            self.export(ctx, "PDF", "pdf");
+            self.open_export(Some("pdf"));
         }
         // The rest belongs to a text field while one has the keyboard.
         if ctx.egui_wants_keyboard_input() {
@@ -4313,12 +4313,6 @@ impl BimApp {
         });
     }
 
-    fn export(&mut self, ctx: &Context, what: &str, ext: &str) {
-        self.ask_path(ctx, "Export", what, &[ext], |app, p| {
-            app.save_to(&p);
-        });
-    }
-
     /// Asks, in the system's file dialog titled `title`, where to save, and calls `then` with the path in a later frame: the
     /// first of `exts` is what it offers and what a path with none of them gets.
     fn ask_path(&mut self, ctx: &Context, title: &str, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
@@ -4947,13 +4941,20 @@ impl BimApp {
         };
         let cmd = |k: Key| Some(KeyboardShortcut::new(Modifiers::COMMAND, k));
         // A hosted window's files are the page's: it saves the project there, and keeps its settings. What it opens and
-        // exports, the page picks and keeps (`dialog.rs`).
+        // exports, the page picks and keeps (`dialog.rs`). On a family tab, Save is the family document's, as below.
         if self.hosted {
-            if item(ui, "Save", cmd(Key::S)) {
+            if self.active_family().is_some() {
+                if item(ui, msg!("Save Family"), cmd(Key::S)) {
+                    self.family_save(false);
+                }
+            } else if item(ui, "Save", cmd(Key::S)) {
                 self.save(ctx, None);
             }
             if item(ui, msg!("Open IFC or Revit Model…"), None) {
                 self.guard(Pending::Open, ctx);
+            }
+            if item(ui, msg!("New Family…"), None) {
+                self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
             }
             self.export_menu(ui, ctx);
             ui.separator();
@@ -5643,7 +5644,9 @@ impl BimApp {
     /// category's tool, as Revit's: a door's with Door, a window's with Window, any other with Component. A family the
     /// project has, or a shared one it nests that the project has otherwise, asks first, as Revit's "Family Already Exists".
     fn load_family(&mut self, ctx: &egui::Context) {
-        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), &["json"]).set_title(t("Load Family"));
+        // A hosting page knows Load Family by its title and `json` alone.
+        let kinds: &[&str] = if self.hosted { &["json"] } else { &files::FAMILIES };
+        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), kinds).set_title(t("Load Family"));
         self.ask_file(ctx, dialog, false, |app, path| app.load_picked_family(path));
     }
 
@@ -8111,23 +8114,50 @@ pub(crate) fn join_near(m: &Model, id: Id, at: P2) -> Option<(Id, Id, P2)> {
 #[cfg(test)]
 mod view_tabs_tests {
     use bimcraft_core::engine::Session;
+    use egui::{Event, Modifiers, PointerButton, Pos2, vec2};
     use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     use crate::{BimApp, Sheet};
 
     /// A box family the project has.
     const FAMILY: &str = r#"family {"name": "Box", "category": "generic", "types": {"T": {}}, "forms": [{"profile": [[0, 0], [500, 0], [500, 300], [0, 300]], "to": 400}]}"#;
 
-    #[test]
-    fn a_familys_document_is_a_tab_and_closes_back_to_the_view() {
-        let mut s = Session::new();
-        s.script(FAMILY).unwrap();
+    fn window(app: BimApp) -> Harness<'static, BimApp> {
         let mut h = Harness::builder()
             .with_size([1600.0, 1000.0])
             .with_max_steps(32)
             .with_step_dt(0.25)
-            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         h.run();
+        h
+    }
+
+    fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
+        h.hover_at(pos);
+        h.run();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+        h.run();
+    }
+
+    fn press(h: &mut Harness<BimApp>, label: &str) {
+        h.get_by_label(label).click();
+        h.run();
+    }
+
+    /// Where the strip has `sheet`'s tab: its middle, and its ×.
+    fn tab(h: &Harness<BimApp>, sheet: Sheet) -> (Pos2, Pos2) {
+        let r = h.state().tab_rects.iter().find(|(s, _)| *s == sheet).map(|(_, r)| *r).expect("its tab");
+        (r.center(), r.right_center() - vec2(14.0, 0.0))
+    }
+
+    #[test]
+    fn a_familys_document_is_a_tab_and_closes_back_to_the_view() {
+        let mut s = Session::new();
+        s.script(FAMILY).unwrap();
+        let mut h = window(BimApp::new(s));
         let (view, tabs) = (h.state().sheet, h.state().tab_rects.len());
 
         h.state_mut().edit_family("Box");
@@ -8135,12 +8165,30 @@ mod view_tabs_tests {
         let family = h.state().sheet;
         assert!(matches!(family, Sheet::Family(..)), "the family's document is in front");
         assert_eq!(h.state().tab_rects.len(), tabs + 1, "one more tab, in the same strip");
-        assert!(h.state().tab_rects.iter().any(|(s, _)| *s == family), "the family's");
 
-        h.state_mut().close_view(family);
-        h.run();
+        // Each tab's click brings it forward, and the × of the family's closes it.
+        let at = tab(&h, view).0;
+        click_at(&mut h, at);
+        assert_eq!(h.state().sheet, view, "the project's view");
+        let at = tab(&h, family).0;
+        click_at(&mut h, at);
+        assert_eq!(h.state().sheet, family, "the family's again");
+        let at = tab(&h, family).1;
+        click_at(&mut h, at);
         assert_eq!((h.state().sheet, h.state().front), (view, view), "the view before is active");
         assert_eq!(h.state().tab_rects.len(), tabs);
         assert!(h.state().families.is_empty(), "the document closed with its last tab");
+    }
+
+    #[test]
+    fn a_hosted_window_starts_a_new_family_from_file() {
+        let mut h = window(BimApp::hosted_on(Session::new()));
+        press(&mut h, "File");
+        press(&mut h, "New Family…");
+        assert!(h.state().new_family_dialog.is_some(), "it asks for the category");
+        press(&mut h, "OK");
+        let family = h.state().sheet;
+        assert!(matches!(family, Sheet::Family(..)), "the family's document is in front");
+        assert!(h.state().tab_rects.iter().any(|(s, _)| *s == family), "in a tab");
     }
 }
