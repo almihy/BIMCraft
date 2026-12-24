@@ -3608,7 +3608,7 @@ impl CadEntities<'_> {
                 // Its dashes in pixels (the override's pattern, else its linetype's); a pattern whose cycle is under a few
                 // pixels draws solid, as it would look.
                 let dash = match lines.and_then(|s| s.dash) {
-                    Some(k) => k.pattern(),
+                    Some(k) => k.pattern(d.paper),
                     None => cad
                         .dash(ent)
                         .map(|d| d.into_iter().map(|x| (x * k) as f32).collect::<Vec<f32>>())

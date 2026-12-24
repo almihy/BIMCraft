@@ -1755,6 +1755,7 @@ impl Scene {
             // two joined with no mullion between them show the joint.
             let clear = |k: usize| through(k).and_then(|t| self.tris.get(t)).map(|t| t.owner);
             let glass = clear(k);
+            let (px, py) = (k % w, k / w);
             let c = if edges
                 && !self.panels.is_empty()
                 && dot(k).is_none()
