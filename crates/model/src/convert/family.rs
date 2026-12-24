@@ -78,6 +78,10 @@ fn is_ours(f: &Value) -> bool {
 }
 
 fn converted(o: &mut Map<String, Value>, seed: u64, notes: &mut Vec<String>) {
+    // Its triangles are moved and never read, and the families it holds are converted each on its own.
+    let meshes: Vec<Option<Value>> = list(o, "forms").iter_mut().map(|x| x.as_object_mut()?.remove("mesh")).collect();
+    let embedded = o.remove("embedded");
+    let (as_it_was, said) = (o.clone(), notes.len());
     let mut taken = BTreeSet::from(today::DATUMS);
     let kinds = [
         ("forms", FORM),
@@ -98,16 +102,12 @@ fn converted(o: &mut Map<String, Value>, seed: u64, notes: &mut Vec<String>) {
             }
         }
     }
-    // Its triangles are moved and never read, and the families it holds are converted each on its own.
-    let meshes: Vec<Option<Value>> = list(o, "forms")
-        .iter_mut()
-        .map(|x| x.as_object_mut()?.remove("mesh").filter(|m| m.as_array().is_some_and(|m| !m.is_empty())))
-        .collect();
-    let embedded = o.remove("embedded");
     let old = match read(Value::Object(o.clone()), notes) {
         Ok(old) => old,
         Err(e) => {
             // Its own reader stopped at it, and so will today's.
+            *o = as_it_was;
+            notes.truncate(said);
             for (x, m) in list(o, "forms").iter_mut().zip(meshes) {
                 if let (Some(x), Some(m)) = (x.as_object_mut(), m) {
                     x.insert("mesh".into(), m);
@@ -118,6 +118,7 @@ fn converted(o: &mut Map<String, Value>, seed: u64, notes: &mut Vec<String>) {
             return;
         }
     };
+    let meshes: Vec<Option<Value>> = meshes.into_iter().map(|m| m.filter(|m| m.as_array().is_some_and(|m| !m.is_empty()))).collect();
     let embedded: BTreeMap<String, Value> = match embedded {
         Some(Value::Object(all)) => all.into_iter().collect(),
         _ => BTreeMap::new(),
@@ -499,12 +500,15 @@ fn form(x: &mut Map<String, Value>, was: &before::Form, mesh: Option<Value>, hos
         match sizes.flat(was) {
             Some(flat) => flat,
             None => {
-                let keys = ["path", "section", "section_end", "section_holes", "section_end_holes", "arcs"];
-                let path: Map<String, Value> = keys
+                let keys = ["path", "section", "section_end", "section_holes", "section_end_holes"];
+                let mut path: Map<String, Value> = keys
                     .iter()
                     .filter_map(|k| gone.remove_entry(*k))
                     .filter(|(_, v)| v.as_array().is_some_and(|v| !v.is_empty()))
                     .collect();
+                if !was.arcs.is_empty() {
+                    path.insert("arcs".into(), value(&was.arcs));
+                }
                 x.insert("path3d".into(), Value::Object(path));
                 today::Form::default()
             }
@@ -692,12 +696,30 @@ fn unit(a: P3) -> Option<P3> {
     (l > 1e-9 && l.is_finite()).then(|| mul(a, 1.0 / l))
 }
 
-/// A family's sizes, which a sweep of it is built at both ways: every type's, and lengths no type has.
+/// Sizes no type of a family has, by what its lengths are times: near its own, all at once.
+const ODD: [f64; 2] = [1.0371, 0.9293];
+/// And far from them, all at once and each alone: a family that holds this one may give it any.
+const FAR: [f64; 2] = [0.02, 20.0];
+
+/// What the `i`th parameter, `x` in a type, is at a size `by` times the type's. A number and a yes or no are other only far away.
+fn another(kind: before::Kind, x: f64, by: f64, i: usize) -> f64 {
+    let far = FAR.contains(&by);
+    match kind {
+        before::Kind::Length => (if far && x.abs() < 1.0 { 1000.0 } else { x }) * by + 0.37 * (i + 1) as f64,
+        before::Kind::YesNo if far => 1.0 - x,
+        _ if far => (if by < 1.0 { 0.0 } else { x * by + 1.0 }),
+        _ => x,
+    }
+}
+
+/// A family's sizes, which a sweep of it is built at both ways: every type's, and some no type has.
 struct Sizes {
     /// Its parameters, types, references and dimensions alone.
     family: before::Family,
     /// What its formulas read in each of its types, where that works out.
     types: Vec<(String, Values)>,
+    /// What a sweep of numbers alone reads: nothing.
+    nothing: Values,
 }
 
 impl Sizes {
@@ -713,11 +735,11 @@ impl Sizes {
         let sweeps = old.forms.iter().any(|f| !f.path.is_empty());
         let names = family.types.keys().filter(|_| sweeps);
         let types = names.filter_map(|t| Some((t.clone(), family.values(t, &BTreeMap::new()).ok()?))).collect();
-        Sizes { family, types }
+        Sizes { family, types, nothing: Values::new() }
     }
 
     /// Sweep `was` as a path sketched on a plane and a profile square to it, where that builds the same solid at every size; none
-    /// where it doesn't, and for a path no plane across an axis holds.
+    /// where it doesn't, where a component or its wall sizes it, and for a path no plane across an axis holds.
     fn flat(&self, was: &before::Form) -> Option<today::Form> {
         // Whether it is there, and what it is made of, is no part of its shape.
         let was = before::Form { visible: None, material: String::new(), ..was.clone() };
@@ -726,9 +748,11 @@ impl Sizes {
         [2, 1, 0].into_iter().filter_map(|k| sketched(&was, k, first)).find(|made| same_at(&was, made, &types, others.as_deref()))
     }
 
-    /// The sizes `was` is to be the same at: its types', and, where it follows a length, two where that is one no type has. A
-    /// sweep of numbers alone has one. None where a formula of it, or a type of it, doesn't work out.
-    fn sizes(&self, was: &before::Form) -> Option<(Vec<Values>, Option<Vec<Values>>)> {
+    /// The sizes `was` is to be the same at: its types', and, where it follows what they set, some no type has. A sweep of numbers
+    /// alone has one. None where a formula of it doesn't work out, and where it follows what each component says for itself, or its
+    /// wall: today's builder refuses a profile too large for its path's bend and a leg of no length, which ours drew, and one
+    /// refused form is a component that draws nothing.
+    fn sizes(&self, was: &before::Form) -> Option<(Vec<&Values>, Option<Vec<Values>>)> {
         let mut todo = Vec::new();
         for e in was.exprs() {
             if let before::Expr::Formula(f) = e {
@@ -736,7 +760,7 @@ impl Sizes {
             }
         }
         if todo.is_empty() && was.exprs().iter().all(|e| matches!(e, before::Expr::Number(_))) {
-            return Some((vec![Values::new()], None));
+            return Some((vec![&self.nothing], None));
         }
         // What those are worked out from, down to what a person sets.
         let mut read: BTreeSet<String> = BTreeSet::new();
@@ -755,42 +779,48 @@ impl Sizes {
                 todo.extend(before::names(f).ok()?);
             }
         }
+        let set: Vec<&before::Parameter> =
+            self.family.parameters.iter().filter(|p| p.formula.is_none() && read.contains(&p.name)).collect();
+        if set.iter().any(|p| p.instance) || (self.family.category.hosted() && read.contains(before::WALL)) {
+            return None;
+        }
         let of: Vec<&(String, Values)> = self.types.iter().filter(|(t, _)| was.of_type(t)).collect();
-        let (first, now) = of.first()?;
-        let lengths: Vec<&before::Parameter> = self
-            .family
-            .parameters
-            .iter()
-            .filter(|p| p.kind == before::Kind::Length && p.formula.is_none() && read.contains(&p.name))
-            .collect();
-        let wall = self.family.category.hosted() && read.contains(before::WALL);
-        let others = (wall || !lengths.is_empty()).then(|| {
-            let sized = |by: f64| {
-                let (mut family, mut instance) = (self.family.clone(), BTreeMap::new());
-                for (i, p) in lengths.iter().enumerate() {
-                    let Some(before::Val::Number(x)) = now.get(&p.name) else { continue };
-                    let x = json!(x * by + 0.37 * (i + 1) as f64);
-                    if p.instance {
-                        instance.insert(p.name.clone(), x);
-                    } else if let Some(set) = family.types.get_mut(first) {
-                        set.insert(p.name.clone(), x);
-                    }
+        let (first, now) = *of.first()?;
+        let types: Vec<&Values> = of.into_iter().map(|(_, v)| v).collect();
+        if set.is_empty() {
+            return Some((types, None));
+        }
+        let mut family = self.family.clone();
+        family.types.retain(|t, _| t == first);
+        let own = family.types.get(first)?.clone();
+        // All of them `by` times what they are in the first type, or the `only`th alone.
+        let mut sized = |by: f64, only: Option<usize>| -> Option<Values> {
+            let mut values = own.clone();
+            for (i, p) in set.iter().enumerate().filter(|(i, _)| only.is_none_or(|k| k == *i)) {
+                if let Some(before::Val::Number(x)) = now.get(&p.name) {
+                    values.insert(p.name.clone(), json!(another(p.kind, *x, by, i)));
                 }
-                family.values_in(first, &instance, before::DEFAULT_WALL * if wall { by } else { 1.0 }).ok()
-            };
-            [1.0371, 0.9293].into_iter().filter_map(sized).collect()
-        });
-        Some((of.into_iter().map(|(_, v)| v.clone()).collect(), others))
+            }
+            family.types.insert(first.clone(), values);
+            family.values(first, &BTreeMap::new()).ok()
+        };
+        let mut others: Vec<Values> = ODD.into_iter().filter_map(|by| sized(by, None)).collect();
+        for by in FAR {
+            others.extend(sized(by, None));
+            others.extend((0..set.len()).filter_map(|i| sized(by, Some(i))));
+        }
+        Some((types, Some(others)))
     }
 }
 
 /// Whether `made` builds the solid `was` did, by today's builder and by its own: at each of `types`, and at those of `others` it
 /// builds at, one at least.
-fn same_at(was: &before::Form, made: &today::Form, types: &[Values], others: Option<&[Values]>) -> bool {
+fn same_at(was: &before::Form, made: &today::Form, types: &[&Values], others: Option<&[Values]>) -> bool {
+    let numbers = was.exprs();
     let was = before::Family { forms: vec![was.clone()], ..before::Family::default() };
     let made = today::Family { forms: vec![made.clone()], ..today::Family::default() };
     // None where it didn't build itself.
-    let same = |values: &Values| -> Option<bool> {
+    let built = |values: &Values| -> Option<bool> {
         let was = was.solid(0, values, &mut HashMap::new()).ok().flatten()?;
         let values: BTreeMap<String, today::Val> = values
             .iter()
@@ -805,10 +835,23 @@ fn same_at(was: &before::Form, made: &today::Form, types: &[Values], others: Opt
         let made = made.solid(0, &values, &mut HashMap::new()).ok().flatten();
         Some(made.is_some_and(|made| Measure::of(&was.tris).same(&Measure::of(&made.tris))))
     };
+    // Its numbers are all its solid is made of, so sizes that give it the same ones are built once.
+    let (mut formulas, mut tried) = (HashMap::new(), HashMap::new());
+    let mut same = |values: &Values| -> Option<bool> {
+        let at = numbers.iter().map(|e| before::number(e, values, &mut formulas).ok().map(f64::to_bits)).collect::<Option<Vec<u64>>>()?;
+        *tried.entry(at).or_insert_with(|| built(values))
+    };
     types.iter().all(|v| same(v) == Some(true))
         && others.is_none_or(|others| {
-            let found: Vec<bool> = others.iter().filter_map(same).collect();
-            !found.is_empty() && found.iter().all(|s| *s)
+            let mut found = false;
+            for v in others {
+                match same(v) {
+                    Some(false) => return false,
+                    Some(true) => found = true,
+                    None => {}
+                }
+            }
+            found
         })
 }
 
@@ -1062,8 +1105,14 @@ mod tests {
 
     /// Fails unless type `t` of the two builds the same solids, `n` of them.
     fn same(old: &before::Family, new: &today::Family, t: &str, n: usize) {
-        let was = old.pieces(t, &old.values(t, &BTreeMap::new()).unwrap()).unwrap();
-        let now = new.pieces(&new.values(t, &BTreeMap::new()).unwrap()).unwrap();
+        same_with(old, new, t, json!({}), n);
+    }
+
+    /// And of a component of it that says `own` for itself.
+    fn same_with(old: &before::Family, new: &today::Family, t: &str, own: Value, n: usize) {
+        let own: BTreeMap<String, Value> = serde_json::from_value(own).unwrap();
+        let was = old.pieces(t, &old.values(t, &own).unwrap()).unwrap();
+        let now = new.pieces(&new.values(t, &own).unwrap()).unwrap();
         assert_eq!((was.len(), now.len()), (n, n), "{t}");
         for (i, (a, b)) in was.iter().zip(&now).enumerate() {
             let (a, b) = (Measure::of(&a.tris), Measure::of(&b.tris));
@@ -1504,7 +1553,7 @@ mod tests {
                 profile.iter().map(|(a, b)| turned(k, [json!(format!("Width + {a}")), json!("Drop + 250"), json!(50 + b)])).collect();
             for (leg, section) in [first, second].into_iter().enumerate() {
                 let f = json!({
-                    "parameters": [length("Width", 300.0), {"name": "Drop", "kind": "length", "value": 40, "instance": true}],
+                    "parameters": [length("Width", 3000.0), length("Drop", 40.0)],
                     "types": {"A": {}},
                     "forms": [{"path": path, "section": section}],
                 });
@@ -1529,5 +1578,83 @@ mod tests {
         sized(&mut old, &mut new, json!({"Width": 411}));
         same(&old, &new, "A", 1);
         same(&old, &new, "Odd", 1);
+    }
+
+    #[test]
+    fn a_sweep_that_could_be_given_a_bend_too_tight_stays_in_space() {
+        use today::forms::FormKind;
+        // 30 mm of its profile lie inside its bend, on a leg `along` long.
+        let bent = |along: Value, parameters: Value| {
+            json!({
+                "parameters": parameters,
+                "types": {"A": {}},
+                "forms": [{"path": [[0, 0, 50], [along, 0, 50], [along, 250, 50]], "section": [[0, -30, 50], [0, 30, 50], [0, 6, 70]]}],
+            })
+        };
+        // A component says its own length: one shorter than the bend needs is drawn as it was.
+        let (old, new, _, _) = both(&bent(json!("Depth"), json!([{"name": "Depth", "kind": "length", "value": 300, "instance": true}])));
+        assert_eq!(new.forms[0].kind(), FormKind::Sweep3d);
+        for depth in [300, 25] {
+            same_with(&old, &new, "A", json!({"Depth": depth}), 1);
+        }
+        // A type's length and its yes or no, which a family that holds it may set.
+        let long = json!([{"name": "Long", "kind": "yesno", "value": true}]);
+        for (f, set) in [
+            (bent(json!("Depth"), json!([length("Depth", 300.0)])), json!({"Depth": 25})),
+            (bent(json!("if(Long, 300, 20)"), long), json!({"Long": false})),
+        ] {
+            let (mut old, mut new, made, _) = both(&f);
+            assert_eq!(new.forms[0].kind(), FormKind::Sweep3d, "{made}");
+            sized(&mut old, &mut new, set);
+            same(&old, &new, "A", 1);
+            same(&old, &new, "Odd", 1);
+        }
+        // A straight one has no bend to be too tight.
+        let rail = json!({
+            "parameters": [length("Depth", 300.0)],
+            "types": {"A": {}},
+            "forms": [{"path": [[0, 0, 50], ["Depth", 0, 50]], "section": [[0, -30, 50], [0, 30, 50], [0, 6, 70]]}],
+        });
+        let (mut old, mut new, made, _) = both(&rail);
+        assert_eq!(new.forms[0].kind(), FormKind::Sweep, "{made}");
+        sized(&mut old, &mut new, json!({"Depth": 25}));
+        same(&old, &new, "Odd", 1);
+        // In a wall of any thickness, a sweep that follows it stays in space.
+        let mut door = bent(json!(before::WALL), json!([]));
+        door["category"] = json!("door");
+        let mut made = door;
+        from_ours(&mut made, SEED);
+        assert_eq!(made["forms"][0]["path3d"]["path"][1][0], json!(before::WALL));
+    }
+
+    #[test]
+    fn a_family_that_cant_be_read_is_left_as_it_was() {
+        let f = json!({
+            "types": {"A": {}},
+            "check": {"A": {"matched": false, "flexed": true}},
+            "references": [{"name": "Left", "axis": "x", "at": 0, "odd": 1}],
+            "forms": [{"profile": "none", "to": 9}, {"mesh": [[[0, 0, 0], [9, 0, 0], [0, 9, 0]]]}, {"mesh": []}],
+            "embedded": {"Block": cut()},
+        });
+        let mut made = f.clone();
+        let said = from_ours(&mut made, SEED);
+        assert_eq!(made, f);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].starts_with("it can't be read"), "{said:?}");
+    }
+
+    #[test]
+    fn a_key_an_arc_cant_hold_is_said_and_left_out_in_space_too() {
+        let mut f = json!({
+            "types": {"A": {}},
+            "forms": [{
+                "path": [[0, 0, 400], [60, 70, 500]],
+                "section": [[0, -5, 400], [0, 9, 400], [0, 5, 412]],
+                "arcs": [{"ring": "section", "edge": 0, "centre": [0, 2, 400], "odd": 1}],
+            }],
+        });
+        let said = from_ours(&mut f, SEED);
+        assert_eq!(said, ["`forms/0/arcs/0/odd` isn't something it can hold, so it was left out"]);
+        assert_eq!(f["forms"][0]["path3d"]["arcs"], json!([{"ring": "section", "edge": 0, "centre": [0.0, 2.0, 400.0]}]));
     }
 }
