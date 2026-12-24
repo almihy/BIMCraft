@@ -891,7 +891,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 [[package]]
 name = "cadcraft-color"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "serde",
 ]
@@ -899,7 +899,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-doc"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "cadcraft-color",
  "cadcraft-geom",
@@ -911,7 +911,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-dwg"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "acadrust",
  "cadcraft-color",
@@ -925,7 +925,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-fonts"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "cadcraft-geom",
  "craft-dxf",
@@ -941,7 +941,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-geom"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "serde",
 ]
@@ -949,7 +949,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-index"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "cadcraft-color",
  "cadcraft-doc",
@@ -966,7 +966,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-io"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "cadcraft-color",
  "cadcraft-doc",
@@ -985,7 +985,7 @@ dependencies = [
 [[package]]
 name = "cadcraft-render"
 version = "0.21.0"
-source = "git+https://github.com/almihy/cadcraft?rev=4b935398e1c55068cdf2faec1508cd6186e787af#4b935398e1c55068cdf2faec1508cd6186e787af"
+source = "git+https://github.com/almihy/cadcraft?rev=e89038006f110b42e80142edd0859bd1fa0ed7a1#e89038006f110b42e80142edd0859bd1fa0ed7a1"
 dependencies = [
  "cadcraft-color",
  "cadcraft-doc",
