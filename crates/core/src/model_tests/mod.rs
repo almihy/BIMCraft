@@ -32,6 +32,8 @@ mod library;
 mod lines;
 mod lines_pattern_tests;
 mod link;
+// `memory::testing` is in debug builds only, so that a release test build (`caps_on_a_tower`'s) still compiles.
+#[cfg(debug_assertions)]
 mod memory;
 mod model;
 mod pat;
