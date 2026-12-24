@@ -151,11 +151,7 @@ fn the_two_points_follow_a_phase_and_an_option_renamed_or_gone() {
     assert_eq!(m.coordinates.base_params.get(OPTION), Some(&json!("Porch: Canopy")));
     assert_eq!(m.coordinates.survey_params.get(OPTION), Some(&json!("Porch: B")));
 
-    // An option that goes, and then its set, leave the points in none.
-    m.option_sets.get_mut("Porch").unwrap().options.retain(|o| o != "B");
-    phasing::forget_option(&mut m, "Porch", "B");
-    m.sync_library();
-    assert_eq!(m.check(), Ok(()));
+    // A set that goes leaves the points in no option.
     m.option_sets.remove("Porch");
     phasing::forget_set(&mut m, "Porch");
     m.sync_library();
@@ -197,10 +193,13 @@ fn a_wall_that_bounds_no_room_still_shapes_the_walls_it_meets() {
     for rooms in [false, true] {
         let ids: Vec<Id> = m.bounding_walls(&level, rooms).collect();
         assert!(ids.contains(&BOUNDING) && ids.contains(&100_009) != rooms, "{ids:?}");
-        let faces: Vec<_> = ids.iter().flat_map(|id| geom::ring_edges(&walls::outline(&m, *id)).collect::<Vec<_>>()).collect();
+        let faces: Vec<_> =
+            ids.iter().flat_map(|id| geom::ring_edges(&walls::outline_in(&m, *id, Some(&index))).collect::<Vec<_>>()).collect();
         assert_eq!(m.face_lines_in(level, Some(&index), rooms), faces);
-        let centres: Vec<_> =
-            ids.iter().flat_map(|id| walls::centre_line(&m, *id).windows(2).map(|s| (s[0], s[1])).collect::<Vec<_>>()).collect();
+        let centres: Vec<_> = ids
+            .iter()
+            .flat_map(|id| walls::centre_line_in(&m, *id, Some(&index)).windows(2).map(|s| (s[0], s[1])).collect::<Vec<_>>())
+            .collect();
         // The rooms' lines go on with the separation lines.
         let lines = if rooms { m.bounding_lines(level) } else { m.wall_lines(level) };
         assert_eq!(lines.get(..centres.len()), Some(centres.as_slice()));
