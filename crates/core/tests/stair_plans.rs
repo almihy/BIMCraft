@@ -65,6 +65,38 @@ mod tests {
     }
 
     #[test]
+    fn a_plain_stair_passing_a_level_is_full_under_the_cut_dashed_over_it_and_marked_both_ways() {
+        let mut s = Session::new();
+        let mut run = |command: &str, params: Value| s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+        run("level", json!({"elevation": -3500, "name": "B1"}));
+        let stair = run("stair", json!({"start": [0, 0], "angle": 0, "level": "B1", "top_level": "Level 2"}))["id"].as_u64().unwrap();
+        let level = s.model.levels().into_iter().find(|(_, l)| l.name == "Level 1").unwrap().0;
+        let d = render::plan(&s.model, level, 2000, 1500);
+        // How far along the stair each riser lies, full and dashed; and which way each head of its walk lines points.
+        let (mut full, mut dashed, mut heads) = (Vec::new(), Vec::new(), Vec::new());
+        for ((p, owner), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
+            if *owner != Some(stair) || *part == Part::Text {
+                continue;
+            }
+            match p {
+                Prim::Line { pts, dash, .. } if pts.len() == 2 => {
+                    let (a, b) = (d.view.mm(pts[0]), d.view.mm(pts[1]));
+                    if (a.0 - b.0).abs() < 1.0 && (a.1 - b.1).abs() > 500.0 {
+                        let risers = if dash.is_some() { &mut dashed } else { &mut full };
+                        risers.push(a.0);
+                    }
+                }
+                Prim::Fill { rings, .. } if rings.len() == 1 && rings[0].len() == 3 => heads.push(rings[0][0].0 > rings[0][1].0),
+                _ => {}
+            }
+        }
+        assert!(!full.is_empty() && !dashed.is_empty(), "{full:?} full, {dashed:?} dashed");
+        assert!(full.iter().all(|x| dashed.iter().all(|y| x < y)), "{full:?} full, {dashed:?} dashed");
+        heads.sort_unstable();
+        assert_eq!(heads, [false, true], "one DN, one UP");
+    }
+
+    #[test]
     fn a_section_cuts_a_stairs_headroom_only_where_it_is_shown() {
         let mut s = Session::new();
         let mut run = |command: &str, params: Value| s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"));

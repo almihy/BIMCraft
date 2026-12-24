@@ -52,7 +52,8 @@ pub use spots::leader_end;
 const FAINT: Rgb = Rgb(120, 120, 120);
 const GRID: Rgb = Rgb(60, 100, 150);
 /// A reference plane's line in plan.
-pub(crate) const REFERENCE_PLANE: Rgb = Rgb(70, 140, 90);
+#[doc(hidden)]
+pub const REFERENCE_PLANE: Rgb = Rgb(70, 140, 90);
 /// A mass's outline, dashed.
 const MASS: Rgb = Rgb(88, 112, 168);
 /// BIMCraft's own colours for a light ground, each with the one a dark canvas draws it in, as light as reads on it (at least
@@ -225,7 +226,8 @@ impl Drawing {
     pub(crate) fn part(&mut self, part: Part) {
         self.part = part;
     }
-    pub(crate) fn push(&mut self, p: Prim) {
+    #[doc(hidden)]
+    pub fn push(&mut self, p: Prim) {
         self.push_pen(p, None);
     }
     /// The subcategory the primitives pushed next are drawn in.
@@ -433,7 +435,8 @@ impl Drawing {
     }
     /// How many times [`crate::prim::DENSITY`] pixels a mm of the paper this view stands for is: what its pens, dashes and
     /// drafting patterns are sized by.
-    pub(crate) fn paper(&self) -> f32 {
+    #[doc(hidden)]
+    pub fn paper(&self) -> f32 {
         self.paper
     }
     /// How many pixels wide `pen` draws here as the model: 0 for a hairline, which every painter draws as thin as it
@@ -4428,15 +4431,14 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
             });
         }
         // A component on one of a wall's faces whose voids cut it (T16b): the wall cleared where the cut plane passes through
-        // them, as a door's voids clear it. The hole is the wall's: the component hidden, it is still there.
+        // them, as a door's voids clear it. The hole and its jambs are the wall's: the component hidden, they are still there.
         if let Element::Wall(w) = e
             && shown(id)
             && m.spans(w, range.cut)
         {
             for (by, voids) in m.hosted_voids(id) {
                 d.owner = Some(by).filter(|c| shown(*c));
-                let past = 3.0 / d.view.scale;
-                wall_voids(&mut d, &Axis::of(w), walls::faces(m, w), past, &voids, range.cut);
+                wall_voids(&mut d, &Axis::of(w), walls::faces(m, w), &voids, range.cut, (BY_CATEGORY, Some(id)));
             }
         }
     }
@@ -5273,13 +5275,18 @@ fn fit_by(extent: impl Fn(f64) -> [P2; 2], width: u32, height: u32, n: f64) -> V
 }
 
 /// Where the cut plane at height `cut` passes through `voids` in a wall along `axis` with faces `ext` and `int` off it: the
-/// wall cleared there, inside its faces, so a void deeper than the wall clears no more than the wall; its edges across the
-/// wall, the jambs, in the pen `jamb` gives and drawn by the wall it names, if any.
+/// wall cleared there, inside its faces and a straight wall's ends, so a void that reaches past the wall clears no more than
+/// the wall; its edges across the wall, the jambs, in the pen `jamb` gives and drawn by the wall it names, if any.
 fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec<[view3d::P3; 3]>], cut: f64, jamb: (Pen, Option<Id>)) {
     let owner = d.owner;
     let off = |q: P2| axis.project(q).1;
+    let ends = axis.arc().is_none().then(|| (axis.tangent(0.0), axis.length()));
     for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
-        let inside = geom::clip(&geom::clip(&ring, |q| ext - off(q)), |q| off(q) - int);
+        let mut inside = geom::clip(&geom::clip(&ring, |q| ext - off(q)), |q| off(q) - int);
+        if let Some((u, length)) = ends {
+            let along = |q: P2| (q - axis.start).dot(u);
+            inside = geom::clip(&geom::clip(&inside, along), |q| length - along(q));
+        }
         if inside.len() < 3 {
             continue;
         }
@@ -5303,7 +5310,8 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), voids: &[Vec
 /// What covers a point besides the cut, for [`below_cut`], and the edges where that cover starts and stops.
 type Cover<'a> = (&'a dyn Fn(P2) -> bool, &'a [(P2, P2)]);
 
-/// The most triangles [`below_cut`] looks at in all: past them, each form's outline stands for what is below the cut.
+/// The most triangles [`below_cut`] looks at in all: past them, each form wholly below the cut is its whole outline, also
+/// where the wall covers it, and the lower part of a form the plane cuts is not drawn.
 const MAX_BELOW: usize = 600;
 
 /// What `pieces` (each with a part below height `cut`) show below it, seen from above (F10b): for each, the edges of what it
@@ -5434,7 +5442,8 @@ fn below_tris(tris: &[[view3d::P3; 3]], cut: f64) -> Vec<[view3d::P3; 3]> {
 
 /// The gaps the doors and windows the plan at height `cut` cuts leave in their walls, by wall: each a polygon from jamb to jamb
 /// and a little past the wall's two faces, convex pieces (an opening in an arc wall is curved), where the wall and the opening
-/// are shown ([`opening`]). One whose family's voids cut the wall leaves a gap in a face only where they come out of it.
+/// are shown ([`opening`]). One whose family's voids cut the wall leaves a gap in a face only where they come out of it, as do
+/// the voids of the components on a shown wall's faces.
 fn opening_gaps<'a>(
     m: &Model,
     elements: impl Iterator<Item = (Id, &'a Element)>,
@@ -5445,8 +5454,30 @@ fn opening_gaps<'a>(
     const PAST: f64 = 0.5;
     // How far inside a face a void is looked at, so one that ends on the face comes out of it: mm.
     const NEAR: f64 = 0.01;
+    // The gaps in the two faces of wall `w` where `voids` come out of them.
+    let voids_gaps = |w: &Wall, voids: &[Vec<[view3d::P3; 3]>]| -> Vec<Vec<P2>> {
+        let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
+        let mut gaps = Vec::new();
+        for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
+            for (face, inside) in [(ext, ext - NEAR), (int, int + NEAR)] {
+                for (g0, g1) in stretches_at(&axis, &ring, inside).into_iter().filter(|(g0, g1)| g1 - g0 > NEAR) {
+                    let gap: Vec<P2> = axis.points(g0, g1, face - PAST).into_iter().chain(axis.points(g1, g0, face + PAST)).collect();
+                    gaps.extend(walls::convex_pieces(&gap));
+                }
+            }
+        }
+        gaps
+    };
     let mut out: std::collections::HashMap<Id, Vec<Vec<P2>>> = std::collections::HashMap::new();
     for (id, e) in elements {
+        if let Element::Wall(w) = e
+            && shown(id)
+            && m.spans(w, cut)
+        {
+            for (_, voids) in m.hosted_voids(id) {
+                out.entry(id).or_default().extend(voids_gaps(w, &voids));
+            }
+        }
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
         let (Some(w), Some(wall)) = (m.wall(o.host), m.elements.id(o.host)) else { continue };
         if !(m.spans(w, cut) && (shown(id) || shown(wall))) {
@@ -5456,19 +5487,12 @@ fn opening_gaps<'a>(
         if !(h.bottom <= cut && cut < h.top) {
             continue;
         }
-        let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
         let voids = m.opening_voids(e);
         if !voids.is_empty() {
-            for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
-                for (face, inside) in [(ext, ext - NEAR), (int, int + NEAR)] {
-                    for (g0, g1) in stretches_at(&axis, &ring, inside).into_iter().filter(|(g0, g1)| g1 - g0 > NEAR) {
-                        let gap: Vec<P2> = axis.points(g0, g1, face - PAST).into_iter().chain(axis.points(g1, g0, face + PAST)).collect();
-                        out.entry(wall).or_default().extend(walls::convex_pieces(&gap));
-                    }
-                }
-            }
+            out.entry(wall).or_default().extend(voids_gaps(w, &voids));
             continue;
         }
+        let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
         let (g0, g1) = (h.s0.max(0.0), h.s1.min(axis.length()));
         if g1 - g0 <= 0.0 {
             continue;

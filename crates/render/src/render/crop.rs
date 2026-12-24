@@ -2,7 +2,7 @@
 //! are clipped to it and pictures cut to its pixels, and the view moves with it, so a pixel of what is left is still where
 //! it was in the model.
 
-use super::{Drawing, Prim, View};
+use super::{Drawing, Prim};
 
 /// The part of segment `a`–`b` inside the box, as fractions along it (Liang–Barsky); none when none of it is.
 fn clip_segment(a: (f32, f32), b: (f32, f32), lo: (f32, f32), hi: (f32, f32)) -> Option<(f32, f32)> {
@@ -104,7 +104,7 @@ fn clip_ring(ring: &[(f32, f32)], lo: (f32, f32), hi: (f32, f32)) -> Vec<(f32, f
 impl Drawing {
     /// What of it lies in the rectangle `lo`–`hi` of its pixels, drawn with that rectangle's top left corner as its own:
     /// the drawing, and for each primitive of it the one it was cut from. `view` is the drawing's view made the same; another
-    /// view of the same pixels (a plan's in the model) is moved with [`View::cropped`].
+    /// view of the same pixels (a plan's in the model) is moved with [`super::View::cropped`].
     pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> (Drawing, Vec<usize>) {
         let mut d = Drawing::new(self.view.cropped(lo, hi));
         d.notes = self.notes.clone();
@@ -172,21 +172,11 @@ impl Drawing {
     }
 }
 
-impl View {
-    /// The same view of the rectangle `lo`–`hi` of its pixels, that rectangle's top left corner its own: each point of the
-    /// model is where it was, `lo` pixels up and left.
-    pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> View {
-        let (w, h) = ((hi.0 - lo.0).round().max(1.0), (hi.1 - lo.1).round().max(1.0));
-        let centre = self.mm((lo.0 + w / 2.0, lo.1 + h / 2.0));
-        View { cx: centre.0, cy: centre.1, width: w as u32, height: h as u32, ..*self }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::geom::P2;
-    use crate::render::Rgb;
+    use crate::render::{Rgb, View};
 
     #[test]
     fn a_crop_cuts_lines_and_fills_at_its_edge_and_keeps_the_model_where_it_was() {

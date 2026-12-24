@@ -2,7 +2,7 @@
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
-    use bimcraft_core::render::{Prim, View, draw};
+    use bimcraft_core::render::{Drawing, Prim, View, draw};
     use serde_json::{Value, json};
 
     fn run(s: &mut Session, command: &str, params: Value) -> Value {
@@ -32,10 +32,19 @@ mod tests {
         run(&mut s, "door", json!({"at": [2000, 0], "family": "Plain door", "type": "900"}));
         let level = s.model.levels()[0].0;
         let view = View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 0.0, width: 600, height: 300 };
-        // Long enough to be no end of a leaf.
+        along_faces(&draw(&s.model, level, view), None)
+    }
+
+    /// The lines a drawing has along the two faces of a wall 200 thick on y = 0, as [`faces`] gives them: all of them, or
+    /// `owner`'s alone. Long enough to be no end of a leaf.
+    fn along_faces(d: &Drawing, owner: Option<u64>) -> Vec<(f64, f64, f64)> {
+        let view = d.view;
         let mut faces = Vec::new();
-        for p in &draw(&s.model, level, view).prims {
+        for (p, by) in d.prims.iter().zip(&d.owners) {
             let Prim::Line { pts, closed, .. } = p else { continue };
+            if owner.is_some() && *by != owner {
+                continue;
+            }
             let back = pts.last().zip(pts.first()).filter(|_| *closed).map(|(a, b)| (*a, *b));
             for (a, b) in pts.windows(2).map(|w| (w[0], w[1])).chain(back) {
                 let (a, b) = (view.mm(a), view.mm(b));
@@ -87,6 +96,34 @@ mod tests {
         assert!(runs_on(&f, 1.0) && runs_on(&f, -1.0), "a niche inside the wall: {f:?}");
         let f = faces(None, Some(void("0", "Wall Thickness / 2")));
         assert!(stops(&f, 1.0) && runs_on(&f, -1.0), "a recess in its exterior: {f:?}");
+    }
+
+    #[test]
+    fn a_walls_faces_stop_at_a_void_of_a_component_on_its_side() {
+        let mut s = Session::new();
+        // A round void 300 across from its face 400 into the wall, right through it, and a plate on the face.
+        run(
+            &mut s,
+            "family",
+            json!({"name": "Drain", "category": "generic", "types": {"A": {}},
+            "options": {"work_plane_based": true, "always_vertical": false},
+            "forms": [
+                {"void": true, "circle": {"centre": [0, 0], "radius": 150}, "from": -400, "to": 10},
+                {"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "to": 20}
+            ]}),
+        );
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        let on = json!({"face": {"element": wall, "face": "exterior"}});
+        run(&mut s, "component", json!({"family": "Drain", "at": [2000, 100, 1150], "host": on}));
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 0.0, width: 600, height: 300 };
+        // Cut 50 over its middle, the hole is 283 wide.
+        let f = along_faces(&draw(&s.model, level, view), Some(wall));
+        for side in [1.0, -1.0] {
+            let on: Vec<_> = f.iter().filter(|f| f.0 == side).collect();
+            assert!(on.iter().all(|f| f.2 < 1870.0 || f.1 > 2130.0), "no line across the hole: {f:?}");
+            assert!(on.iter().any(|f| (f.2 - 1858.6).abs() < 5.0) && on.iter().any(|f| (f.1 - 2141.4).abs() < 5.0), "up to it: {f:?}");
+        }
     }
 
     #[test]
