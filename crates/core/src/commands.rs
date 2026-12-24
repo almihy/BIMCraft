@@ -9302,13 +9302,13 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             return None;
         }
         let f = dir.join(rel);
-        (std::fs::metadata(&f).ok()?.len() <= crate::mesh_in::MAX_BYTES as u64).then(|| std::fs::read(f).ok()).flatten()
+        (s.files.given.size(&f).ok()? <= crate::mesh_in::MAX_BYTES as u64).then(|| s.files.given.read(&f).ok()).flatten()
     };
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
+    let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     if size > crate::mesh_in::MAX_BYTES as u64 {
         return Err(bad(c, format!("{} is larger than {} MB", path.display(), crate::mesh_in::MAX_BYTES >> 20)));
     }
-    let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     let read = match format.as_str() {
         "obj" => {
             let mm = match string(c, p, "units")? {
@@ -9574,17 +9574,11 @@ fn import_cad(s: &mut Session, p: &Value) -> R {
     if new {
         m.cads.insert(name.clone(), cad);
     }
-<<<<<<< HEAD
-    let id =
-        m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, stretch: 1.0, angle, view, hidden, colors }));
-||||||| 445c3dcfb
-    let id = m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, angle, view, hidden, colors }));
-=======
     if acquired.is_some() {
         m.set_site(site);
     }
-    let id = m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, angle, view, hidden, colors }));
->>>>>>> bim-par-upstream-moved-s1b
+    let id =
+        m.insert(Element::CadImport(CadImport { cad: name.clone(), level, at, origin, scale, stretch: 1.0, angle, view, hidden, colors }));
     let extents = m.cad_box(id);
     let mut reply = json!({
         "id": id, "cad": name, "source": source, "unit": unit, "scale": scale, "entities": entities, "layers": layers,
@@ -10042,35 +10036,6 @@ fn grid(s: &mut Session, p: &Value) -> R {
     };
     let id = s.model_mut().insert(Element::Grid(Grid { name: name.clone(), start, end }));
     Ok(json!({"id": id, "name": name}))
-}
-
-fn property_line(s: &mut Session, p: &Value) -> R {
-    let c = "property_line";
-    only(c, p, &["points", "name", "level"])?;
-    let m = &s.model;
-    let level = level_param(c, m, p, "level")?;
-    let mut pts = points(c, p, "points")?;
-    if pts.len() > 3 && pts.first() == pts.last() {
-        pts.pop();
-    }
-    let name = match string(c, p, "name")? {
-        Some(n) => n,
-        None => {
-            let word = m.language.word(bimcraft_i18n::msg!("Property Line"));
-            let taken: BTreeSet<&str> = m
-                .elements
-                .values()
-                .filter_map(|e| match e {
-                    Element::PropertyLine(pl) => Some(pl.name.as_str()),
-                    _ => None,
-                })
-                .collect();
-            (1..).map(|k| format!("{word} {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
-        }
-    };
-    let area = m2(geom::area(&pts).abs());
-    let id = s.model_mut().insert(Element::PropertyLine(PropertyLine { name: name.clone(), level, points: pts }));
-    Ok(json!({"id": id, "name": name, "area_m2": area}))
 }
 
 fn room_separator(s: &mut Session, p: &Value) -> R {
@@ -11540,48 +11505,30 @@ fn flip_from_to_room(s: &mut Session, p: &Value) -> R {
 fn flip(s: &mut Session, p: &Value) -> R {
     let c = "flip";
     let m = &s.model;
-<<<<<<< HEAD
     let all = ids_param(c, m, p)?;
     let hand = flag(c, p, "hand")?;
     let stepping = flag(c, p, "step")?;
     if stepping && (!absent(p.get("hand")) || !absent(p.get("facing"))) {
         return Err(bad(c, "`step` is the whole instruction: leave out `hand` and `facing`"));
-||||||| 445c3dcfb
-    let ids = ids_param(c, m, p)?;
-    if let Some(id) = ids.iter().find(|id| m.wall(**id).is_none()) {
-        return Err(bad(c, format!("{} {id} isn't a wall", m.elements.get(id).map_or("element", Element::category))));
-=======
-    let ids = ids_param(c, m, p)?;
-    let stair = |id: &Id| matches!(m.elements.get(id), Some(Element::Stair(_)));
-    if let Some(id) = ids.iter().find(|id| m.wall(**id).is_none() && !stair(id)) {
-        return Err(bad(c, format!("{} {id} isn't a wall or a stair", m.elements.get(id).map_or("element", Element::category))));
->>>>>>> bim-par-upstream-moved-s1b
     }
-<<<<<<< HEAD
     // Only when `facing` is left out does a flip with no `hand` turn the facing: a `facing` said to be false is false.
     let facing = if absent(p.get("facing")) { !hand } else { flag(c, p, "facing")? };
     let opening = |id: &Id| matches!(m.elements.get(*id), Some(Element::Door(_) | Element::Window(_)));
-    if let Some(id) = all.iter().find(|id| m.wall(**id).is_none() && !opening(id)) {
+    let stair = |id: &Id| matches!(m.elements.get(*id), Some(Element::Stair(_)));
+    if let Some(id) = all.iter().find(|id| m.wall(**id).is_none() && !opening(id) && !stair(id)) {
         let what = m.elements.get(*id).map_or("element", Element::category);
-        return Err(bad(c, format!("{what} {id} isn't a wall, a door or a window")));
+        return Err(bad(c, format!("{what} {id} isn't a wall, a door, a window or a stair")));
     }
-    let (ids, openings): (Vec<Id>, Vec<Id>) = all.iter().partition(|id| m.wall(**id).is_some());
-||||||| 445c3dcfb
-=======
-    // A flipped wall's doors and windows turn round with it: a pinned one stops it.
-    let guids: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
-    let mut blocked = ids.clone();
-    blocked.extend(hosted_openings(m, &guids));
-    refuse_pinned(c, m, &blocked, "flip")?;
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
-    let flipped: BTreeMap<Id, Stair> = ids
+    let flipped: BTreeMap<Id, Stair> = all
         .iter()
-        .filter_map(|id| match m.elements.get(id) {
+        .filter_map(|id| match m.elements.get(*id) {
             Some(Element::Stair(st)) => Some((*id, stairs::flipped(m, st)?)),
             _ => None,
         })
         .collect();
->>>>>>> bim-par-upstream-moved-s1b
+    let ids: Vec<Id> = all.iter().copied().filter(|id| m.wall(*id).is_some()).collect();
+    let openings: Vec<Id> = all.iter().copied().filter(opening).collect();
     let m = s.model_mut();
     for (id, st) in flipped {
         if let Some(Element::Stair(old)) = m.elements.get_mut(id) {
@@ -11722,22 +11669,11 @@ pub fn opening_of(m: &Model, p: &Value, is_door: bool) -> Result<Element, String
     build_opening(m, p, is_door).map(|o| if is_door { Element::Door(o) } else { Element::Window(o) })
 }
 
-<<<<<<< HEAD
 /// The family (if any), the type and the family's own sill that `p` asks a door or a window to be of: `family` with `type`
 /// (its first when not given), or `type` alone, one of the project's own (the default one when not given). `c` is the
 /// command asking.
 fn opening_kind(c: &str, m: &Model, p: &Value, is_door: bool) -> Result<(Option<String>, String, Option<f64>), String> {
     let what = if is_door { "door" } else { "window" };
-||||||| 445c3dcfb
-fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
-    let c = if is_door { "door" } else { "window" };
-    let types = if is_door { &m.types.door } else { &m.types.window };
-=======
-fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
-    let c = if is_door { "door" } else { "window" };
-    let requested_level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
-    let types = if is_door { &m.types.door } else { &m.types.window };
->>>>>>> bim-par-upstream-moved-s1b
     // Of a family's type, or one of the project's own.
     let family = string(c, p, "family")?;
     let (type_name, family_sill) = match &family {
@@ -11774,6 +11710,7 @@ fn next_mark(m: &Model, is_door: bool) -> String {
 
 fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
     let c = if is_door { "door" } else { "window" };
+    let requested_level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     let types = if is_door { &m.types.door } else { &m.types.window };
     let (family, type_name, family_sill) = opening_kind(c, m, p, is_door)?;
     let at = point_opt(c, p, "at")?;
@@ -12236,16 +12173,12 @@ fn room(s: &mut Session, p: &Value) -> R {
         })),
     };
     let mut r = Room::new(level, point, name, number.clone());
-<<<<<<< HEAD
     r.occupancy = string(c, p, "occupancy")?.unwrap_or_default();
-||||||| 445c3dcfb
-=======
     r.type_name = type_param(c, p, m, "room")?;
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
         return Err(bad(c, format!("there is no room type `{}` (there are: {}); `type` makes one", r.type_name, names.join(", "))));
     }
->>>>>>> bim-par-upstream-moved-s1b
     r.frozen = flag(c, p, "frozen")?;
     r.base_offset = num(c, p, "base_offset")?.unwrap_or(0.0);
     let limit_offset = num(c, p, "limit_offset")?;
@@ -13106,15 +13039,6 @@ fn spot(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "elevation": elevation, "host": host}))
 }
 
-/// Where point `at`, at height `z`, stands in the active location's shared coordinates, as `shared_east`, `shared_north` and
-/// `shared_elevation`.
-fn shared_at(m: &Model, extra: &mut Map<String, Value>, at: P2, z: f64) {
-    let q = m.frames().to_shared([at.0, at.1, z]);
-    for (k, v) in ["shared_east", "shared_north", "shared_elevation"].into_iter().zip(q) {
-        extra.insert(k.into(), json!(hundredth(v)));
-    }
-}
-
 /// Whether a drawing whose file says it is drawn at `scale` mm to its unit, its middle at `middle` in that unit, looks like map
 /// coordinates in a unit its file gets wrong: its file says inches or feet, and its middle is more than 50 000 units off its
 /// origin (a civil drawing in metres whose header was left at AutoCAD's imperial default). Some(true) for inches, which
@@ -13448,25 +13372,6 @@ fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     Ok(json!({"ids": ids}))
 }
 
-/// A profiled member's take-off for its JSON (and so its schedule): its section's name, its area (cm²) and, when it is
-/// `steel`, its weight per metre (kg/m) and its weight (kg) over `length` mm.
-fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (width, depth): (f64, f64), length: f64, steel: bool) {
-    let name = if p.name.is_empty() {
-        let size = |x: f64| format!("{}", hundredth(x));
-        format!("{} {} x {}", p.shape.word(), size(depth), size(width))
-    } else {
-        p.name.clone()
-    };
-    let area = p.area(width, depth);
-    let per_metre = area * 1e-6 * crate::profiles::STEEL_DENSITY;
-    extra.insert("profile".into(), json!(name));
-    extra.insert("section_area_cm2".into(), json!(hundredth(area / 100.0)));
-    if steel {
-        extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
-        extra.insert("weight_kg".into(), json!(hundredth(per_metre * length / 1000.0)));
-    }
-}
-
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
 /// name it was given, before the elements of it are (a beam's in the library's steel). The command rolls it back with them.
 fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
@@ -13480,10 +13385,11 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     let m = s.model_mut();
     if category == "beam" {
         let material = steel_material(&m.language, &m.materials).unwrap_or_default();
-        let t = crate::model::RunType { width, depth, round: false, material, profile: Some(profile) };
+        let t = crate::model::RunType { width, depth, round: false, material, identity: Default::default(), profile: Some(profile) };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile) });
+        let t = ColumnType { width, depth, round: false, identity: Default::default(), profile: Some(profile) };
+        m.types.structural_column.insert(name.to_string(), t);
     }
 }
 
@@ -13617,28 +13523,42 @@ fn stair_runs(c: &str, p: &Value, width: f64) -> Result<(Vec<crate::model::Stair
 fn stair(s: &mut Session, p: &Value) -> R {
     let c = "stair";
     let m = &s.model;
-<<<<<<< HEAD
     let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
     let (runs, sketched) = stair_runs(c, p, dim("width", STAIR_WIDTH)?)?;
     if let Some(first) = runs.first() {
         if !absent(p.get("start")) {
             return Err(bad(c, "a stair by its `runs` starts where its first run does: give `runs` or `start`, not both"));
         }
+        if let Some(key) = ["sketch", "path", "spiral"].into_iter().find(|k| !absent(p.get(*k))) {
+            return Err(bad(c, format!("a stair by its `runs` is drawn by them: give `runs` or `{key}`, not both")));
+        }
         let level = level_param(c, m, p, "level")?;
         let (top_level, height) = top_param(c, m, p, level)?;
         let length = first.start.dist(first.end);
         let tread = if first.risers > 1 && length > TOL { length / f64::from(first.risers - 1) } else { TREAD };
         let st = Stair {
+            type_name: string(c, p, "type")?.unwrap_or_default(),
             params: Default::default(),
             level,
             top_level,
             height,
+            base_offset: dim("base_offset", 0.0)?,
+            top_offset: dim("top_offset", 0.0)?,
+            lock_going: true,
+            unsketched: None,
             start: first.start,
             angle: if length > TOL { degrees((first.end.1 - first.start.1).atan2(first.end.0 - first.start.0).to_degrees()) } else { 0.0 },
             width: first.width,
             riser: dim("riser", RISER)?,
             tread: dim("tread", (tread * 1000.0).round() / 1000.0)?,
             landings: Vec::new(),
+            line: Default::default(),
+            offset: 0.0,
+            spiral: None,
+            path: Vec::new(),
+            sketch: Vec::new(),
+            multistorey: flag(c, p, "multistorey")?,
+            edges: Vec::new(),
             flights: runs,
             sketched,
         };
@@ -13648,12 +13568,6 @@ fn stair(s: &mut Session, p: &Value) -> R {
         let railings = sides(c, s, p, id, level)?;
         return Ok(json!({"id": id, "risers": n, "riser": (each * 100.0).round() / 100.0, "length": length, "railings": railings}));
     }
-    let start = point_req(c, p, "start")?;
-    let angle = climb(c, p, start)?;
-||||||| 445c3dcfb
-    let start = point_req(c, p, "start")?;
-    let angle = climb(c, p, start)?;
-=======
     // Drawn by hand, it starts where its first riser is and goes toward its second.
     let sketch: Vec<crate::model::SketchStep> = match p.get("sketch") {
         v if absent(v) => Vec::new(),
@@ -13682,20 +13596,11 @@ fn stair(s: &mut Session, p: &Value) -> R {
         Some(first) if first.to.dist(start) > 1e-6 => degrees((first.to - start).1.atan2((first.to - start).0).to_degrees()),
         _ => angle,
     };
->>>>>>> bim-par-upstream-moved-s1b
     let level = level_param(c, m, p, "level")?;
     let (top_level, height) = top_param(c, m, p, level)?;
-<<<<<<< HEAD
-    let st = Stair {
-||||||| 445c3dcfb
-    let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
-    let st = Stair {
-=======
-    let dim = |key: &str, default: f64| num(c, p, key).map(|v| v.unwrap_or(default));
     let auto = p.get("landings").and_then(Value::as_str) == Some("auto");
     let mut st = Stair {
         type_name: string(c, p, "type")?.unwrap_or_default(),
->>>>>>> bim-par-upstream-moved-s1b
         params: Default::default(),
         level,
         top_level,
@@ -13703,17 +13608,6 @@ fn stair(s: &mut Session, p: &Value) -> R {
         start,
         angle,
         width: dim("width", STAIR_WIDTH)?,
-<<<<<<< HEAD
-        riser: dim("riser", RISER)?,
-        tread: dim("tread", TREAD)?,
-        landings: landings_param(c, p)?,
-        flights: Vec::new(),
-        sketched: Vec::new(),
-||||||| 445c3dcfb
-        riser: dim("riser", RISER)?,
-        tread: dim("tread", TREAD)?,
-        landings: landings_param(c, p)?,
-=======
         riser: dim("riser", m.stair_rules().riser)?,
         tread: dim("tread", m.stair_rules().going)?,
         landings: if auto { Vec::new() } else { landings_param(c, p)? },
@@ -13744,7 +13638,8 @@ fn stair(s: &mut Session, p: &Value) -> R {
             Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`spiral` is {{radius, sweep?}}: {e}")))?),
             None => None,
         },
->>>>>>> bim-par-upstream-moved-s1b
+        flights: Vec::new(),
+        sketched: Vec::new(),
     };
     if auto {
         let (n, each, _) = m.flight(&st);
@@ -14185,19 +14080,12 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, the floor, ceiling, roof or shaft to edit, is required"))?;
     let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
-<<<<<<< HEAD
     // A pinned element's outline is read as any other's; a re-sketch moves it, so it is refused with the move's failure
     // (Revit documents no wording of its own for this).
     let resketch = ["sketch", "boundary", "openings", "holes"].iter().any(|k| !absent(p.get(*k)));
     if let (true, Some(own)) = (resketch, m.elements.id(id)) {
         pin::refuse_pinned(c, m, &[own], pin::Held::Move)?;
     }
-||||||| 445c3dcfb
-=======
-    if let Some(lid) = m.elements.id(id) {
-        refuse_pinned(c, m, &[lid], "change")?;
-    }
->>>>>>> bim-par-upstream-moved-s1b
     if let Element::Roof(Roof { extrusion: Some(_), .. }) = e {
         return Err(bad(c, format!("{id} is an extrusion roof: change its profile, `modify` its `extrusion`")));
     }
@@ -15054,7 +14942,6 @@ fn visual_style(s: &mut Session, p: &Value) -> R {
 
 fn view_detail(s: &mut Session, p: &Value) -> R {
     let c = "detail";
-<<<<<<< HEAD
     // A 3D view has one too, as Revit's, which says which of a family's forms it draws; the default 3D view is made when it
     // is first changed, as `graphics` makes it.
     let is_3d = matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
@@ -15075,38 +14962,6 @@ fn view_detail(s: &mut Session, p: &Value) -> R {
         },
     };
     if let Some(level) = level {
-||||||| 445c3dcfb
-    let view = scaled_view(c, &s.model, p)?;
-    if let Some(level) = detail_param(c, p)? {
-=======
-    // A 3D view's (F8: which of a family's forms it draws): `{3D}` is the default 3D view, made when its level first changes.
-    let three_d = match p.get("view") {
-        Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D") => Some(s.model.default_3d()),
-        Some(_) => view_param(c, &s.model, p, false).ok().filter(|v| matches!(s.model.elements.get(v), Some(Element::View3D(_)))).map(Some),
-        None => None,
-    };
-    if let Some(view) = three_d {
-        let level = detail_param(c, p)?;
-        if let (Some(_), Some(v)) = (level, view) {
-            own_to_set(c, &s.model, v, Group::Detail, "detail level")?;
-        }
-        let has = |view: Option<Id>, m: &Model| {
-            view.and_then(|v| graphics::graphics_of(m, v)).map_or_else(Default::default, |g| g.resolved(m).detail)
-        };
-        let view = match (level, view) {
-            (Some(level), view) if level != has(view, &s.model) => {
-                let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(View3D::default_view())));
-                change_graphics(s, v, |g| g.detail = level);
-                Some(v)
-            }
-            (_, view) => view,
-        };
-        let m = &s.model;
-        return Ok(json!({"view": view, "name": view.and_then(|v| m.view_name(v)), "detail": has(view, m)}));
-    }
-    let view = scaled_view(c, &s.model, p)?;
-    if let Some(level) = detail_param(c, p)? {
->>>>>>> bim-par-upstream-moved-s1b
         own_to_set(c, &s.model, view, Group::Detail, "detail level")?;
         change_graphics(s, view, |g| g.detail = level);
     }
@@ -15721,7 +15576,13 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     // schedules' column of it, and filtering and sorting by it. A component's value of its family's
     // parameter of that name is its family's, and stays.
     let clear = |m: &mut Model, name: &str, gone: &[String]| {
-        let Model { families, elements, .. } = m;
+        let Model { families, elements, coordinates, .. } = m;
+        // The survey and base points hold theirs beside the elements.
+        for (cat, params) in [("surveypoint", &mut coordinates.survey_params), ("projectbasepoint", &mut coordinates.base_params)] {
+            if gone.iter().any(|g| g == cat) {
+                params.remove(name);
+            }
+        }
         for e in elements.values_mut() {
             if let Element::Schedule(sc) = e {
                 if gone.contains(&sc.category()) {
@@ -15786,11 +15647,13 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             .map_err(|_| bad(c, format!("`kind`: {v} isn't one of text, number, integer, length, area, volume, angle, yesno")))?;
         // Values of it: its categories' elements' own (a component's of its family's parameter of
         // that name aren't).
-        let Model { families, elements, .. } = &*m;
+        let Model { families, elements, coordinates, .. } = &*m;
+        let points = [("surveypoint", &coordinates.survey_params), ("projectbasepoint", &coordinates.base_params)];
         let valued = elements.values().any(|e| {
             let theirs = e.family().and_then(|(f, _)| families.get(f)).is_some_and(|f| f.parameters.iter().any(|q| q.name == name));
             param.categories.iter().any(|k| k == e.category()) && !theirs && e.params().is_some_and(|ps| ps.contains_key(&name))
-        }) || !param.type_values.is_empty();
+        }) || points.iter().any(|(cat, ps)| param.categories.iter().any(|k| k == *cat) && ps.contains_key(&name))
+            || !param.type_values.is_empty();
         if kind != param.kind && valued {
             return Err(bad(c, format!("`{name}` has values of its kind; take them away before it holds another")));
         }
@@ -15891,6 +15754,14 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
                 let cat = e.category();
                 if param.categories.iter().any(|k| k == cat)
                     && let Some(params) = e.params_mut()
+                    && let Some(v) = params.remove(&name)
+                {
+                    params.insert(to.clone(), v);
+                }
+            }
+            let co = &mut m.coordinates;
+            for (cat, params) in [("surveypoint", &mut co.survey_params), ("projectbasepoint", &mut co.base_params)] {
+                if param.categories.iter().any(|k| k == cat)
                     && let Some(v) = params.remove(&name)
                 {
                     params.insert(to.clone(), v);
@@ -21781,8 +21652,8 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
     // How much longer the wall gets: the dimension may run the other way along it.
     let signed = signed * if u.dot(n) >= 0.0 { 1.0 } else { -1.0 };
     let index = crate::walls::Index::new(&s.model);
-    let start_joined = crate::walls::joined_at(&s.model, wall_id, false, Some(&index));
-    let end_joined = crate::walls::joined_at(&s.model, wall_id, true, Some(&index));
+    let start_joined = crate::walls::is_joined(&s.model, wall_id, false, Some(&index));
+    let end_joined = crate::walls::is_joined(&s.model, wall_id, true, Some(&index));
     // Both ends alike, one joined or neither: each moves half; one joined alone leaves that one and moves the other.
     let (start, end) = match (start_joined, end_joined) {
         (true, false) => (0.0, signed),
@@ -24996,4 +24867,41 @@ fn adaptive_place(s: &mut Session, p: &Value) -> R {
         ids.push(id);
     }
     Ok(json!({"ids":ids}))
+}
+
+#[cfg(test)]
+mod walls_views_tests {
+    use serde_json::{Value, json};
+
+    use crate::engine::Session;
+    use crate::model::Element;
+
+    fn run(s: &mut Session, command: &str, params: Value) -> Value {
+        s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
+    }
+
+    #[test]
+    fn a_viewport_given_a_scale_keeps_it() {
+        let mut s = Session::new();
+        run(&mut s, "sheet", json!({}));
+        run(&mut s, "place", json!({"sheet": "A101", "view": 100000, "scale": 50}));
+        run(&mut s, "scale", json!({"view": 100000, "scale": 100}));
+        let placed = s.model.elements.values().find_map(|e| match e {
+            Element::Viewport(v) => Some((v.scale, v.follow_scale)),
+            _ => None,
+        });
+        assert_eq!(placed, Some((50.0, false)));
+    }
+
+    #[test]
+    fn runs_beside_a_sketch_are_refused() {
+        let mut s = Session::new();
+        let both = json!({
+            "runs": [{"start": [0, 0], "end": [3000, 0], "risers": 10}],
+            "sketch": [{"riser": [[0, 0], [0, 1000]]}, {"riser": [[280, 0], [280, 1000]]}]
+        });
+        let refused = s.execute("stair", &both).unwrap_err();
+        assert!(refused.contains("`sketch`"), "{refused}");
+        assert!(!s.model.elements.values().any(|e| matches!(e, Element::Stair(_))));
+    }
 }
