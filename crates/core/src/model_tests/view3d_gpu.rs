@@ -701,3 +701,13 @@ fn a_glass_layer_is_an_owner_of_its_own_with_the_materials_transparency() {
     assert_eq!(alphas, vec![0, crate::model::GLASS_TRANSPARENCY], "one wall, drawn in two parts");
     assert!(mesh.clear_from > 0 && mesh.clear_from < mesh.vertices.len(), "the opaque layer first, then the glass");
 }
+
+#[test]
+fn a_stair_s_headroom_is_on_the_card_only_where_the_view_shows_it() {
+    let mut s = Session::new();
+    s.execute("stair", &json!({"start": [0, 0], "angle": 0, "width": 1000, "type": "Monolithic 150mm"})).unwrap();
+    let count = |s: &Session| Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap().triangles();
+    let hidden = count(&s);
+    s.execute("graphics", &json!({"view": "{3D}", "categories": {"stairheadroom": {"shown": true}}})).unwrap();
+    assert!(count(&s) > hidden, "shown, its blocks are drawn too");
+}

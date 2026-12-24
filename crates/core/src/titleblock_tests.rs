@@ -461,7 +461,7 @@ fn editor_preview_includes_the_frame_outside_the_nominal_title_block() {
         json!({"name":"Wide","width":120.0,"height":80.0,"template_border":true,
         "lines":[{"points":[[-6.0,-2.0],[122.0,-2.0],[122.0,82.0],[-6.0,82.0]],"closed":true}]}),
     );
-    let d = crate::titleblock::preview(&s.model, &s.model.title_blocks["Wide"], &Default::default());
+    let d = crate::sheet::title_block_preview(&s.model, &s.model.title_blocks["Wide"], &Default::default());
     for p in [P2(-6.0, -2.0), P2(122.0, 82.0)] {
         let (x, y) = d.view.px(p);
         assert!(x >= 9.9 && y >= 9.9 && x <= d.view.width as f32 - 9.9 && y <= d.view.height as f32 - 9.9);

@@ -151,7 +151,7 @@ fn the_wall_joins_tool_sets_which_wall_runs_through_and_the_kind_of_join() {
     let kept = &s.model.wall_joins[0];
     assert_eq!((kept.kind, kept.display), (crate::model::JoinKind::Mitre, crate::model::JoinDisplay::DontClean));
     // It is in the file, which an older build would not read, and comes back.
-    assert_eq!(s.model.written_format(), crate::model::WALL_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let (back, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
     assert_eq!((back.wall_joins.clone(), left_out), (s.model.wall_joins.clone(), Vec::<String>::new()));
     // Reset: the default again, and nothing kept.
@@ -193,7 +193,7 @@ fn allow_join_is_each_ends_own() {
     // Its other end joins still: a wall drawn to it there butts it.
     let c = run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 3000]]}))["ids"][0].as_u64().unwrap();
     assert_eq!((plan_area(&s, a), plan_area(&s, c)), (820_000.0, 580_000.0));
-    assert_eq!(s.model.written_format(), crate::model::WALL_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // Allowed again, the corner joins again.
     run(&mut s, "modify", json!({"id": a, "join_end": true}));
     assert_eq!((plan_area(&s, a), plan_area(&s, b)), (840_000.0, 780_000.0));
@@ -877,7 +877,7 @@ fn a_coarse_view_set_to_clean_same_type_joins_shows_the_line_between_walls_of_tw
     run(&mut s, "wall_join", json!({"walls": [south, part], "display": "clean"}));
     assert_eq!(inked(&s, a, b), 0);
     // A file that holds the setting is written in the format that knows it, and it is refused by name when wrong.
-    assert_eq!(s.model.written_format(), crate::model::WALL_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     assert!(s.execute("detail", &json!({"view": 100000, "wall_joins": "some"})).is_err());
 }
 

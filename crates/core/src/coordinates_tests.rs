@@ -333,12 +333,12 @@ fn coordinates_share_0_12s_format_20_and_a_file_of_19_needs_no_step() {
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.georeference, s.model.georeference, "the georeference is the active site");
     assert_eq!(m.coordinates.survey, [0.0; 3]);
-    assert_eq!(m.format, crate::model::FORMAT);
+    assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);
 }
 
 #[test]
-fn a_file_of_284s_coordinates_lists_them_as_left_out() {
-    // #284 was never released: its locations and map system (FORMAT 19's builds of that branch) aren't read, and say so.
+fn a_file_of_284s_coordinates_is_refused_naming_them() {
+    // #284 was never released: its locations and map system (FORMAT 19's builds of that branch) aren't read, and the refusal says so.
     let s = Session::new();
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     v["format"] = json!(19);
@@ -346,10 +346,8 @@ fn a_file_of_284s_coordinates_lists_them_as_left_out() {
         "base": [1.0, 2.0, 3.0], "survey": [4.0, 5.0, 6.0], "active": "Internal",
         "locations": {"Internal": {"east": 7.0, "north": 8.0, "elevation": 9.0, "angle": 10.0}}, "crs": 31983
     });
-    let (m, left_out) = Model::read(&v.to_string()).unwrap();
-    assert!(left_out.iter().any(|p| p.starts_with("/coordinates/locations")), "{left_out:?}");
-    assert!(left_out.iter().any(|p| p == "/coordinates/crs"), "{left_out:?}");
-    assert_eq!(m.check(), Ok(()));
+    let e = Model::read(&v.to_string()).unwrap_err();
+    assert!(e.contains("/coordinates/locations") && e.contains("/coordinates/crs"), "{e}");
 }
 
 #[test]
@@ -687,12 +685,12 @@ fn the_three_origins_are_site_subcategories_hidden_until_a_view_shows_them() {
         }
     }
     // Hiding the Site category hides all three.
-    run(&mut s, "graphics", json!({"view": 100000, "hide": ["site"]}));
+    run(&mut s, "graphics", json!({"view": 100000, "hide": ["sitecomponent"]}));
     for (_, at) in points {
         assert_eq!(ink_near(&s, at), 0);
     }
-    let subs: Vec<&str> = crate::graphics::subcategories("site").map(|s| s.key).collect();
-    assert_eq!(subs, ["internalorigin", "projectbasepoint", "surveypoint"]);
+    let subs: Vec<&str> = crate::graphics::subcategories("sitecomponent").map(|s| s.key).collect();
+    assert_eq!(subs, ["propertyline", "surveypoint", "projectbasepoint", "internalorigin"]);
 }
 
 #[test]

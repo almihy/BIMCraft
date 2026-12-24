@@ -5,10 +5,11 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::family::{Family, Mark, SymbolView};
+use crate::family::{Family, Mark, Marked, NestedFamily, SymbolView};
 use crate::geom::P2;
 
-fn family(v: Value) -> Family {
+fn family(mut v: Value) -> Family {
+    bimcraft_model::convert::family::from_ours(&mut v, 1);
     serde_json::from_value(v).unwrap_or_else(|e| panic!("a family that reads: {e}"))
 }
 
@@ -19,10 +20,10 @@ fn near(a: f64, b: f64) -> bool {
 /// The points of every line mark `f`'s type `t` draws in `view` at its own values.
 fn lines(f: &Family, t: &str, view: SymbolView) -> Vec<Vec<P2>> {
     let v = f.values(t, &Default::default()).unwrap();
-    f.marks(t, &v, view, None)
+    f.marks_view(&v, view, None)
         .unwrap()
         .into_iter()
-        .filter_map(|m| match m {
+        .filter_map(|(m, _)| match m {
             Mark::Line(pts) => Some(pts),
             _ => None,
         })
@@ -85,10 +86,16 @@ fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Value {
     json!(tris)
 }
 
-/// The box a family's type builds to, its nested parts' of `others`: its least and most corner.
-fn extent(f: &Family, t: &str, others: crate::family::Others) -> ([f64; 3], [f64; 3]) {
+/// `f` holding `inner` as its nested family `name`, as a project's family holds what its parts name.
+fn holding(mut f: Family, name: &str, inner: Family) -> Family {
+    f.nested = vec![NestedFamily { name: name.into(), family: inner, ..Default::default() }];
+    f
+}
+
+/// The box a family's type builds to, its nested parts' among it: its least and most corner.
+fn extent(f: &Family, t: &str) -> ([f64; 3], [f64; 3]) {
     let v = f.values(t, &Default::default()).unwrap();
-    let pieces = f.pieces_with(t, &v, others).unwrap();
+    let pieces = f.pieces(&v).unwrap();
     let mut lo = [f64::MAX; 3];
     let mut hi = [f64::MIN; 3];
     for p in pieces.iter().flat_map(|p| p.tris.iter().flatten()) {
@@ -116,23 +123,22 @@ fn post() -> Family {
 }
 
 fn holder(given: Value) -> Family {
-    family(json!({
+    let f = family(json!({
         "category": "furniture", "types": {"Standard": {}},
         "nested": [{"family": "Sample Post", "type": "Standard", "at": [0, 0, 0], "params": given}]
-    }))
+    }));
+    holding(f, "Sample Post", post())
 }
 
 #[test]
 fn a_nested_part_drawn_as_revit_made_it_follows_the_parameters_its_parent_gives() {
-    let post = post();
-    let others = |n: &str| (n == "Sample Post").then_some(&post);
     // The parent hands it its own value: Revit's result stands, 100 across.
-    let (_, hi) = extent(&holder(json!({"Height": 1000})), "Standard", &others);
+    let (_, hi) = extent(&holder(json!({"Height": 1000})), "Standard");
     assert!(near(hi[2], 1000.0) && near(hi[0], 100.0), "Revit's result at its own values: {hi:?}");
-    let (_, hi) = extent(&holder(json!({})), "Standard", &others);
+    let (_, hi) = extent(&holder(json!({})), "Standard");
     assert!(near(hi[0], 100.0), "handed nothing it is Revit's: {hi:?}");
     // The parent hands it another: Revit regenerates it, so its definition draws it, 900 tall and 120 across.
-    let (_, hi) = extent(&holder(json!({"Height": 900})), "Standard", &others);
+    let (_, hi) = extent(&holder(json!({"Height": 900})), "Standard");
     assert!((hi[2] - 900.0).abs() < 1.0 && near(hi[0], 120.0), "its definition at what the parent hands it: {hi:?}");
 }
 
@@ -147,10 +153,10 @@ fn leg() -> Family {
     }))
 }
 
-fn points(marks: &[Mark]) -> Vec<P2> {
+fn points(marks: &[Marked]) -> Vec<P2> {
     marks
         .iter()
-        .flat_map(|m| match m {
+        .flat_map(|(m, _)| match m {
             Mark::Line(p) => p.clone(),
             _ => Vec::new(),
         })
@@ -159,16 +165,14 @@ fn points(marks: &[Mark]) -> Vec<P2> {
 
 #[test]
 fn a_nested_parts_side_symbols_draw_in_the_parents_side_view() {
-    let leg = leg();
-    let others = |n: &str| (n == "Sample Leg").then_some(&leg);
     let parent = |extra: Value| {
         let mut n = json!({"family": "Sample Leg", "type": "Standard", "at": [1000, 200, 0]});
         n.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        family(json!({"category": "furniture", "types": {"Standard": {}}, "nested": [n]}))
+        holding(family(json!({"category": "furniture", "types": {"Standard": {}}, "nested": [n]})), "Sample Leg", leg())
     };
     let marks = |f: &Family, view| {
         let v = f.values("Standard", &Default::default()).unwrap();
-        points(&f.marks_with("Standard", &v, view, None, &others).unwrap())
+        points(&f.marks_view(&v, view, None).unwrap())
     };
     let f = parent(json!({}));
     // Its side view is (y, z): the leg's line, up from where it stands (y 200).
@@ -193,22 +197,21 @@ fn a_nested_parts_side_symbols_draw_in_the_parents_side_view() {
 
 #[test]
 fn a_nested_part_turned_onto_a_face_draws_its_plan_symbols_in_the_parents_front_view() {
-    let leg = leg();
-    let others = |n: &str| (n == "Sample Leg").then_some(&leg);
     // Its x along the parent's x, its y up, its z (the way its plan looks) toward the parent's -y: stood on a wall's face.
     let f = family(json!({
         "category": "furniture", "types": {"Standard": {}},
         "nested": [{"family": "Sample Leg", "type": "Standard", "at": [1000, 0, 300], "axes": [[1, 0, 0], [0, 0, 1], [0, -1, 0]]}]
     }));
+    let f = holding(f, "Sample Leg", leg());
     let v = f.values("Standard", &Default::default()).unwrap();
-    let front = points(&f.marks_with("Standard", &v, SymbolView::Front, None, &others).unwrap());
+    let front = points(&f.marks_view(&v, SymbolView::Front, None).unwrap());
     // The leg's plan line, (0, 0) to (100, 50), in the parent's (x, z): from (1000, 300) to (1100, 350).
     assert!(
         front.iter().any(|p| near(p.0, 1000.0) && near(p.1, 300.0)) && front.iter().any(|p| near(p.0, 1100.0) && near(p.1, 350.0)),
         "{front:?}"
     );
     // Nothing of it looks down, so the parent's plan has none of its plan symbols.
-    assert!(points(&f.marks_with("Standard", &v, SymbolView::Plan, None, &others).unwrap()).is_empty());
+    assert!(points(&f.marks_view(&v, SymbolView::Plan, None).unwrap()).is_empty());
 }
 
 #[test]
@@ -221,7 +224,7 @@ fn a_traced_outline_that_crosses_itself_is_drawn_as_the_hull() {
     };
     let outline = |f: &Family| {
         let v = f.values("Standard", &Default::default()).unwrap();
-        f.pieces("Standard", &v).unwrap()[0].outline.clone()
+        f.pieces(&v).unwrap()[0].outline.clone()
     };
     // A bow tie: its edges cross.
     let tie = outline(&bar(json!([[0, 0], [100, 40], [100, 0], [0, 40]])));
@@ -237,7 +240,7 @@ fn a_traced_outline_that_crosses_itself_is_drawn_as_the_hull() {
 /// The volume of every piece `f`'s type `Standard` builds to, in the order they are built.
 fn volumes(f: &Family) -> Vec<f64> {
     let v = f.values("Standard", &Default::default()).unwrap();
-    f.pieces("Standard", &v)
+    f.pieces(&v)
         .unwrap()
         .iter()
         .map(|p| p.tris.iter().map(|[a, b, c]| crate::geom::v3::dot(*a, crate::geom::v3::cross(*b, *c))).sum::<f64>() / 6.0)
@@ -262,7 +265,7 @@ fn a_void_cuts_every_form_listed_before_it_that_it_reaches_whatever_its_cuts_say
     let none = |f: Family| {
         let mut f = f;
         for form in &mut f.forms {
-            form.cuts = None;
+            (form.cuts, form.revit_cuts) = (None, None);
         }
         f
     };
@@ -278,29 +281,31 @@ fn a_void_cuts_every_form_listed_before_it_that_it_reaches_whatever_its_cuts_say
     assert!((v[0] - whole / 2.0).abs() < 1.0 && (v[1] - whole / 2.0).abs() < 1.0, "both cut where `cuts` is absent: {v:?}");
     // `cuts` is a void's.
     let mut solid = hole(json!(["1"]), "last");
-    solid.forms[0].cuts = Some(vec!["2".into()]);
+    solid.forms[0].cuts = Some(crate::family::Cuts::Forms);
     assert!(solid.check(&|_| true).is_err_and(|e| e.contains("`cuts`")));
 }
 
 #[test]
-fn a_project_whose_family_follows_ends_or_names_what_a_void_cuts_is_written_as_24() {
-    let written = |definition: Value| {
+fn a_family_that_follows_ends_or_names_what_a_void_cuts_reads_back_as_it_was() {
+    let reads_back = |definition: Value| {
         let mut s = Session::new();
         s.execute("family", &definition).unwrap_or_else(|e| panic!("family {definition}: {e}"));
-        serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].as_u64().unwrap()
+        let (m, left_out) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        let name = definition["name"].as_str().unwrap();
+        assert_eq!(m.families[name], s.model.families[name], "{definition}");
     };
     let rect = |x1: f64| json!([[0, 0], [x1, 0], [x1, 100], [0, 100]]);
     let plain = json!({"name": "Sample Plain", "category": "generic", "types": {"A": {}},
                        "forms": [{"profile": rect(100.0), "from": 0, "to": 100}]});
-    assert!(written(plain) < 24, "a family saying none of it is as before");
     let sourced = json!({"name": "Sample Sourced", "category": "generic", "types": {"A": {}},
                          "forms": [{"profile": rect(100.0), "from": 0, "to": 100, "source": "7"}]});
     let cutting = json!({"name": "Sample Cutting", "category": "generic", "types": {"A": {}},
                          "forms": [{"profile": rect(100.0), "from": 0, "to": 100}, {"profile": rect(50.0), "from": 0, "to": 50, "void": true, "cuts": []}]});
     let arc = json!({"name": "Sample Arc", "category": "generic", "types": {"A": {}},
                      "symbols": [{"arc": {"centre": [0, 0], "radius": 100, "from": 0, "to": 90, "start": [100, 0], "end": [0, 100]}}]});
-    for definition in [sourced, cutting, arc] {
-        assert_eq!(written(definition.clone()), 24, "{definition}");
+    for definition in [plain, sourced, cutting, arc] {
+        reads_back(definition);
     }
 }
 

@@ -58,7 +58,7 @@ fn seen(p: &Prim) -> bool {
 }
 
 fn plan_view() -> View {
-    View { scale: 0.2, cx: 3000.0, cy: 1000.0, width: 1400, height: 800 }
+    View { angle: 0.0, scale: 0.2, cx: 3000.0, cy: 1000.0, width: 1400, height: 800 }
 }
 
 fn pixel(png: &[u8], (x, y): (f32, f32)) -> (u8, u8, u8) {

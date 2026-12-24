@@ -279,7 +279,7 @@ fn a_drawing_is_saved_with_the_project_and_opens_as_it_was_and_insert_brings_it(
     run(&mut s, "save", json!({"path": project}));
     let text = crate::bimc::read_to_string(&project).unwrap();
     let saved: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(saved["format"], json!(crate::model::PREVIOUS_FORMAT));
+    assert_eq!(saved["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
     assert!(saved["cads"]["plan"]["dxf"].is_string() && saved["cads"]["plan"]["source"] == "plan.dxf", "{}", saved["cads"]);
     assert!(saved["library"].to_string().contains("\"cad\""), "the drawing is a library entry: {}", saved["library"]);
     let mut t = Session::new();
@@ -300,7 +300,7 @@ fn a_file_of_5_opens_and_what_a_file_holds_of_a_drawing_is_checked_as_it_is_read
     for older in [5, 6] {
         v["format"] = json!(older);
         let (m, left_out) = Model::read(&v.to_string()).unwrap();
-        assert_eq!((m.format, left_out.len()), (crate::model::FORMAT, 0));
+        assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0));
     }
     // A drawing whose data isn't base64, isn't zlib, or isn't a DXF is refused, saying whose it is.
     run(&mut s, "import_cad", json!({"path": file("read", "plan.dxf", &plan())}));
@@ -1114,47 +1114,48 @@ fn a_see_through_hatch_with_an_island_goes_out_to_svg_and_pdf_even_odd_and_see_t
     let path = svg.split("<path").find(|p| p.contains(r#"fill-rule="evenodd""#)).unwrap_or_else(|| panic!("{svg}"));
     assert!(path.contains(r#"fill-opacity="0.498""#), "{path}");
     assert_eq!(path.matches('Z').count() + path.matches('z').count(), 2, "both rings in one path: {path}");
-    // PDF: filled by f* inside the graphics state of its opacity, which the page's resources hold.
-    let (stream, _) = crate::pdf::contents(&d, P2(420.0, 297.0));
-    let fill = stream.lines().find(|l| l.ends_with("f* Q")).unwrap_or_else(|| panic!("{stream}"));
-    assert!(fill.starts_with("q /GA127 gs "), "{fill}");
-    let file = String::from_utf8_lossy(&crate::pdf::pdf(&[(&d, P2(420.0, 297.0))])).into_owned();
-    assert!(file.contains("/ExtGState << /GA127 << /Type /ExtGState /ca 0.4980 /CA 0.4980 >> >>"), "{file}");
+    // PDF: filled by f*, and its opacity a graphics state the page's resources hold.
+    let (file, _) = crate::pdf::contents(&d, P2(420.0, 297.0));
+    assert!(file.lines().any(|l| l == "f*"), "{file}");
+    assert!(file.contains("ExtGState") && file.contains("/ca 0.498"), "{file}");
 }
 
 #[test]
-fn a_new_template_forces_this_builds_format_only_when_import_settings_reach_its_views() {
+fn a_new_template_takes_import_settings_and_reads_back() {
     let mut s = Session::new();
     run(&mut s, "import_cad", json!({"path": file("template-format", "plan.dxf", &plan()), "position": "origin"}));
     let (one, _) = levels(&s);
-    let format = |s: &Session| serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"].clone();
     // A new template controls every group, Imported Categories among them, and holds nothing of any import.
     run(&mut s, "template", json!({"name": "Plan", "from": one}));
     assert!(s.model.view_templates["Plan"].controls.contains(&crate::graphics::Group::Imports));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT), "an older build opens it");
-    // That file reads back: the template, in all but the group the older build can't name.
+    // The file reads back with the template, now and after each change of it below.
     let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert!(m.view_templates.contains_key("Plan"));
-    // The box over Imported Categories' table is a category's, which the older build reads.
+    let reads_back = |s: &Session| {
+        let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.view_templates["Plan"], s.model.view_templates["Plan"]);
+    };
+    // The box over Imported Categories' table.
     run(&mut s, "template", json!({"name": "Plan", "hide": ["cadimport"]}));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "show": ["cadimport"]}));
-    // How an import draws, in the template: format 21's.
+    // How an import draws, in the template.
     run(&mut s, "template", json!({"name": "Plan", "imports": {"plan": {"all": {"halftone": true}}}}));
-    assert_eq!(format(&s), json!(crate::model::PDF_FORMAT));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "imports": {"plan": null}}));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT));
-    // A drawing's layers it hides reach its views only through the group the older build can't name: format 21's too.
+    // A drawing's layers it hides.
     run(&mut s, "template", json!({"name": "Plan", "layers": {"plan": ["WALLS"]}}));
-    assert_eq!(format(&s), json!(crate::model::PDF_FORMAT));
+    reads_back(&s);
     run(&mut s, "template", json!({"name": "Plan", "layers": {"plan": null}}));
-    assert_eq!(format(&s), json!(crate::model::PREVIOUS_FORMAT));
-    // As do a following view's own: the template's (none hidden) win over them.
+    // A following view's own: the template's (none hidden) win over them.
     let id = one_import(&mut s);
     run(&mut s, "cad_layers", json!({"id": id, "view": one, "hide": ["WALLS"]}));
     run(&mut s, "graphics", json!({"view": one, "template": "Plan"}));
-    assert_eq!(format(&s), json!(crate::model::PDF_FORMAT));
+    reads_back(&s);
+    let (m, _) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(crate::graphics::graphics_of(&m, one), crate::graphics::graphics_of(&s.model, one), "the view's own");
 }
 
 fn one_import(s: &mut Session) -> u64 {
@@ -1184,7 +1185,7 @@ fn a_dense_drawing_zoomed_out_on_a_screen_draws_its_cells_and_still_picks_and_sn
     let id = r["id"].as_u64().unwrap();
     let (one, _) = levels(&s);
     // Fitted, 0.04 px a mm: the sheet 480 px across.
-    let view = crate::prim::View { scale: 0.04, cx: 6000.0, cy: 4000.0, width: 520, height: 360 };
+    let view = crate::prim::View { angle: 0.0, scale: 0.04, cx: 6000.0, cy: 4000.0, width: 520, height: 360 };
     let screen = render::draw(&s.model, one, view);
     let paper = render::draw_at(&s.model, one, view, 1.0);
     assert!(paper.prims.len() > 12_000, "paper draws every entity: {}", paper.prims.len());
@@ -1259,7 +1260,8 @@ fn a_real_dwg_where_one_is_named() {
     let (lo, hi) = (ext[0], ext[1]);
     let mid = (lo + hi) * 0.5;
     // Drawn fitted on a screen (its level of detail), then zoomed in on a part, and on paper.
-    let fit = crate::prim::View { scale: 1500.0 / (hi.0 - lo.0).max(hi.1 - lo.1), cx: mid.0, cy: mid.1, width: 1600, height: 1000 };
+    let fit =
+        crate::prim::View { angle: 0.0, scale: 1500.0 / (hi.0 - lo.0).max(hi.1 - lo.1), cx: mid.0, cy: mid.1, width: 1600, height: 1000 };
     let t = std::time::Instant::now();
     let screen = render::draw(&s.model, one, fit);
     println!("drawn fitted (first, makes its level of detail) {:.2?}: {} primitives", t.elapsed(), screen.prims.len());

@@ -183,7 +183,7 @@ fn a_dictionary_is_made_filled_and_taken_from_in_the_window() {
     assert!(std::path::Path::new(&path).exists());
     press(&mut h, "Edit");
     press(&mut h, "Add Checked Project Parameters");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let read = bimcraft_core::parameters::table::read_dictionary_file(&Default::default(), &path).unwrap();
     assert_eq!(read.parameters[0].name, "Fire Rating");
     assert_eq!(read.parameters[0].guid, h.state().session.model.library.guid(&bimcraft_core::library::Kind::Parameter, "Fire Rating"));
 
@@ -324,7 +324,7 @@ fn the_families_tab_adds_parameters_to_the_families_checked_in_bulk() {
     type_role(&mut h, Role::TextInput, "Value of Mark", "M1");
     // A shared one, tied to the project's.
     press(&mut h, "Add Parameter");
-    press(&mut h, "From a Project Parameter ⏵");
+    press(&mut h, "From a Project Parameter ›");
     press(&mut h, "Code");
     type_role(&mut h, Role::TextInput, "Value of Code", "C1");
     assert!(h.query_by_label("4 parameters will be created in 2 families").is_some());
@@ -362,7 +362,7 @@ fn a_dictionary_s_parameter_is_edited_saved_as_a_revision_and_pushed_to_the_proj
     key(&mut h, Key::Escape);
     pick_in(&mut h, "Instance or Type of Code", "Type");
     press(&mut h, "Save Dictionary");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&path).unwrap();
+    let read = bimcraft_core::parameters::table::read_dictionary_file(&Default::default(), &path).unwrap();
     assert_eq!(read.revision, 2);
     assert_eq!(read.parameters[0].categories, vec!["floor", "wall"]);
     assert_eq!(read.parameters[0].scope, Some(Scope::Type));
@@ -432,7 +432,7 @@ fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dro
     pick(&mut h, Role::CheckBox, "Check Parameter 1");
     assert!(h.query_by_label("Remove Checked").is_none(), "closed again");
     press(&mut h, "Edit");
-    press(&mut h, "Categories of Checked ⏵");
+    press(&mut h, "Categories of Checked ›");
     pick(&mut h, Role::CheckBox, "Walls");
     pick(&mut h, Role::CheckBox, "Floors");
     key(&mut h, Key::Escape);
@@ -441,7 +441,7 @@ fn dictionaries_stay_loaded_after_the_window_closes_and_one_is_picked_from_a_dro
         "not while there are changes to save"
     );
     press(&mut h, "Save Dictionary");
-    let read = bimcraft_core::parameters::table::read_dictionary_file(&one).unwrap();
+    let read = bimcraft_core::parameters::table::read_dictionary_file(&Default::default(), &one).unwrap();
     assert_eq!(read.parameters[0].categories, vec!["floor", "wall"]);
     press(&mut h, "Edit");
     pick(&mut h, Role::CheckBox, "Check Parameter 1");

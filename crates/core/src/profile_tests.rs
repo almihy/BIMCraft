@@ -197,7 +197,7 @@ fn a_sloped_steel_beam_in_3d_is_its_section_swept_along_it() {
         "beam",
         json!({"points": [[0, 0], [3000, 0]], "type": "IPE 300", "offset": 0, "end_offset": 4000, "justify": "centre"}),
     );
-    let solids: Vec<_> = crate::view3d::solids(&s.model).into_iter().filter(|x| x.owner() == beam).collect();
+    let solids: Vec<_> = crate::solids::solids(&s.model).into_iter().filter(|x| x.owner() == beam).collect();
     assert!(solids.len() > 3, "the flanges, the web and the fillets: {}", solids.len());
     // Cut upright across it at its middle, its section shows stretched up by 1 / cos θ: the I's area / 0.6.
     let (b, h, p) = crate::profiles::catalogue("IPE 300").unwrap();
@@ -217,7 +217,7 @@ fn a_steel_columns_solid_in_3d_is_its_outline_and_a_tubes_has_a_hole() {
     run(&mut s, "type", json!({"category": "structuralcolumn", "name": "CHS", "shape": "CHS", "width": 200, "thickness": 10}));
     let i = made(&mut s, "structural_column", json!({"at": [0, 0], "type": "HEB 200"}));
     let tube = made(&mut s, "structural_column", json!({"at": [2000, 0], "type": "CHS"}));
-    let solids = crate::view3d::solids(&s.model);
+    let solids = crate::solids::solids(&s.model);
     let of = |id: u64| solids.iter().filter(|x| x.owner() == id).collect::<Vec<_>>();
     // A section along x through the middle: the I's flange-web-flange profile, as wide as its depth along y.
     let cut =

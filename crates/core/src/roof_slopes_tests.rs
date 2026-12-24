@@ -153,7 +153,7 @@ fn a_roof_with_slopes_is_saved_and_opened_in_the_current_format() {
     let mut s = Session::new();
     let id = run(&mut s, "roof", json!({"boundary": rect(), "slope": 30, "slopes": [30, 45, 30, 45]}))["id"].as_u64().unwrap();
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], crate::model::PREVIOUS_FORMAT);
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT);
     let guid = s.model.guid(id).to_string();
     let saved = v["elements"].as_object().unwrap().values().find(|e| e["guid"] == json!(guid)).unwrap().clone();
     assert_eq!(saved["slopes"], json!([30.0, 45.0, 30.0, 45.0]));
@@ -166,7 +166,7 @@ fn a_roof_with_slopes_is_saved_and_opened_in_the_current_format() {
     v["elements"][&key].as_object_mut().unwrap().remove("slopes");
     v["format"] = json!(14);
     let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
-    assert!(left_out.is_empty() && m.format == crate::model::FORMAT, "{left_out:?}");
+    assert!(left_out.is_empty() && m.format == bimcraft_model::convert::MERGED_FORMAT, "{left_out:?}");
     let Some(Element::Roof(r)) = m.elements.get(id) else { panic!() };
     assert!(r.slopes.is_empty());
 }

@@ -315,7 +315,7 @@ fn a_drawings_pen_zoom_is_what_its_lines_are_wider_than_their_weights_for_the_zo
     let mut s = Session::new();
     let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}))["ids"][0].as_u64().unwrap_or_default();
     let widest = |scale: f64| {
-        let view = crate::render::View { scale, cx: 2000.0, cy: 0.0, width: 1000, height: 800 };
+        let view = crate::render::View { angle: 0.0, scale, cx: 2000.0, cy: 0.0, width: 1000, height: 800 };
         let d = render::draw(&s.model, 100000, view);
         let width = strokes(&d, wall).into_iter().filter(|(_, dashed, ..)| !dashed).map(|(w, ..)| w).fold(0.0, f32::max);
         (width, d.pen_zoom())

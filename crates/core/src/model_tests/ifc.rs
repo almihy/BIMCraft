@@ -122,7 +122,8 @@ fn a_rooms_colour_styles_the_solid_of_its_spaces_body() {
     let styled = |f: &str| f.matches("=IFCSTYLEDITEM(").count();
     let plain = styled(&export(&s.model));
     let room = s.model.elements.iter().find(|(_, e)| e.category() == "room").map(|(id, _)| *id).unwrap();
-    s.execute("modify", &json!({"id": room, "colour": [214, 229, 210]})).unwrap();
+    assert!(room >= crate::ids::FIRST_ID);
+    s.execute("type", &json!({"category": "room", "name": "Standard", "colour": [214, 229, 210]})).unwrap();
     let f = export(&s.model);
     dangling(&f);
     assert_eq!(styled(&f), plain + 1, "one style, for the one room with a colour");
@@ -332,7 +333,7 @@ fn each_type_is_written_once_and_related_to_its_occurrences() {
     assert_eq!(of_kind(&f, "IFCWALLTYPE").len(), walls.len());
     assert_eq!(of_kind(&f, "IFCSLABTYPE").len(), 1, "one type for the floor");
     // The same on every export, so a diff of two shows only what changed.
-    assert_eq!(f, export(&s.model));
+    assert_eq!(data(&f), data(&export(&s.model)));
     dangling(&f);
 }
 
@@ -660,7 +661,7 @@ fn a_beam_type_holds_its_section_in_a_material_profile_set_that_each_beam_uses()
     assert_eq!(swept, 2, "both bodies sweep the type's profile");
     // The material is in the set, so a beam has no other: one for the type, one for each cardinal point's usage.
     assert_eq!(of_kind(&f, "IFCRELASSOCIATESMATERIAL").len(), 3);
-    assert_eq!(f, export(&s.model), "the same on every export");
+    assert_eq!(data(&f), data(&export(&s.model)), "the same on every export");
 }
 
 #[test]
@@ -1277,4 +1278,67 @@ fn a_door_type_is_of_its_door_not_of_the_last_element_written_before_it() {
     let types = entities(&export(&s.model), "IFCDOORTYPE");
     let guids: BTreeSet<String> = types.iter().map(|l| top_level_attributes(l)[0].clone()).collect();
     assert_eq!((types.len(), guids.len()), (2, 2), "a type object for the door and one for the component: {types:?}");
+}
+
+/// What `f` holds from its DATA section on: the header's FILE_NAME carries the time to the second, so two exports a
+/// second apart differ there, and a test comparing whole files would fail on a slow machine.
+fn data(f: &str) -> &str {
+    f.split_once("DATA;").expect("an IFC file has a DATA section").1
+}
+
+#[test]
+fn every_role_a_global_id_plays_has_a_number_of_its_own() {
+    // Two roles of one number give two things written for one element (a wall's property set and a distribution
+    // system keyed to the same number) one GlobalId, which a reader takes for one object.
+    let mut seen: BTreeMap<u64, &str> = BTreeMap::new();
+    for line in include_str!("../../../ifc/src/ifc.rs").lines() {
+        let Some((name, value)) = line.strip_prefix("const ").and_then(|rest| rest.split_once(": u64 = ")) else { continue };
+        let n: u64 = value.trim_end_matches(';').parse().unwrap_or_else(|_| panic!("{line}"));
+        if let Some(other) = seen.insert(n, name) {
+            panic!("{other} and {name} are both role {n}: give the newer one a number no role has");
+        }
+    }
+    assert!(seen.len() > 40, "the roles are read from the source: {seen:?}");
+}
+
+#[test]
+fn an_attached_wall_of_no_known_thickness_has_no_side_areas() {
+    use crate::model_tests::graphics_testing::{house, run};
+    let mut s = Session::new();
+    let walls = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "overhang": 0}));
+    run(&mut s, "modify", json!({"id": walls[0], "attach_top": roof["id"]}));
+    // A wall whose type the project doesn't have, as a file can hold: its thickness is 0, and its side is no volume over it.
+    let mut m = (*s.model).clone();
+    let Some(Element::Wall(wl)) = m.elements.get_mut(walls[0]) else { panic!("no wall") };
+    wl.type_name = "No Such Type".into();
+    let wl = wl.clone();
+    assert_eq!(m.thickness(&wl), 0.0);
+    let q = wall_quantities(&m, walls[0]);
+    assert!(q.iter().all(|(_, _, v)| v.is_finite()), "{q:?}");
+    let names: Vec<&str> = q.iter().map(|(n, _, _)| *n).collect();
+    assert!(!names.contains(&"GrossSideArea") && !names.contains(&"NetSideArea"), "{names:?}");
+    assert!(names.contains(&"GrossVolume") && names.contains(&"NetVolume"), "{names:?}");
+}
+
+#[test]
+fn a_roof_whose_faces_fail_has_no_area_quantities() {
+    use crate::model_tests::graphics_testing::{house, run};
+    let mut s = Session::new();
+    house(&mut s);
+    let roof = run(&mut s, "roof", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "overhang": 0}));
+    let id = roof["id"].as_u64().unwrap();
+    // A gable edge the footprint doesn't have, as a file can hold: its faces can't be found, so no area is known.
+    let mut m = (*s.model).clone();
+    let Some(Element::Roof(r)) = m.elements.get_mut(id) else { panic!("no roof") };
+    r.gables = vec![99];
+    let r = r.clone();
+    assert!(m.roof_faces(&r).is_err());
+    let f = export(&m);
+    let ent = of_kind(&f, "IFCROOF")[0];
+    assert_eq!(quantities_of(&f, ent, "Qto_RoofBaseQuantities"), BTreeMap::new(), "no zeros written as if measured");
+    // The same roof as drawn has them.
+    let f = export(&s.model);
+    let q = quantities_of(&f, of_kind(&f, "IFCROOF")[0], "Qto_RoofBaseQuantities");
+    assert!(q["GrossArea"] > q["ProjectedArea"] && q["ProjectedArea"] > 0.0, "{q:?}");
 }

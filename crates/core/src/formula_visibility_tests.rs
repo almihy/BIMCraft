@@ -293,11 +293,11 @@ fn ink(s: &Session, (x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> usize {
 
 /// Element `id`'s triangles in the 3D scene.
 fn triangles(s: &Session, id: Id) -> usize {
-    crate::view3d::solids(&s.model)
+    crate::solids::solids(&s.model)
         .iter()
         .filter(|x| x.owner() == id)
         .map(|x| match x {
-            crate::view3d::Solid::Mesh { tris, .. } => tris.len(),
+            crate::solids::Solid::Mesh { tris, .. } => tris.len(),
             _ => 0,
         })
         .sum()

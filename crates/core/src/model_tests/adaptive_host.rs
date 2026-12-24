@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::four_point_panel;
+use crate::adaptive::four_point_panel;
 use crate::engine::Session;
 use crate::model::{Component, Element, HostRef, Hosted, Id};
 

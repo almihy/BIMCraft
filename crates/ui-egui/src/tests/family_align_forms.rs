@@ -15,8 +15,7 @@ type Values = std::collections::BTreeMap<String, bimcraft_core::family::Val>;
 fn project() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(r#"wall {"points": [[0,0],[8000,0]]}"#).unwrap();
-    let mut app = BimApp::new(s);
-    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let app = BimApp::new(s);
     let mut h = Harness::builder()
         .with_size([1600.0, 1100.0])
         .with_max_steps(32)

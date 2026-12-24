@@ -6,6 +6,7 @@ use crate::fills::*;
 
 use crate::engine::Session;
 use crate::model::{Element, Id};
+use crate::model_tests::graphics_testing::as_format;
 use crate::prim::{Prim, View};
 use crate::render::Drawing;
 use serde_json::{Value, json};
@@ -28,7 +29,7 @@ fn holed() -> Value {
 
 fn plan(s: &Session) -> Drawing {
     let level = s.model.levels()[0].0;
-    crate::render::draw(&s.model, level, View { scale: 0.1, cx: 2000.0, cy: 2000.0, width: 600, height: 600 })
+    crate::render::draw(&s.model, level, View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 2000.0, width: 600, height: 600 })
 }
 
 /// The prims `id` draws, with where each is in the drawing's order.
@@ -108,7 +109,7 @@ fn a_region_with_no_type_takes_solid_black_in_a_file_from_before_the_types_were_
         for key in keys {
             assert!(v.as_object_mut().and_then(|o| o.remove(key)).is_some(), "{key}");
         }
-        v["format"] = json!(5);
+        as_format(&mut v, 5);
         let (m, left_out) = crate::model::Model::read(&v.to_string()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert!(m.region_types.contains_key(SOLID_BLACK) && !m.region_types.contains_key(solid));
@@ -245,7 +246,7 @@ fn non_masking_regions_in_sections_retain_cut_edges_and_projected_model_lines() 
         json!({"view": section, "type": "Blue", "line_style": null,
         "sketch": [[[3000,1000],[8000,1000]],[[8000,1000],[8000,2000]],[[8000,2000],[3000,2000]],[[3000,2000],[3000,1000]]]}),
     );
-    let v = View { scale: 0.08, cx: 5000.0, cy: 1500.0, width: 800, height: 400 };
+    let v = View { angle: 0.0, scale: 0.08, cx: 5000.0, cy: 1500.0, width: 800, height: 400 };
     let sample = |pm: &tiny_skia::Pixmap, p: P2| {
         let (x, y) = v.px(p);
         (-3..=3)
@@ -398,10 +399,10 @@ fn a_pattern_too_dense_for_its_view_says_so_and_a_sparser_view_draws_it() {
     run(&mut s, "filled_region_type", json!({"name": "Meshed", "foreground": "Mesh"}));
     run(&mut s, "filled_region", json!({"sketch": lines_of_square(-100_000.0, 200_000.0), "type": "Meshed", "line_style": null}));
     let level = s.model.levels()[0].0;
-    let near = crate::render::draw(&s.model, level, View { scale: 0.05, cx: 0.0, cy: 0.0, width: 8192, height: 8192 });
+    let near = crate::render::draw(&s.model, level, View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 8192, height: 8192 });
     assert_eq!(near.notes.len(), 1, "{:?}", near.notes);
     assert!(near.notes[0].contains("more lines"), "{}", near.notes[0]);
-    let far = crate::render::draw(&s.model, level, View { scale: 0.05, cx: 0.0, cy: 0.0, width: 800, height: 800 });
+    let far = crate::render::draw(&s.model, level, View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 800, height: 800 });
     assert!(far.notes.is_empty() && far.prims.len() > 1000, "{} prims, {:?}", far.prims.len(), far.notes);
     // The command that draws it says it too.
     let path = std::env::temp_dir().join(format!("bimcraft-dense-{}.svg", std::process::id()));
@@ -449,7 +450,7 @@ fn a_hatch_keeps_its_spacing_on_the_paper_at_every_scale_and_a_model_pattern_its
     run(&mut s, "filled_region", json!({"sketch": lines(6000.0, 0.0, 4000.0), "type": "Brick", "line_style": null}));
     let level = s.model.levels()[0].0;
     let at = |n: f64| {
-        let view = View { scale: crate::prim::DENSITY / n, cx: 5000.0, cy: 2000.0, width: 2000, height: 600 };
+        let view = View { angle: 0.0, scale: crate::prim::DENSITY / n, cx: 5000.0, cy: 2000.0, width: 2000, height: 600 };
         crate::render::draw_at(&s.model, level, view, 1.0)
     };
     // Perpendicular distances between neighbouring lines of the 45 degree hatch, in px, and how many lines each has.
@@ -513,8 +514,9 @@ fn a_detailing_duplicate_of_a_plan_takes_its_detail_lines_and_regions_into_its_o
     }
     // Drawn once in each: the source's own are the only ones there, and the copy's are its own.
     let owners = |d: &Drawing| -> std::collections::BTreeSet<Id> { d.owners.iter().flatten().copied().collect() };
-    let a = owners(&crate::render::draw(&s.model, 100000, View { scale: 0.1, cx: 1000.0, cy: 1000.0, width: 400, height: 300 }));
-    let b = owners(&crate::render::draw(&s.model, view, View { scale: 0.1, cx: 1000.0, cy: 1000.0, width: 400, height: 300 }));
+    let a =
+        owners(&crate::render::draw(&s.model, 100000, View { angle: 0.0, scale: 0.1, cx: 1000.0, cy: 1000.0, width: 400, height: 300 }));
+    let b = owners(&crate::render::draw(&s.model, view, View { angle: 0.0, scale: 0.1, cx: 1000.0, cy: 1000.0, width: 400, height: 300 }));
     assert!(a.contains(&line) && a.contains(&region), "the source keeps its own");
     assert!(!b.contains(&line) && !b.contains(&region) && b.iter().filter(|id| **id > region).count() >= 2, "the copy has its own: {b:?}");
 }

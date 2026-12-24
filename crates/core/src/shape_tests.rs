@@ -168,16 +168,8 @@ fn a_shape_is_kept_in_the_file_and_goes_to_ifc_as_its_planes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("shaped.bimcraft");
     run(&mut s, "save", json!({"path": path}));
-<<<<<<< HEAD
-    let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(file["format"], crate::model::PREVIOUS_FORMAT);
-||||||| 445c3dcfb
-    let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(file["format"], crate::model::FORMAT);
-=======
     let file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(file["format"], crate::model::FORMAT);
->>>>>>> bim-par-upstream-moved-s1b
+    assert_eq!(file["format"], bimcraft_model::convert::MERGED_FORMAT);
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
     assert_eq!(shape(&mut t, f), shape(&mut s, f));

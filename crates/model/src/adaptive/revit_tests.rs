@@ -296,51 +296,6 @@ fn a_point_drawn_on_a_work_plane_lies_on_it_hosted_with_the_planes_axes() {
 }
 
 #[test]
-fn the_camera_finds_where_a_pixel_lands_on_any_plane() {
-    let cam = crate::view3d::Camera {
-        azimuth: crate::view3d::AZIMUTH,
-        elevation: crate::view3d::ELEVATION,
-        lens: None,
-        target: [0., 0., 0.],
-        scale: 0.1,
-        width: 800,
-        height: 600,
-    };
-    for (origin, normal) in [([0., 0., 0.], [0., 0., 1.]), ([0., 0., 0.], [0., 1., 0.]), ([250., 0., 0.], [1., 0., 0.])] {
-        let p = cam.on((400., 300.), origin, normal).expect("the plane is in view");
-        let off: f64 = (0..3).map(|i| (p[i] - origin[i]) * normal[i]).sum();
-        assert!(off.abs() < 1e-6, "{p:?} is on the plane through {origin:?} square to {normal:?}");
-        let (x, y, _) = cam.project(p);
-        assert!((x - 400.).abs() < 1e-6 && (y - 300.).abs() < 1e-6, "and under the pixel");
-    }
-}
-
-/// A camera looking down the family's Y axis, from the front: what a pixel hits on a plane, and how near the eye that is.
-fn front_view() -> crate::view3d::Camera {
-    crate::view3d::Camera { azimuth: -90., elevation: 10., lens: None, target: [1000., 0., 0.], scale: 0.2, width: 800, height: 600 }
-}
-
-#[test]
-fn pick_finds_the_plane_under_the_pointer_a_points_or_a_datums() {
-    let d = panel(OrientsTo::Instance);
-    let r = d.evaluate(&BTreeMap::new(), &d.preview);
-    let cam = front_view();
-    let room = ([-300., -300., -300.], [2300., 1300., 1300.]);
-    let pick = |at: P3| {
-        let (x, y, _) = cam.project(at);
-        r.pick_plane(Planes::default(), &|o, n| cam.on((x, y), o, n), &|p| cam.project(p).2, 70., room)
-    };
-    // Near point 1, a little up from it: one of point 1's planes standing towards the eye.
-    let p1 = adaptive(&d, 1).id.clone();
-    let near_p1 = pick([30., 0., 40.]);
-    assert!(matches!(&near_p1, Some(WorkPlane::Point { point, .. }) if *point == p1), "{near_p1:?}");
-    // Up and away from every point, over Center (Front/Back): that plane.
-    assert_eq!(pick([1000., 0., 1000.]), Some(datum(CENTER_FRONT_BACK)));
-    // Outside every datum's rectangle and every point's planes: nothing.
-    assert_eq!(pick([5000., 0., 5000.]), None);
-}
-
-#[test]
 fn a_selection_box_takes_what_is_inside_it_left_to_right_and_what_it_touches_right_to_left() {
     let mut d = Definition::default();
     let a = d.add_point([100., 100., 0.]);

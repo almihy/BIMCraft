@@ -157,29 +157,27 @@ fn a_selected_stair_s_grips_drag_its_width_its_turn_and_its_foot() {
 
 #[test]
 fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
-    for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
-        shortcut(&mut h, "BC");
-        assert!(h.state().codes_dialog.is_some(), "BC opens Building Codes (rev {rev})");
-        h.state_mut().codes_dialog = None;
-        h.state_mut().run("building_code", json!({"set": "nbr"}));
-        let p = json!({"start": [1000, 1000], "angle": 90, "riser": 200, "tread": 240, "width": 1200, "top_level": "Level 2",
-            "top_offset": -3000, "multistorey": true});
-        let id = h.state_mut().run("stair", p).unwrap()["id"].as_u64().unwrap();
-        h.state_mut().selection = vec![id];
-        h.run();
-        shortcut(&mut h, "CK");
-        assert_eq!(h.state().code_findings, Some(id), "CK: its code check (rev {rev})");
-        h.state_mut().code_findings = None;
-        shortcut(&mut h, "SY");
-        assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey (rev {rev})");
-        shortcut(&mut h, "TS");
-        assert!(field(&h, id, "sketch").as_array().is_some_and(|s| !s.is_empty()), "TS: a sketch of its risers (rev {rev})");
-        // Nothing selected, the core says why not.
-        h.state_mut().selection.clear();
-        shortcut(&mut h, "TS");
-        assert!(h.state().status.error, "rev {rev}");
-    }
+    let mut h = app(BOX);
+    shortcut(&mut h, "BC");
+    assert!(h.state().codes_dialog.is_some(), "BC opens Building Codes");
+    h.state_mut().codes_dialog = None;
+    h.state_mut().run("building_code", json!({"set": "nbr"}));
+    let p = json!({"start": [1000, 1000], "angle": 90, "riser": 200, "tread": 240, "width": 1200, "top_level": "Level 2",
+        "top_offset": -3000, "multistorey": true});
+    let id = h.state_mut().run("stair", p).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().selection = vec![id];
+    h.run();
+    shortcut(&mut h, "CK");
+    assert_eq!(h.state().code_findings, Some(id), "CK: its code check");
+    h.state_mut().code_findings = None;
+    shortcut(&mut h, "SY");
+    assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey");
+    // TS is Toposolid's: the sketch of a stair's risers is its command's.
+    h.state_mut().run("stair_sketch", json!({"id": id}));
+    assert!(field(&h, id, "sketch").as_array().is_some_and(|s| !s.is_empty()), "a sketch of its risers");
+    // With no stair named, the core says why not.
+    h.state_mut().run("stair_sketch", json!({}));
+    assert!(h.state().status.error);
 }
 
 #[test]
@@ -392,35 +390,33 @@ fn the_stair_tool_climbs_to_a_level_chosen_and_stands_on_each_on_the_way() {
 
 #[test]
 fn the_electrical_demand_tab_picks_the_methods_demand_and_building_demand_take_in_both_profiles() {
-    for rev in [true, false] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
-        h.state_mut().run("building_code", json!({"set": "nbr-9050"})).unwrap();
-        press(&mut h, "Manage");
-        h.get_by_label("Building Codes").click_accesskit();
-        h.run();
-        assert!(h.state().codes_dialog.is_some(), "Manage > Building Codes (rev {rev})");
-        press(&mut h, "Electrical Demand");
-        // A Brazilian code: Brazil's methods are offered, another country's are not.
-        h.get_by_role_and_label(Role::ComboBox, "Building Demand (dwellings)").click_accesskit();
-        h.run();
-        assert!(h.query_by_label("ITC-BT-10").is_none(), "Spain's (rev {rev})");
-        h.get_by_label("CELESC N-321.0003").click_accesskit();
-        h.run();
-        h.get_by_role_and_label(Role::ComboBox, "Demand (one installation)").click_accesskit();
-        h.run();
-        h.get_by_label("CPFL").click_accesskit();
-        h.run();
-        // What each cites, as its data has it; and the code no longer says so: Custom.
-        assert!(h.query_all_by_label_contains("GED 13").next().is_some(), "CPFL's standard (rev {rev})");
-        assert!(h.query_all_by_label_contains("Tabela 11").next().is_some(), "Celesc's entrance table (rev {rev})");
-        assert!(h.query_by_label("Custom").is_some(), "rev {rev}");
-        press(&mut h, "OK");
-        assert!(h.state().codes_dialog.is_none(), "rev {rev}");
-        let m = &h.state().session.model;
-        assert_eq!(m.building_code().code, "nbr-9050", "the code stays; the methods are the project's (rev {rev})");
-        assert_eq!(m.electrical_methods().demand.as_deref(), Some("CPFL"));
-        assert_eq!(m.electrical_methods().building_demand.as_deref(), Some("CELESC N-321.0003"));
-        let r = h.state_mut().run("demand", json!({"area": 40, "lighting_points": 4})).unwrap();
-        assert_eq!(r["utility"], "CPFL", "rev {rev}");
-    }
+    let mut h = app(BOX);
+    h.state_mut().run("building_code", json!({"set": "nbr-9050"})).unwrap();
+    press(&mut h, "Manage");
+    h.get_by_label("Building Codes").click_accesskit();
+    h.run();
+    assert!(h.state().codes_dialog.is_some(), "Manage > Building Codes");
+    press(&mut h, "Electrical Demand");
+    // A Brazilian code: Brazil's methods are offered, another country's are not.
+    h.get_by_role_and_label(Role::ComboBox, "Building Demand (dwellings)").click_accesskit();
+    h.run();
+    assert!(h.query_by_label("ITC-BT-10").is_none(), "Spain's");
+    h.get_by_label("CELESC N-321.0003").click_accesskit();
+    h.run();
+    h.get_by_role_and_label(Role::ComboBox, "Demand (one installation)").click_accesskit();
+    h.run();
+    h.get_by_label("CPFL").click_accesskit();
+    h.run();
+    // What each cites, as its data has it; and the code no longer says so: Custom.
+    assert!(h.query_all_by_label_contains("GED 13").next().is_some(), "CPFL's standard");
+    assert!(h.query_all_by_label_contains("Tabela 11").next().is_some(), "Celesc's entrance table");
+    assert!(h.query_by_label("Custom").is_some());
+    press(&mut h, "OK");
+    assert!(h.state().codes_dialog.is_none());
+    let m = &h.state().session.model;
+    assert_eq!(m.building_code().code, "nbr-9050", "the code stays; the methods are the project's");
+    assert_eq!(m.electrical_methods().demand.as_deref(), Some("CPFL"));
+    assert_eq!(m.electrical_methods().building_demand.as_deref(), Some("CELESC N-321.0003"));
+    let r = h.state_mut().run("demand", json!({"area": 40, "lighting_points": 4})).unwrap();
+    assert_eq!(r["utility"], "CPFL");
 }

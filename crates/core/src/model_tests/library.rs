@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::engine::Session;
 use crate::library::*;
 use crate::model::{Element, FIRST_ID};
+use crate::model_tests::graphics_testing::as_format;
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -63,7 +64,7 @@ fn a_file_holds_the_guid_of_whatever_it_names_and_opens_as_it_was() {
     let m = &s.model;
     let g = |kind: Kind, name: &str| json!(m.library.guid(&kind, name).unwrap().to_string());
     let file: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    assert_eq!(file["format"], crate::model::PREVIOUS_FORMAT);
+    assert_eq!(file["format"], bimcraft_model::convert::MERGED_FORMAT);
     let wall = &file["elements"][w.to_string()];
     assert_eq!(wall["type"], g(Kind::Type("wall".into()), "Exterior - 300mm"));
     let params = wall["params"].as_object().unwrap();
@@ -152,7 +153,7 @@ fn a_file_from_before_library_guids_opens_with_them() {
     let (s, w) = project();
     // As format 1 wrote it: names where GUIDs are now, no library.
     let mut old = serde_json::to_value(&*s.model).unwrap();
-    old["format"] = json!(1);
+    as_format(&mut old, 1);
     old.as_object_mut().unwrap().remove("library");
     let m = Model::from_json(&old.to_string()).unwrap();
     assert!(m.library_in_step());
@@ -322,7 +323,7 @@ fn a_file_from_before_the_line_and_fill_styles_opens_with_every_part_keeping_its
     for key in ["line_patterns", "line_styles", "fill_patterns", "region_types"] {
         file.as_object_mut().unwrap().remove(key);
     }
-    file["format"] = json!(5);
+    as_format(&mut file, 5);
     let (opened, left_out) = Model::read(&file.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let ids = |m: &Model| m.parts_now().into_iter().map(|(id, p)| (id, p.guid)).collect::<Vec<_>>();

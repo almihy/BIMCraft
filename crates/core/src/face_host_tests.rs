@@ -321,7 +321,7 @@ fn a_file_keeps_its_face_hosts_and_a_file_of_17_reads_as_it_did() {
         }
     }
     let (m, left_out) = Model::read(&old.to_string()).unwrap();
-    assert!(left_out.is_empty() && m.format == FORMAT, "{left_out:?}");
+    assert!(left_out.is_empty() && m.format == bimcraft_model::convert::MERGED_FORMAT, "{left_out:?}");
 }
 
 /// For the hostile sweep (`tests::hostile_params_never_panic_or_break_the_model`): a floor and a wall with a component on

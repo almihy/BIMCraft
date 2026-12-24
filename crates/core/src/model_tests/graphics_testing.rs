@@ -17,6 +17,14 @@ pub fn house(s: &mut Session) -> Vec<u64> {
     r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect()
 }
 
+/// Project text `file` as one of `format`, which said no lineage. Its families keep their planes, so it is read as BIMCraft's own.
+pub fn as_format(file: &mut Value, format: u32) {
+    let o = file.as_object_mut().unwrap();
+    o.remove("lineage");
+    o.remove("upstream");
+    o.insert("format".into(), json!(format));
+}
+
 pub fn plan(s: &Session, level: u64) -> Drawing {
     render::plan(&s.model, level, 1600, 1000)
 }
@@ -26,11 +34,15 @@ pub fn owned(d: &Drawing, id: u64) -> Vec<&Prim> {
     d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)).map(|(p, _)| p).collect()
 }
 
-/// Pen, colour and dash of the lines `id` owns: `u8::MAX` for a line no pen draws (lettering's).
+/// Pen, colour and dash of the lines `id` owns, the dash in px of a sheet's drawing whatever the zoom; `u8::MAX` for a line no
+/// pen draws (lettering's).
 pub fn lines(d: &Drawing, id: u64) -> Vec<(u8, Rgb, Option<Vec<f32>>)> {
+    let paper = |x: &f32| (x / d.paper() * 100.0).round() / 100.0;
     (d.prims.iter().zip(&d.owners).zip(&d.pens))
         .filter_map(|((p, o), pen)| match p {
-            Prim::Line { color, dash, .. } if *o == Some(id) => Some((pen.map_or(u8::MAX, |p| p.0), *color, dash.clone())),
+            Prim::Line { color, dash, .. } if *o == Some(id) => {
+                Some((pen.map_or(u8::MAX, |p| p.0), *color, dash.as_ref().map(|v| v.iter().map(paper).collect())))
+            }
             _ => None,
         })
         .collect()

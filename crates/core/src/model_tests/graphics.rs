@@ -642,7 +642,8 @@ fn a_sheet_prints_its_views_as_they_look() {
 #[test]
 fn a_file_from_before_pens_opens_with_each_weight_the_nearest_pen() {
     let mut s = Session::new();
-    house(&mut s);
+    // One wall, with no corner: a file of then has its corners' joins written as it opens, by which GUID is the lower.
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]]}));
     run(&mut s, "filter", json!({"name": "Long", "categories": ["walls"]}));
     run(
         &mut s,
@@ -669,7 +670,7 @@ fn a_file_from_before_pens_opens_with_each_weight_the_nearest_pen() {
         }
     }
     let mut old: Value = serde_json::from_str(&now).unwrap();
-    old["format"] = json!(3);
+    as_format(&mut old, 3);
     as_pixels(&mut old);
     let (m, left_out) = crate::model::Model::read(&old.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
@@ -943,7 +944,7 @@ fn a_template_controls_the_scale_detail_level_and_visual_style_of_the_views_that
     }
     // Level 1 follows it: its annotation and its detail are the template's, its own settings stay as they were.
     run(&mut s, "scale", json!({"view": 100000, "scale": 50}));
-    let view = View { scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
     let k = |s: &Session| render::annotation(&s.model, 100000, view);
     let layered = |s: &Session| render::draw(&s.model, 100000, view).prims.len();
     let (alone, fine) = (k(&s), layered(&s));

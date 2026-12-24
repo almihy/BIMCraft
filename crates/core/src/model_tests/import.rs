@@ -140,7 +140,8 @@ fn project_parameters_go_out_in_a_property_set_and_come_back_with_their_kinds() 
     // One property set for each element with values, and each of the four walls' common set, which says whether it is
     // external; the elements' quantities are defined by properties too.
     let (sets, quantities) = (file.matches("IFCPROPERTYSET(").count(), file.matches("IFCELEMENTQUANTITY(").count());
-    assert_eq!((sets, file.matches("IFCRELDEFINESBYPROPERTIES(").count()), (8, sets + quantities));
+    assert_eq!((sets, file.matches("IFCRELDEFINESBYPROPERTIES(").count()), (4 + 4, sets + quantities));
+    assert_eq!(file.matches("'Project Parameters'").count(), 4);
     assert!(file.contains("IFCPROPERTYSINGLEVALUE('Finish Height',$,IFCLENGTHMEASURE(2400.),$)"), "{file}");
     assert!(file.contains("IFCPROPERTYSINGLEVALUE('Accessible',$,IFCBOOLEAN(.T.),$)"));
     let i = ifc(file.as_bytes(), "x").unwrap();
@@ -246,10 +247,15 @@ fn a_rooms_colour_comes_back_from_ifc_and_one_without_stays_without() {
     )
     .unwrap();
     let kitchen = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Room(r) if r.name == "Kitchen")).map(|(id, _)| *id);
-    s.execute("modify", &json!({"id": kitchen, "colour": [214, 229, 210]})).unwrap();
+    s.execute("type", &json!({"category": "room", "name": "Sage", "colour": [214, 229, 210]})).unwrap();
+    s.execute("modify", &json!({"id": kitchen, "type": "Sage"})).unwrap();
     let i = ifc(crate::ifc::export(&s.model).as_bytes(), "x").unwrap();
-    let colours: BTreeMap<String, Option<[u8; 3]>> =
-        i.model.elements.values().filter_map(|e| if let Element::Room(r) = e { Some((r.name.clone(), r.colour)) } else { None }).collect();
+    let colours: BTreeMap<String, Option<[u8; 3]>> = i
+        .model
+        .elements
+        .values()
+        .filter_map(|e| if let Element::Room(r) = e { Some((r.name.clone(), i.model.room_colour(r))) } else { None })
+        .collect();
     assert_eq!(colours, BTreeMap::from([("Kitchen".to_string(), Some([214, 229, 210])), ("Hall".to_string(), None)]));
 }
 

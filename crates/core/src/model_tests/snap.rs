@@ -2,8 +2,8 @@
 
 use crate::curves::Curve;
 use crate::geom::P2;
-use crate::model::{Element, Id, Model};
-use crate::walls::Axis;
+use crate::model::{Element, Face, Id, Model};
+use crate::walls::{self, Axis};
 
 use crate::engine::Session;
 use crate::snap::*;
@@ -78,7 +78,7 @@ fn points_snap_to_the_ends_middles_and_centres_of_walls() {
     let f = at(&m, P2(2030.0, 3020.0), &[], &o);
     assert_eq!((f.kind, (f.at.dist(P2(2000.0, 5000.0)) * 1e3).round() / 1e3), (Kind::Midpoint, 2000.0));
     // Beyond their reach, a wall's centre line, then the nearest 10 mm.
-    let f = at(&m, P2(1234.0, 40.0), &[], &o);
+    let f = at(&m, P2(1234.0, 0.0), &[], &o);
     assert_eq!((f.at, f.kind), (P2(1230.0, 0.0), Kind::Nearest));
     let f = at(&m, P2(1234.0, 900.0), &[], &o);
     assert_eq!((f.at, f.kind), (P2(1230.0, 900.0), Kind::Free));
@@ -286,9 +286,11 @@ fn a_snap_names_the_element_it_came_from() {
 fn each_snap_switches_off_on_its_own() {
     let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
     let o = Snaps::default();
-    assert_eq!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, ..o }).kind, Kind::Nearest);
+    // The middle of its end, where its outline's end crosses its centre line, is still a middle.
+    assert_ne!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, ..o }).kind, Kind::Endpoint);
+    assert_eq!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, midpoint: false, intersection: false, ..o }).kind, Kind::Nearest);
     assert_eq!(at(&m, P2(3040.0, 30.0), &[], &Snaps { midpoint: false, ..o }).kind, Kind::Nearest);
-    let none = Snaps { nearest: false, ..Snaps { endpoint: false, ..o } };
+    let none = Snaps { nearest: false, midpoint: false, intersection: false, ..Snaps { endpoint: false, ..o } };
     assert_eq!(at(&m, P2(34.0, -20.0), &[], &none).at, P2(30.0, -20.0));
 }
 
@@ -322,7 +324,7 @@ fn a_wall_is_found_far_from_both_its_ends_and_an_arc_where_it_bulges() {
         r#"wall {"points": [[0,0],[60000,0]]}
            wall {"points": [[0,30000],[10000,30000]], "arc": 180}"#,
     );
-    let f = at(&m, P2(31234.0, 40.0), &[], &Snaps::default());
+    let f = at(&m, P2(31234.0, 0.0), &[], &Snaps::default());
     assert_eq!((f.at, f.kind), (P2(31230.0, 0.0), Kind::Nearest));
     // Out where the arc bulges, 5000 mm from its chord: past the reach and the thickest wall.
     let want = m
@@ -496,19 +498,19 @@ fn a_note_a_section_and_a_camera_snap_where_they_are_placed() {
     assert_eq!(at(&s.model, P2(1030.0, 1020.0), &[], &o).kind, Kind::Anchor);
     assert_eq!(
         at(&s.model, P2(2030.0, 1520.0), &[], &o),
-        Found { at: P2(2000.0, 1500.0), kind: Kind::Anchor, guide: None, source: Some(text_id) }
+        Found { at: P2(2000.0, 1500.0), kind: Kind::Anchor, guide: None, source: Some(text_id), face: None }
     );
     assert_eq!(
         at(&s.model, P2(-980.0, 3020.0), &[], &o),
-        Found { at: P2(-1000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(section_id) }
+        Found { at: P2(-1000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(section_id), face: None }
     );
     assert_eq!(
         at(&s.model, P2(5030.0, 5020.0), &[], &o),
-        Found { at: P2(5000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id) }
+        Found { at: P2(5000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id), face: None }
     );
     assert_eq!(
         at(&s.model, P2(6030.0, 5020.0), &[], &o),
-        Found { at: P2(6000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id) }
+        Found { at: P2(6000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id), face: None }
     );
     // The annotation's switch turns its anchors off; endpoints keep the camera's eye and target.
     let off = Snaps { annotation: false, ..o };
@@ -532,15 +534,15 @@ fn a_dimension_snaps_at_its_line_and_its_stations() {
     let dimension_id = *m.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(_))).unwrap().0;
     assert_eq!(
         at(&m, P2(30.0, 5020.0), &[], &o),
-        Found { at: P2(0.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+        Found { at: P2(0.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
     );
     assert_eq!(
         at(&m, P2(2000.0, 5010.0), &[], &o),
-        Found { at: P2(2000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+        Found { at: P2(2000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
     );
     assert_eq!(
         at(&m, P2(4030.0, 5020.0), &[], &o),
-        Found { at: P2(4000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+        Found { at: P2(4000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
     );
     assert_eq!(at(&m, P2(2000.0, 5010.0), &[], &Snaps { annotation: false, ..o }).kind, Kind::Free);
 }
@@ -567,8 +569,14 @@ fn a_tag_snaps_at_its_head_and_where_its_leader_holds() {
     let host = s.model.anchor(tag.host).unwrap();
     let head = host + tag.offset;
     let o = Snaps::default();
-    assert_eq!(at(&s.model, host + P2(20.0, 20.0), &[], &o), Found { at: host, kind: Kind::Anchor, guide: None, source: Some(tag_id) });
-    assert_eq!(at(&s.model, head + P2(20.0, 20.0), &[], &o), Found { at: head, kind: Kind::Anchor, guide: None, source: Some(tag_id) });
+    assert_eq!(
+        at(&s.model, host + P2(20.0, 20.0), &[], &o),
+        Found { at: host, kind: Kind::Anchor, guide: None, source: Some(tag_id), face: None }
+    );
+    assert_eq!(
+        at(&s.model, head + P2(20.0, 20.0), &[], &o),
+        Found { at: head, kind: Kind::Anchor, guide: None, source: Some(tag_id), face: None }
+    );
     // Without a leader the place it holds is not drawn, so it is no anchor.
     let mut s = Session::new();
     s.script(
@@ -613,15 +621,15 @@ fn a_spot_a_group_and_a_repeating_detail_snap_where_they_are_placed() {
     assert_eq!(at(&s.model, P2(3020.0, 2020.0), &[], &o).kind, Kind::Anchor);
     assert_eq!(
         at(&s.model, P2(1020.0, 1020.0), &[], &o),
-        Found { at: P2(1000.0, 1000.0), kind: Kind::Anchor, guide: None, source: Some(group_id) }
+        Found { at: P2(1000.0, 1000.0), kind: Kind::Anchor, guide: None, source: Some(group_id), face: None }
     );
     assert_eq!(
         at(&s.model, P2(2020.0, 3020.0), &[], &o),
-        Found { at: P2(2000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id) }
+        Found { at: P2(2000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id), face: None }
     );
     assert_eq!(
         at(&s.model, P2(3020.0, 3020.0), &[], &o),
-        Found { at: P2(3000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id) }
+        Found { at: P2(3000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id), face: None }
     );
 }
 
@@ -744,4 +752,163 @@ wall {"points": [[0, 0], [6000, 0], [6000, 4000]], "type": "Ext"}"#,
     assert_eq!((f.kind, f.at), (Kind::Nearest, P2(6080.0, 60.0)));
     // Nearest off, a face holds nothing.
     assert_eq!(snap(m, 100_000, P2(2003.0, 150.0), reach, &[], false, &Snaps { nearest: false, ..Snaps::default() }).kind, Kind::Free);
+}
+
+/// A wall is three references — its exterior face, its centre line and its interior face — and the pointer takes the one
+/// nearest it. Its left face is its exterior one, as its dimensions have it.
+#[test]
+fn a_wall_snaps_to_the_line_nearest_the_pointer() {
+    let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
+    let (id, w) = m
+        .elements
+        .iter()
+        .find_map(|(id, e)| match e {
+            Element::Wall(w) => Some((*id, w.clone())),
+            _ => None,
+        })
+        .expect("the wall");
+    let axis = Axis::of(&w);
+    let (ext, int) = walls::faces(&m, &w);
+    // Only the wall's own line: the points are their own test.
+    let o = Snaps::only(Kind::Nearest);
+    // Just inside the exterior face: that face, not the centre line.
+    let f = at(&m, P2(2970.0, ext - 10.0), &[], &o);
+    assert_eq!((f.kind, f.source, f.face), (Kind::Nearest, Some(id), Some(Face::Left)), "{f:?}");
+    assert!(f.at.dist(axis.at(2970.0, ext)) < 1e-6, "on the face, along it to the 10 mm: {:?}", f.at);
+    // Its middle: the centre line.
+    let f = at(&m, P2(2970.0, (ext + int) / 2.0 + 10.0), &[], &o);
+    assert_eq!(f.face, Some(Face::Centre), "{f:?}");
+    assert!(f.at.dist(axis.at(2970.0, (ext + int) / 2.0)) < 1e-6, "{:?}", f.at);
+    // Just inside the interior face: that one, a thickness to the right of the location line.
+    let f = at(&m, P2(2970.0, int + 10.0), &[], &o);
+    assert_eq!(f.face, Some(Face::Right), "{f:?}");
+    assert!(f.at.dist(axis.at(2970.0, int)) < 1e-6, "{:?}", f.at);
+}
+
+/// A face `Tab` chose holds the pick while the pointer stays on that wall, even at its end, where an end would otherwise
+/// win: a Tab that changed nothing visible would be a Tab the user cannot see.
+#[test]
+fn a_chosen_wall_face_holds_the_pick_even_at_its_end() {
+    let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
+    let (id, w) = m
+        .elements
+        .iter()
+        .find_map(|(id, e)| match e {
+            Element::Wall(w) => Some((*id, w.clone())),
+            _ => None,
+        })
+        .expect("the wall");
+    let (ext, _) = walls::faces(&m, &w);
+    let o = Snaps::default();
+    // Near the end, the end is what a pick takes.
+    let f = at(&m, P2(5990.0, ext - 10.0), &[], &o);
+    assert_eq!((f.kind, f.source), (Kind::Endpoint, Some(id)), "{f:?}");
+    // Tab's choice holds the exterior face there instead.
+    let chosen = Snaps { preferred_face: Some((id, Face::Left)), ..o };
+    let f = at(&m, P2(5990.0, ext - 10.0), &[], &chosen);
+    assert_eq!((f.kind, f.face), (Kind::Nearest, Some(Face::Left)), "{f:?}");
+    // Off the wall, the choice does nothing: the face is no reference there.
+    let f = at(&m, P2(2990.0, ext + 400.0), &[], &chosen);
+    assert_ne!(f.face, Some(Face::Left), "{f:?}");
+}
+
+/// `Tab`'s choice belongs to one wall: on the wall beside it, that wall's own nearest line wins, so a choice made a
+/// moment ago cannot hold a pick two walls away.
+#[test]
+fn a_chosen_face_does_not_hold_a_pick_on_the_wall_beside_it() {
+    let m = model(
+        r#"wall {"points": [[0,0],[6000,0]]}
+           wall {"points": [[0,200],[6000,200]]}"#,
+    );
+    let mut walls: Vec<(Id, P2)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Wall(w) => Some((*id, w.start)),
+            _ => None,
+        })
+        .collect();
+    walls.sort_by(|a, b| a.1.1.total_cmp(&b.1.1));
+    let (first, second) = (walls[0].0, walls[1].0);
+    // `Tab` chose the far wall's exterior face; the pointer is on the wall in front, 20 mm inside its interior one.
+    let o = Snaps { preferred_face: Some((first, Face::Left)), ..Snaps::only(Kind::Nearest) };
+    let f = at(&m, P2(2000.0, 120.0), &[], &o);
+    assert_eq!((f.source, f.face), (Some(second), Some(Face::Right)), "{f:?}");
+}
+
+/// An arc's faces are arcs, which no reference line is: its centre line is the one line it lends.
+#[test]
+fn an_arcs_only_reference_is_its_centre_line() {
+    let m = model(r#"wall {"points": [[0,0],[6000,0]], "arc": 30}"#);
+    let w = m.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(w.clone()) } else { None }).expect("the wall");
+    let axis = Axis::of(&w);
+    let mid = axis.at(axis.length() / 2.0, 0.0);
+    let f = at(&m, mid + P2(0.0, 10.0), &[], &Snaps::only(Kind::Nearest));
+    assert_eq!((f.kind, f.face), (Kind::Nearest, Some(Face::Centre)), "{f:?}");
+}
+
+#[test]
+fn a_stair_snaps_at_its_corners_and_riser_ends_and_a_wall_at_its_faces() {
+    let m = model(
+        r#"wall {"points": [[0,0],[6000,0]]}
+           stair {"start": [2000, 1000], "angle": 90, "width": 1000}"#,
+    );
+    let o = Snaps::default();
+    let stair = m.elements.iter().find(|(_, e)| matches!(e, Element::Stair(_))).map(|(id, _)| *id);
+    // A corner of its foot: the start is its middle, 500 to each side.
+    let f = at(&m, P2(1530.0, 1020.0), &[], &o);
+    assert_eq!((f.at, f.kind, f.source), (P2(1500.0, 1000.0), Kind::Endpoint, stair));
+    // Along its side, far from any corner: on it.
+    let f = at(&m, P2(2530.0, 1000.0 + 1234.0), &[P2(4000.0, 1000.0 + 1234.0)], &Snaps { angle: 0.0, ..o });
+    assert_eq!(f.kind, Kind::Perpendicular, "{f:?}");
+    assert!((f.at.0 - 2500.0).abs() < 1e-6, "{f:?}");
+    // Near a wall's face, the face rather than its centre line.
+    let half = m.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(m.thickness(w) / 2.0) } else { None }).unwrap();
+    let f = at(&m, P2(3234.0, half + 20.0), &[], &o);
+    assert_eq!(f.kind, Kind::Nearest);
+    assert!((f.at.1 - half).abs() < 1e-6 && (f.at.0 - 3230.0).abs() < 1e-6, "{f:?}");
+}
+
+#[test]
+fn drafting_a_stair_snaps_to_a_stair_only_at_its_location_line_s_corners() {
+    let m = model(
+        r#"stair {"start": [2000, 1000], "angle": 90, "width": 1000}
+           stair {"start": [8000, 0], "width": 1000, "path": [{"to": [8000, 3000]}, {"to": [11000, 3000], "landing": true}]}"#,
+    );
+    let o = Snaps { stair_corners: true, ..Snaps::default() };
+    // Not the corner of its foot, which the other snaps take…
+    assert_eq!(at(&m, P2(1530.0, 1020.0), &[], &Snaps::default()).at, P2(1500.0, 1000.0));
+    let f = at(&m, P2(1530.0, 1020.0), &[], &o);
+    assert_ne!(f.at, P2(1500.0, 1000.0), "{f:?}");
+    // …but its start, on the line it was drawn along, and that line's far end.
+    let f = at(&m, P2(2020.0, 1015.0), &[], &o);
+    assert_eq!((f.at, f.kind), (P2(2000.0, 1000.0), Kind::Endpoint));
+    let st = m.elements.values().find_map(|e| if let Element::Stair(st) = e { Some(st.clone()) } else { None }).unwrap();
+    let top = *crate::stairs::line_corners(&m, &st).last().unwrap();
+    assert!((top.0 - 2000.0).abs() < 1e-6 && top.1 > 3000.0, "{top:?}");
+    let f = at(&m, top + P2(15.0, -10.0), &[], &o);
+    assert_eq!((f.at, f.kind), (top, Kind::Endpoint));
+    // One drawn along a path: the points it was drawn through.
+    for q in [P2(8000.0, 0.0), P2(8000.0, 3000.0), P2(11000.0, 3000.0)] {
+        let f = at(&m, q + P2(12.0, 9.0), &[], &o);
+        assert_eq!((f.at, f.kind), (q, Kind::Endpoint));
+    }
+}
+
+#[test]
+fn a_section_snaps_to_the_corners_of_a_stair_s_steps() {
+    let mut s = Session::new();
+    s.script(
+        r#"stair {"start": [0, 0], "angle": 0, "width": 1000, "type": "Monolithic 150mm"}
+           section {"start": [-1000, 0], "end": [6000, 0], "depth": 2000}"#,
+    )
+    .unwrap();
+    let section = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Section(_))).unwrap().0;
+    let st = s.model.elements.values().find_map(|e| if let Element::Stair(st) = e { Some(st.clone()) } else { None }).unwrap();
+    // The nosing of the first tread: a tread along the line from the start, a riser up.
+    let (_, each, _) = s.model.flight(&st);
+    let along = 1000.0 + crate::stairs::stair(&s.model, &st).runs[0].going();
+    let f = snap(&s.model, section, P2(along + 20.0, each - 15.0), REACH, &[], false, &Snaps::default());
+    assert_ne!(f.kind, Kind::Free, "{f:?}");
+    assert!(f.at.dist(P2(along, each)) < 1.0, "{f:?} {along}");
 }

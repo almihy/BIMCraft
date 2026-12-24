@@ -301,7 +301,8 @@ fn a_file_keeps_its_pivots_and_a_file_of_28_reads_unchanged() {
     run(&mut s, "family", panel());
     let text = s.model.to_json().unwrap();
     assert!(
-        text.contains(&format!("\"format\": {}", crate::model::FORMAT)) || text.contains(&format!("\"format\":{}", crate::model::FORMAT))
+        text.contains(&format!("\"format\": {}", bimcraft_model::convert::MERGED_FORMAT))
+            || text.contains(&format!("\"format\":{}", bimcraft_model::convert::MERGED_FORMAT))
     );
     const { assert!(crate::model::FORMAT >= 20) };
     let (back, left_out) = Model::read(&text).unwrap();
@@ -320,7 +321,7 @@ fn a_file_keeps_its_pivots_and_a_file_of_28_reads_unchanged() {
     v["families"]["Panel"]["planes"][4].as_object_mut().unwrap().remove("pivot");
     let (old, left_out) = Model::read(&v.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(old.format, crate::model::FORMAT);
+    assert_eq!(old.format, bimcraft_model::convert::MERGED_FORMAT);
     let mut want = s.model.families["Swing"].clone();
     want.lines[0].pivot = None;
     assert_eq!(old.families["Swing"], want);

@@ -26,7 +26,7 @@ fn lawn(s: &mut Session) -> Id {
 }
 
 fn view() -> View {
-    View { scale: 0.04, cx: 5000.0, cy: 5000.0, width: 800, height: 800 }
+    View { angle: 0.0, scale: 0.04, cx: 5000.0, cy: 5000.0, width: 800, height: 800 }
 }
 
 fn fills(d: &render::Drawing, owner: impl Fn(Id) -> bool) -> Vec<Rgb> {

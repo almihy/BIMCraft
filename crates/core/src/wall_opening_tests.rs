@@ -35,7 +35,10 @@ fn a_wall_opening_cuts_its_wall_and_goes_with_it() {
     assert!((volume(&mut s, w) - (6.0 - 0.488)).abs() < 1e-6, "{}", volume(&mut s, w));
     let e = listed(&mut s, o);
     assert_eq!(e["category"], "wallopening");
-    assert_eq!((e["from"].as_f64(), e["to"].as_f64(), e["bottom"].as_f64(), e["top"].as_f64()), (Some(2500.0), Some(3500.0), Some(0.0), Some(2440.0)));
+    assert_eq!(
+        (e["from"].as_f64(), e["to"].as_f64(), e["bottom"].as_f64(), e["top"].as_f64()),
+        (Some(2500.0), Some(3500.0), Some(0.0), Some(2440.0))
+    );
     // raised off the floor, as Revit's Base Offset
     run(&mut s, "modify", json!({"id": o, "base_offset": 900, "height": 1200}));
     assert!((volume(&mut s, w) - (6.0 - 0.24)).abs() < 1e-6);
@@ -178,9 +181,9 @@ fn a_wall_put_on_its_face_keeps_its_joins_as_revits_does() {
 fn a_wall_opening_is_saved_and_opened_as_it_was_in_the_format_that_brought_it() {
     let mut s = Session::new();
     let w = basic(&mut s);
-    assert!(s.model.written_format() < crate::model::OPENING_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     run(&mut s, "wall_opening", json!({"wall": w, "offset": 3000, "width": 1000, "height": 2440, "base_offset": 100}));
-    assert_eq!(s.model.written_format(), crate::model::OPENING_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let path = std::env::temp_dir().join(format!("bimcraft-wall-opening-{}.bimcraft", std::process::id()));
     run(&mut s, "save", json!({"path": path.to_str().unwrap()}));
     let text = std::fs::read_to_string(&path).unwrap();

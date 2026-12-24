@@ -100,8 +100,8 @@ fn a_command_that_takes_a_path_is_marked_as_touching_files() {
             Err(_) => (signature_keys(command.params), false),
         };
         let kinds = ["path", "save", "texture.path"];
-        // A stair's `path` is the line it is drawn along, not a file.
-        let takes = kinds.iter().find(|kind| paths.iter().any(|p| p == *kind)).filter(|_| command.id != "stair");
+        // A stair's, a road's and a ramp's `path` is the line it is drawn along, not a file.
+        let takes = kinds.iter().find(|kind| paths.iter().any(|p| p == *kind)).filter(|_| !["stair", "road", "ramp"].contains(&command.id));
         let Some(kind) = takes else {
             // A command with no file parameter that is marked as a file one is a lie too: it would need the
             // permission for nothing. (One in prose may reach its file by another key: `reload`'s link, `publish`'s folder.)
@@ -849,16 +849,16 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
     let steps = s.history().len();
     run(&mut s, "pin", json!({"ids": [wall]}));
     assert_eq!(s.history().len(), steps, "pinning a pinned element changes nothing");
-    // A pinned door stops its wall moving, and the wall deleting.
+    // A pinned door stops its wall moving; the refusals name the pinned elements by their ids.
     let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
     run(&mut s, "pin", json!({"ids": [door]}));
     let e = s.execute("move", &json!({"ids": [wall], "by": [0, 100]})).unwrap_err();
-    assert!(e.contains("door") && e.contains("pinned"), "a pinned door is carried by its wall: {e}");
+    assert!(e.contains(&wall.to_string()) && e.contains("pinned"), "{e}");
     let e = s.execute("delete", &json!({"ids": [wall]})).unwrap_err();
-    assert!(e.contains("door") && e.contains("unpin"), "and goes with it: {e}");
+    assert!(e.contains(&wall.to_string()) && e.contains("unpin"), "{e}");
     // A temporary dimension (and a level or shape grip) goes through `modify`: it refuses a placing field too.
     let e = s.execute("modify", &json!({"id": door, "offset": 2500})).unwrap_err();
-    assert!(e.contains("pinned") && e.contains("offset"), "{e}");
+    assert!(e.contains("pinned") && e.contains(&door.to_string()), "{e}");
     run(&mut s, "unpin", json!({"ids": [door]}));
     // Moving, turning, mirroring and deleting it are refused, and the model stays as it was.
     for (cmd, p) in [
@@ -868,7 +868,8 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
         ("delete", json!({"ids": [wall]})),
     ] {
         let e = s.execute(cmd, &p).unwrap_err();
-        assert!(e.contains("pinned") && e.contains("unpin"), "{cmd}: {e}");
+        // Revit's words for a delete begin with it: "Pinned objects were not deleted."
+        assert!(e.contains(if cmd == "delete" { "Pinned" } else { "pinned" }) && e.contains("unpin"), "{cmd}: {e}");
     }
     assert_eq!(ends(&mut s, wall), before);
     // A copy is a new element and comes unpinned.
@@ -894,18 +895,20 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
 }
 
 #[test]
-fn a_pinned_wall_keeps_its_neighbours_from_dragging_it_and_a_missing_pin_is_refused() {
+fn a_pinned_wall_keeps_its_neighbours_from_dragging_it_and_a_missing_pin_is_let_go() {
     let mut s = Session::new();
     let ids = house(&mut s);
     let before = ends(&mut s, ids[1]);
     run(&mut s, "pin", json!({"ids": [ids[1]]}));
     let e = s.execute("move", &json!({"ids": [ids[0]], "by": [0, 100]})).unwrap_err();
-    assert!(e.contains("pinned") && e.contains("wall"), "moving the south wall would drag its east neighbour: {e}");
+    assert!(e.contains("pinned") && e.contains(&ids[1].to_string()), "moving the south wall would drag its east neighbour: {e}");
     assert_eq!(ends(&mut s, ids[1]), before);
-    // A pin that names an element the project no longer has is refused, not kept in the file.
+    // A pin that names an element the project no longer has is let go, not kept in the file.
     let mut m = Model::new("P");
     m.pinned.insert(Default::default());
-    assert!(m.check().unwrap_err().contains("pinned"));
+    assert!(m.has_stale_pins());
+    m.forget_stale_pins();
+    assert!(m.pinned.is_empty());
 }
 
 #[test]
@@ -2116,7 +2119,7 @@ fn a_new_project_comes_with_a_library_of_families() {
     for family in ["Table", "Chair"] {
         let f = &m.families[family];
         for t in f.types.keys() {
-            let pieces = f.pieces(t, &f.values(t, &Default::default()).unwrap()).unwrap();
+            let pieces = f.pieces(&f.values(t, &Default::default()).unwrap()).unwrap();
             let (lo, hi) = pieces[0].outline.iter().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), q| {
                 (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))
             });
@@ -2949,7 +2952,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
         json!({"id": footing, "join": null}),
         json!({"id": 100002, "join": "no"}),
     ];
-<<<<<<< HEAD
     // The site's (masterplan.rs): a road, a car park, a toposolid with a pad on it and a property line, last so that no
     // id moves; and payloads with their keys, hostile, and the Modify tools taking them.
     let made: Vec<Value> = [
@@ -3090,20 +3092,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
         json!({"ids": [curtain_door]}),
         json!({"id": curtain, "at": [5200, -40000]}),
     ];
-    let hostile: Vec<Value> = hostile
-        .into_iter()
-        .chain(detailing.into_iter().map(|(_, p)| p))
-        .chain(slopes)
-        .chain(offsets)
-        .chain(grips)
-        .chain(site)
-        .chain(picks)
-        .chain(curtains)
-        .collect();
-||||||| 445c3dcfb
-    let hostile: Vec<Value> =
-        hostile.into_iter().chain(detailing.into_iter().map(|(_, p)| p)).chain(slopes).chain(offsets).chain(grips).collect();
-=======
     // A property line round the base, last so that no id moves, and payloads that give it a boundary that crosses itself or
     // move it out of reach; and new ones that cross themselves, reach past any coordinate, have too few corners, a repeated
     // one or a name or level that isn't one.
@@ -3201,18 +3189,6 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
             ]);
         }
     }
-    let hostile: Vec<Value> = hostile
-        .into_iter()
-        .chain(detailing.into_iter().map(|(_, p)| p))
-        .chain(slopes)
-        .chain(offsets)
-        .chain(nested)
-        .chain(grips)
-        .chain(plots)
-        .chain(marks)
-        .chain(circuits)
-        .chain(schedules)
-        .collect();
     // A room with a floor and a ceiling of its own, last so that no id moves: one placed in the house and the starter room
     // type given both, and the payloads that name a room, its floor and its ceiling.
     let _ = base.execute("room", &json!({"point": [2000, 2000]}));
@@ -3253,9 +3229,23 @@ b"}, "host": "sky", "flips": {"hand": "x"}}),
     let exports = temp("sweep-exports");
     targeted.extend(crate::export_tests::sweep_payloads(&exports));
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path.
-    targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
-    let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
->>>>>>> bim-par-upstream-moved-s1b
+    targeted.extend(crate::model_tests::codes::sweep_payloads(&mut base));
+    let hostile: Vec<Value> = hostile
+        .into_iter()
+        .chain(detailing.into_iter().map(|(_, p)| p))
+        .chain(slopes)
+        .chain(offsets)
+        .chain(nested)
+        .chain(grips)
+        .chain(site)
+        .chain(picks)
+        .chain(curtains)
+        .chain(plots)
+        .chain(marks)
+        .chain(circuits)
+        .chain(schedules)
+        .chain(finishes)
+        .collect();
     // Each command against each value, on a copy of the same session; the commands shared out between the cores.
     let cmds: Vec<_> = commands().iter().filter(|c| !matches!(c.id, "open" | "save")).collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -6738,7 +6728,7 @@ fn every_element_has_a_six_digit_id_and_a_guid_and_points_at_others_by_guid() {
     assert_eq!(s.model.levels()[0].0, 100_000, "the first id");
     assert!(s.model.elements.keys().all(|id| (100_000..1_000_000).contains(id)));
     let v = serde_json::to_value(&*s.model).unwrap();
-    assert_eq!(v["format"], crate::model::FORMAT);
+    assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT);
     let wall = &v["elements"][walls[0].to_string()];
     assert_eq!(wall["level"], json!(s.model.guid(100_000).to_string()), "a wall holds its level's GUID");
     assert_eq!(wall["guid"], json!(s.model.guid(walls[0]).to_string()));
@@ -6771,7 +6761,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     let _ = std::fs::remove_file(&path);
     // The same elements under the same ids, each with a GUID of its own, pointing at each other by them.
     assert_eq!(t.model.elements.keys().collect::<Vec<_>>(), s.model.elements.keys().collect::<Vec<_>>());
-    assert_eq!(t.model.format, crate::model::FORMAT);
+    assert_eq!(t.model.format, bimcraft_model::convert::MERGED_FORMAT);
     assert_eq!(t.model.next_id, s.model.next_id);
     let Some(crate::model::Element::Wall(w)) = t.model.elements.get(walls[0]) else { panic!() };
     assert_eq!(w.level, t.model.guid(100_000));
@@ -6779,7 +6769,7 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
     assert!(hidden.elements.contains_key(&t.model.guid(walls[1])));
     // A newer file says so.
     let mut newer = serde_json::to_value(&*s.model).unwrap();
-    newer["format"] = json!(crate::model::FORMAT + 1);
+    newer["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
     newer["something_new"] = json!(true);
     std::fs::write(&path, newer.to_string()).unwrap();
     let e = t.execute("open", &json!({"path": path.to_str().unwrap()})).unwrap_err();
@@ -6825,12 +6815,15 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0]}));
     let full = serde_json::to_value(&*s.model).unwrap();
     for v in [&empty, &full] {
-        assert_eq!(v["format"], FORMAT, "a project is saved as the current format");
+        assert_eq!(v["format"], bimcraft_model::convert::MERGED_FORMAT, "a project is saved as the current format");
         for old in 4..FORMAT {
             let mut was = v.clone();
             was["format"] = json!(old);
             let (m, left_out) = Model::read(&was.to_string()).unwrap();
-            assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, v["elements"].as_object().unwrap().len()));
+            assert_eq!(
+                (m.format, left_out.len(), m.elements.len()),
+                (bimcraft_model::convert::MERGED_FORMAT, 0, v["elements"].as_object().unwrap().len())
+            );
         }
     }
     assert!(full["elements"].as_object().unwrap().len() > 5);
@@ -6838,7 +6831,7 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     let mut dutch = Session::new();
     run(&mut dutch, "new", json!({"language": "nl"}));
     let v = serde_json::to_value(&*dutch.model).unwrap();
-    assert_eq!((v["format"].clone(), v["language"].clone()), (json!(FORMAT), json!("nl")));
+    assert_eq!((v["format"].clone(), v["language"].clone()), (json!(bimcraft_model::convert::MERGED_FORMAT), json!("nl")));
     // A newer file says what it is and what to do, even when nothing else in it is wrong.
     let mut newer = empty.clone();
     newer["format"] = json!(FORMAT + 1);
@@ -6854,12 +6847,12 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     let mut odd = full.clone();
     odd["something_new"] = json!(true);
     let (m, left_out) = Model::read(&odd.to_string()).unwrap();
-    assert_eq!((m.format, left_out), (FORMAT, vec!["/something_new".to_string()]));
+    assert_eq!((m.format, left_out), (bimcraft_model::convert::MERGED_FORMAT, vec!["/something_new".to_string()]));
 }
 
 #[test]
 fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_survives_a_reread() {
-    use crate::model::{Element, FORMAT, Model};
+    use crate::model::{Element, Model};
     let mut s = Session::new();
     house(&mut s);
     let mut v = serde_json::to_value(&*s.model).unwrap();
@@ -6871,7 +6864,7 @@ fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_
         }
     }
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len()), (FORMAT, 0), "{left_out:?}");
+    assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0), "{left_out:?}");
     let joining = m.elements.values().filter(|e| matches!(e, Element::Wall(_) | crate::model::run_arm!(_))).count();
     assert!(joining > 0, "the house has walls");
     assert!(
@@ -6898,7 +6891,7 @@ fn a_format_17_file_without_join_opens_with_every_element_joining_and_a_refusal_
 
 #[test]
 fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_and_keeps_both() {
-    use crate::model::{FORMAT, Model};
+    use crate::model::Model;
     let mut s = Session::new();
     house(&mut s);
     run(&mut s, "detail_line", json!({"start": [0, 0], "end": [1000, 0]}));
@@ -6909,13 +6902,16 @@ fn a_format_5_file_that_holds_elements_and_scans_migrates_to_the_current_format_
     let mut file: serde_json::Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(5);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, m.clouds.len(), left_out.len(), m.elements.len()), (FORMAT, 1, 0, s.model.elements.len()));
-    // Written again, it says the oldest format that holds it: no images, and its doors' rooms from their swing, so 19.
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], crate::model::PREVIOUS_FORMAT);
+    assert_eq!(
+        (m.format, m.clouds.len(), left_out.len(), m.elements.len()),
+        (bimcraft_model::convert::MERGED_FORMAT, 1, 0, s.model.elements.len())
+    );
+    // Written again, it says this build's format.
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&m.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     // A file of 6 (detailing, no CAD drawings) opens as the current format likewise.
     file["format"] = json!(6);
     let (m, left_out) = Model::read(&file.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len(), m.elements.len()), (FORMAT, 0, s.model.elements.len()));
+    assert_eq!((m.format, left_out.len(), m.elements.len()), (bimcraft_model::convert::MERGED_FORMAT, 0, s.model.elements.len()));
 }
 
 #[test]
@@ -7550,7 +7546,6 @@ fn an_error_that_repeats_a_huge_value_stays_short() {
     let e = s.execute("graphics", &json!({"view": "Level 1", "hide_elements": [1]})).unwrap_err();
     assert!(!e.contains("more characters"), "{e}");
 }
-<<<<<<< HEAD
 
 #[test]
 fn walls_on_their_faces_meet_at_their_far_faces_out_of_square() {
@@ -7566,8 +7561,6 @@ fn walls_on_their_faces_meet_at_their_far_faces_out_of_square() {
         assert!(far(&ca).length().max(far(&cb).length()) > 250.0, "{b_from:?}: {ca:?} {cb:?}");
     }
 }
-||||||| 445c3dcfb
-=======
 
 /// F10, the Family Editor's exit test through commands (`ci/family-window.txt`, which CI writes to IFC for IfcOpenShell): the
 /// window drawn with reference planes, labelled dimensions, a frame locked to them and a void, flexed through its types as built,
@@ -7621,4 +7614,3 @@ fn the_exit_tests_window_flexes_as_built_schedules_and_goes_to_ifc() {
     assert_eq!((n("IFCWINDOW"), n("IFCOPENINGELEMENT"), n("IFCRELVOIDSELEMENT"), n("IFCRELFILLSELEMENT")), (2, 2, 2, 2));
     assert!(ifc.contains("'Exit Window:1200 x 1500',#") && ifc.contains(",1500.,1200.,.WINDOW."), "the window's OverallHeight and Width");
 }
->>>>>>> bim-par-upstream-moved-s1b

@@ -338,7 +338,8 @@ fn a_file_keeps_its_sketch_dimensions_and_a_copy_of_the_family_measures_its_own_
     let s = slab();
     let text = s.model.to_json().unwrap();
     assert!(
-        text.contains(&format!("\"format\": {}", crate::model::FORMAT)) || text.contains(&format!("\"format\":{}", crate::model::FORMAT))
+        text.contains(&format!("\"format\": {}", bimcraft_model::convert::MERGED_FORMAT))
+            || text.contains(&format!("\"format\":{}", bimcraft_model::convert::MERGED_FORMAT))
     );
     const { assert!(crate::model::FORMAT >= 18) };
     let (back, left_out) = Model::read(&text).unwrap();

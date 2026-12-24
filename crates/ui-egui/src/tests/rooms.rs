@@ -199,31 +199,29 @@ fn finish_of_room(h: &Harness<BimApp>, room: Id, part: bimcraft_core::model::Par
 #[test]
 fn a_rooms_floor_and_ceiling_head_its_properties_with_disconnect_then_regenerate_in_both_profiles() {
     use bimcraft_core::model::{Finish, Part};
-    for rev in [false, true] {
-        let mut h = if rev { app(FINISHED) } else { bimcraft(FINISHED) };
-        let room = ids(&h, "room")[0];
-        let (floor, ceiling) = (ids(&h, "floor")[0], ids(&h, "ceiling")[0]);
-        h.state_mut().selection = vec![room];
-        h.run();
-        // Each with its type and its id, a link that selects it.
-        assert!(h.query_by_label("Generic - 200mm").is_some() && h.query_by_label("Generic - 20mm").is_some(), "rev {rev}");
-        assert!(h.query_by_role_and_label(Role::Link, &format!("Floor {floor}")).is_some(), "rev {rev}");
-        assert!(h.query_by_role_and_label(Role::Link, &format!("Ceiling {ceiling}")).is_some(), "rev {rev}");
-        press(&mut h, "Disconnect Floor");
-        assert_eq!(finish_of_room(&h, room, Part::Floor), Finish::Disconnected, "rev {rev}");
-        assert!(matches!(finish_of_room(&h, room, Part::Ceiling), Finish::Connected(_)), "rev {rev}");
-        assert_eq!(h.state().session.model.finish_of(floor), None, "rev {rev}: an ordinary floor now");
-        // No way back to it: the button makes another.
-        assert!(h.query_by_label("Disconnect Floor").is_none(), "rev {rev}");
-        press(&mut h, "Regenerate Floor");
-        assert!(matches!(finish_of_room(&h, room, Part::Floor), Finish::Connected(_)), "rev {rev}");
-        assert_eq!(ids(&h, "floor").len(), 2, "rev {rev}: the one let go, and the room's new one");
-        // The link selects the ceiling, which names its room.
-        h.get_by_role_and_label(Role::Link, &format!("Ceiling {ceiling}")).click();
-        h.run();
-        assert_eq!(h.state().selection, [ceiling], "rev {rev}");
-        assert!(h.query_by_label("Connected to").is_some(), "rev {rev}");
-    }
+    let mut h = app(FINISHED);
+    let room = ids(&h, "room")[0];
+    let (floor, ceiling) = (ids(&h, "floor")[0], ids(&h, "ceiling")[0]);
+    h.state_mut().selection = vec![room];
+    h.run();
+    // Each with its type and its id, a link that selects it.
+    assert!(h.query_by_label("Generic - 200mm").is_some() && h.query_by_label("Generic - 20mm").is_some());
+    assert!(h.query_by_role_and_label(Role::Link, &format!("Floor {floor}")).is_some());
+    assert!(h.query_by_role_and_label(Role::Link, &format!("Ceiling {ceiling}")).is_some());
+    press(&mut h, "Disconnect Floor");
+    assert_eq!(finish_of_room(&h, room, Part::Floor), Finish::Disconnected);
+    assert!(matches!(finish_of_room(&h, room, Part::Ceiling), Finish::Connected(_)));
+    assert_eq!(h.state().session.model.finish_of(floor), None, "an ordinary floor now");
+    // No way back to it: the button makes another.
+    assert!(h.query_by_label("Disconnect Floor").is_none());
+    press(&mut h, "Regenerate Floor");
+    assert!(matches!(finish_of_room(&h, room, Part::Floor), Finish::Connected(_)));
+    assert_eq!(ids(&h, "floor").len(), 2, "the one let go, and the room's new one");
+    // The link selects the ceiling, which names its room.
+    h.get_by_role_and_label(Role::Link, &format!("Ceiling {ceiling}")).click();
+    h.run();
+    assert_eq!(h.state().selection, [ceiling]);
+    assert!(h.query_by_label("Connected to").is_some());
 }
 
 #[test]

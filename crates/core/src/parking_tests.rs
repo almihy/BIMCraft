@@ -87,7 +87,7 @@ fn a_ramp_by_path_climbs_along_lines_and_arcs_its_rise_shared_by_slope() {
     assert!((l.runs.last().unwrap().z.1 - 3000.0).abs() < 1e-6);
     // Mitred: one chord's end is the next one's start, no gaps.
     for w in l.runs.windows(2) {
-        let (a, b) = (w[0].ring(3500.0), w[1].ring(3500.0));
+        let (a, b) = (w[0].ring(), w[1].ring());
         assert!(a[1].dist(b[0]) < 1.0 && a[2].dist(b[3]) < 1.0, "{a:?} {b:?}");
     }
     // Moved, its path goes with it; mirrored, its arc turns the other way.
@@ -163,7 +163,10 @@ fn an_old_masterplan_ramp_and_parking_become_a_ramp_and_parking_spaces() {
         json!({"control": [[40000, 0], [70000, 0], [70000, 30000], [40000, 30000]], "removed": [[41250, 2500]]}),
     ));
     let mut v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
-    v["format"] = json!(26);
+    // A file of 26 of ours: no room types and no family with planes, and what it needs of families is loaded as it is read.
+    crate::model_tests::graphics_testing::as_format(&mut v, 26);
+    v.as_object_mut().unwrap().remove("families");
+    v["types"].as_object_mut().unwrap().remove("room");
     // A car park of 26 kept its layout in a blob.
     v["elements"][park.to_string()]["layout"] = json!({"pieces": [], "result": {"stalls": 3}});
     let (m, left_out) = Model::read(&v.to_string()).unwrap_or_else(|e| panic!("{e}"));
@@ -254,8 +257,8 @@ fn every_parking_space_type_reads_and_draws() {
     assert_eq!(f.types.keys().cloned().collect::<Vec<_>>(), ["Accessible", "EV", "Motorcycle", "Standard"]);
     for t in f.types.keys() {
         let v = f.values(t, &Default::default()).unwrap();
-        f.all_marks(t, &v).unwrap_or_else(|e| panic!("{t}: {e}"));
-        f.pieces(t, &v).unwrap_or_else(|e| panic!("{t}: {e}"));
+        f.marks(&v).unwrap_or_else(|e| panic!("{t}: {e}"));
+        f.pieces(&v).unwrap_or_else(|e| panic!("{t}: {e}"));
     }
     // An angled bay is a parallelogram whose outline the generator's matches.
     let ring = crate::carpark::bay_ring(P2(0.0, 0.0), 0.0, false, 2500.0, 5000.0, 60.0);
@@ -397,18 +400,13 @@ fn the_survey_point_and_project_base_point_cant_be_deleted() {
     let mut s = Session::new();
     let r = run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
     let _ = r;
-    let points: Vec<Id> = s
-        .model
-        .elements
-        .iter()
-        .filter(|(_, e)| matches!(e, Element::SurveyPoint(_) | Element::ProjectBasePoint(_)))
-        .map(|(id, _)| *id)
-        .collect();
+    let points: Vec<Id> =
+        [crate::coordinates::Point::Base, crate::coordinates::Point::Survey].iter().filter_map(|p| p.id(&s.model)).collect();
     assert!(!points.is_empty());
     for p in points {
         let e = s.execute("delete", &json!({"ids": [p]})).unwrap_err();
         assert!(e.contains("can't be deleted"), "{e}");
-        assert!(s.model.elements.get(p).is_some());
+        assert!(crate::coordinates::Point::of(&s.model, p).is_some());
     }
 }
 
@@ -426,17 +424,21 @@ fn the_sites_elements_take_project_parameters_as_revit_allows() {
     let pl = id(&run(&mut s, "property_line", json!({"points": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]]})));
     let sd = id(&run(&mut s, "sub_division", json!({"boundary": [[1000, 1000], [5000, 1000], [5000, 5000]]})));
     run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
-    let sp = s.model.survey_point().unwrap().0;
-    for e in [t, pl, sd, sp] {
+    // The survey point is no element: its values are kept with the coordinates.
+    let sp = crate::coordinates::Point::Survey.id(&s.model).unwrap();
+    for e in [t, pl, sd] {
         run(&mut s, "modify", json!({"id": e, "params": {"Plot Source": "survey 2026"}}));
         assert_eq!(s.model.elements.get(e).and_then(|e| e.params()).and_then(|p| p.get("Plot Source")), Some(&json!("survey 2026")));
     }
+    run(&mut s, "modify", json!({"id": sp, "params": {"Plot Source": "survey 2026"}}));
+    assert_eq!(s.model.coordinates.survey_params.get("Plot Source"), Some(&json!("survey 2026")));
     // A text parameter holds a long value, as Revit's does: the cadastre's parcels as JSON on the property line.
     let parcels = json!([{"id": "P-1", "ring": (0..400).map(|i| [i * 10, i * 7]).collect::<Vec<_>>()}]).to_string();
     assert!(parcels.len() > 4000);
     run(&mut s, "modify", json!({"id": pl, "params": {"Plot Source": parcels}}));
     let read = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap().0;
     assert_eq!(read.elements.get(pl).and_then(|e| e.params()).and_then(|p| p.get("Plot Source")), Some(&json!(parcels)));
+    assert_eq!(read.coordinates.survey_params.get("Plot Source"), Some(&json!("survey 2026")));
 }
 
 #[test]
@@ -573,7 +575,7 @@ fn a_basement_with_walls_a_column_grid_and_two_ramps_from_the_ground_is_laid_out
             Element::StructuralColumn(_) => solid.push((format!("column {eid}"), m.column_outline(e))),
             Element::Ramp(rm) => {
                 let l = crate::stairs::ramp(m, rm);
-                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring(l.width))));
+                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring())));
             }
             _ => {}
         }
@@ -615,7 +617,7 @@ fn a_basement_with_walls_a_column_grid_and_two_ramps_from_the_ground_is_laid_out
         .filter(|ramp| {
             let Some(Element::Ramp(rm)) = m.elements.get(**ramp) else { panic!() };
             let l = crate::stairs::ramp(m, rm);
-            let foot = l.runs[0].ring(l.width);
+            let foot = l.runs[0].ring();
             let mid = (foot[0] + foot[3]) * 0.5;
             aisles.iter().any(|a| a.iter().map(|q| q.dist(mid)).fold(f64::INFINITY, f64::min) < 3500.0 || crate::geom::contains(a, mid))
         })
@@ -671,7 +673,7 @@ fn laid_clear(s: &Session, park: Id, area: &[P2]) {
             Element::Shaft(sh) => solid.push((format!("shaft {eid}"), sh.boundary.clone())),
             Element::Ramp(rm) => {
                 let l = crate::stairs::ramp(m, rm);
-                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring(l.width))));
+                solid.extend(l.runs.iter().map(|run| (format!("ramp {eid}"), run.ring())));
             }
             _ => {}
         }
@@ -732,7 +734,7 @@ fn feet_joined(s: &Session, park: Id) -> usize {
         })
         .filter(|rm| {
             let l = crate::stairs::ramp(m, rm);
-            let foot = l.runs[0].ring(l.width);
+            let foot = l.runs[0].ring();
             let mid = (foot[0] + foot[3]) * 0.5;
             aisles.iter().any(|a| a.iter().map(|q| q.dist(mid)).fold(f64::INFINITY, f64::min) < 3500.0 || crate::geom::contains(a, mid))
         })

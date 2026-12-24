@@ -27,14 +27,17 @@ fn a_hosted_window_opens_on_the_first_floor_plan_with_none_of_the_desktops_files
     }
     assert!(h.query_all_by_label_contains("Agents:").next().is_none(), "no control port");
     press(&mut h, "File");
-    for gone in ["New", "Open…", "Open Recent", "Save As…", "Exit"] {
+    for gone in ["Open…", "Open Recent", "Save As…", "Exit"] {
         assert!(h.query_all_by_label_contains(gone).next().is_none(), "File > {gone} is the desktop's");
     }
+    // New Family… is the hosted window's own; New's submenu is not.
+    assert!(h.query_by_label("New ›").is_none(), "File > New is the desktop's");
     assert!(h.query_all_by_label_contains("Settings").next().is_some(), "the window's own settings stay");
     // The desktop's window keeps all of it.
     let mut d = app(BOX);
     assert!(d.query_by_label("Open").is_some() && d.query_by_label("Team").is_some());
     press(&mut d, "File");
+    assert!(d.query_by_label("New ›").is_some());
     assert!(d.query_all_by_label_contains("Save As").next().is_some());
 }
 
@@ -256,6 +259,7 @@ fn a_model_the_page_gives_is_linked_and_read_again_after_the_page_puts_the_model
     h.state_mut().give_file("files/doc_2/House.bimcraft", text.clone().into_bytes());
     h.state_mut().answer_file_request(r.id, Some(vec!["files/doc_2/House.bimcraft".into()]));
     h.run();
+    press(&mut h, "OK");
     assert!(h.state().files_wanted().is_empty(), "read: {}", h.state().status.text);
     assert_eq!(h.state().session.model.loaded.len(), 1);
     // The page's model, from its text: the link is there, what it read is not, until the page gives it again.
@@ -280,7 +284,11 @@ fn export_in_a_hosted_window_asks_the_page_where_and_leaves_what_it_wrote_for_th
     // The submenu's label carries its arrow too.
     h.get_by_label_contains("Export").click();
     h.run();
-    press(&mut h, "IFC…");
+    press(&mut h, "Export…");
+    // IFC in the Export dialog, then its own button: the page is asked where the file goes.
+    h.state_mut().export_dialog.as_mut().expect("the Export dialog").format = "ifc4".into();
+    h.run();
+    press(&mut h, "Export…");
     let r = asked(&h);
     assert!(r.save, "{r:?}");
     assert_eq!(r.extensions, ["ifc"]);
@@ -289,6 +297,15 @@ fn export_in_a_hosted_window_asks_the_page_where_and_leaves_what_it_wrote_for_th
     assert!(name.ends_with(".ifc"), "{name}");
     h.state_mut().answer_file_request(r.id, Some(vec![format!("out/{name}")]));
     h.run();
+    // The file is written on a thread of its own.
+    for _ in 0..2000 {
+        if !h.state().exporting() {
+            break;
+        }
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!h.state().exporting(), "{}", h.state().status.text);
     let written = h.state_mut().take_written();
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].0, format!("out/{name}"));

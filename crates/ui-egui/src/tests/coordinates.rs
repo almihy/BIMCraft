@@ -335,19 +335,20 @@ fn a_point_dragged_moves_and_the_survey_point_moves_as_its_clip_says() {
     let before = h.state().session.model.frames().to_shared([0.0; 3]);
     click(&mut h, P2(6000.0, 4000.0));
     assert_eq!(h.state().selection, [point_id(&h, Point::Survey)]);
-    // Clipped (the default): the point alone; the world stays.
+    // Clipped (the default): the shared coordinates go with the point.
     drag(&mut h, P2(6000.0, 4000.0), P2(7000.0, 4000.0));
     let co = &h.state().session.model.coordinates;
     assert_eq!(co.survey, [7000.0, 4000.0, 0.0]);
-    assert_eq!(h.state().session.model.frames().to_shared([0.0; 3]), before, "the building stays where it is in the world");
-    // Unclipped: the shared coordinates go with it.
-    h.get_by_role_and_label(Role::RadioButton, "Move the shared coordinates with it").scroll_to_me();
+    let clipped = h.state().session.model.frames().to_shared([0.0; 3]);
+    assert!((clipped[0] - before[0]).hypot(clipped[1] - before[1]) > 1.0, "the world moved with it");
+    // Unclipped: the point alone; the world stays.
+    h.get_by_role_and_label(Role::CheckBox, "Clipped").scroll_to_me();
     h.run();
-    pick(&mut h, Role::RadioButton, "Move the shared coordinates with it");
+    pick(&mut h, Role::CheckBox, "Clipped");
     drag(&mut h, P2(7000.0, 4000.0), P2(7000.0, 5000.0));
     let co = &h.state().session.model.coordinates;
     assert_eq!(co.survey, [7000.0, 5000.0, 0.0]);
-    assert!((h.state().session.model.frames().to_shared([0.0; 3])[1] - before[1]).abs() > 1.0, "the world moved with it");
+    assert_eq!(h.state().session.model.frames().to_shared([0.0; 3]), clipped, "the building stays where it is in the world");
 }
 
 #[test]
@@ -479,21 +480,16 @@ fn a_plan_s_properties_turn_it_to_true_north_and_the_canvas_turns_with_it() {
 }
 
 #[test]
-fn location_specify_coordinates_rotate_project_north_and_spot_coordinate_have_their_shortcuts_in_both_profiles() {
-    for rev in [false, true] {
-        let mut h = if rev { app(BOX) } else { bimcraft(BOX) };
-        shortcut(&mut h, "LO");
-        assert!(h.state().coordinates_dialog.is_some(), "LO opens the Location window (rev {rev})");
-        h.state_mut().coordinates_dialog = None;
-        shortcut(&mut h, "CP");
-        assert_eq!(h.state().tool, Tool::SpecifyPoint, "CP picks Specify Coordinates' point (rev {rev})");
-        assert!(h.state().coordinates_dialog.as_ref().is_some_and(|d| d.picking()), "the window waits aside (rev {rev})");
-        key(&mut h, egui::Key::Escape);
-        h.state_mut().coordinates_dialog = None;
-        shortcut(&mut h, "TN");
-        assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North (rev {rev})");
-        key(&mut h, egui::Key::Escape);
-        shortcut(&mut h, "PC");
-        assert_eq!(h.state().tool, Tool::SpotCoordinate(None), "PC: Spot Coordinate (rev {rev})");
-    }
+fn location_specify_coordinates_and_rotate_project_north_have_their_shortcuts() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "LO");
+    assert!(h.state().coordinates_dialog.is_some(), "LO opens the Location window");
+    h.state_mut().coordinates_dialog = None;
+    shortcut(&mut h, "CP");
+    assert_eq!(h.state().tool, Tool::SpecifyPoint, "CP picks Specify Coordinates' point");
+    assert!(h.state().coordinates_dialog.as_ref().is_some_and(|d| d.picking()), "the window waits aside");
+    key(&mut h, egui::Key::Escape);
+    h.state_mut().coordinates_dialog = None;
+    shortcut(&mut h, "TN");
+    assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North");
 }

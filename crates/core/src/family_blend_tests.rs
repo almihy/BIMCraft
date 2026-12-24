@@ -251,7 +251,7 @@ fn blends_and_sweeps_save_read_again_and_go_out_to_ifc() {
     assert!(sets >= 3, "{sets} face sets");
     // A build of 17 must refuse it: it says 18 or later.
     const { assert!(crate::model::FORMAT >= 18) };
-    let f = crate::model::FORMAT;
+    let f = bimcraft_model::convert::MERGED_FORMAT;
     assert!(text.contains(&format!("\"format\": {f}")) || text.contains(&format!("\"format\":{f}")));
 }
 

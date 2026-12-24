@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::model::{Core, Element, Function, Location, Model, WALL_FORMAT, WallFunction, Wrapping};
+use crate::model::{Core, Element, Function, Location, Model, WallFunction, Wrapping};
 use crate::walls;
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -83,7 +83,7 @@ fn a_layers_priority_is_its_functions_unless_it_has_its_own() {
     run(&mut s, "type", json!({"category": "wall", "name": "W", "layers": ls}));
     let t = &s.model.types.wall["W"];
     assert_eq!(t.layers.iter().map(|l| l.join_priority()).collect::<Vec<_>>(), [Some(2), Some(3), Some(1)]);
-    assert_eq!(s.model.written_format(), WALL_FORMAT);
+    assert_eq!(serde_json::from_str::<Value>(&s.model.to_json().unwrap()).unwrap()["format"], bimcraft_model::convert::MERGED_FORMAT);
     let e = fails(&mut s, "type", json!({"category": "wall", "name": "W", "layers": [{"thickness": 100, "priority": 6}]}));
     assert!(e.contains("a layer's priority is 1 (the best) to 5, not 6"), "{e}");
 }
@@ -159,10 +159,7 @@ fn a_type_has_revits_function_wrapping_and_coarse_fill() {
 }
 
 #[test]
-fn a_file_is_written_as_29_only_when_a_type_needs_it_and_reads_back_the_same() {
-    let mut s = Session::new();
-    run(&mut s, "type", json!({"category": "wall", "name": "W", "layers": [{"function": "finish", "thickness": 20}, {"thickness": 180}]}));
-    assert!(s.model.written_format() < WALL_FORMAT, "nothing of 29's: an older build opens it");
+fn a_type_that_says_more_of_its_layers_reads_back_the_same() {
     for p in [
         json!({"core": {"exterior": 0, "interior": 0}}),
         json!({"function": "interior"}),
@@ -179,7 +176,6 @@ fn a_file_is_written_as_29_only_when_a_type_needs_it_and_reads_back_the_same() {
             p["layers"] = json!([{"function": "finish", "thickness": 20}, {"thickness": 180}]);
         }
         run(&mut t, "type", p.clone());
-        assert_eq!(t.model.written_format(), WALL_FORMAT, "{p}");
         let file = t.model.to_json().unwrap();
         let (back, left_out) = Model::read(&file).unwrap_or_else(|e| panic!("{p}: {e}"));
         assert_eq!((&back.types.wall["W"], left_out.as_slice()), (&t.model.types.wall["W"], &[][..]), "{p}");

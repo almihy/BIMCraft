@@ -220,7 +220,7 @@ fn in_a_hosting_page_the_page_reads_the_pdf_and_the_window_never_does() {
     let all = images(&h);
     assert_eq!(all.len(), 1, "placed where it was clicked once the page came back");
     assert!(close(all[0].1.at, P2(4000.0, 3000.0), 30.0));
-    assert_eq!(h.state().session.model.image_types["WC.pdf"].lines().map(|l| l.dxf().entities.len()), Some(1));
+    assert_eq!(h.state().session.model.image_types["WC.pdf"].lines().map(|l| l.dxf().iter().count()), Some(1));
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn a_layer_the_pdf_has_off_shows_unticked_in_the_view_and_ticking_it_shows_it() 
     let drawn = bimcraft_core::render::draw(
         &h.state().session.model,
         100000,
-        bimcraft_core::prim::View { scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 },
+        bimcraft_core::prim::View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 },
     );
     assert!(
         drawn
@@ -396,7 +396,7 @@ fn imported_categories_gives_a_pdf_its_visibility_and_halftone_as_a_dwgs() {
     let g = plan_graphics(&h, 100000);
     let look = g.pdf_imports.get("plan.pdf").cloned().unwrap_or_default();
     assert!(look.all.hidden && look.all.halftone, "{look:?}");
-    let view = bimcraft_core::prim::View { scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 };
+    let view = bimcraft_core::prim::View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 0.0, width: 400, height: 400 };
     let drawn = bimcraft_core::render::draw(&h.state().session.model, 100000, view);
     assert!(
         !drawn.prims.iter().any(|p| matches!(p, bimcraft_core::render::Prim::Line { color, .. } if color.0 > 200 && color.1 < 160)),

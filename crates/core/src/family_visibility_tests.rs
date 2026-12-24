@@ -244,11 +244,9 @@ fn ifc_entities(s: &Session) -> std::collections::BTreeMap<String, usize> {
 }
 
 #[test]
-fn ifc_and_the_model_keep_the_leaf_whatever_the_views_draw() {
-    let (hidden, door) = project(
-        json!({"plan": false, "front_back": false, "left_right": false, "coarse": false, "medium": false, "fine": false}),
-        Value::Null,
-    );
+fn ifc_and_the_model_keep_the_leaf_whatever_views_draw_it_at_fine() {
+    let (hidden, door) =
+        project(json!({"plan": false, "front_back": false, "left_right": false, "coarse": false, "medium": false}), Value::Null);
     let (shown, _) = project(Value::Null, Value::Null);
     assert_eq!(ifc_entities(&hidden), ifc_entities(&shown), "the same entities: the leaf's body is written");
     let leaf_corner = "380.";
@@ -267,7 +265,7 @@ fn settings_are_kept_through_a_file_and_read_back_by_the_family_command() {
     let path = dir.join("door.bimcraft");
     run(&mut s, "save", json!({"path": path}));
     let text = crate::bimc::read_to_string(&path).unwrap();
-    let format = crate::model::FORMAT;
+    let format = bimcraft_model::convert::MERGED_FORMAT;
     assert!(text.contains(&format!("\"format\": {format}")) || text.contains(&format!("\"format\":{format}")), "FORMAT {format}");
     let mut t = Session::new();
     run(&mut t, "open", json!({"path": path}));
@@ -288,10 +286,8 @@ fn settings_are_kept_through_a_file_and_read_back_by_the_family_command() {
 
 #[test]
 fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
-    // The starter door's project written as a file of 17: no `visibility` anywhere, `format` 17.
-    let mut s = Session::new();
-    run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]]}));
-    run(&mut s, "door", json!({"at": [3000, 0], "family": "Single Door"}));
+    // The door's project written as a file of 17: no `visibility` in its family, `format` 17. (The starter doors say theirs.)
+    let (mut s, _) = project(Value::Null, Value::Null);
     let dir = std::env::temp_dir().join(format!("bimcraft-f8-17-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("seventeen.bimcraft");
@@ -299,10 +295,10 @@ fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
     let mut file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     file["format"] = json!(17);
-    assert!(!file.to_string().contains("\"visibility\""));
+    assert!(!file["families"]["Test Door"].to_string().contains("\"visibility\""));
     let read = crate::model::Model::from_json(&file.to_string()).unwrap();
-    assert_eq!(read.format, crate::model::FORMAT);
-    assert!(read.families.values().all(|f| f.forms.iter().all(|x| x.visibility.is_none())));
+    assert_eq!(read.format, bimcraft_model::convert::MERGED_FORMAT);
+    assert!(read.families["Test Door"].forms.iter().all(|x| x.visibility.is_none()));
     // Each detail level's plan is what the project drew before it was written.
     for detail in ["coarse", "medium", "fine"] {
         let mut before = Session::new();
@@ -312,15 +308,11 @@ fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
         let (a, b) = (plan(&mut before, detail), plan(&mut after, detail));
         assert!(a.data() == b.data(), "{detail}: the same picture");
     }
-    // And, as ever, the starter door's swing is left out at Coarse and drawn at Medium.
-    let swing_at = P2(3000.0, 500.0);
+    // And, as ever, the door's swing is left out at Coarse and drawn at Medium.
     let mut t = Session::new();
     t.model = std::sync::Arc::new(read);
-    let coarse = plan(&mut t, "coarse");
-    let medium = plan(&mut t, "medium");
-    let near = |pm: &tiny_skia::Pixmap| ink(pm, plan_view(), swing_at - P2(400.0, 300.0), swing_at + P2(400.0, 300.0));
-    assert_eq!(near(&coarse), 0, "Coarse: no swing");
-    assert!(near(&medium) > 0, "Medium: the swing");
+    assert!(!leaf_and_swing(&mut t, "coarse").1, "Coarse: no swing");
+    assert!(leaf_and_swing(&mut t, "medium").1, "Medium: the swing");
 }
 
 #[test]

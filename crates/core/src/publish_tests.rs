@@ -276,7 +276,7 @@ fn a_cancelled_publish_keeps_what_it_wrote_whole_and_stops() {
         }
     };
     let ctx = crate::export::Ctx { cancelled: &cancelled, progress: &progress };
-    let r = crate::publish::run(&s.model, &s.exports, "Issue", &dir, &ctx).unwrap();
+    let r = crate::publish::run(&s.model, &s.exports, "Issue", &dir, &ctx, &mut crate::files::Files::default()).unwrap();
     assert!(r.cancelled);
     assert_eq!(r.written.len(), 2, "{r:?}");
     assert!(r.written.iter().all(|w| w.format == "svg" && std::fs::read(&w.path).is_ok_and(|b| b.starts_with(b"<"))));

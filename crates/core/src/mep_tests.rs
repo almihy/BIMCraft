@@ -1077,13 +1077,13 @@ fn a_file_from_before_connectors_opens_and_its_devices_place() {
     let mut s = Session::new();
     made(&mut s, "component", json!({"family": "Outlet", "at": [0, 0]}));
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], json!(crate::model::PREVIOUS_FORMAT));
+    assert_eq!(v["format"], json!(bimcraft_model::convert::MERGED_FORMAT));
     v["format"] = json!(11);
     for f in v["families"].as_object_mut().unwrap().values_mut() {
         f.as_object_mut().unwrap().remove("connectors");
     }
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
-    assert_eq!((m.format, left_out.len()), (crate::model::FORMAT, 0));
+    assert_eq!((m.format, left_out.len()), (bimcraft_model::convert::MERGED_FORMAT, 0));
     assert!(m.families.values().all(|f| f.connectors.is_empty()));
     assert_eq!(m.check(), Ok(()));
     let mut t = Session::new();
@@ -1092,7 +1092,7 @@ fn a_file_from_before_connectors_opens_and_its_devices_place() {
     // It is a family of lights and outlets without a load now, which is said, not refused.
     assert!(warnings(&mut t).iter().any(|w| w.contains("`Outlet`") && w.contains("2 placed devices")));
     // And a build of the next format is refused, as ever.
-    v["format"] = json!(crate::model::FORMAT + 1);
+    v["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
     assert!(Model::read(&v.to_string()).is_err());
 }
 

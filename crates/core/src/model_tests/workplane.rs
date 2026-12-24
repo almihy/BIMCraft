@@ -4,6 +4,7 @@ use crate::camera::{AZIMUTH, ELEVATION};
 use crate::engine::Session;
 use crate::graphics::Look;
 use crate::view3d::{Scene, Surface, cursor_plane};
+use crate::workplane::grid_step;
 
 #[test]
 fn a_level_face_is_drawn_on_at_its_height_over_its_elements_level_and_a_face_that_isnt_level_is_not() {
@@ -43,4 +44,22 @@ fn a_level_face_is_drawn_on_at_its_height_over_its_elements_level_and_a_face_tha
     assert_eq!((plane.on, plane.level, plane.offset), (1, two, 200.0));
     // A floor's bottom, seen from under it, is turned down.
     assert_eq!(cursor_plane(m, &cam, (0.0, 0.0), Some(Surface { normal: [0.0, 0.0, -1.0], ..on(floor, 300.0) })), None);
+}
+
+#[test]
+fn a_grid_steps_10_50_100_500_1000_mm_so_about_5_to_20_lines_span_it() {
+    for (span, step) in [
+        (100.0, 10.0),
+        (200.0, 10.0),
+        (201.0, 50.0),
+        (1100.0, 100.0),
+        (1600.0, 100.0),
+        (2100.0, 500.0),
+        (9000.0, 500.0),
+        (15000.0, 1000.0),
+        (30000.0, 5000.0),
+    ] {
+        assert_eq!(grid_step(span), step, "{span}");
+        assert!(span / step <= 20.0);
+    }
 }

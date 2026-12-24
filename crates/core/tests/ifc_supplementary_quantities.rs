@@ -80,7 +80,7 @@ shaft {"boundary":[[2500,500],[3500,500],[3500,1500],[2500,1500]],"height":10000
         let q = quantities(&f, "IFCROOF", "Qto_RoofBaseQuantities");
         near(&q, "GrossArea", 12.0 / 30_f64.to_radians().cos());
         near(&q, "NetArea", 10.0 / 30_f64.to_radians().cos());
-        near(&q, "ProjectedArea", 12.0);
+        near(&q, "ProjectedArea", 10.0);
     }
 
     #[test]

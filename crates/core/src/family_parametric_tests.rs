@@ -92,9 +92,9 @@ fn table(large_top: f64) -> Value {
 }
 
 /// The box `f`'s type `t` builds to: its least and most corner over every form.
-fn extent(f: &Family, t: &str, others: crate::family::Others) -> ([f64; 3], [f64; 3]) {
+fn extent(f: &Family, t: &str) -> ([f64; 3], [f64; 3]) {
     let v = f.values(t, &Default::default()).unwrap();
-    let pieces = f.pieces_with(t, &v, others).unwrap();
+    let pieces = f.pieces(&v).unwrap();
     let mut lo = [f64::MAX; 3];
     let mut hi = [f64::MIN; 3];
     for p in pieces.iter().flat_map(|p| p.tris.iter().flatten()) {
@@ -108,7 +108,7 @@ fn extent(f: &Family, t: &str, others: crate::family::Others) -> ([f64; 3], [f64
 
 fn volume(f: &Family, t: &str) -> f64 {
     let v = f.values(t, &Default::default()).unwrap();
-    let pieces = f.pieces(t, &v).unwrap();
+    let pieces = f.pieces(&v).unwrap();
     pieces.iter().flat_map(|p| p.tris.iter()).map(|[a, b, c]| crate::geom::v3::dot(*a, crate::geom::v3::cross(*b, *c))).sum::<f64>() / 6.0
 }
 
@@ -124,11 +124,10 @@ fn a_box_from_revit_matches_revits_result_is_editable_and_flexes_with_its_parame
     assert_eq!(r["check"]["Small"]["matched"], true);
     assert_eq!(r["check"]["Large"]["matched"], true);
     let f = s.model.families["Sample Box Table"].clone();
-    assert_eq!(f.references.len(), 8);
+    assert_eq!(f.planes.iter().filter(|p| !crate::family::DATUMS.contains(&p.guid)).count(), 8);
     assert_eq!(f.dimensions.len(), 5);
     assert!(!f.draws_snapshot("Large"), "a matched type draws its definition");
-    let none = |_: &str| None;
-    let (lo, hi) = extent(&f, "Large", &none);
+    let (lo, hi) = extent(&f, "Large");
     assert!(near(lo[0], -700.0) && near(hi[0], 700.0) && near(hi[1], 400.0) && near(hi[2], 750.0), "{lo:?} {hi:?}");
     // The references solved: Left half the width from the centre, as the EQ says.
     let v = f.values("Large", &Default::default()).unwrap();
@@ -137,7 +136,7 @@ fn a_box_from_revit_matches_revits_result_is_editable_and_flexes_with_its_parame
     let r = run(&mut s, "family", json!({"name": "Sample Box Table", "types": {"Small": {"Width": 1600, "Height": 900}}}));
     assert_eq!(r["check"]["Small"]["edited"], true, "{}", r["check"]);
     let f = s.model.families["Sample Box Table"].clone();
-    let (lo, hi) = extent(&f, "Small", &none);
+    let (lo, hi) = extent(&f, "Small");
     assert!(near(lo[0], -800.0) && near(hi[0], 800.0) && near(hi[2], 900.0), "{lo:?} {hi:?}");
     // Duplicated (Type Properties' Duplicate) and flexed: a parametric type of its own.
     let r = run(
@@ -147,7 +146,7 @@ fn a_box_from_revit_matches_revits_result_is_editable_and_flexes_with_its_parame
     );
     assert_eq!(r["check"]["Huge"]["matched"], true, "{}", r["check"]);
     let f = s.model.families["Sample Box Table"].clone();
-    let (lo, hi) = extent(&f, "Huge", &none);
+    let (lo, hi) = extent(&f, "Huge");
     assert!(near(lo[0], -1000.0) && near(hi[0], 1000.0), "{lo:?} {hi:?}");
     // Placed, the component is the parametric box.
     let c = run(&mut s, "component", json!({"family": "Sample Box Table", "type": "Huge", "at": [5000, 5000]}));
@@ -176,8 +175,7 @@ fn reloaded_keeping_the_projects_values_is_one_step_and_a_flexed_type_regenerate
     assert_eq!((f.check["Small"].matched, f.check["Small"].edited), (true, true), "{:?}", f.check);
     assert_eq!((f.check["Large"].matched, f.check["Large"].edited), (true, false), "{:?}", f.check);
     assert_eq!(f.editable.as_ref().map(|e| e.ok), Some(true));
-    let none = |_: &str| None;
-    let (lo, hi) = extent(&f, "Small", &none);
+    let (lo, hi) = extent(&f, "Small");
     assert!(near(lo[0], -800.0) && near(hi[0], 800.0) && near(hi[2], 900.0), "{lo:?} {hi:?}");
     // "... and its parameter values": without it, the library's values.
     let mut library = table(750.0);
@@ -204,9 +202,8 @@ fn a_type_that_does_not_match_draws_revits_result_and_says_why() {
     assert!(r["editable"]["reason"].as_str().unwrap().contains("Large"), "{}", r["editable"]);
     let f = s.model.families["Sample Box Table"].clone();
     assert!(f.draws_snapshot("Large") && !f.draws_snapshot("Small"));
-    let none = |_: &str| None;
-    assert!(near(extent(&f, "Large", &none).1[2], 900.0), "Revit's result, as it came");
-    assert!(near(extent(&f, "Small", &none).1[2], 750.0));
+    assert!(near(extent(&f, "Large").1[2], 900.0), "Revit's result, as it came");
+    assert!(near(extent(&f, "Small").1[2], 750.0));
     // A duplicate of it is Revit's result too.
     let r = run(
         &mut s,
@@ -231,8 +228,7 @@ fn parametric_form(s: &Session) -> Id {
 fn an_edit_in_the_family_editor_stays_and_is_never_checked_against_revit_again() {
     let mut s = Session::new();
     run(&mut s, "family", table(750.0));
-    let none = |_: &str| None;
-    assert!(near(extent(&s.model.families["Sample Box Table"], "Small", &none).1[2], 750.0));
+    assert!(near(extent(&s.model.families["Sample Box Table"], "Small").1[2], 750.0));
     let id = parametric_form(&s);
     let r = run(&mut s, "family", json!({"name": "Sample Box Table", "form": {"id": id, "to": 900}}));
     for t in ["Small", "Large"] {
@@ -241,12 +237,12 @@ fn an_edit_in_the_family_editor_stays_and_is_never_checked_against_revit_again()
     assert_eq!(r["editable"]["ok"], true, "{}", r["editable"]);
     let f = s.model.families["Sample Box Table"].clone();
     assert!(!f.draws_snapshot("Small") && !f.draws_snapshot("Large"));
-    assert!(near(extent(&f, "Small", &none).1[2], 900.0), "the edit is drawn, not Revit's 750");
-    assert!(near(extent(&f, "Large", &none).1[2], 900.0));
+    assert!(near(extent(&f, "Small").1[2], 900.0), "the edit is drawn, not Revit's 750");
+    assert!(near(extent(&f, "Large").1[2], 900.0));
     // A later change of anything else checks nothing again: the edit stays.
     run(&mut s, "family", json!({"name": "Sample Box Table", "types": {"Small": {"Width": 1200}}}));
     let f = s.model.families["Sample Box Table"].clone();
-    assert!(near(extent(&f, "Small", &none).1[2], 900.0) && near(extent(&f, "Small", &none).1[0], 600.0));
+    assert!(near(extent(&f, "Small").1[2], 900.0) && near(extent(&f, "Small").1[0], 600.0));
     // The whole family sent back as the Family Editor sends it, nothing changed, changes nothing of its checks.
     let mut s = Session::new();
     run(&mut s, "family", table(900.0));
@@ -264,16 +260,15 @@ fn an_edit_in_the_family_editor_stays_and_is_never_checked_against_revit_again()
 /// taken in its place (`rebuild`), draws it from its rules, and the wall's opening, its schedule and its forms agree.
 #[test]
 fn a_type_that_failed_keeps_revits_shape_until_it_is_changed_or_its_rebuild_is_taken() {
-    let none = |_: &str| None;
     let mut s = Session::new();
     run(&mut s, "family", table(900.0));
-    assert!(near(extent(&s.model.families["Sample Box Table"], "Large", &none).1[2], 900.0), "Revit's result");
+    assert!(near(extent(&s.model.families["Sample Box Table"], "Large").1[2], 900.0), "Revit's result");
     // Its rebuild taken: drawn from its rules (750), said so, and its reason kept.
     let r = run(&mut s, "family", json!({"name": "Sample Box Table", "rebuild": ["Large"]}));
     assert_eq!((r["check"]["Large"]["matched"].clone(), r["check"]["Large"]["edited"].clone()), (json!(false), json!(true)));
     assert!(r["check"]["Large"]["reason"].is_string());
     let f = s.model.families["Sample Box Table"].clone();
-    assert!(!f.draws_snapshot("Large") && near(extent(&f, "Large", &none).1[2], 750.0));
+    assert!(!f.draws_snapshot("Large") && near(extent(&f, "Large").1[2], 750.0));
     assert!(s.execute("family", &json!({"name": "Sample Box Table", "rebuild": ["Nope"]})).unwrap_err().contains("Nope"));
     // Changing a failed type's values draws it from its rules at them, not Revit's stale result.
     let mut s = Session::new();
@@ -281,13 +276,13 @@ fn a_type_that_failed_keeps_revits_shape_until_it_is_changed_or_its_rebuild_is_t
     run(&mut s, "family", json!({"name": "Sample Box Table", "types": {"Large": {"Width": 1600}}}));
     let f = s.model.families["Sample Box Table"].clone();
     assert!(f.check["Large"].edited && !f.draws_snapshot("Large"));
-    let (lo, hi) = extent(&f, "Large", &none);
+    let (lo, hi) = extent(&f, "Large");
     assert!(near(lo[0], -800.0) && near(hi[0], 800.0) && near(hi[2], 750.0), "{lo:?} {hi:?}");
     // A type made since, not like another, was never checked: it says so and draws its rules.
     let r = run(&mut s, "family", json!({"name": "Sample Box Table", "types": {"New": {"Width": 500}}}));
     assert!(r["check"].get("New").is_none(), "{}", r["check"]);
     let f = s.model.families["Sample Box Table"].clone();
-    assert!(!f.draws_snapshot("New") && near(extent(&f, "New", &none).1[0], 250.0));
+    assert!(!f.draws_snapshot("New") && near(extent(&f, "New").1[0], 250.0));
 }
 
 #[test]
@@ -389,7 +384,7 @@ fn a_door_from_revit_flexes_its_frame_leaf_and_swing_as_in_revit() {
     assert!(near(most.abs(), 650.0), "{most}");
     let reach = marks
         .iter()
-        .filter_map(|m| match m {
+        .filter_map(|m| match &m.0 {
             crate::family::Mark::Line(pts) => Some(pts.iter().map(|p| p.1.abs()).fold(0.0, f64::max)),
             _ => None,
         })
@@ -437,7 +432,11 @@ fn revolves_blends_sweeps_and_swept_blends_regenerate() {
     within(volume(&alone(3), "A"), 1000.0 / 3.0 * (2500.0 + 10000.0 + 5000.0), 0.001);
     // A quarter turn of a true arc, radius 500: Pappus.
     within(volume(&alone(4), "A"), 2500.0 * pi / 2.0 * 500.0, 0.01);
-    assert!(f.forms[4].arcs.iter().any(|b| b.ring == crate::family::Ring::Path), "the path keeps its arc");
+    // Sketched on a plane, or held in space: either way its path has the arc.
+    use crate::family::sketch::FormCurve;
+    let sketched = f.forms[4].sketch.iter().any(|l| matches!(l.curve, FormCurve::Arc { .. } | FormCurve::Line { turn: Some(_), .. }));
+    let in_space = f.forms[4].path3d.as_ref().is_some_and(|p| p.arcs.iter().any(|b| b.ring == crate::family::Ring::Path));
+    assert!(sketched || in_space, "the path keeps its arc");
 }
 
 /// A frustum from a square `big` across at `z0` to one `small` across at `z1`, as a snapshot mesh holds it.
@@ -478,7 +477,7 @@ fn a_blend_built_from_top_to_bottom_comes_out_right_side_up() {
     assert_eq!(r["check"]["A"]["matched"], true, "{}", r["check"]);
     let f = s.model.families["Pendant"].clone();
     let v = f.values("A", &Default::default()).unwrap();
-    let pieces = f.pieces("A", &v).unwrap();
+    let pieces = f.pieces(&v).unwrap();
     let corners = pieces.iter().flat_map(|p| p.tris.iter().flatten());
     let half_at = |z: f64| corners.clone().filter(|q| (q[2] - z).abs() < 0.5).map(|q| q[0].abs()).fold(0.0, f64::max);
     assert!(near(half_at(3000.0), 300.0) && near(half_at(2500.0), 100.0), "{} at 3000, {} at 2500", half_at(3000.0), half_at(2500.0));
@@ -665,33 +664,28 @@ fn a_package_loads_its_nested_families_and_gives_back_the_type_to_place() {
     let name = r["name"].as_str().unwrap().to_string();
     let f = s.model.families[&name].clone();
     assert_eq!(f.nested.len(), 1);
-    assert!(f.embedded.contains_key("Sample Bracket"));
+    assert!(f.nested.iter().any(|n| n.name == "Sample Bracket"));
     // Its check sees the bracket, which Revit's result here hasn't: not a match, so Revit's result is drawn.
-    let others = |n: &str| s.model.families.get(n);
     let (lo, hi) = extent(
         &Family { check: Default::default(), forms: f.forms.iter().filter(|x| !x.snapshot).cloned().collect(), ..f.clone() },
         "Large",
-        &others,
     );
     assert!(near(hi[0], 700.0) && near(hi[2], 850.0) && near(lo[1], -400.0), "{lo:?} {hi:?}");
     // The bracket follows the shelf's width.
     let mut wider = Family { check: Default::default(), forms: f.forms.iter().filter(|x| !x.snapshot).cloned().collect(), ..f.clone() };
     wider.types.get_mut("Large").unwrap().insert("Width".into(), json!(2000));
-    let (_, hi) = extent(&wider, "Large", &others);
+    let (_, hi) = extent(&wider, "Large");
     assert!(near(hi[0], 1000.0), "{hi:?}");
 }
 
 #[test]
-fn a_project_with_a_parametric_family_is_written_as_24() {
-    use crate::model::{Model, PARAMETRIC_FORMAT};
+fn a_project_with_a_parametric_family_reads_back() {
+    use crate::model::Model;
     let mut s = Session::new();
     run(&mut s, "family", table(750.0));
-    let v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(v["format"], json!(PARAMETRIC_FORMAT));
-    assert_eq!(PARAMETRIC_FORMAT, 24);
     let (m, left_out) = Model::read(&s.model.to_json().unwrap()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
-    assert_eq!(m.families["Sample Box Table"].references, s.model.families["Sample Box Table"].references);
+    assert_eq!(m.families["Sample Box Table"].planes, s.model.families["Sample Box Table"].planes);
     assert_eq!(m.families["Sample Box Table"].check, s.model.families["Sample Box Table"].check);
     // Saved to a file and read back, it is as it was.
     let saved = run(&mut s, "family", json!({"name": "Sample Box Table"}));
@@ -799,8 +793,7 @@ fn a_window_hung_from_its_head_takes_its_sill_from_the_dimensions_and_is_placed_
     let sill = |t: &str| f.values(t, &Default::default()).unwrap()[crate::family::SILL].clone();
     assert_eq!(sill("Tall"), crate::family::Val::Number(900.0));
     assert_eq!(sill("Short"), crate::family::Val::Number(1200.0));
-    let none = |_: &str| None;
-    assert!(near(extent(&f, "Short", &none).1[2], 900.0), "its z from its sill in every type");
+    assert!(near(extent(&f, "Short").1[2], 900.0), "its z from its sill in every type");
     // Placed with no sill said, it stands where Revit puts it.
     run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
     let w: Id = run(&mut s, "window", json!({"at": [2000, 0], "family": "Head Hung", "type": "Short"}))["id"].as_u64().unwrap();
@@ -846,7 +839,7 @@ fn a_ring_of_two_half_circles_is_a_hole_and_an_axis_drawn_in_a_sketch_is_no_loop
     assert!(r["editable"]["untranslated"].is_null() && r["check"] == json!({}), "translated whole, and never checked: {}", r["editable"]);
     let f = s.model.families["Collar"].clone();
     assert_eq!(f.forms.len(), 2, "one ring with its hole, one revolve");
-    assert_eq!(f.forms[0].holes.len(), 1);
+    assert_eq!(f.forms[0].sketch.len(), 4, "two rings, each of two half circles");
     let alone = Family { forms: vec![f.forms[0].clone()], ..f.clone() };
     let want = std::f64::consts::PI * (80.0f64.powi(2) - 70.0f64.powi(2)) * 100.0;
     assert!((volume(&alone, "A") - want).abs() < want * 0.02, "{} against {want}", volume(&alone, "A"));
@@ -866,11 +859,17 @@ fn a_sweep_of_a_profile_with_a_loop_inside_is_a_tube() {
     assert!(r["editable"]["untranslated"].is_null() && r["check"] == json!({}), "translated whole, and never checked: {}", r["editable"]);
     let f = s.model.families["Rail"].clone();
     assert_eq!(f.forms.len(), 1, "the inside is a hole of the one sweep");
-    assert_eq!(f.forms[0].section_holes.len(), 1);
+    // Two squares in its profile where its path is sketched, or a hole beside its section where it is held in space.
+    let sweep = &f.forms[0];
+    let inside = match &sweep.path3d {
+        Some(p) => p.section_holes.len(),
+        None => sweep.sweep.as_ref().map_or(0, |s| s.profile.len() / 4).saturating_sub(1),
+    };
+    assert_eq!(inside, 1);
     let want = 2.0 * 1000.0 * (2500.0 - 900.0);
     assert!((volume(&f, "A") - want).abs() < want * 0.001, "{} against {want}", volume(&f, "A"));
     let v = f.values("A", &Default::default()).unwrap();
-    let pieces = f.pieces("A", &v).unwrap();
+    let pieces = f.pieces(&v).unwrap();
     let tris: Vec<[[f64; 3]; 3]> = pieces.iter().flat_map(|p| p.tris.iter().copied()).collect();
     // Closed: every edge met by one running the other way.
     let key = |p: [f64; 3]| p.map(|x| (x * 1000.0).round() as i64);
@@ -903,10 +902,10 @@ fn a_nested_parts_plan_symbols_are_drawn_where_it_stands() {
     );
     let c: Id = run(&mut s, "component", json!({"family": "Sample Holder", "type": "Standard", "at": [0, 0]}))["id"].as_u64().unwrap();
     let Some(Element::Component(comp)) = s.model.elements.get(c) else { panic!("no component") };
-    let marks = s.model.component_marks(comp, crate::graphics::Detail::Medium);
+    let marks = s.model.component_marks_in(comp, crate::graphics::Detail::Medium);
     let ends: Vec<crate::geom::P2> = marks
         .iter()
-        .flat_map(|m| match m {
+        .flat_map(|m| match &m.0 {
             crate::family::Mark::Line(pts) => pts.clone(),
             _ => Vec::new(),
         })
@@ -936,18 +935,19 @@ fn a_shared_nested_family_comes_into_the_project_and_one_not_shared_is_held_by_i
     assert!(s.model.families.contains_key("Sample Knob"), "shared: the project's");
     assert!(!s.model.families.contains_key("Sample Rail"), "not shared: its parent's");
     let f = s.model.families["Sample Unit"].clone();
-    assert!(f.embedded.contains_key("Sample Rail") && !f.embedded.contains_key("Sample Knob"));
+    // It holds both, the knob's a copy of the project's.
+    let shared = |name: &str| f.nested.iter().find(|n| n.name == name).map(|n| n.family.shared);
+    assert_eq!((shared("Sample Rail"), shared("Sample Knob")), (Some(false), Some(true)));
     // The project written and read back keeps what the family holds.
     let (m, _) = crate::model::Model::read(&s.model.to_json().unwrap()).unwrap();
-    assert_eq!(m.families["Sample Unit"].embedded, f.embedded);
+    assert_eq!(m.families["Sample Unit"].nested, f.nested);
     // Its parts, built with the project's families: the rail it holds among them.
     let mut parametric =
         Family { check: Default::default(), forms: f.forms.iter().filter(|x| !x.snapshot).cloned().collect(), ..f.clone() };
     parametric.symbols.retain(|y| !y.snapshot);
-    let others = |n: &str| s.model.families.get(n);
-    assert!(near(extent(&parametric, "Small", &others).1[2], 800.0), "the parts stand on the top");
+    assert!(near(extent(&parametric, "Small").1[2], 800.0), "the parts stand on the top");
     let v = parametric.values("Small", &Default::default()).unwrap();
-    let marks = parametric.marks_with("Small", &v, crate::family::SymbolView::Plan, None, &others).unwrap();
+    let marks = parametric.marks_view(&v, crate::family::SymbolView::Plan, None).unwrap();
     assert_eq!(marks.len(), 2, "the knob's and the rail's plan lines");
 }
 
@@ -984,7 +984,10 @@ fn a_shared_nested_family_the_project_has_otherwise_asks_before_it_replaces_it()
     let e = s.execute("family", &json!({"path": "Unit 2.arqiflow-family.json", "name": "Unit"})).unwrap_err();
     assert!(e.contains("Sample Knob") && e.contains("overwrite"), "{e}");
     let knob = |s: &Session| {
-        (s.model.families["Sample Knob"].forms[0].profile[1][0].clone(), s.model.families["Sample Knob"].types["Standard"]["Depth"].clone())
+        (
+            s.model.families["Sample Knob"].forms[0].corners().unwrap()[1][0].clone(),
+            s.model.families["Sample Knob"].types["Standard"]["Depth"].clone(),
+        )
     };
     assert_eq!(knob(&s), (crate::family::Expr::Number(50.0), json!(80)), "refused: nothing changed");
     // The project's kept.
@@ -1042,8 +1045,7 @@ fn an_extrusion_on_a_sloped_plane_is_swept_along_its_normal() {
     let f = s.model.families["Leaning Back"].clone();
     let want = 400.0 * 300.0 * 38.0;
     assert!((volume(&f, "A") - want).abs() < want * 0.001, "{} against {want}", volume(&f, "A"));
-    let none = |_: &str| None;
-    let (lo, hi) = extent(&f, "A", &none);
+    let (lo, hi) = extent(&f, "A");
     // It leans back from its sketch, the far face 38 along the normal.
     assert!(near(lo[2], 600.0) && near(hi[1], -200.0 + 38.0 * c), "{lo:?} {hi:?}");
 }
@@ -1095,8 +1097,7 @@ fn a_sweep_starting_on_a_bend_keeps_its_profile_at_the_start() {
     });
     run(&mut s, "family", fam);
     let f = s.model.families["Frame"].clone();
-    let none = |_: &str| None;
-    let (lo, hi) = extent(&f, "A", &none);
+    let (lo, hi) = extent(&f, "A");
     assert!(lo[1] > -401.0 && hi[1] < 64.0 && lo[2] > -0.5, "{lo:?} {hi:?}");
 }
 
@@ -1119,8 +1120,7 @@ fn an_arch_through_a_bound_point_follows_its_width_where_its_centre_cant() {
     });
     run(&mut s, "family", fam);
     let f = s.model.families["Arch"].clone();
-    let none = |_: &str| None;
-    let (lo, hi) = extent(&f, "Wide", &none);
+    let (lo, hi) = extent(&f, "Wide");
     assert!(near(lo[0], -800.0) && near(hi[0], 800.0) && (hi[2] - 1200.0).abs() < 10.0, "{lo:?} {hi:?}");
     // The segment over 1600 rising 200: radius (800² + 200²) / 400 = 1700.
     let (r, half) = (1700.0f64, 800.0f64);
@@ -1159,22 +1159,19 @@ fn a_plane_following_a_host_face_a_masking_region_and_a_nested_parts_detail_leve
     run(&mut s, "family", fam);
     let f = s.model.families["Sample Sill"].clone();
     // The threshold's plane is kept 30 out from the wall's face, whatever the wall.
-    assert!(
-        f.dimensions.iter().any(|d| d.locked && d.value == Some(30.0) && d.refs == ["Host Exterior", "Threshold Front"]),
-        "{:?}",
-        f.dimensions
-    );
+    let plane = |name: &str| crate::family::DimRef::Plane(f.planes.iter().find(|p| p.name == name).unwrap().guid);
+    let between = [plane("Host Exterior"), plane("Threshold Front")];
+    assert!(f.dimensions.iter().any(|d| d.locked.iter().any(|l| l.length == 30.0) && d.refs == between), "{:?}", f.dimensions);
     let v = f.values_in("A", &Default::default(), 300.0).unwrap();
     assert_eq!(v["ref(Threshold Front)"], crate::family::Val::Number(180.0));
     // The masking region's edge draws where Revit's plan draws it (Medium and Fine); one in invisible lines, nothing.
     let masks: Vec<_> = f.symbols.iter().filter(|y| !y.snapshot).collect();
     assert_eq!(masks.len(), 1, "{masks:?}");
-    assert!(masks[0].show.is_some_and(|l| !l.coarse && l.medium && l.fine), "{masks:?}");
+    assert!(masks[0].visibility.is_some_and(|l| !l.coarse && l.medium && l.fine), "{masks:?}");
     // The knob: its own form is off at Coarse, its nested part's settings take off its Top/Bottom; both hold.
-    let others = |n: &str| s.model.families.get(n);
     let parametric = Family { symbols: Vec::new(), check: Default::default(), ..f.clone() };
-    let pieces = parametric.pieces_with("A", &f.values("A", &Default::default()).unwrap(), &others).unwrap();
-    let show = pieces[0].show.unwrap();
+    let pieces = parametric.pieces(&f.values("A", &Default::default()).unwrap()).unwrap();
+    let show = pieces[0].vis.unwrap();
     assert!(!show.coarse && show.medium && !show.plan_top, "{show:?}");
 }
 

@@ -243,7 +243,7 @@ fn a_right_click_reloads_a_linked_drawing_from_its_file() {
     let path = drawing("reload", "site.dxf");
     let mut h = app(&format!("import_cad {}", json!({"path": path, "link": true, "layers": "all"})));
     let id = imports(&h)[0];
-    let count = |h: &Harness<BimApp>| h.state().session.model.cads["site"].dxf().entities.len();
+    let count = |h: &Harness<BimApp>| h.state().session.model.cads["site"].dxf().iter().count();
     assert_eq!(count(&h), 5);
     // The file changes: a line more.
     let text = std::fs::read_to_string(&path).unwrap();

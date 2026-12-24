@@ -1,6 +1,6 @@
 //! `sheet`'s tests that drive the Session (moved out of `sheet.rs`).
 
-use crate::model::Element;
+use crate::model::{Element, Id, Viewport};
 
 use crate::engine::Session;
 use crate::geom::P2;
@@ -133,4 +133,61 @@ fn a_3d_view_on_a_sheet_is_drawn_in_its_visual_style() {
     s.execute("visual_style", &serde_json::json!({"view": 100007, "style": "wireframe"})).unwrap();
     let wire = inked(&s);
     assert!(wire > 50 && wire < shaded / 4, "{wire} of {shaded}");
+}
+
+#[test]
+fn a_viewport_follows_its_views_scale_unless_it_was_given_one() {
+    let mut s = Session::new();
+    s.script(
+        r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+           section {"start": [-1000, 3000], "end": [9000, 3000]}
+           sheet {"name": "Plans"}
+           sheet {"name": "Sections"}
+           place {"sheet": "A101", "view": "Level 1"}
+           place {"sheet": "A102", "view": "Section 1", "scale": 50}"#,
+    )
+    .unwrap();
+    let vp = |s: &Session, name: &str| -> (Id, Viewport) {
+        s.model
+            .elements
+            .iter()
+            .find_map(|(id, e)| match e {
+                Element::Viewport(v) if s.model.view_name(v.view) == Some(name) => Some((*id, v.clone())),
+                _ => None,
+            })
+            .expect("a viewport of that view")
+    };
+    let paper = |s: &Session, id: Id| {
+        let (v, _) = frame(&s.model, id).unwrap();
+        P2(f64::from(v.width) / DENSITY, f64::from(v.height) / DENSITY)
+    };
+    let (plan, placed) = vp(&s, "Level 1");
+    assert_eq!((placed.scale, placed.follow_scale), (100.0, true), "placed at the view's own scale");
+    let before = paper(&s, plan);
+    // The view's scale changes: its viewport takes it, and the sheet's title gives it.
+    s.execute("scale", &serde_json::json!({"view": "Level 1", "scale": 50})).unwrap();
+    let (plan, now) = vp(&s, "Level 1");
+    assert_eq!(now.scale, 50.0, "the viewport takes the view's new scale");
+    assert_eq!(paper(&s, plan), size(&s.model, s.model.elements.id(now.view).unwrap(), 50.0).unwrap(), "and is drawn at it");
+    assert!(paper(&s, plan).0 > before.0 * 1.5, "{:?} against {before:?}", paper(&s, plan));
+    let sheet = s.model.sheet_numbered("A101").unwrap();
+    assert_eq!(title_values(&s.model, sheet).get("SCALE").map(String::as_str), Some("1 : 50"));
+    // One placed at a scale of its own keeps it: its view's scale no longer moves it.
+    let (section, pinned) = vp(&s, "Section 1");
+    assert_eq!((pinned.scale, pinned.follow_scale), (50.0, false), "told a scale of its own");
+    s.execute("scale", &serde_json::json!({"view": "Section 1", "scale": 20})).unwrap();
+    let (_, kept) = vp(&s, "Section 1");
+    assert_eq!(kept.scale, 50.0, "it keeps the scale it was placed at");
+    assert_eq!(paper(&s, section), size(&s.model, s.model.elements.id(kept.view).unwrap(), 50.0).unwrap());
+    let sheet = s.model.sheet_numbered("A102").unwrap();
+    assert_eq!(title_values(&s.model, sheet).get("SCALE").map(String::as_str), Some("1 : 50"));
+    // Given a scale and told to follow in the same step, it follows: it takes its view's scale, not the one given.
+    s.execute("modify", &serde_json::json!({"id": section, "scale": 10, "follow_scale": true})).unwrap();
+    let (_, now) = vp(&s, "Section 1");
+    assert_eq!((now.scale, now.follow_scale), (20.0, true));
+    s.execute("scale", &serde_json::json!({"view": "Section 1", "scale": 25})).unwrap();
+    assert_eq!(vp(&s, "Section 1").1.scale, 25.0, "and follows it from then on");
+    // Given a scale alone, it keeps it.
+    s.execute("modify", &serde_json::json!({"id": section, "scale": 10})).unwrap();
+    assert_eq!((vp(&s, "Section 1").1.scale, vp(&s, "Section 1").1.follow_scale), (10.0, false));
 }

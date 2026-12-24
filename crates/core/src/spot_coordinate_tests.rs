@@ -147,7 +147,7 @@ fn drawn(s: &Session, c: P2) -> (Vec<u8>, impl Fn(P2) -> (f32, f32), f32) {
     let view = crate::render::View { angle: 0.0, scale: 0.05, cx: c.0, cy: c.1, width: 800, height: 600 };
     let d = crate::render::draw(m, level, view);
     let png = crate::render::png(&d).unwrap();
-    (png, move |p: P2| view.px(p), d.k * crate::sheet::DENSITY as f32)
+    (png, move |p: P2| view.px(p), d.k * crate::prim::DENSITY as f32)
 }
 
 fn pixel(png: &[u8], (x, y): (f32, f32)) -> (u8, u8, u8) {

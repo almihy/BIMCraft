@@ -64,7 +64,7 @@ fn a_file_the_fast_read_cant_take_goes_the_whole_way_and_says_what_it_always_sai
     let s = house();
     let text = s.model.to_json().unwrap();
     let mut newer: Value = serde_json::from_str(&text).unwrap();
-    newer["format"] = json!(crate::model::FORMAT + 1);
+    newer["format"] = json!(bimcraft_model::convert::MERGED_FORMAT + 1);
     let mut bad_element: Value = serde_json::from_str(&text).unwrap();
     let id = bad_element["elements"].as_object().unwrap().keys().next().unwrap().clone();
     bad_element["elements"][&id]["category"] = json!("teleporter");
