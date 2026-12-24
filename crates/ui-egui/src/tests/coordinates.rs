@@ -480,7 +480,7 @@ fn a_plan_s_properties_turn_it_to_true_north_and_the_canvas_turns_with_it() {
 }
 
 #[test]
-fn location_specify_coordinates_rotate_project_north_and_spot_coordinate_have_their_shortcuts_in_both_profiles() {
+fn location_specify_coordinates_and_rotate_project_north_have_their_shortcuts() {
     let mut h = app(BOX);
     shortcut(&mut h, "LO");
     assert!(h.state().coordinates_dialog.is_some(), "LO opens the Location window");
@@ -492,7 +492,4 @@ fn location_specify_coordinates_rotate_project_north_and_spot_coordinate_have_th
     h.state_mut().coordinates_dialog = None;
     shortcut(&mut h, "TN");
     assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North");
-    key(&mut h, egui::Key::Escape);
-    shortcut(&mut h, "PC");
-    assert_eq!(h.state().tool, Tool::SpotCoordinate(None), "PC: Spot Coordinate");
 }

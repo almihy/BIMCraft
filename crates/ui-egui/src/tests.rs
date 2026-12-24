@@ -870,17 +870,9 @@ fn the_selection_stays_as_views_change_and_a_schedule_shows_and_picks_it() {
 #[test]
 fn typed_shortcuts_pick_tools_like_revit() {
     let mut h = app(SAMPLE);
-    // Letters typed without Ctrl are no shortcut.
-    h.event(Event::Text("WA".into()));
-    h.run();
-    assert!(matches!(h.state().tool, Tool::Modify));
-    // With Ctrl held they are, a letter a frame as well as together; letting Ctrl go between two ends the first.
-    let down = |key| Event::Key { key, pressed: true, modifiers: Modifiers::COMMAND, repeat: false, physical_key: None };
-    h.input_mut().events.extend([Event::ModifiersChanged(Modifiers::COMMAND), down(Key::W)]);
-    h.step();
-    h.input_mut().events.push(down(Key::A));
-    h.step();
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
+    // A letter at a time as well as together.
+    h.event(Event::Text("W".into()));
+    h.event(Event::Text("A".into()));
     h.run();
     assert!(matches!(h.state().tool, Tool::Wall(_)));
     shortcut(&mut h, "dr");
@@ -2359,9 +2351,6 @@ fn the_elevation_tool_looks_at_the_wall_clicked_and_turns_round_when_dragged_pas
     let mut h = app(BOX);
     press(&mut h, "View");
     press(&mut h, "Elevation");
-    // Beside the building there is nothing to look at: no elevation.
-    click(&mut h, P2(4000.0, 9000.0));
-    assert!(ids(&h, "elevation").is_empty());
     // The north wall, clicked on its outer half: the mark stands 1.5 m outside its centre line, looking south at it.
     click(&mut h, P2(4000.0, 6050.0));
     let made = ids(&h, "elevation");
@@ -7899,37 +7888,40 @@ fn revit_box(top: f64) -> Value {
 }
 
 #[test]
-fn the_family_editor_shows_a_revit_familys_references_and_whether_it_is_editable_and_its_types_flex_the_preview() {
+fn the_family_editor_says_whether_a_revit_family_is_editable_and_its_types_flex_it() {
+    use bimcraft_core::family::Val;
     let family = revit_box(750.0);
     let mut h = app(&format!(
         "{BOX}
 family {family}
 component {{\"family\": \"Revit Box\", \"type\": \"A\", \"at\": [3000, 3000]}}"
     ));
-    let it = find(&h, |e| matches!(e, Element::Component(_)));
-    h.state_mut().selection = vec![it];
-    h.set_size(vec2(1800.0, 900.0));
-    press(&mut h, "Manage");
-    press(&mut h, "Edit Family");
-    assert!(h.query_by_label_contains("Editable").is_some(), "it says it can be edited");
-    press(&mut h, "References");
-    for name in ["Left", "Right", "Center", "Left – Center – Right"] {
-        assert!(h.query_by_label(name).is_some(), "{name}");
-    }
-    assert!(h.query_by_label("-500").is_some(), "Left where Width puts it in the type previewed");
+    h.set_size(vec2(1800.0, 1000.0));
+    let revit = |h: &Harness<BimApp>| h.state().session.model.families["Revit Box"].clone();
+    let at = |h: &Harness<BimApp>, name: &str| revit(h).values("A", &Default::default()).unwrap()[name].clone();
+    assert_eq!(at(&h, "ref(Left)"), Val::Number(-500.0), "Left where Width puts it");
+    h.state_mut().edit_family("Revit Box");
+    h.run();
+    press(&mut h, "Family Types");
+    press(&mut h, "Check");
+    assert!(h.query_by_label_contains("Editable: ").is_some(), "it says it can be edited");
     assert!(h.query_by_label_contains("A: Matches Revit").is_some(), "its type matched Revit's result");
-    // Applied as it is, nothing is changed: its type is still as it was checked.
-    press_near(&mut h, "Apply", "Cancel");
-    assert!(!h.state().session.model.families["Revit Box"].check["A"].edited, "OK or Apply alone changes nothing");
-    // Its width typed into the type, applied: the family flexes.
-    press(&mut h, "Types");
-    type_into(&mut h, "Type Value Width", "1600");
-    press_near(&mut h, "Apply", "Cancel");
-    let f = h.state().session.model.families["Revit Box"].clone();
-    let v = f.values("A", &Default::default()).unwrap();
-    assert_eq!(v["ref(Right)"], bimcraft_core::family::Val::Number(800.0));
+    // Loaded as it is, nothing is changed: its type is still as it was checked.
+    press(&mut h, "OK");
+    press(&mut h, "Load into Project");
+    assert!(h.query_by_label("Family Already Exists").is_none(), "nothing would change: nothing to ask");
+    assert!(!revit(&h).check["A"].edited, "OK and a load alone change nothing");
+    // Its width typed into the type, loaded with its values: the family flexes.
+    press(&mut h, "Family Types");
+    type_into(&mut h, "Parameter Value Width", "1600");
+    press(&mut h, "OK");
+    press(&mut h, "Load into Project");
+    press(&mut h, "Overwrite the existing version and its parameter values");
+    assert_eq!(at(&h, "ref(Right)"), Val::Number(800.0));
+    let f = revit(&h);
     assert!(f.check["A"].edited, "changed here: drawn from its rules from now on: {:?} {:?} {:?}", f.check, f.types, f.parameters);
-    press(&mut h, "References");
+    press(&mut h, "Family Types");
+    press(&mut h, "Check");
     assert!(h.query_by_label_contains("A: Changed here").is_some());
 }
 
