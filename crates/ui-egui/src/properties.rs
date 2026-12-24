@@ -559,6 +559,22 @@ const PLAN_DEPENDENT: &[Row] = &[
 /// A curtain grid's Justification, as `modify` names each and as Revit does.
 const GRID_JUSTIFICATION: &[(&str, &str)] = &[("beginning", msg!("Beginning")), ("center", msg!("Center")), ("end", msg!("End"))];
 
+/// The category `id` takes project parameters by, and its values of them: an element's, or the Survey Point's or the Project
+/// Base Point's, which are no elements. None for the Internal Origin, which takes none.
+fn category_and_params(m: &Model, id: Id) -> Option<(&'static str, Option<&BTreeMap<String, Value>>)> {
+    use bimcraft_core::coordinates::Point as SitePoint;
+    if let Some(e) = m.elements.get(id) {
+        return Some((e.category(), e.params()));
+    }
+    let point = SitePoint::of(m, id)?;
+    let params = match point {
+        SitePoint::Internal => return None,
+        SitePoint::Base => &m.coordinates.base_params,
+        SitePoint::Survey => &m.coordinates.survey_params,
+    };
+    Some((point.subcategory(), Some(params)))
+}
+
 /// The rows of the elements `ids`, all of `category`: a wall's are a curtain wall's while every one of them is of a curtain
 /// type.
 fn rows_of(m: &Model, category: &str, ids: &[Id]) -> &'static [Row] {
@@ -1711,6 +1727,7 @@ impl BimApp {
             let model = Arc::clone(&self.session.model);
             let ids = self.selection.clone();
             self.parameters(ui, &model, &ids, rows(p.subcategory()));
+            self.project_parameters(ui, &model, &ids);
             return;
         }
         // Views picked in the Project Browser, several of them: what they share.
@@ -2083,8 +2100,8 @@ impl BimApp {
             None => (family, current.clone()),
         };
         let first = if below.is_some() { rect.top() + 16.0 } else { rect.center().y };
-        // Greyed while its curtain wall's type decides it.
-        let ink = if placed { pal().muted } else { pal().text };
+        // Greyed while its curtain wall's type or its room's decides it.
+        let ink = if placed || followed { pal().muted } else { pal().text };
         p.text(egui::pos2(x, first), Align2::LEFT_CENTER, family, FontId::proportional(13.0), ink);
         if let Some(t) = &below {
             p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, t, FontId::proportional(12.5), pal().muted);
@@ -3093,11 +3110,14 @@ impl BimApp {
     /// their own: a field for each, a checkbox for yes or no. An edit sets them all; emptied, a
     /// field takes their values away.
     fn project_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
-        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(Element::category).collect();
+        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| category_and_params(model, *id)).map(|(cat, _)| cat).collect();
         let (Some(&id), Some(&cat)) = (ids.first(), cats.first()) else { return };
         // Blank across a selection may be values that differ, not none.
         let value = |name: &str| -> Value {
-            let of = |i: &Id| model.elements.get(i).and_then(Element::params).and_then(|p| p.get(name)).cloned().unwrap_or(Value::Null);
+            let of = |i: &Id| {
+                let params = category_and_params(model, *i).and_then(|(_, params)| params);
+                params.and_then(|p| p.get(name)).cloned().unwrap_or(Value::Null)
+            };
             let first = of(&id);
             if ids.iter().all(|i| of(i) == first) { first } else { Value::Null }
         };
@@ -4816,5 +4836,27 @@ type {"category": "room", "name": "Wet Room", "colour": [211, 227, 244]}"#,
         // One step: undone once, it is of the type it was.
         h.state_mut().run("undo", json!({}));
         assert_eq!(of(&h), "Standard");
+    }
+
+    #[test]
+    fn the_survey_points_own_parameters_are_rows_and_change() {
+        use bimcraft_core::coordinates::Point;
+        let mut s = Session::new();
+        s.script(r#"parameter {"name": "Plot Checked", "kind": "yesno", "categories": ["surveypoint"]}"#).unwrap();
+        let point = Point::Survey.id(&s.model).unwrap();
+        let mut app = BimApp::new(s);
+        app.selection = vec![point];
+        let mut h =
+            Harness::builder().with_size([1280.0, 1000.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        h.run();
+        h.get_by_label("Plot Checked").click();
+        h.run();
+        let held = h.state().session.model.coordinates.survey_params.get("Plot Checked").cloned();
+        assert_eq!(held, Some(json!(true)), "{}", h.state().status.text);
+        // The other point is of another category: no row for it.
+        let base = Point::Base.id(&h.state().session.model).unwrap();
+        h.state_mut().selection = vec![base];
+        h.run();
+        assert!(h.query_by_label("Plot Checked").is_none());
     }
 }

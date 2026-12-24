@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bimcraft_core::family::Kind as Holds;
+use bimcraft_core::files::Given;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Model, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Scope};
 use bimcraft_core::parameters::{self, Definition, Dictionary, Usage, table};
@@ -448,10 +449,10 @@ impl ParameterManager {
         ops
     }
 
-    /// The loaded dictionaries' files, read once.
-    fn loaded(&mut self, m: &Model) -> Arc<BTreeMap<String, Option<Dictionary>>> {
+    /// The loaded dictionaries' files, read once: from what was `given`, else the disk.
+    fn loaded(&mut self, m: &Model, given: &Given) -> Arc<BTreeMap<String, Option<Dictionary>>> {
         let loaded = self.loaded.get_or_insert_with(|| {
-            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(&r.path).ok();
+            let read = |r: &parameters::DictionaryRef| table::read_dictionary_file(given, &r.path).ok();
             Arc::new(m.dictionaries.values().map(|r| (r.path.clone(), read(r))).collect())
         });
         Arc::clone(loaded)
@@ -459,12 +460,12 @@ impl ParameterManager {
 
     /// The dictionary in use, as it's picked: the one picked before, else the first that's a dictionary's file. A Revit shared
     /// parameter file a parameter came from is listed as a source, and has nothing here to edit.
-    fn settle_pick(&mut self, m: &Model, remembered: Option<String>) {
+    fn settle_pick(&mut self, m: &Model, given: &Given, remembered: Option<String>) {
         let usable = |n: &String| m.dictionaries.get(n).is_some_and(|r| is_dictionary_file(&r.path));
         let pick = self.pick.clone().or(remembered).filter(usable).or_else(|| m.dictionaries.keys().find(|n| usable(n)).cloned());
         let path = pick.as_ref().and_then(|n| m.dictionaries.get(n)).map(|r| r.path.clone());
         if self.open.as_ref().map(|o| &o.path) != path.as_ref() {
-            let loaded = self.loaded(m);
+            let loaded = self.loaded(m, given);
             let file = path.as_ref().and_then(|p| loaded.get(p).cloned().flatten());
             self.open = path.zip(file).map(|(p, f)| Open::of(&p, f));
         }
@@ -601,7 +602,7 @@ impl BimApp {
     /// Parameters read from a file, added to the Families tab's table, tied to their definitions.
     pub(crate) fn parameters_family_import(&mut self, path: &str) {
         let Some(mut d) = self.parameter_manager.take() else { return };
-        match table::read_file(path) {
+        match table::read_file(&self.session.files.given, path) {
             Ok(read) => {
                 let source = read.dictionary.as_ref().map_or_else(|| table::stem(path), |s| s.name.clone());
                 for q in &read.definitions {
@@ -641,7 +642,7 @@ impl BimApp {
             }
         }
         if self.manage(d, "dictionary", p).is_some() {
-            match table::read_dictionary_file(path) {
+            match table::read_dictionary_file(&self.session.files.given, path) {
                 Ok(dictionary) => {
                     if let Some(open) = &mut d.open {
                         let checked: BTreeSet<Option<Guid>> = open.rows.iter().filter(|r| r.checked).map(|r| r.definition.guid).collect();
@@ -1195,7 +1196,7 @@ impl BimApp {
                         }
                     });
                 });
-                let loaded = d.loaded(model);
+                let loaded = d.loaded(model, &self.session.files.given);
                 for (source, r) in &model.dictionaries {
                     let Some(file) = loaded.get(&r.path).and_then(Option::as_ref) else { continue };
                     let mut picked = None;
@@ -1478,7 +1479,7 @@ impl BimApp {
 
     fn dictionaries_tab(&mut self, ui: &mut Ui, ctx: &Context, d: &mut ParameterManager, model: &Arc<Model>) {
         let remembered = ctx.data(|m| m.get_temp::<String>(pick_memory()));
-        d.settle_pick(model, remembered);
+        d.settle_pick(model, &self.session.files.given, remembered);
         ctx.data_mut(|m| match &d.pick {
             Some(n) => {
                 m.insert_temp(pick_memory(), n.clone());
@@ -1491,7 +1492,7 @@ impl BimApp {
         if model.dictionaries.is_empty() {
             ui.label(RichText::new(t("No dictionary is loaded in this project yet.")).color(pal().muted));
         }
-        let loaded = d.loaded(model);
+        let loaded = d.loaded(model, &self.session.files.given);
         let mut update: Option<String> = None;
         ScrollArea::vertical().id_salt("dictionaries-used-rows").max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
             Grid::new("dictionaries-used").striped(true).num_columns(5).spacing([12.0, 4.0]).show(ui, |ui| {
