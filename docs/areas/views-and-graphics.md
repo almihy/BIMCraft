@@ -962,10 +962,12 @@ ordinals º and ª.
 
 ## Elevations that look at a reference
 
-The Elevation tool asks for something to look at (`elevation.rs`): a straight wall, a line (a detail line, a grid, a line of a
-CAD drawing) or the edge of a floor, a roof, a ceiling or anything else with a straight edge, the project's or a link's. The
-canvas hovers what `elevation::reference` answers for, in the model the views draw (`link::seen`), and a click runs
-`elevation {on, at}`: `on` the element's id (a link's element by the id that model gives it, which the command looks up in
+The Elevation tool places a mark wherever it is clicked. Clicked at a straight wall, a line (a detail line, a grid, a line of a
+CAD drawing) or the edge of a floor, a roof, a ceiling or anything else with a straight edge, the project's or a link's, the
+elevation looks at that (`elevation.rs`); clicked away from any of them, beside the building or inside it, a click runs
+`elevation {at}`, which looks at the building from the side it is on (`Model::facing_from`). The canvas hovers what
+`elevation::reference` answers for within a pick's reach of the pointer, a wall before anything else, in the model the views draw
+(`link::seen`), and a click there runs `elevation {on, at}`: `on` the element's id (a link's element by the id that model gives it, which the command looks up in
 `link::seen` again) and `at` the point clicked. `reference` gives the line outright instead, for a script or an agent.
 
 The edge is taken once and kept in the elevation as a line (`Section::reference`, two points): a wall's centre line as far as its
