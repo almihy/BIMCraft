@@ -9261,50 +9261,22 @@ impl Model {
 
     /// What bounds the rooms of `level`: the centre lines of its walls, arcs as chords, and its room separation lines. A
     /// separation line drawn to a wall's face, as one drawn on a plan usually is, runs on to the wall's centre line, so it
-    /// splits rooms measured there too. A parallel continuation at a straight wall's end joins across its cap instead.
+    /// splits rooms measured there too.
     pub fn bounding_lines(&self, level: impl Key) -> Vec<(P2, P2)> {
         self.bounding_lines_in(level, Some(&walls::Index::new(self)))
     }
 
     /// [`Model::bounding_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn bounding_lines_in(&self, level: impl Key, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
-<<<<<<< HEAD
         let walls = self.wall_segments(&level, index, true, &|_| true);
         let mut lines: Vec<(P2, P2)> = walls.iter().map(|&(a, b, _)| (a, b)).collect();
         lines.extend(self.separators(level).into_iter().map(|(a, b)| (to_centre(b, a, &walls), to_centre(a, b, &walls))));
-||||||| 445c3dcfb
-        let walls = self.wall_segments(&level, index, true);
-        let mut lines: Vec<(P2, P2)> = walls.iter().map(|&(a, b, _)| (a, b)).collect();
-        lines.extend(self.separators(level).into_iter().map(|(a, b)| (to_centre(b, a, &walls), to_centre(a, b, &walls))));
-=======
-        let walls = self.wall_segments(&level, index, true);
-        let mut lines: Vec<(P2, P2)> = walls.iter().map(|s| (s.start, s.end)).collect();
-        for (a, b) in self.separators(level) {
-            let (start, end) = (to_centre(b, a, &walls), to_centre(a, b, &walls));
-            lines.push((start, end));
-            for (from, drawn, extended) in [(b, a, start), (a, b, end)] {
-                // Keep crossing extensions as before. A parallel end gets a short cap connection, so the separator
-                // stays on its drawn line instead of tilting the whole room boundary towards the wall's centre.
-                if drawn == extended
-                    && let Some(centre) = parallel_wall_end(from, drawn, &walls)
-                {
-                    lines.push((drawn, centre));
-                }
-            }
-        }
->>>>>>> bim-par-upstream-moved-s1b
         lines
     }
 
     /// Centre lines of the walls that bound the rooms of `level`, arcs as chords.
     pub fn wall_lines(&self, level: impl Key) -> Vec<(P2, P2)> {
-<<<<<<< HEAD
         self.wall_segments(&level, Some(&walls::Index::new(self)), false, &|_| true).into_iter().map(|(a, b, _)| (a, b)).collect()
-||||||| 445c3dcfb
-        self.wall_segments(&level, Some(&walls::Index::new(self)), false).into_iter().map(|(a, b, _)| (a, b)).collect()
-=======
-        self.wall_segments(&level, Some(&walls::Index::new(self)), false).into_iter().map(|s| (s.start, s.end)).collect()
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// The walls that bound the rooms of `level` (with `rooms`, those whose Room Bounding is on), by id.
@@ -9318,7 +9290,6 @@ impl Model {
         candidates.filter(move |&id| self.wall(id).is_some_and(|w| self.bounding(w, level) && (!rooms || w.room_bounding)))
     }
 
-<<<<<<< HEAD
     /// [`Model::room_lines_in`] at the walls' centre lines, of the walls `wall` keeps and the separation lines and column faces
     /// whose boxes `near` keeps: what rooms near some place are found among, without the rest of the level's.
     pub(crate) fn room_lines_near(
@@ -9350,52 +9321,14 @@ impl Model {
     }
 
     /// The segments of [`Model::wall_lines`], each with half its wall's thickness.
-||||||| 445c3dcfb
-    /// The segments of [`Model::wall_lines`], each with half its wall's thickness.
-=======
-    /// The segments of [`Model::wall_lines`], each with half its wall's thickness and its eligible straight-wall end caps.
->>>>>>> bim-par-upstream-moved-s1b
     /// With `rooms`, of the walls whose Room Bounding is on.
-<<<<<<< HEAD
     fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool, keep: &dyn Fn(Id) -> bool) -> Vec<(P2, P2, f64)> {
-||||||| 445c3dcfb
-    fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<(P2, P2, f64)> {
-=======
-    fn wall_segments(&self, level: &impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<WallSegment> {
-        let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
->>>>>>> bim-par-upstream-moved-s1b
         self.bounding_walls(level, rooms)
-<<<<<<< HEAD
             .filter(|id| keep(*id))
             .filter_map(|id| Some((id, self.thickness(self.wall(id)?) / 2.0)))
             .flat_map(|(id, half)| {
-                let line = walls::centre_line_in(self, id, index);
+                let line = walls::centre_line_filtered(self, id, index, &|_| true);
                 line.windows(2).filter_map(|s| s.first().zip(s.get(1)).map(|(a, b)| (*a, *b, half))).collect::<Vec<_>>()
-||||||| 445c3dcfb
-            .filter_map(|id| Some((id, self.thickness(self.wall(id)?) / 2.0)))
-            .flat_map(|(id, half)| {
-                let line = walls::centre_line_in(self, id, index);
-                line.windows(2).filter_map(|s| s.first().zip(s.get(1)).map(|(a, b)| (*a, *b, half))).collect::<Vec<_>>()
-=======
-            .filter_map(|id| {
-                let wall = self.wall(id)?;
-                Some((id, self.thickness(wall) / 2.0, wall.arc == 0.0))
-            })
-            .flat_map(|(id, half, straight)| {
-                let line = walls::centre_line_filtered(self, id, index, &keep);
-                line.windows(2)
-                    .enumerate()
-                    .filter_map(|(i, s)| {
-                        s.first().zip(s.get(1)).map(|(a, b)| WallSegment {
-                            start: *a,
-                            end: *b,
-                            half,
-                            // A curved wall's chord direction is not its actual end-cap tangent.
-                            caps: [straight && i == 0, straight && i + 2 == line.len()],
-                        })
-                    })
-                    .collect::<Vec<_>>()
->>>>>>> bim-par-upstream-moved-s1b
             })
             .collect()
     }
@@ -9408,9 +9341,8 @@ impl Model {
 
     /// [`Model::face_lines`] (with `rooms`, of the walls whose Room Bounding is on), the walls' joins found through `index`.
     pub(crate) fn face_lines_in(&self, level: impl Key, index: Option<&walls::Index>, rooms: bool) -> Vec<(P2, P2)> {
-        let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         self.bounding_walls(&level, rooms)
-            .flat_map(|id| geom::ring_edges(&walls::outline_filtered(self, id, index, &keep)).collect::<Vec<_>>())
+            .flat_map(|id| geom::ring_edges(&walls::outline_filtered(self, id, index, &|_| true)).collect::<Vec<_>>())
             .collect()
     }
 
@@ -9595,91 +9527,14 @@ impl Model {
         Ok(())
     }
 
-<<<<<<< HEAD
-    /// How family `start` reaches itself through its nested parts' families (those of the project, not the ones a family holds
-    /// itself), as the chain of families from it back to it, `start` last; none where it doesn't. Such a family would nest
-    /// without end, and its nested parts draw nothing.
+    /// How family `start` reaches itself through its nested parts' families (those of the project, which a shared copy is, not
+    /// the ones a family holds to itself), as the chain of families from it back to it, `start` last; none where it doesn't.
+    /// Such a family would nest without end, and its nested parts draw nothing.
     fn nesting_cycle(&self, start: &str) -> Option<Vec<String>> {
         let first = self.families.get(start)?;
-        if first.nested.is_empty() {
+        if first.nested_instances.is_empty() {
             return None;
-||||||| 445c3dcfb
-    /// What is amiss in the model but doesn't make it wrong: soft issues, said so they can be fixed. `check` refuses a model;
-    /// these it accepts. A room the walls no longer close; a family of lighting, outlets or switches in use that holds no
-    /// connector, so its devices count as a load of zero (a family of plan symbols alone, a symbol set's, is no device).
-    pub fn warnings(&self) -> Vec<String> {
-        let rooms = crate::rooms::Rooms::new(self);
-        let mut out: Vec<String> = self
-            .elements
-            .iter()
-            .filter_map(|(id, e)| match e {
-                Element::Room(r) => match rooms.bound(r, self.room_area) {
-                    Ok(_) => None,
-                    Err(Unbound::NotEnclosed) => {
-                        Some(format!("room {id} ({} {}) is not enclosed: the walls around it no longer close", r.number, r.name))
-                    }
-                    Err(Unbound::Shared(other)) => Some(format!(
-                        "room {id} ({} {}) is in the space room {} has; two rooms can't share one, so it is unbounded: delete one, \
-                         or part them with a room separation line",
-                        r.number,
-                        r.name,
-                        self.shown(other)
-                    )),
-                },
-                _ => None,
-            })
-            .collect();
-        let mut bare: BTreeMap<&str, usize> = BTreeMap::new();
-        for e in self.elements.values() {
-            if let Element::Component(c) = e
-                && let Some(f) = self.families.get(&c.family)
-                && f.category.electrical_device()
-                && f.connectors.is_empty()
-                // A family of plan symbols alone (a symbol set's) is notation, not a device that draws a load.
-                && !(f.forms.is_empty() && !f.symbols.is_empty())
-            {
-                *bare.entry(c.family.as_str()).or_default() += 1;
-            }
-=======
-    /// What is amiss in the model but doesn't make it wrong: soft issues, said so they can be fixed. `check` refuses a model;
-    /// these it accepts. A room the walls no longer close; a component off the face it is hosted on; a family of lighting, outlets or switches in use that holds no
-    /// connector, so its devices count as a load of zero (a family of plan symbols alone, a symbol set's, is no device).
-    pub fn warnings(&self) -> Vec<String> {
-        let rooms = crate::rooms::Rooms::new(self);
-        let mut out: Vec<String> = self
-            .elements
-            .iter()
-            .filter_map(|(id, e)| match e {
-                Element::Room(r) => match rooms.bound(r, self.room_area) {
-                    Ok(_) => None,
-                    Err(Unbound::NotEnclosed) => {
-                        Some(format!("room {id} ({} {}) is not enclosed: the walls around it no longer close", r.number, r.name))
-                    }
-                    Err(Unbound::Shared(other)) => Some(format!(
-                        "room {id} ({} {}) is in the space room {} has; two rooms can't share one, so it is unbounded: delete one, \
-                         or part them with a room separation line",
-                        r.number,
-                        r.name,
-                        self.shown(other)
-                    )),
-                },
-                _ => None,
-            })
-            .collect();
-        let mut bare: BTreeMap<&str, usize> = BTreeMap::new();
-        for e in self.elements.values() {
-            if let Element::Component(c) = e
-                && let Some(f) = self.families.get(&c.family)
-                && f.category.electrical_device()
-                && f.connectors.is_empty()
-                // A family of plan symbols alone (a symbol set's) is notation, not a device that draws a load.
-                && !(f.forms.is_empty() && !f.symbols.is_empty())
-            {
-                *bare.entry(c.family.as_str()).or_default() += 1;
-            }
->>>>>>> bim-par-upstream-moved-s1b
         }
-<<<<<<< HEAD
         // Depth first, each family once: the way taken so far, and the families already walked without finding it.
         let mut walked: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
         let mut path: Vec<&str> = vec![start];
@@ -9690,7 +9545,7 @@ impl Model {
             path: &mut Vec<&'a str>,
             walked: &mut std::collections::BTreeSet<&'a str>,
         ) -> bool {
-            for n in f.nested.iter().filter(|n| !f.embedded.contains_key(&n.family)) {
+            for n in f.nested_instances.iter().filter(|n| f.nested_family(&n.family).is_none_or(|own| own.family.shared)) {
                 if n.family == start {
                     return true;
                 }
@@ -9711,33 +9566,6 @@ impl Model {
             chain.push(start.to_string());
             chain
         })
-||||||| 445c3dcfb
-        out.extend(bare.into_iter().map(|(n, k)| {
-            format!(
-                "family `{n}` has no connector, so its {k} placed device{} count{} as a load of zero: give it one with `family` `connectors`",
-                if k == 1 { "" } else { "s" },
-                if k == 1 { "s" } else { "" }
-            )
-        }));
-        out
-=======
-        out.extend(bare.into_iter().map(|(n, k)| {
-            format!(
-                "family `{n}` has no connector, so its {k} placed device{} count{} as a load of zero: give it one with `family` `connectors`",
-                if k == 1 { "" } else { "s" },
-                if k == 1 { "s" } else { "" }
-            )
-        }));
-        // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
-        out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
-            format!(
-                "component {id} is off its host's face ({on}): it stays on the face's plane carried on; move it back onto the \
-                 face, or put it on another work plane with `edit_work_plane`"
-            )
-        }));
-        out.extend(crate::electrical::circuit_warnings(self));
-        out
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// A stair type's rules: its sizes and its rules' ranges, the patterns and materials it names, and a construction that
@@ -9811,9 +9639,6 @@ impl Model {
     /// not degenerate, sizes are in range. What is only questionable (doors that overlap or don't fit their wall, walls that
     /// overlap, a room not enclosed) is a warning, not a refusal ([`Model::review`]).
     pub fn check(&self) -> Result<(), String> {
-        if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
-            return Err(format!("`pinned` names an element that is gone ({g})"));
-        }
         if let Some(lw) = &self.line_weights {
             lw.check()?;
         }
@@ -9908,6 +9733,17 @@ impl Model {
             g.check().map_err(|e| format!("the project's georeference: {e}"))?;
         }
         self.coordinates.check()?;
+        crate::ground::check_base_point(self)?;
+        // The two points are no elements, and hold values of the project's parameters as those do.
+        for (name, category, params) in [
+            (crate::coordinates::BASE_POINT, "projectbasepoint", &self.coordinates.base_params),
+            (crate::coordinates::SURVEY_POINT, "surveypoint", &self.coordinates.survey_params),
+        ] {
+            let who = format!("the {name}");
+            for (k, v) in params {
+                phasing::check_value(self, &who, k, v).unwrap_or_else(|| self.parameter_value_ok(&who, category, k, v))?;
+            }
+        }
         for (n, x) in &self.materials {
             for p in [&x.cut_pattern, &x.surface_pattern].into_iter().flatten() {
                 if !self.fill_patterns.contains_key(p) {
@@ -9940,7 +9776,6 @@ impl Model {
                 size(&format!("{cat} type `{n}` width"), t.width)?;
                 size(&format!("{cat} type `{n}` height"), t.height)?;
                 coord(&format!("{cat} type `{n}` sill"), t.sill)?;
-<<<<<<< HEAD
                 match t.thickness {
                     Some(_) if cat == "window" => {
                         return Err(format!(
@@ -9950,8 +9785,6 @@ impl Model {
                     Some(x) => size(&format!("{cat} type `{n}` thickness"), x)?,
                     None => {}
                 }
-||||||| 445c3dcfb
-=======
                 if cat == "window"
                     && let Some(op) = t.operation.filter(|op| op.industrial())
                 {
@@ -9960,7 +9793,6 @@ impl Model {
                         op.name()
                     ));
                 }
->>>>>>> bim-par-upstream-moved-s1b
             }
         }
         if self.images.len() > MAX_IMAGES {
@@ -10016,19 +9848,14 @@ impl Model {
             if n.trim().is_empty() {
                 return Err("a family needs a name".into());
             }
-<<<<<<< HEAD
-            f.check(&|m| self.materials.contains_key(m)).map_err(|e| format!("family `{n}`: {e}"))?;
+            // A saved family is held: what is wrong with it is a warning, and only a command that changes it is refused.
+            f.check_held(&|m| self.materials.contains_key(m)).map_err(|e| format!("family `{n}`: {e}"))?;
             if let Some(chain) = self.nesting_cycle(n) {
                 return Err(format!(
                     "family `{n}` nests itself through {}",
                     chain.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ")
                 ));
             }
-||||||| 445c3dcfb
-            f.check(&|m| self.materials.contains_key(m)).map_err(|e| format!("family `{n}`: {e}"))?;
-=======
-            f.check_in(&|m| self.materials.contains_key(m), &mut vec![n.clone()], &mut 0).map_err(|e| format!("family `{n}`: {e}"))?;
->>>>>>> bim-par-upstream-moved-s1b
         }
         self.check_shared_parameters()?;
         if self.parameters.len() > MAX_PROJECT_PARAMETERS {
@@ -10305,7 +10132,7 @@ impl Model {
                 return Err(format!("ceiling type `{n}`: grid {} mm; its tiles are 100 mm or wider, or 0 for none", t.grid));
             }
         }
-        let t = match self.tally_on_every_core().filter(|_| !cfg!(test) || !ONE_BY_ONE.with(std::cell::Cell::get)) {
+        let t = match self.tally_on_every_core().filter(|_| !ONE_BY_ONE.with(std::cell::Cell::get)) {
             Some(t) => t,
             // The way it always was, which says the first thing wrong in the order of the ids.
             None => {
@@ -10322,22 +10149,19 @@ impl Model {
     }
 
     /// The elements' tally as [`Model::check`] goes through them, made on every core: each part of the elements checked on its
-    /// own, the parts' tallies then put together in the order of the ids. None for a small project, or wherever anything is
-    /// wrong or two parts hold what the whole may hold once (a name, a view placed, the project's information): the check then
-    /// goes through them one by one, so what it says is what it always said (`a_check_on_every_core_..` holds the two together).
-    fn tally_on_every_core(&self) -> Option<Tally<'_>> {
+    /// own, the parts' tallies then put together in the order of the ids. None for a small project, where there are no threads
+    /// (a browser), or wherever anything is wrong or two parts hold what the whole may hold once (a name, a view placed, the
+    /// project's information): the check then goes through them one by one, so what it says is what it always said
+    /// (`a_check_on_every_core_..` holds the two together).
+    fn tally_on_every_core<'a>(&'a self) -> Option<Tally<'a>> {
         use rayon::prelude::*;
-        if self.elements.len() < 20_000 {
-            return None;
-        }
-        let all: Vec<(Id, &Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
-        let parts: Vec<Option<Tally<'_>>> = all
-            .par_chunks(4096)
-            .map(|chunk| {
-                let mut t = Tally::default();
-                chunk.iter().try_for_each(|(id, e)| self.check_element(*id, e, &mut t)).ok().map(|()| t)
-            })
-            .collect();
+        let pool = (self.elements.len() >= 20_000).then(crate::solids::render_pool).flatten()?;
+        let all: Vec<(Id, &'a Element)> = self.elements.iter().map(|(id, e)| (*id, e)).collect();
+        let part = |chunk: &[(Id, &'a Element)]| {
+            let mut t = Tally::default();
+            chunk.iter().try_for_each(|&(id, e)| self.check_element(id, e, &mut t)).ok().map(|()| t)
+        };
+        let parts: Vec<Option<Tally<'a>>> = pool.install(|| all.par_chunks(4096).map(part).collect());
         let mut whole = Tally::default();
         for part in parts {
             whole.join(part?)?;
@@ -10468,27 +10292,37 @@ impl Model {
         self.check()
     }
 
+    /// Whether `who`, of `category`, may hold `v` as its value of the project's parameter `k`: one for that category, each
+    /// element's own, and a value of its kind.
+    fn parameter_value_ok(&self, who: &str, category: &str, k: &str, v: &serde_json::Value) -> Result<(), String> {
+        let p = self
+            .parameters
+            .get(k)
+            .filter(|p| p.categories.iter().any(|c| c == category))
+            .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {category}s; add it with `parameter`"))?;
+        if p.scope == Scope::Type {
+            return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
+        }
+        if !p.holds(v) {
+            let what = match p.kind {
+                ParameterKind::Text => "text",
+                ParameterKind::Number => "a number",
+                ParameterKind::Length => "a length",
+                ParameterKind::YesNo => "yes or no",
+                ParameterKind::Integer => "a whole number",
+                ParameterKind::Area => "an area",
+                ParameterKind::Volume => "a volume",
+                ParameterKind::Angle => "an angle",
+            };
+            return Err(format!("{who}: `{k}` holds {what}, not {v}"));
+        }
+        Ok(())
+    }
+
     /// What [`Model::check`] asks of element `id`, `e`, keeping in `t` what it must hold in common with the others.
     fn check_element<'a>(&'a self, id: Id, e: &'a Element, t: &mut Tally<'a>) -> Result<(), String> {
-<<<<<<< HEAD
-        let Tally { level_names, grid_names, link_names, view_names, twins, sheet_numbers, placed, members_placed, shapes } = t;
-||||||| 445c3dcfb
-        let Tally { level_names, grid_names, link_names, view_names, twins, sheet_numbers, placed, spans, members_placed, shapes } = t;
-=======
-        let Tally {
-            level_names,
-            grid_names,
-            link_names,
-            view_names,
-            twins,
-            sheet_numbers,
-            placed,
-            spans,
-            members_placed,
-            shapes,
-            project_info,
-        } = t;
->>>>>>> bim-par-upstream-moved-s1b
+        let Tally { level_names, grid_names, link_names, view_names, twins, sheet_numbers, placed, members_placed, shapes, project_info } =
+            t;
         let who = format!("{} {id}", e.category());
         let level_ok = |l: Guid| self.level(l).map(|_| ()).ok_or(format!("{who}: level {} doesn't exist", self.shown(l)));
         // A view annotation is drawn in: a plan, a section or an elevation, or with `sheets`, a sheet.
@@ -10526,27 +10360,7 @@ impl Model {
             if e.family().and_then(|(f, _)| self.families.get(f)).is_some_and(|f| f.parameters.iter().any(|p| p.name == *k)) {
                 continue;
             }
-            let p = self
-                .parameters
-                .get(k)
-                .filter(|p| p.categories.iter().any(|c| c == e.category()))
-                .ok_or_else(|| format!("{who}: `{k}` isn't a parameter of {}s; add it with `parameter`", e.category()))?;
-            if p.scope == Scope::Type {
-                return Err(format!("{who}: `{k}` is a type parameter: its value is the type's, set with `type_parameter`"));
-            }
-            if !p.holds(v) {
-                let what = match p.kind {
-                    ParameterKind::Text => "text",
-                    ParameterKind::Number => "a number",
-                    ParameterKind::Length => "a length",
-                    ParameterKind::YesNo => "yes or no",
-                    ParameterKind::Integer => "a whole number",
-                    ParameterKind::Area => "an area",
-                    ParameterKind::Volume => "a volume",
-                    ParameterKind::Angle => "an angle",
-                };
-                return Err(format!("{who}: `{k}` holds {what}, not {v}"));
-            }
+            self.parameter_value_ok(&who, e.category(), k, v)?;
         }
         phasing::check_order(self, &who, e)?;
         match e {
@@ -10600,15 +10414,6 @@ impl Model {
                     return Err(format!("{who}: another grid is already named `{}`", g.name));
                 }
             }
-            Element::PropertyLine(pl) => {
-                level_ok(pl.level)?;
-                boundary(&who, &pl.points)?;
-                text(&who, "name", &pl.name)?;
-                if pl.name.trim().is_empty() {
-                    return Err(format!("{who}: a property line needs a name"));
-                }
-                crate::site::check(&who, &pl.points)?;
-            }
             Element::RoomSeparator(rs) => {
                 level_ok(rs.level)?;
                 line(&who, rs.start, rs.end)?;
@@ -10644,8 +10449,6 @@ impl Model {
                 boundary(&who, &sd.boundary)?;
                 openings(&who, &sd.boundary, &sd.openings)?;
             }
-            Element::SurveyPoint(b) => crate::ground::check_base_point(self, &who, true, b)?,
-            Element::ProjectBasePoint(b) => crate::ground::check_base_point(self, &who, false, b)?,
             Element::Rebar(rb) => {
                 level_ok(rb.level)?;
                 text(&who, "grade", &rb.grade)?;
@@ -10852,7 +10655,7 @@ impl Model {
                     self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
                     self.family_values_hold(&who, f, &o.type_name, &o.params, self.thickness(w))?;
                     let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
-                    f.pieces(&o.type_name, &values).and_then(|_| f.all_marks(&o.type_name, &values)).map_err(|e| format!("{who}: {e}"))?;
+                    f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
                     size(&format!("{who} width"), t.width)?;
                     size(&format!("{who} height"), t.height)?;
                 }
@@ -11090,7 +10893,6 @@ impl Model {
                 coord(&format!("{who} offset"), pc.offset)?;
                 coord(&format!("{who} angle"), pc.angle)?;
             }
-<<<<<<< HEAD
             Element::Image(im) => {
                 view_ok(im.view, true)?;
                 if !self.image_types.contains_key(&im.type_name) {
@@ -11113,8 +10915,6 @@ impl Model {
                     text(&format!("{who} hidden layer"), "name", layer)?;
                 }
             }
-||||||| 445c3dcfb
-=======
             Element::ProjectInfo(info) => {
                 info.check(&who)?;
                 if let Some(k) =
@@ -11126,7 +10926,6 @@ impl Model {
                     return Err(format!("{who}: the project's information is element {first}; a project has one, set with `project_info`"));
                 }
             }
->>>>>>> bim-par-upstream-moved-s1b
             Element::CadImport(ci) => {
                 if !self.cads.contains_key(&ci.cad) {
                     return Err(format!("{who}: the project holds no CAD drawing named `{}`", ci.cad));
@@ -11413,23 +11212,15 @@ impl Model {
                     coord(&format!("{who} offset from host"), h.offset)?;
                 }
                 self.family_values_ok(&who, &c.family, f, &c.params)?;
-<<<<<<< HEAD
                 self.family_values_hold(&who, f, &c.type_name, &c.params, crate::family::DEFAULT_WALL)?;
-||||||| 445c3dcfb
-=======
                 if let Some(placement) = &c.adaptive {
                     if f.adaptive.is_none() {
                         return Err(format!("{who}: adaptive placement requires an adaptive family"));
                     }
                     placement.check().map_err(|e| format!("{who}: {e}"))?;
                 }
->>>>>>> bim-par-upstream-moved-s1b
                 // Its shape, built once for each family, type and values the project's components have.
-                let build = || {
-                    f.values(&c.type_name, &c.params)
-                        .and_then(|v| f.pieces(&c.type_name, &v).and(f.all_marks(&c.type_name, &v)))
-                        .map(|_| ())
-                };
+                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.pieces(&v).and(f.marks(&v))).map(|_| ());
                 let built = match serde_json::to_string(&c.params) {
                     Ok(values) => shapes.entry((c.family.as_str(), c.type_name.as_str(), values)).or_insert_with(build).clone(),
                     Err(_) => build(),
@@ -11596,8 +11387,9 @@ impl Model {
                 for (what, v) in [("base_offset", st.base_offset), ("top_offset", st.top_offset)] {
                     coord(&format!("{who} {what}"), v)?;
                 }
+                // One by its runs climbs the risers they say: that its top came under its foot (a level moved) is a warning.
                 let (bottom, top) = self.stair_span(st);
-                if top <= bottom + TOL {
+                if st.flights.is_empty() && top <= bottom + TOL {
                     return Err(format!("{who}: its top ({top} mm) is under its foot ({bottom} mm); check its offsets"));
                 }
                 // Every storey: a multistorey stair's upper ones have the risers their own heights ask, and plan and 3D lay
@@ -11614,11 +11406,23 @@ impl Model {
                 }
                 let (n, _, _) = self.flight(st);
                 landings(&who, &st.landings, Some(f64::from(n)))?;
+                if !st.flights.is_empty()
+                    && let Some((_, other)) =
+                        [(!st.path.is_empty(), "path"), (!st.sketch.is_empty(), "sketch"), (st.spiral.is_some(), "spiral")]
+                            .into_iter()
+                            .find(|(has, _)| *has)
+                {
+                    return Err(format!("{who}: a stair by its runs (`flights`) has no `{other}`"));
+                }
                 if !st.flights.is_empty() && !st.landings.is_empty() {
                     return Err(format!("{who}: a stair by its runs has sketched landings, not `landings`"));
                 }
                 if st.flights.len() > 100 || st.sketched.len() >= st.flights.len().max(1) {
-                    return Err(format!("{who}: {} runs and {} landings: a landing goes between two runs", st.flights.len(), st.sketched.len()));
+                    return Err(format!(
+                        "{who}: {} runs and {} landings: a landing goes between two runs",
+                        st.flights.len(),
+                        st.sketched.len()
+                    ));
                 }
                 for (k, r) in st.flights.iter().enumerate() {
                     point(&format!("{who} run {k} start"), r.start)?;
@@ -11909,7 +11713,6 @@ impl Model {
         self.derived.lookup(&self.elements)
     }
 
-<<<<<<< HEAD
     /// This model's element solids, kept with it (one snapshot's, as [`Model::lookup`] is): what quantities, schedules and the
     /// element JSON measure from, built when first asked for, once for each element.
     pub fn solids(&self) -> Arc<crate::derived::Solids> {
@@ -11921,14 +11724,11 @@ impl Model {
         self.derived.forget_solids();
     }
 
-||||||| 445c3dcfb
-=======
     /// The tile index of its walls and runs, kept with it until its elements or its types change.
     pub(crate) fn wall_index(&self) -> Arc<walls::Index> {
         self.derived.index(&self.elements, &self.types, || walls::Index::new(self))
     }
 
->>>>>>> bim-par-upstream-moved-s1b
     /// What changed from `before` to this model: the elements a command added, changed or removed, when it changed nothing
     /// else (no type, material, family, setting or other entry of the project), and this model is the one it made of
     /// `before`; else everything.
@@ -11957,6 +11757,8 @@ impl Model {
     pub fn same_settings(&self, o: &Model) -> bool {
         let Model {
             format,
+            lineage,
+            upstream,
             name,
             uid,
             units,
@@ -12005,16 +11807,11 @@ impl Model {
             distribution_systems,
             wire_types,
             georeference,
-<<<<<<< HEAD
             pinned,
             wall_joins,
             temporary_dimensions,
-||||||| 445c3dcfb
-=======
-            pinned,
             demand_factors,
             coordinates,
->>>>>>> bim-par-upstream-moved-s1b
             elements: _,
             library,
             loaded,
@@ -12022,6 +11819,8 @@ impl Model {
             derived: _,
         } = self;
         *format == o.format
+            && *lineage == o.lineage
+            && *upstream == o.upstream
             && *name == o.name
             && *uid == o.uid
             && *units == o.units
@@ -12069,16 +11868,11 @@ impl Model {
             && *distribution_systems == o.distribution_systems
             && *wire_types == o.wire_types
             && *georeference == o.georeference
-<<<<<<< HEAD
             && *pinned == o.pinned
             && *wall_joins == o.wall_joins
             && *temporary_dimensions == o.temporary_dimensions
-||||||| 445c3dcfb
-=======
-            && *pinned == o.pinned
             && *demand_factors == o.demand_factors
             && *coordinates == o.coordinates
->>>>>>> bim-par-upstream-moved-s1b
             && *library == o.library
             && loaded.len() == o.loaded.len()
             && loaded.iter().zip(&o.loaded).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
@@ -12232,15 +12026,10 @@ struct Tally<'a> {
     project_info: Option<Id>,
 }
 
-#[cfg(test)]
 thread_local! {
     /// Whether [`Model::check`] goes through the elements one by one on this thread, for the tests that hold the two together.
-    pub(crate) static ONE_BY_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-#[cfg(not(test))]
-thread_local! {
-    static ONE_BY_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    #[doc(hidden)]
+    pub static ONE_BY_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 impl<'a> Tally<'a> {
@@ -12268,13 +12057,6 @@ impl<'a> Tally<'a> {
         }
         if let Some(id) = other.project_info {
             self.project_info.replace(id).is_none().then_some(())?;
-        }
-        // Each wall's openings in the order they start along it, those that start together in the order of their ids: as each,
-        // inserted after those that start where it does or before, leaves them.
-        for (host, spans) in other.spans {
-            let list = self.spans.entry(host).or_default();
-            list.extend(spans);
-            list.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
         }
         self.shapes.extend(other.shapes);
         Some(())
@@ -12679,7 +12461,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for TopLevel<'a> {
 /// A file from before pens (format 3 and older) as one after: each line weight of a view's, a filter's or a phase's
 /// overrides (the `weight` of a `cut` or `projection` style) was pixels of a sheet's drawing, [`crate::prim::DENSITY`] to
 /// the mm, and is the pen nearest that wide on paper. A weight that isn't a number is left for reading to refuse.
-fn pens_from_pixels(v: &mut serde_json::Value) {
+pub(crate) fn pens_from_pixels(v: &mut serde_json::Value) {
     use serde_json::Value;
     match v {
         Value::Object(o) => {
@@ -12694,58 +12476,25 @@ fn pens_from_pixels(v: &mut serde_json::Value) {
         _ => {}
     }
 }
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// A door's or a window's place in its wall: how far along it the opening runs, the sill and the head above
-/// the wall's own base, and which opening it is.
-struct OpeningSpan {
-    start: f64,
-    end: f64,
-    sill: f64,
-    head: f64,
-    id: Id,
-}
-
-=======
-/// A door's or a window's place in its wall: how far along it the opening runs, the sill and the head above
-/// the wall's own base, and which opening it is.
-struct OpeningSpan {
-    start: f64,
-    end: f64,
-    sill: f64,
-    head: f64,
-    id: Id,
-}
-
-/// A room-bounding wall's centreline segment. Only straight walls have eligible parallel-connection caps.
-struct WallSegment {
-    start: P2,
-    end: P2,
-    half: f64,
-    caps: [bool; 2],
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 /// Where the line from `from` through `end` reaches the centre line of a wall that `end` lies inside (within half the wall's
 /// thickness of that line), carrying on the way it points; `end` itself when it lies in no wall or is on a centre line already.
-fn to_centre(from: P2, end: P2, walls: &[WallSegment]) -> P2 {
+fn to_centre(from: P2, end: P2, walls: &[(P2, P2, f64)]) -> P2 {
     let way = (end - from).unit();
     if !way.is_finite() {
         return end;
     }
     walls
         .iter()
-        .filter(|s| s.half > 0.0 && geom::dist_to_segment(end, s.start, s.end) <= s.half + TOL)
-        .filter_map(|s| {
+        .filter(|&&(a, b, half)| half > 0.0 && geom::dist_to_segment(end, a, b) <= half + TOL)
+        .filter_map(|&(a, b, half)| {
             // Far enough to cross a wall met at a slant, short of the wall beyond it.
-            let reach = 4.0 * s.half + TOL;
-            geom::crossing(end, end + way * reach, s.start, s.end).map(|t| t * reach)
+            let reach = 4.0 * half + TOL;
+            geom::crossing(end, end + way * reach, a, b).map(|t| t * reach)
         })
         .min_by(f64::total_cmp)
         .map_or(end, |d| end + way * d)
 }
 
-<<<<<<< HEAD
 /// `walls` → `wall`: categories in any case, singular or plural.
 pub fn category(s: &str) -> String {
     // `structural column` and `structural_column` are `structuralcolumn`.
@@ -12759,528 +12508,6 @@ pub fn category(s: &str) -> String {
         "curtainwallmullion" | "curtainwallmullions" | "mullions" => "mullion".into(),
         "curtainwallgrid" | "curtainwallgrids" | "curtaingrids" => "curtaingrid".into(),
         _ => s.trim_end_matches('s').to_string(),
-||||||| 445c3dcfb
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn wall(level: Guid, a: P2, b: P2) -> Element {
-        Element::Wall(Wall {
-            params: Default::default(),
-            type_name: "Generic - 200mm".into(),
-            level,
-            start: a,
-            end: b,
-            top_level: None,
-            height: 3000.0,
-            base_offset: 0.0,
-            top_offset: 0.0,
-            arc: 0.0,
-            location: Location::Centre,
-            attach_top: None,
-            attach_base: None,
-            room_bounding: true,
-            join: true,
-        })
-    }
-
-    /// A 6 x 4 m box of walls on Level 1 (id 100000), returning the bottom wall's id.
-    fn boxed(m: &mut Model) -> Id {
-        let (a, b, c, d) = (P2(0.0, 0.0), P2(6000.0, 0.0), P2(6000.0, 4000.0), P2(0.0, 4000.0));
-        let bottom = m.insert(wall(m.guid(100000), a, b));
-        for (s, e) in [(b, c), (c, d), (d, a)] {
-            m.insert(wall(m.guid(100000), s, e));
-        }
-        bottom
-    }
-
-    fn door(host: Guid, offset: f64) -> Element {
-        Element::Door(Opening {
-            params: Default::default(),
-            family: None,
-            type_name: "Single 900 x 2100".into(),
-            host,
-            offset,
-            sill: 0.0,
-            mark: String::new(),
-            flip_facing: false,
-            flip_hand: false,
-        })
-    }
-
-    #[test]
-    fn a_new_model_has_two_levels_and_checks_clean() {
-        let m = Model::new("House");
-        let names: Vec<&str> = m.levels().iter().map(|(_, l)| l.name.as_str()).collect();
-        assert_eq!(names, ["Level 1", "Level 2"]);
-        assert_eq!(m.check(), Ok(()));
-    }
-
-    #[test]
-    fn walls_constrained_to_a_level_take_its_height() {
-        let mut m = Model::new("t");
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        let two = m.guid(100001);
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            w.top_level = Some(two);
-            w.base_offset = 100.0;
-        }
-        let w = m.wall(id).unwrap();
-        assert_eq!((m.base_z(w), m.top_z(w)), (100.0, 3000.0));
-    }
-
-    #[test]
-    fn plans_cut_the_walls_that_span_their_cut_plane() {
-        let mut m = Model::new("t");
-        let one = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        let tall = m.insert(wall(m.guid(100000), P2(0.0, 1000.0), P2(5000.0, 1000.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(tall) {
-            w.height = 6000.0;
-        }
-        let (one, tall) = (m.wall(one).unwrap(), m.wall(tall).unwrap());
-        assert!(m.cut_by(one, 100000) && !m.cut_by(one, 100001));
-        assert!(m.cut_by(tall, 100000) && m.cut_by(tall, 100001));
-    }
-
-    #[test]
-    fn walls_join_where_they_meet_but_not_across_levels() {
-        let mut m = Model::new("t");
-        let bottom = boxed(&mut m);
-        // Mitred at the corners: the outer corner where the outer faces cross.
-        assert!(walls::cap(&m, bottom, false).contains(&P2(-100.0, -100.0)));
-        // A partition ending mid-span on the bottom wall stops at its face.
-        let t = m.insert(wall(m.guid(100000), P2(3000.0, 0.0), P2(3000.0, 4000.0)));
-        assert_eq!(walls::cap(&m, t, false), [P2(3100.0, 100.0), P2(2900.0, 100.0)]);
-        // A wall upstairs meeting the same corner doesn't join walls downstairs.
-        let up = m.insert(wall(m.guid(100001), P2(0.0, 0.0), P2(0.0, -3000.0)));
-        assert_eq!(walls::cap(&m, up, false), [P2(-100.0, 0.0), P2(100.0, 0.0)]);
-    }
-
-    #[test]
-    fn components_sharing_a_shape_are_each_checked_and_the_first_that_fails_is_named() {
-        use serde_json::json;
-        let mut s = crate::engine::Session::new();
-        let width = json!({"name": "Width", "instance": true, "value": 500});
-        let form = json!({"profile": [[0, 0], ["Width", 0], ["Width", 100], [0, 100]], "to": 100});
-        s.execute("family", &json!({"name": "Slab", "parameters": [width], "forms": [form], "types": {"A": {}}})).unwrap();
-        for _ in 0..3 {
-            s.execute("component", &json!({"family": "Slab", "at": [0, 0]})).unwrap();
-        }
-        s.model.check().unwrap();
-        // Two with a width no profile has, the same one: each its own error, the first named.
-        let ids: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
-        let m = s.model_mut();
-        for id in &ids[1..] {
-            if let Some(Element::Component(c)) = m.elements.get_mut(*id) {
-                c.params.insert("Width".into(), json!(-1e300));
-            }
-        }
-        let first = m.check().unwrap_err();
-        assert!(first.starts_with(&format!("component {}:", ids[1])), "{first}");
-        m.elements.remove(ids[1]);
-        let second = m.check().unwrap_err();
-        assert!(second.starts_with(&format!("component {}:", ids[2])), "{second}");
-        assert_eq!(first.split_once(':').map(|p| p.1), second.split_once(':').map(|p| p.1));
-    }
-
-    #[test]
-    fn rooms_are_bounded_by_the_walls_their_level_cuts() {
-        let mut m = Model::new("t");
-        boxed(&mut m);
-        let room = Room {
-            params: Default::default(),
-            level: m.guid(100000),
-            point: P2(3000.0, 2000.0),
-            name: "Hall".into(),
-            number: "1".into(),
-            ..Room::new(m.guid(100000), P2(0.0, 0.0), "", "")
-        };
-        assert_eq!(m.room_region(&room).map(|r| r.area()), Some(24e6));
-        let upstairs = Room { level: m.guid(100001), ..room };
-        assert_eq!(m.room_region(&upstairs), None, "Level 2 has no walls");
-    }
-
-    #[test]
-    fn check_names_unknown_types_and_lists_the_known_ones() {
-        let mut m = Model::new("t");
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            w.type_name = "Brick".into();
-        }
-        let e = m.check().unwrap_err();
-        assert!(e.contains(&format!("wall {id}")) && e.contains("Brick") && e.contains("Generic - 200mm"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_doors_that_do_not_fit_their_wall() {
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        m.insert(door(m.guid(host), 300.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("fit"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_overlapping_openings() {
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        m.insert(door(m.guid(host), 1000.0));
-        m.insert(door(m.guid(host), 2000.0));
-        assert_eq!(m.check(), Ok(()));
-        m.insert(door(m.guid(host), 2600.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("overlap"), "{e}");
-    }
-
-    #[test]
-    fn check_allows_openings_stacked_in_one_wall_and_still_refuses_ones_side_by_side() {
-        // A wall six metres tall with a door and, over it, another: the Snowdon sample's storefront walls hold a window per
-        // storey at the same place along the wall.
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(host) {
-            w.height = 6000.0;
-        }
-        m.insert(door(m.guid(host), 1000.0));
-        let mut above = door(m.guid(host), 1000.0);
-        if let Element::Door(o) = &mut above {
-            o.sill = 2500.0;
-        }
-        m.insert(above);
-        assert_eq!(m.check(), Ok(()), "openings that share their place but not their height do not overlap");
-        m.insert(door(m.guid(host), 1000.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("overlap"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_dangling_references_and_bad_numbers() {
-        let mut m = Model::new("t");
-        m.insert(wall(Guid::of_id(99), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains("level 99 doesn't exist"));
-        let mut m = Model::new("t");
-        let nowhere = Guid::new();
-        m.insert(wall(nowhere, P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains(&format!("level {nowhere} doesn't exist")));
-        // An element pointing at another by its id, not its GUID, is one a command forgot to resolve.
-        let mut m = Model::new("t");
-        m.insert(wall(Guid::of_id(100_000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains("points at element 100000 by its id, not its GUID"));
-        m.resolve();
-        assert_eq!(m.check(), Ok(()));
-        let mut m = Model::new("t");
-        m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(f64::NAN, 0.0)));
-        assert!(m.check().is_err());
-        let mut m = Model::new("t");
-        m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(0.5, 0.0)));
-        assert!(m.check().unwrap_err().contains("short"));
-    }
-
-    #[test]
-    fn element_json_rejects_unknown_fields() {
-        let ok = r#"{"category":"level","name":"Roof","elevation":6000}"#;
-        assert!(serde_json::from_str::<Element>(ok).is_ok());
-        let typo = r#"{"category":"level","name":"Roof","elevaton":6000}"#;
-        let e = serde_json::from_str::<Element>(typo).unwrap_err().to_string();
-        assert!(e.contains("elevaton"), "{e}");
-    }
-
-    #[test]
-    fn new_elements_default_to_the_types_a_new_model_starts_with() {
-        let mut m = Model::new("t");
-        let defaults = ["wall", "floor", "door", "window"].map(|c| m.default_type(c));
-        assert_eq!(defaults, [Some("Generic - 200mm"), Some("Generic - 200mm"), Some("Single 900 x 2100"), Some("Fixed 1200 x 1500")]);
-        assert_eq!(m.type_names("doors"), ["Single 800 x 2100", "Single 900 x 2100"], "any case, singular or plural");
-        m.types.wall.remove("Generic - 200mm");
-        assert_eq!(m.default_type("wall"), Some("Exterior - 300mm"), "else the first by name");
-        assert_eq!(m.default_type("room"), None, "rooms have no types");
-    }
-
-    #[test]
-    fn insert_never_reuses_an_id_from_a_stale_counter() {
-        let mut m = Model::new("t");
-        m.next_id = 1;
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert_eq!(id, 100_002, "past the levels, and never under six digits");
-=======
-/// A parallel separator continuing a straight wall's end can meet its cap without ever crossing its centre line.
-/// Join only there, within the wall's thickness: never along its side, across a gap, or pointing back over the wall.
-fn parallel_wall_end(from: P2, end: P2, walls: &[WallSegment]) -> Option<P2> {
-    let way = (end - from).unit();
-    walls
-        .iter()
-        .filter(|s| s.half > 0.0 && (s.end - s.start).unit().cross(way).abs() <= 1e-9)
-        .flat_map(|s| [(s.start, s.end, s.half, s.caps[0]), (s.end, s.start, s.half, s.caps[1])])
-        .filter(|&(cap, other, half, actual_cap)| {
-            let inward = (other - cap).unit();
-            actual_cap && inward.dot(way) > 0.0 && (end - cap).dot(inward).abs() <= TOL && end.dist(cap) <= half + TOL
-        })
-        .map(|(cap, _, _, _)| cap)
-        .filter(|cap| end.dist(*cap) > TOL)
-        .min_by(|a, b| end.dist(*a).total_cmp(&end.dist(*b)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_parallel_separator_does_not_treat_internal_arc_chord_ends_as_wall_caps() {
-        let mut m = Model::new("Arc cap control");
-        let level = m.guid(100000);
-        let id = m.insert(wall(level, P2(0.0, 0.0), P2(8000.0, 0.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            w.arc = 90.0;
-        }
-        let segments = m.wall_segments(&level, None, true);
-        assert!(segments.len() > 3);
-        let s = &segments[1];
-        let (a, b, half) = (s.start, s.end, s.half);
-        let way = (b - a).unit();
-        let end = b + way.perp() * half;
-        assert_eq!(parallel_wall_end(end + way * 1000.0, end, &segments), None);
-    }
-
-    fn wall(level: Guid, a: P2, b: P2) -> Element {
-        Element::Wall(Wall {
-            params: Default::default(),
-            type_name: "Generic - 200mm".into(),
-            level,
-            start: a,
-            end: b,
-            top_level: None,
-            height: 3000.0,
-            base_offset: 0.0,
-            top_offset: 0.0,
-            arc: 0.0,
-            location: Location::Centre,
-            attach_top: None,
-            attach_base: None,
-            room_bounding: true,
-            join: true,
-        })
-    }
-
-    /// A 6 x 4 m box of walls on Level 1 (id 100000), returning the bottom wall's id.
-    fn boxed(m: &mut Model) -> Id {
-        let (a, b, c, d) = (P2(0.0, 0.0), P2(6000.0, 0.0), P2(6000.0, 4000.0), P2(0.0, 4000.0));
-        let bottom = m.insert(wall(m.guid(100000), a, b));
-        for (s, e) in [(b, c), (c, d), (d, a)] {
-            m.insert(wall(m.guid(100000), s, e));
-        }
-        bottom
-    }
-
-    fn door(host: Guid, offset: f64) -> Element {
-        Element::Door(Opening {
-            params: Default::default(),
-            family: None,
-            type_name: "Single 900 x 2100".into(),
-            host,
-            offset,
-            sill: 0.0,
-            mark: String::new(),
-            flip_facing: false,
-            flip_hand: false,
-        })
-    }
-
-    #[test]
-    fn a_new_model_has_two_levels_and_checks_clean() {
-        let m = Model::new("House");
-        let names: Vec<&str> = m.levels().iter().map(|(_, l)| l.name.as_str()).collect();
-        assert_eq!(names, ["Level 1", "Level 2"]);
-        assert_eq!(m.check(), Ok(()));
-    }
-
-    #[test]
-    fn walls_constrained_to_a_level_take_its_height() {
-        let mut m = Model::new("t");
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        let two = m.guid(100001);
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            w.top_level = Some(two);
-            w.base_offset = 100.0;
-        }
-        let w = m.wall(id).unwrap();
-        assert_eq!((m.base_z(w), m.top_z(w)), (100.0, 3000.0));
-    }
-
-    #[test]
-    fn plans_cut_the_walls_that_span_their_cut_plane() {
-        let mut m = Model::new("t");
-        let one = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        let tall = m.insert(wall(m.guid(100000), P2(0.0, 1000.0), P2(5000.0, 1000.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(tall) {
-            w.height = 6000.0;
-        }
-        let (one, tall) = (m.wall(one).unwrap(), m.wall(tall).unwrap());
-        assert!(m.cut_by(one, 100000) && !m.cut_by(one, 100001));
-        assert!(m.cut_by(tall, 100000) && m.cut_by(tall, 100001));
-    }
-
-    #[test]
-    fn walls_join_where_they_meet_but_not_across_levels() {
-        let mut m = Model::new("t");
-        let bottom = boxed(&mut m);
-        // Mitred at the corners: the outer corner where the outer faces cross.
-        assert!(walls::cap(&m, bottom, false).contains(&P2(-100.0, -100.0)));
-        // A partition ending mid-span on the bottom wall stops at its face.
-        let t = m.insert(wall(m.guid(100000), P2(3000.0, 0.0), P2(3000.0, 4000.0)));
-        assert_eq!(walls::cap(&m, t, false), [P2(3100.0, 100.0), P2(2900.0, 100.0)]);
-        // A wall upstairs meeting the same corner doesn't join walls downstairs.
-        let up = m.insert(wall(m.guid(100001), P2(0.0, 0.0), P2(0.0, -3000.0)));
-        assert_eq!(walls::cap(&m, up, false), [P2(-100.0, 0.0), P2(100.0, 0.0)]);
-    }
-
-    #[test]
-    fn components_sharing_a_shape_are_each_checked_and_the_first_that_fails_is_named() {
-        use serde_json::json;
-        let mut s = crate::engine::Session::new();
-        let width = json!({"name": "Width", "instance": true, "value": 500});
-        let form = json!({"profile": [[0, 0], ["Width", 0], ["Width", 100], [0, 100]], "to": 100});
-        s.execute("family", &json!({"name": "Slab", "parameters": [width], "forms": [form], "types": {"A": {}}})).unwrap();
-        for _ in 0..3 {
-            s.execute("component", &json!({"family": "Slab", "at": [0, 0]})).unwrap();
-        }
-        s.model.check().unwrap();
-        // Two with a width no profile has, the same one: each its own error, the first named.
-        let ids: Vec<Id> = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Component(_))).map(|(id, _)| *id).collect();
-        let m = s.model_mut();
-        for id in &ids[1..] {
-            if let Some(Element::Component(c)) = m.elements.get_mut(*id) {
-                c.params.insert("Width".into(), json!(-1e300));
-            }
-        }
-        let first = m.check().unwrap_err();
-        assert!(first.starts_with(&format!("component {}:", ids[1])), "{first}");
-        m.elements.remove(ids[1]);
-        let second = m.check().unwrap_err();
-        assert!(second.starts_with(&format!("component {}:", ids[2])), "{second}");
-        assert_eq!(first.split_once(':').map(|p| p.1), second.split_once(':').map(|p| p.1));
-    }
-
-    #[test]
-    fn rooms_are_bounded_by_the_walls_their_level_cuts() {
-        let mut m = Model::new("t");
-        boxed(&mut m);
-        let room = Room {
-            params: Default::default(),
-            level: m.guid(100000),
-            point: P2(3000.0, 2000.0),
-            name: "Hall".into(),
-            number: "1".into(),
-            ..Room::new(m.guid(100000), P2(0.0, 0.0), "", "")
-        };
-        assert_eq!(m.room_region(&room).map(|r| r.area()), Some(24e6));
-        let upstairs = Room { level: m.guid(100001), ..room };
-        assert_eq!(m.room_region(&upstairs), None, "Level 2 has no walls");
-    }
-
-    #[test]
-    fn check_names_unknown_types_and_lists_the_known_ones() {
-        let mut m = Model::new("t");
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
-            w.type_name = "Brick".into();
-        }
-        let e = m.check().unwrap_err();
-        assert!(e.contains(&format!("wall {id}")) && e.contains("Brick") && e.contains("Generic - 200mm"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_doors_that_do_not_fit_their_wall() {
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        m.insert(door(m.guid(host), 300.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("fit"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_overlapping_openings() {
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        m.insert(door(m.guid(host), 1000.0));
-        m.insert(door(m.guid(host), 2000.0));
-        assert_eq!(m.check(), Ok(()));
-        m.insert(door(m.guid(host), 2600.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("overlap"), "{e}");
-    }
-
-    #[test]
-    fn check_allows_openings_stacked_in_one_wall_and_still_refuses_ones_side_by_side() {
-        // A wall six metres tall with a door and, over it, another: the Snowdon sample's storefront walls hold a window per
-        // storey at the same place along the wall.
-        let mut m = Model::new("t");
-        let host = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        if let Some(Element::Wall(w)) = m.elements.get_mut(host) {
-            w.height = 6000.0;
-        }
-        m.insert(door(m.guid(host), 1000.0));
-        let mut above = door(m.guid(host), 1000.0);
-        if let Element::Door(o) = &mut above {
-            o.sill = 2500.0;
-        }
-        m.insert(above);
-        assert_eq!(m.check(), Ok(()), "openings that share their place but not their height do not overlap");
-        m.insert(door(m.guid(host), 1000.0));
-        let e = m.check().unwrap_err();
-        assert!(e.contains("overlap"), "{e}");
-    }
-
-    #[test]
-    fn check_refuses_dangling_references_and_bad_numbers() {
-        let mut m = Model::new("t");
-        m.insert(wall(Guid::of_id(99), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains("level 99 doesn't exist"));
-        let mut m = Model::new("t");
-        let nowhere = Guid::new();
-        m.insert(wall(nowhere, P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains(&format!("level {nowhere} doesn't exist")));
-        // An element pointing at another by its id, not its GUID, is one a command forgot to resolve.
-        let mut m = Model::new("t");
-        m.insert(wall(Guid::of_id(100_000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert!(m.check().unwrap_err().contains("points at element 100000 by its id, not its GUID"));
-        m.resolve();
-        assert_eq!(m.check(), Ok(()));
-        let mut m = Model::new("t");
-        m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(f64::NAN, 0.0)));
-        assert!(m.check().is_err());
-        let mut m = Model::new("t");
-        m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(0.5, 0.0)));
-        assert!(m.check().unwrap_err().contains("short"));
-    }
-
-    #[test]
-    fn element_json_rejects_unknown_fields() {
-        let ok = r#"{"category":"level","name":"Roof","elevation":6000}"#;
-        assert!(serde_json::from_str::<Element>(ok).is_ok());
-        let typo = r#"{"category":"level","name":"Roof","elevaton":6000}"#;
-        let e = serde_json::from_str::<Element>(typo).unwrap_err().to_string();
-        assert!(e.contains("elevaton"), "{e}");
-    }
-
-    #[test]
-    fn new_elements_default_to_the_types_a_new_model_starts_with() {
-        let mut m = Model::new("t");
-        let defaults = ["wall", "floor", "door", "window"].map(|c| m.default_type(c));
-        assert_eq!(defaults, [Some("Generic - 200mm"), Some("Generic - 200mm"), Some("Single 900 x 2100"), Some("Fixed 1200 x 1500")]);
-        assert_eq!(m.type_names("doors"), ["Single 800 x 2100", "Single 900 x 2100"], "any case, singular or plural");
-        m.types.wall.remove("Generic - 200mm");
-        assert_eq!(m.default_type("wall"), Some("Exterior - 300mm"), "else the first by name");
-        assert_eq!(m.default_type("room"), Some("Standard"), "the one room type, with no floor or ceiling");
-        assert_eq!(m.default_type("level"), None, "levels have no types");
-    }
-
-    #[test]
-    fn insert_never_reuses_an_id_from_a_stale_counter() {
-        let mut m = Model::new("t");
-        m.next_id = 1;
-        let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
-        assert_eq!(id, 100_002, "past the levels, and never under six digits");
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -13356,6 +12583,10 @@ pub fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
 #[cfg(test)]
 #[path = "model_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model_check_tests.rs"]
+mod check_tests;
 
 #[cfg(test)]
 #[path = "model_elements_tests.rs"]
