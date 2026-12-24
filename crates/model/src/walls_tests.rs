@@ -189,6 +189,42 @@ fn a_layers_strip_holds_all_of_the_layer() {
 }
 
 #[test]
+fn the_strips_hold_all_of_a_tightly_curved_wall() {
+    // 600 thick round a radius of 1000, with a membrane on either face, running through a corner with a wall as thick: its
+    // structure goes on 300 past its end along the concave face, and the solid's edge from there back into the wall is one
+    // chord, well out of that face.
+    let mut m = Model::new("t");
+    let layer = |function, thickness| Layer { function, thickness, ..Layer::default() };
+    let layers = vec![
+        layer(Function::Membrane, 0.0),
+        layer(Function::Structure, 400.0),
+        layer(Function::Finish, 200.0),
+        layer(Function::Membrane, 0.0),
+    ];
+    m.types.wall.insert("Lined".into(), WallType { thickness: 600.0, layers, ..WallType::default() });
+    m.types.wall.insert("Plain".into(), WallType { thickness: 600.0, ..WallType::default() });
+    let (bay, straight) = (200_001, 200_002);
+    put(&mut m, (bay, LOW), "Lined", [0.0, 0.0], [1000.0 * 2f64.sqrt(), 0.0]);
+    if let Some(Element::Wall(w)) = m.elements.get_mut(bay) {
+        w.arc = 90.0;
+    }
+    put(&mut m, (straight, HIGH), "Plain", [0.0, 0.0], [-3000.0, -3000.0]);
+    // Those of the two layers that have thickness.
+    let strips = layer_strips(&m, bay, None);
+    assert_eq!(strips.len(), 4);
+    let on = |q: P2| {
+        strips[1..3].iter().any(|s| geom::contains(s, q) || geom::ring_edges(s).any(|(a, b)| geom::dist_to_segment(q, a, b) < 1e-6))
+    };
+    let solid = prisms(&m, bay, false);
+    let centre = Axis::of(m.wall(bay).unwrap()).centre().unwrap();
+    let middles = solid.iter().flat_map(|p| geom::ring_edges(&p.ring)).map(|(a, b)| (a + b) * 0.5);
+    assert!(middles.map(|q| q.dist(centre)).fold(f64::INFINITY, f64::min) < 685.0, "a chord 15 mm or more out of the face");
+    for (a, b) in solid.iter().flat_map(|p| geom::ring_edges(&p.ring)) {
+        assert!(on(a) && on((a + b) * 0.5), "{a:?} to {b:?}");
+    }
+}
+
+#[test]
 fn the_wall_square_to_an_end_is_one_that_ends_there() {
     let mut m = Model::new("t");
     let ty = "Generic - 200mm";
@@ -213,6 +249,13 @@ fn the_wall_square_to_an_end_is_one_that_ends_there() {
     }
     assert_eq!((joined_perpendicular(&m, 200_001, true), joined_perpendicular(&m, 200_002, false)), (None, None));
     assert!(!is_joined(&m, 200_001, true, None));
+    // A half circle that leaves the first one's start square to it is joined there, but its lines are arcs.
+    put(&mut m, (200_004, 4 << 100), ty, [0.0, 0.0], [-4000.0, 0.0]);
+    if let Some(Element::Wall(w)) = m.elements.get_mut(200_004) {
+        w.arc = 180.0;
+    }
+    assert!(is_joined(&m, 200_001, false, None));
+    assert_eq!(joined_perpendicular(&m, 200_001, false), None);
 }
 
 #[test]

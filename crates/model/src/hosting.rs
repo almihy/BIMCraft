@@ -584,7 +584,8 @@ impl Model {
     }
 
     /// Each component of `found` put in place.
-    pub(crate) fn settle(&mut self, found: Vec<(Id, Component)>) {
+    #[doc(hidden)]
+    pub fn settle(&mut self, found: Vec<(Id, Component)>) {
         for (id, c) in found {
             if let Some(Element::Component(old)) = self.elements.get_mut(id) {
                 *old = c;
@@ -594,7 +595,8 @@ impl Model {
 
     /// What [`Model::settle_hosts`] changes: each component, as it is to be. What a command changed is looked into, what
     /// points at it, and what a wall, a floor, a ceiling or a roof among those hosts (a level moved moves its walls' faces).
-    pub(crate) fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
+    #[doc(hidden)]
+    pub fn unsettled(&self, before: Option<&Model>) -> Vec<(Id, Component)> {
         let lookup = self.lookup();
         let candidates: Vec<Id> = match before.map(|b| self.changed_since(b)) {
             Some(crate::ids::Changed::Ids(ids)) => {

@@ -227,13 +227,15 @@ pub fn is_joined(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> bool
 
 /// The wall joined to wall `id` at its start, or with `at_end` its end, that runs square to it, if one does: what a
 /// dimension made permanent there measures to, so that changing it moves that whole wall, not just its joined end. Of
-/// several, the one made first; a wall it ends on the side of is none.
+/// several, the one made first; a wall it ends on the side of is none, nor a curved one, whose lines are arcs that no such
+/// dimension measures to.
 pub fn joined_perpendicular(m: &Model, id: Id, at_end: bool) -> Option<Id> {
     let (arms, _) = arms(m, id, at_end, None, &|_| true);
     let me = arms.iter().find(|a| a.id == id)?;
     // Its own end must meet this wall's end: a wall that runs on past it leaves both ways, and is there twice.
     let ends_here = |other: Id| arms.iter().filter(|a| a.id == other).count() == 1;
-    arms.iter().filter(|a| a.id != id && a.way.dot(me.way).abs() <= 0.05 && ends_here(a.id)).map(|a| a.id).min()
+    let straight = |other: Id| m.wall(other).is_some_and(|o| o.arc == 0.0);
+    arms.iter().filter(|a| a.id != id && a.way.dot(me.way).abs() <= 0.05 && ends_here(a.id) && straight(a.id)).map(|a| a.id).min()
 }
 
 /// A wall where it leaves a node: the way it goes, and where its faces' lines and its centre line
@@ -1167,34 +1169,17 @@ pub fn layer_geometry(m: &Model, id: Id, index: Option<&Index>) -> LayerGeometry
 }
 
 /// Each layer of wall `id` as a strip of the plan (one strip, of a wall without layers): between the layer's two boundaries,
-/// both run on past the wall's ends, and the outermost and innermost past its faces. What a wall's solid that is a mesh is
-/// split into layers by: the solid has its stepped ends already, and [`layer_lines`] stop where the shorter of two layers
-/// does, which would leave the longer one's end in no layer.
+/// both run on past the wall's ends, and those at its faces out past them (a joined end of a curved wall reaches out of its
+/// faces: one chord goes from its corner, past the wall's end, back into the wall). A layer without thickness has no strip to
+/// speak of: it is the first and the last with some that run on past the faces. What a wall's solid that is a mesh is split
+/// into layers by: the solid has its stepped ends already, and [`layer_lines`] stop where the shorter of two layers does,
+/// which would leave the longer one's end in no layer.
 #[doc(hidden)]
 pub fn layer_strips(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<P2>> {
-    const PAST_FACE: f64 = 10.0;
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
     let len = axis.length();
-    let mut offs = boundaries(m, w);
-    let last = offs.len().saturating_sub(1);
-    for (b, off) in offs.iter_mut().enumerate() {
-        *off += if b == 0 {
-            PAST_FACE
-        } else if b == last {
-            -PAST_FACE
-        } else {
-            0.0
-        };
-        // Of a curved wall, short of its centre.
-        if let Some((_, r, _, sweep)) = axis.arc()
-            && r - sweep.signum() * *off < 0.0
-        {
-            *off = sweep.signum() * r;
-        }
-    }
-    // Past the farthest point of either end; round a curved wall twice as far, for a chord is shorter than its arc, and
-    // never so far that the two ends meet round the back.
+    // Past the farthest point of either end.
     let past = [false, true]
         .into_iter()
         .flat_map(|at_end| {
@@ -1203,6 +1188,25 @@ pub fn layer_strips(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<P2>> {
         })
         .fold(0.0, f64::max)
         + 1.0;
+    // Past the faces as far, which is more than a chord to such a point strays; never less than 10 mm.
+    let out = past.max(10.0);
+    let mut offs = boundaries(m, w);
+    let (ext, int) = (offs.first().copied().unwrap_or(0.0), offs.last().copied().unwrap_or(0.0));
+    for off in &mut offs {
+        if *off >= ext - 1e-9 {
+            *off += out;
+        } else if *off <= int + 1e-9 {
+            *off -= out;
+        }
+        // Of a curved wall, short of its centre.
+        if let Some((_, r, _, sweep)) = axis.arc()
+            && r - sweep.signum() * *off < 0.0
+        {
+            *off = sweep.signum() * r;
+        }
+    }
+    // Round a curved wall twice as far, for a chord is shorter than its arc, and never so far that the two ends meet round
+    // the back.
     let past = axis.arc().map_or(past, |(_, r, ..)| (2.0 * past).min((TAU * r - len) * 0.45).max(0.0));
     let mut at = vec![-past, len + past];
     if axis.arc().is_some() {
