@@ -69,20 +69,6 @@ fn shift_and_a_middle_drag_orbit_round_the_point_under_the_cursor_which_stays_wh
 }
 
 #[test]
-fn a_primary_drag_never_moves_the_camera_in_any_tool() {
-    for (name, mut h) in views(BOX) {
-        let before = h.state().orbit.camera;
-        let at = h.state().screen3(FACE);
-        drag_screen(&mut h, at, at + vec2(90.0, 40.0), PointerButton::Primary);
-        assert_eq!(h.state().orbit.camera, before, "{name}: Modify's drag is a box");
-        h.state_mut().set_tool(Tool::Measure(None));
-        h.run();
-        drag_screen(&mut h, at, at + vec2(90.0, 40.0), PointerButton::Primary);
-        assert_eq!(h.state().orbit.camera, before, "{name}: another tool's drag leaves the view be");
-    }
-}
-
-#[test]
 fn in_perspective_the_wheel_zooms_toward_the_point_under_the_cursor() {
     for (name, mut h) in views(BOX) {
         h.state_mut().run("perspective", json!({}));

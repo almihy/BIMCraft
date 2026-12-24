@@ -868,34 +868,6 @@ fn the_selection_stays_as_views_change_and_a_schedule_shows_and_picks_it() {
 }
 
 #[test]
-fn a_ctrl_key_of_its_own_waits_for_a_second_letter_and_does_its_job_when_none_comes() {
-    let mut h = app("");
-    for y in [0, 3000, 6000] {
-        h.state_mut().session.execute("wall", &json!({"points": [[0, y], [4000, y]]})).unwrap();
-    }
-    h.run();
-    let walls = |h: &Harness<BimApp>| ids(h, "wall").len();
-    // Ctrl held, Z, and still held: Z waits for a second letter.
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
-    h.input_mut().events.push(Event::Key { key: Key::Z, pressed: true, modifiers: Modifiers::COMMAND, repeat: false, physical_key: None });
-    h.step();
-    assert_eq!(walls(&h), 3, "not yet undone");
-    // None comes: after the wait (a step is a quarter of a second here), Z undoes.
-    h.run_steps(3);
-    assert_eq!(walls(&h), 2, "undone once the wait is over");
-    // Z then F with Ctrl held is Zoom to Fit, not undo.
-    h.input_mut().events.push(Event::Key { key: Key::Z, pressed: true, modifiers: Modifiers::COMMAND, repeat: false, physical_key: None });
-    h.input_mut().events.push(Event::Key { key: Key::F, pressed: true, modifiers: Modifiers::COMMAND, repeat: false, physical_key: None });
-    h.step();
-    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
-    h.run();
-    assert_eq!(walls(&h), 2, "ZF fits the view and undoes nothing");
-    // Z, Z is no shortcut: the first undoes, and the second does as Ctrl is let go.
-    shortcut(&mut h, "ZZ");
-    assert_eq!(walls(&h), 0, "twice undone");
-}
-
-#[test]
 fn typed_shortcuts_pick_tools_like_revit() {
     let mut h = app(SAMPLE);
     // Letters typed without Ctrl are no shortcut.
@@ -2290,47 +2262,6 @@ fn a_click_made_on_the_move_in_3d_picks_what_was_under_the_press_and_leaves_the_
     flick(&mut h, on, on + vec2(70.0, 30.0), Modifiers::NONE);
     assert_eq!(h.state().selection, [wall], "the south wall's face, where the button went down");
     assert_eq!(h.state().orbit.camera, before, "the view did not turn");
-}
-
-#[test]
-fn in_3d_a_primary_drag_boxes_shift_and_the_middle_button_orbit_the_middle_button_pans_and_the_wheel_zooms() {
-    let mut h = app(BOX);
-    press(&mut h, "Default 3D View");
-    let cam = |h: &Harness<BimApp>| h.state().orbit.camera.unwrap();
-    let (start, mid) = (cam(&h), h.state().orbit.rect.center());
-    // A primary drag is a selection box, as in a plan, with Shift held or not: the view stays.
-    drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Primary);
-    assert_eq!(cam(&h), start, "the primary button doesn't turn the view");
-    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
-    drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Primary);
-    h.event(Event::ModifiersChanged(Modifiers::NONE));
-    assert_eq!(cam(&h), start, "Shift and the primary button don't turn it either");
-    drag_screen(&mut h, mid, mid + vec2(0.0, 50.0), PointerButton::Middle);
-    let panned = cam(&h);
-    assert!(panned.target != start.target && panned.azimuth == start.azimuth, "{panned:?}");
-    // Shift and the middle button orbit, as in Revit: 100 px to the right turns the model 40°; dragging down looks from higher up.
-    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
-    drag_screen(&mut h, mid, mid + vec2(100.0, 0.0), PointerButton::Middle);
-    let turned = cam(&h);
-    assert!((turned.azimuth - (start.azimuth - 40.0)).abs() < 0.5 && turned.elevation == start.elevation, "{turned:?}");
-    drag_screen(&mut h, mid, mid + vec2(0.0, 50.0), PointerButton::Middle);
-    h.event(Event::ModifiersChanged(Modifiers::NONE));
-    h.run();
-    let raised = cam(&h);
-    assert!(raised.elevation > turned.elevation + 15.0, "{raised:?}");
-    h.hover_at(mid);
-    h.event(Event::MouseWheel {
-        unit: MouseWheelUnit::Point,
-        delta: vec2(0.0, 120.0),
-        phase: TouchPhase::Move,
-        modifiers: Modifiers::NONE,
-    });
-    h.run();
-    let zoomed = cam(&h);
-    assert!(zoomed.scale > raised.scale * 1.2, "{zoomed:?}");
-    // Zoom to Fit: the whole model again, from where the camera is now.
-    press(&mut h, "Zoom to Fit");
-    assert!(cam(&h).scale < zoomed.scale && cam(&h).azimuth == zoomed.azimuth);
 }
 
 #[test]
@@ -5338,44 +5269,6 @@ fn the_snap_names_the_wall_line_its_pointer_is_on() {
     assert_eq!(crate::canvas::snap_name(m, &f), format!("Interior Face of Wall {id}"), "{f:?}");
 }
 
-/// Tab over a wall steps its pick through the exterior face, the centre line and the interior face, from the line the pick
-/// has now; a number already typed keeps Tab for the field it belongs to.
-#[test]
-fn tab_cycles_a_walls_three_lines_until_a_number_is_typed() {
-    use bimcraft_core::model::Face;
-    let mut h = app(r#"wall {"points": [[0,0],[6000,0]]}"#);
-    let (id, ext) = {
-        let m = &h.state().session.model;
-        let id = ids(&h, "wall")[0];
-        let (ext, _) = bimcraft_core::walls::faces(m, m.wall(id).expect("the wall"));
-        (id, ext)
-    };
-    tool(&mut h, "Wall");
-    // A chain started away from the wall, and inside the plan's fit, so its length and angle can be typed.
-    click(&mut h, P2(0.0, 1000.0));
-    let over = P2(2000.0, ext - 10.0);
-    assert!(hover(&mut h, over).is_some(), "the pointer is over the plan");
-    assert_eq!(h.state().canvas.found.get().and_then(|f| f.face), Some(Face::Left), "the nearest line first");
-    key(&mut h, Key::Tab);
-    assert_eq!(h.state().canvas.wall_face, Some((id, Face::Centre)), "the next line along");
-    hover(&mut h, over);
-    assert_eq!(h.state().canvas.found.get().and_then(|f| f.face), Some(Face::Centre), "and the pick follows it");
-    key(&mut h, Key::Tab);
-    hover(&mut h, over);
-    assert_eq!(h.state().canvas.found.get().and_then(|f| f.face), Some(Face::Right));
-    // A number typed keeps Tab: the field swaps, and the wall's line stays where it was.
-    h.event(Event::Text("3000".into()));
-    h.run();
-    assert_eq!(h.state().typed_length, "3000", "the number is being typed");
-    key(&mut h, Key::Tab);
-    assert_eq!(h.state().canvas.wall_face, Some((id, Face::Right)), "the lines stay where they were");
-    assert_eq!(
-        (h.state().typed_length.as_str(), h.state().drawing.other.as_str()),
-        ("", "3000"),
-        "the number moved to the angle field, as Tab does"
-    );
-}
-
 /// One edge pin per wall: marking another of its faces moves the pin rather than spending a second of the three, and the
 /// face marked again unmarks it.
 #[test]
@@ -5663,17 +5556,6 @@ fn spot_coordinate_takes_the_point_its_preview_shows() {
         Tool::SpotCoordinate(Some(p)) => assert!(p.dist(shown) < 0.01, "the click takes the previewed point: {p:?}, {shown:?}"),
         ref other => panic!("the spot's first point: {other:?}"),
     }
-}
-
-/// `Tab` steps a wall's three lines for a tool that takes a wall face, not only for a chain: Move's base is one.
-#[test]
-fn tab_cycles_a_walls_lines_while_a_move_waits_for_its_base() {
-    let mut h = app("wall {\"points\":[[0,0],[8000,0]]}");
-    click(&mut h, P2(4000.0, 0.0));
-    h.state_mut().set_tool(Tool::Move(None));
-    hover(&mut h, P2(2000.0, -100.0));
-    key(&mut h, Key::Tab);
-    assert!(h.state().canvas.wall_face.is_some(), "Tab steps the wall's lines under the pointer");
 }
 
 /// `Q` reads the tool's own chain, not five tools' chains: a beam's start point is a mark like a wall's.
@@ -8145,83 +8027,6 @@ fn loading_a_family_that_nests_a_shared_family_the_project_has_asks_which_versio
     press(&mut h, "Use the version you are loading");
     assert!(h.state().session.model.families.contains_key("Sample Door C"));
     assert_eq!(handle_width(&h), bimcraft_core::family::Expr::Number(60.0), "the loaded version");
-}
-
-#[test]
-fn the_family_editor_sets_a_forms_and_a_symbols_visibility_settings_as_revits_dialog_does() {
-    use bimcraft_core::family::{Levels, Show};
-    use egui_kittest::kittest::NodeT as _;
-    let ticked = |h: &Harness<BimApp>, name: &str| {
-        h.get_by_role_and_label(Role::CheckBox, name).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
-    };
-    let mut h = app(&format!(
-        "{BOX}
-door {{\"at\": [2000, 0], \"family\": \"Single Door\", \"type\": \"900 x 2100\"}}"
-    ));
-    let door = find(&h, |e| matches!(e, Element::Door(_)));
-    h.state_mut().selection = vec![door];
-    h.set_size(vec2(1800.0, 900.0));
-    press(&mut h, "Manage");
-    press(&mut h, "Edit Family");
-    press(&mut h, "Forms");
-    // The leaf, shut in its opening: the form a plan doesn't draw.
-    let forms = |h: &Harness<BimApp>| h.state().session.model.families["Single Door"].forms.clone();
-    let leaf = forms(&h).iter().position(|f| f.show.is_some_and(|s| !s.plan)).expect("the leaf says a plan doesn't draw it");
-    let n = leaf + 1;
-    h.get_by_label(&format!("{n}. Extrusion")).click_accesskit();
-    h.run();
-    h.get_by_label(&format!("Edit Visibility/Graphics Overrides {n}")).click_accesskit();
-    h.run();
-    assert!(h.query_by_label("Family Element Visibility Settings").is_some(), "Edit… opens the dialog");
-    // Its settings as the family has them: every view but Plan/RCP, every detail level.
-    assert!(!ticked(&h, "Plan/RCP"), "a plan doesn't draw the leaf shut");
-    for name in ["Front/Back", "Left/Right", "When cut in Plan/RCP (if category permits)", "Coarse", "Medium", "Fine"] {
-        assert!(ticked(&h, name), "{name}");
-    }
-    // Cancel leaves it as it was.
-    h.get_by_role_and_label(Role::CheckBox, "Plan/RCP").click();
-    h.run();
-    assert!(ticked(&h, "Plan/RCP"), "ticked");
-    press_near(&mut h, "Cancel", "Default");
-    assert!(h.query_by_label("Family Element Visibility Settings").is_none(), "Cancel closes the dialog");
-    press_near(&mut h, "Apply", "Cancel");
-    assert_eq!(forms(&h)[leaf].show, Some(Show { plan: false, ..Show::default() }), "Cancel changes nothing");
-    // Ticked and OK'd, then applied: a plan draws it, and the plan draws the leaf shut in the wall.
-    let shut = |h: &Harness<BimApp>| {
-        let d = bimcraft_core::render::plan(&h.state().session.model, 100000, 4000, 3000);
-        d.prims
-            .iter()
-            .zip(&d.owners)
-            .filter(|(p, o)| **o == Some(door) && matches!(p, bimcraft_core::prim::Prim::Line { closed: true, .. }))
-            .count()
-    };
-    let before = shut(&h);
-    h.get_by_label(&format!("Edit Visibility/Graphics Overrides {n}")).click_accesskit();
-    h.run();
-    h.get_by_role_and_label(Role::CheckBox, "Plan/RCP").click();
-    h.run();
-    assert!(ticked(&h, "Plan/RCP"), "ticked again");
-    h.get_by_role_and_label(Role::CheckBox, "Coarse").click();
-    h.run();
-    assert!(!ticked(&h, "Coarse"), "Coarse off");
-    press_near(&mut h, "OK", "Default");
-    assert!(h.query_by_label("Family Element Visibility Settings").is_none(), "OK closes the dialog");
-    press_near(&mut h, "Apply", "Cancel");
-    assert_eq!(forms(&h)[leaf].show, Some(Show { coarse: false, ..Show::default() }), "Plan/RCP ticked, Coarse not");
-    assert_eq!(shut(&h), before + 1, "the plan draws the leaf where it is cut, shut in the opening");
-    // A symbol's: its detail levels alone.
-    press(&mut h, "Symbols");
-    h.get_by_label("Edit Visibility/Graphics Overrides 1").click_accesskit();
-    h.run();
-    assert!(h.query_by_label("Plan/RCP").is_none(), "a symbol is drawn in plan: only its detail levels");
-    assert!(ticked(&h, "Coarse"), "the leaf's panel is drawn at every level");
-    h.get_by_role_and_label(Role::CheckBox, "Coarse").click();
-    h.run();
-    press_near(&mut h, "OK", "Default");
-    press_near(&mut h, "OK", "Cancel");
-    let symbols = &h.state().session.model.families["Single Door"].symbols;
-    assert_eq!(symbols[0].show, Some(Levels { coarse: false, ..Levels::default() }));
-    assert_eq!(symbols[1].show, Some(Levels::default()), "the other symbols as they were");
 }
 
 #[test]

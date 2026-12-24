@@ -27,14 +27,17 @@ fn a_hosted_window_opens_on_the_first_floor_plan_with_none_of_the_desktops_files
     }
     assert!(h.query_all_by_label_contains("Agents:").next().is_none(), "no control port");
     press(&mut h, "File");
-    for gone in ["New", "Open…", "Open Recent", "Save As…", "Exit"] {
+    for gone in ["Open…", "Open Recent", "Save As…", "Exit"] {
         assert!(h.query_all_by_label_contains(gone).next().is_none(), "File > {gone} is the desktop's");
     }
+    // New Family… is the hosted window's own; New's submenu is not.
+    assert!(h.query_by_label("New ›").is_none(), "File > New is the desktop's");
     assert!(h.query_all_by_label_contains("Settings").next().is_some(), "the window's own settings stay");
     // The desktop's window keeps all of it.
     let mut d = app(BOX);
     assert!(d.query_by_label("Open").is_some() && d.query_by_label("Team").is_some());
     press(&mut d, "File");
+    assert!(d.query_by_label("New ›").is_some());
     assert!(d.query_all_by_label_contains("Save As").next().is_some());
 }
 
