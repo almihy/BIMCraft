@@ -3,17 +3,16 @@
 //! An export is of a *source* (a view, a sheet, a schedule, or the whole project) to a *format*. A format says which kind of
 //! content it takes ([`Takes`]): a drawing on pages (PDF, pictures, SVG, DXF), a table (CSV, XLSX), or the model (IFC, OBJ,
 //! glTF). The engine makes that content of the source once ([`prepare`]) and hands it to the format's writer, which knows
-//! nothing of views. A new file type is a new [`Format`] in [`formats`] (or one an app registers, as the DWG writer is,
-//! from a crate the core may not depend on), and every front end gets it: the `export` command, the desktop's Export
-//! dialog and its Publisher.
+//! nothing of views. A new file type is a new [`Format`] in [`formats`] (or one an app registers, from a crate the core may
+//! not depend on), and every front end gets it: the `export` command, the desktop's Export dialog and its Publisher.
 //!
 //! A [`Job`] is many exports with a folder, a file name template ([`naming`]) and the page setup ([`page`]); [`run`] works
 //! through it on whatever thread calls it, asking [`Ctx::cancelled`] between steps and telling [`Ctx::progress`] where it is,
-//! and writes each file whole or not at all. Area: [export](../../../docs/areas/export.md).
+//! and writes each file whole or not at all: to disk, or to the session's files ([`Files`]) when it keeps its writes, as a
+//! page's does. What a job, a saved publishing set and a file name hold ([`Kind`], [`Takes`], [`Options`], [`naming`],
+//! [`page`]) is the model's, under the same names here. Area: [export](../../../docs/areas/export.md).
 
 pub mod formats;
-pub mod naming;
-pub mod page;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,11 +20,13 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::files::Files;
 use crate::geom::P2;
 use crate::ids::Guid;
 use crate::model::{Element, Id, Model};
 use crate::render::Drawing;
 
+pub use bimcraft_model::export::*;
 pub use formats::builtin;
 
 /// The groups the formats are listed in.
@@ -59,72 +60,7 @@ pub enum Status {
     Planned,
 }
 
-/// The kinds of content a format may take, in the order it prefers them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Takes {
-    /// A drawing laid on pages (a sheet, a plan, a section, a 3D view's picture, a schedule's table drawn).
-    Drawing,
-    /// A table's rows (a schedule).
-    Table,
-    /// The model, or what a 3D view shows of it.
-    Model,
-}
-
-/// What kind of thing an export is of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Kind {
-    Plan,
-    Section,
-    Elevation,
-    View3D,
-    Sheet,
-    Schedule,
-    /// The whole project.
-    Project,
-}
-
-impl Kind {
-    /// What a project calls it, in English: `{ViewType}` in a file name.
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Plan => "Floor Plan",
-            Kind::Section => "Section",
-            Kind::Elevation => "Elevation",
-            Kind::View3D => "3D View",
-            Kind::Sheet => "Sheet",
-            Kind::Schedule => "Schedule",
-            Kind::Project => "Project",
-        }
-    }
-
-    /// What content it can be made into.
-    pub fn gives(self) -> &'static [Takes] {
-        match self {
-            Kind::Plan | Kind::Section | Kind::Elevation | Kind::Sheet => &[Takes::Drawing],
-            Kind::View3D => &[Takes::Drawing, Takes::Model],
-            Kind::Schedule => &[Takes::Table, Takes::Drawing],
-            Kind::Project => &[Takes::Model],
-        }
-    }
-}
-
-/// What kind of export element `id` would be, if it is something that exports.
-pub fn kind_of(m: &Model, id: Option<Id>) -> Option<Kind> {
-    let Some(id) = id else { return Some(Kind::Project) };
-    Some(match m.elements.get(id)? {
-        Element::Level(_) | Element::PlanView(_) => Kind::Plan,
-        Element::Section(_) => Kind::Section,
-        Element::Elevation(_) => Kind::Elevation,
-        Element::View3D(_) => Kind::View3D,
-        Element::Sheet(_) => Kind::Sheet,
-        Element::Schedule(_) => Kind::Schedule,
-        _ => return None,
-    })
-}
-
-/// A drawing ready to lay on pages: drawn at 1 : `n` on paper at [`crate::sheet::DENSITY`] px to the mm (its view's
+/// A drawing ready to lay on pages: drawn at 1 : `n` on paper at [`crate::prim::DENSITY`] px to the mm (its view's
 /// `scale`), so a pixel is `n / scale` of its own mm; a sheet at 1 : 1 on its own paper.
 pub struct Paged {
     pub drawing: Drawing,
@@ -226,21 +162,6 @@ pub struct Prepared {
 pub struct Out {
     pub suffix: Option<String>,
     pub bytes: Vec<u8>,
-}
-
-/// What the writers are asked to do besides the page.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Options {
-    pub page: page::PageSetup,
-    /// A JPEG's quality, 1 to 100; none, 90.
-    pub quality: Option<u8>,
-    /// Where an IFC file's coordinates have their origin: internal (the default), base, survey or shared.
-    pub ifc_origin: crate::ifc::Origin,
-    /// The elements selected, by GUID: what a BCF topic is about.
-    pub selected: Vec<crate::ids::Guid>,
-    /// A PDF's own: an archive standard, its version, pages as pictures, cut marks, and the document's title and author.
-    pub pdf: crate::pdf::Settings,
 }
 
 /// What a running export is told and asked.
@@ -583,6 +504,7 @@ pub fn default_name(kind: Kind) -> &'static str {
 }
 
 /// `bytes` written to `path` whole or not at all: to a file beside it first, then put in its place.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write as _;
     let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -601,8 +523,39 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// The job's exports, written under its folder. A source that can't be exported is reported and the rest go on; the job
-/// fails only when it can't start (no folder, an unknown format, a bad template).
+/// A browser has no disk: what it exports goes to the session's files ([`run`]).
+#[cfg(target_arch = "wasm32")]
+pub fn write_file(path: &Path, _: &[u8]) -> Result<(), String> {
+    Err(format!("{}: there is no disk to write to", path.display()))
+}
+
+/// Seconds since 1970, UTC; in a browser, where Rust's std has no clock, the epoch itself.
+pub(crate) fn seconds_now() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    #[cfg(target_arch = "wasm32")]
+    let now = 0;
+    now
+}
+
+/// Where a file kept for the front end goes: `path` under `folder` (`.` is no folder, so the file is named as it was asked
+/// for), numbered when `overwrite` is off and the job, or the publishing set, has kept that name already. There is no folder
+/// to look in, so nothing else is in the way.
+fn kept_path(folder: &Path, path: &Path, overwrite: bool, kept: &mut BTreeSet<String>) -> PathBuf {
+    let path = if folder == Path::new(".") { path.to_path_buf() } else { folder.join(path) };
+    let key = |p: &Path| p.to_string_lossy().to_lowercase();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let mut candidate = path.clone();
+    let mut n = 2u32;
+    while !overwrite && kept.contains(&key(&candidate)) && n < u32::MAX {
+        candidate = path.with_file_name(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    kept.insert(key(&candidate));
+    candidate
+}
+
 /// `p` cut to `region`, when there is one and it is a drawing.
 fn region(p: Prepared, region: Option<[f64; 4]>) -> Result<Prepared, String> {
     match (region, p.content) {
@@ -614,16 +567,34 @@ fn region(p: Prepared, region: Option<[f64; 4]>) -> Result<Prepared, String> {
 /// One format and the sources it writes, together where it combines them.
 type Group = (Arc<dyn Format>, Vec<Option<Id>>);
 
-pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Result<Report, String> {
+/// The job's exports, written under its folder, or kept in `files` under the same names when it keeps the session's writes.
+/// A source that can't be exported is reported and the rest go on; the job fails only when it can't start (no folder, an
+/// unknown format, a bad template).
+pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx, files: &mut Files) -> Result<Report, String> {
+    run_keeping(model, registry, job, ctx, files, &mut BTreeSet::new())
+}
+
+/// [`run`], `kept` the names of the files kept so far, which a publishing set's jobs share ([`kept_path`]).
+pub(crate) fn run_keeping(
+    model: &Arc<Model>,
+    registry: &Registry,
+    job: &Job,
+    ctx: &Ctx,
+    files: &mut Files,
+    kept: &mut BTreeSet<String>,
+) -> Result<Report, String> {
     if job.items.is_empty() {
         return Err("there is nothing to export: `items` is empty".to_string());
     }
     if job.folder.as_os_str().is_empty() {
         return Err("`folder` is required: where the files go".to_string());
     }
-    std::fs::create_dir_all(&job.folder).map_err(|e| format!("{}: {e}", job.folder.display()))?;
+    let keeps = files.keeps_writes();
+    if !keeps {
+        std::fs::create_dir_all(&job.folder).map_err(|e| format!("{}: {e}", job.folder.display()))?;
+    }
     let m = crate::link::seen(model);
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let now = seconds_now();
     // Each item as a format and a source, checked before anything is written.
     let mut work: Vec<(Arc<dyn Format>, Option<Id>)> = Vec::new();
     for item in &job.items {
@@ -708,14 +679,20 @@ pub fn run(model: &Arc<Model>, registry: &Registry, job: &Job, ctx: &Ctx) -> Res
                     }
                     None => path.clone(),
                 };
-                let path = if job.overwrite {
+                let full = if keeps {
+                    kept_path(&job.folder, &path, job.overwrite, kept)
+                } else if job.overwrite {
                     taken.insert(path.to_string_lossy().to_lowercase());
-                    path
+                    job.folder.join(&path)
                 } else {
-                    naming::unique(&job.folder, path, &mut taken)
+                    job.folder.join(naming::unique(&job.folder, path, &mut taken))
                 };
-                let full = job.folder.join(&path);
-                match write_file(&full, &out.bytes) {
+                let wrote = if keeps {
+                    files.write(&full, out.bytes).map_err(|e| format!("{}: {e}", full.display()))
+                } else {
+                    write_file(&full, &out.bytes)
+                };
+                match wrote {
                     Ok(()) => report.written.push(Written { path: full, format: format.id().to_string(), of: of.clone() }),
                     Err(error) => report.failed.push(Failed { of: of.join(", "), format: format.id().to_string(), error }),
                 }
@@ -758,4 +735,37 @@ fn describe(takes: &[Takes]) -> String {
         })
         .collect();
     words.join(" or ")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::engine::Session;
+
+    #[test]
+    fn an_export_in_the_page_goes_through_the_pages_files() {
+        let mut s = Session::new();
+        s.files.keep_writes = true;
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               room {"point": [4000, 3000], "name": "Living"}"#,
+        )
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("bimcraft-page-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let paths = ["plan.pdf", "house.ifc", "rooms.csv"].map(|n| dir.join(n).to_string_lossy().replace('\\', "/"));
+        for p in [
+            json!({"format": "pdf", "view": "Level 1", "path": paths[0]}),
+            json!({"format": "ifc", "path": paths[1]}),
+            json!({"format": "csv", "view": "Room Schedule", "path": paths[2]}),
+        ] {
+            s.execute("export", &p).unwrap_or_else(|e| panic!("{p}: {e}"));
+        }
+        let written = s.files.take_written();
+        let names: Vec<String> = written.iter().map(|(n, _)| n.replace('\\', "/")).collect();
+        assert_eq!(names, paths);
+        assert!(written.iter().all(|(_, bytes)| !bytes.is_empty()));
+        assert!(!dir.exists(), "nothing on disk, not even the folder");
+    }
 }

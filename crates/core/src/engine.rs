@@ -113,15 +113,10 @@ pub struct Step {
     /// Who made it, in a Co-Work session ([`Session::author`]); none outside one.
     pub by: Option<String>,
     /// Whether the model the step goes back to passed [`Model::check`]: going back to it needs no check.
-<<<<<<< HEAD
     pub(crate) checked: bool,
     /// The 3D views the step itself turned (their orientation, where they were left, a camera's eye and target): undo and
     /// redo put back only theirs. Every other view stays where it was turned since, as navigating is no undo step in Revit.
     pub(crate) turned: Vec<Id>,
-||||||| 445c3dcfb
-    checked: bool,
-=======
-    checked: bool,
     /// Its number in the session, which stays its own as the history moves.
     n: u64,
     /// The step this one took back, when it is a person's own undo or redo ([`Session::undo_own`]).
@@ -130,7 +125,6 @@ pub struct Step {
     inverse: bool,
     /// Whether a later step of its author's took it back.
     undone: bool,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Step {
@@ -154,8 +148,18 @@ impl Step {
         } else {
             Vec::new()
         };
-<<<<<<< HEAD
-        Step { label: label.to_string(), made, removed, checked: false, turned: turned(before, after, &[]) }
+        Step {
+            label: label.to_string(),
+            made,
+            removed,
+            by: None,
+            checked: false,
+            turned: turned(before, after, &[]),
+            n: 0,
+            undoes: None,
+            inverse: false,
+            undone: false,
+        }
     }
 }
 
@@ -224,11 +228,6 @@ fn keep_navigation(model: &mut Arc<Model>, left: &Model, own: &[Id]) {
     }
     if !made || kept.check().is_ok() {
         *model = kept;
-||||||| 445c3dcfb
-        Step { label: label.to_string(), made, removed, checked: false }
-=======
-        Step { label: label.to_string(), made, removed, by: None, checked: false, n: 0, undoes: None, inverse: false, undone: false }
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
@@ -257,22 +256,14 @@ pub struct Session {
     pub(crate) checks: usize,
     /// How many times the project was replaced, so a transaction knows its history went with it.
     resets: usize,
-<<<<<<< HEAD
     /// PDF pages read apart from the session, which `import_pdf` and `pdf_pages` take instead of the file, and whether it may
     /// read one itself (`raster::PdfReads`): the browser's editor reads none, so a hostile file can't end it.
     pub pdf: crate::raster::PdfReads,
     /// The files a front end with no disk gave the session to read, and what its commands wrote while it keeps its writes
     /// (`files::Files`).
     pub files: crate::files::Files,
-||||||| 445c3dcfb
-    /// What reads a DWG drawing, when the app has one (`cad::DwgReader`); none says to save it as DXF.
-    pub dwg: Option<crate::cad::DwgReader>,
-=======
-    /// What reads a DWG drawing, when the app has one (`cad::DwgReader`); none says to save it as DXF.
-    pub dwg: Option<crate::cad::DwgReader>,
     /// The formats it exports to (`export`): the core's, and any the app registers (the DWG writer, from the DWG bridge).
     pub exports: crate::export::Registry,
->>>>>>> bim-par-upstream-moved-s1b
     /// The commands plugins registered, beside the static [`commands`]. They belong to this session, not the
     /// process, so two sessions and the tests never share them.
     external: Vec<ExternalCommand>,
@@ -431,15 +422,9 @@ impl Session {
             #[cfg(test)]
             checks: 0,
             resets: 0,
-<<<<<<< HEAD
             pdf: crate::raster::PdfReads::default(),
             files: crate::files::Files::default(),
-||||||| 445c3dcfb
-            dwg: None,
-=======
-            dwg: None,
             exports: crate::export::Registry::default(),
->>>>>>> bim-par-upstream-moved-s1b
             external: Vec::new(),
             read_only: None,
             author: None,
@@ -489,7 +474,12 @@ impl Session {
 
     /// Replace the model (new, open), forgetting the history.
     pub fn reset(&mut self, model: Model, path: Option<PathBuf>) {
-        self.model = Arc::new(model);
+        self.reset_shared(Arc::new(model), path);
+    }
+
+    /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
+    pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
+        self.model = model;
         self.path = path;
         (self.phase, self.option) = (None, None);
         self.clipboard = None;
@@ -501,16 +491,6 @@ impl Session {
         {
             self.shadow = None;
         }
-        self.undo.clear();
-        self.redo.clear();
-    }
-
-    /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
-    pub fn reset_shared(&mut self, model: Arc<Model>, path: Option<PathBuf>) {
-        self.model = model;
-        self.path = path;
-        (self.phase, self.option) = (None, None);
-        self.resets += 1;
         self.undo.clear();
         self.redo.clear();
     }
@@ -653,7 +633,6 @@ impl Session {
         }
         let before = Arc::clone(&self.model);
         let verified = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before));
-<<<<<<< HEAD
         let (run, session) = (cmd.run, (self.phase.clone(), self.option.clone()));
         let ran = {
             let mut nest = Nesting::enter(self);
@@ -667,114 +646,6 @@ impl Session {
             forced_panic("post");
             // Back to a model that passed (undo, redo): it is as it was then.
             if self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model)) {
-||||||| 445c3dcfb
-        let (run, first_new, session) = (cmd.run, self.model.next_id, (self.phase.clone(), self.option.clone()));
-        let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
-            .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
-            .and_then(|v| {
-                if Arc::ptr_eq(&before, &self.model) {
-                    return Ok(v);
-                }
-                // Back to a model that passed (undo, redo): it is as it was then.
-                if self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model)) {
-                    #[cfg(test)]
-                    assert_eq!(self.model.check(), Ok(()), "`{}` went back to a model that doesn't pass", cmd.id);
-                    return Ok(v);
-                }
-                // A command that splits what stands keeps its phase; one that makes something makes it in the session's;
-                // undo, redo and the commands that replace the project make nothing.
-                if cmd.undoable && cmd.id != "split" {
-                    self.stamp(first_new, COPIES.contains(&cmd.id));
-                }
-                // A scan goes with the last point cloud that placed it.
-                let unplaced = self.model.unplaced_clouds();
-                if !unplaced.is_empty() {
-                    let m = self.model_mut();
-                    for name in unplaced {
-                        m.clouds.remove(&name);
-                    }
-                }
-                // A CAD drawing, with the last import.
-                let unplaced = self.model.unplaced_cads();
-                if !unplaced.is_empty() {
-                    let m = self.model_mut();
-                    for name in &unplaced {
-                        m.cads.remove(name);
-                    }
-                    m.forget_cad_layers(&unplaced);
-                }
-                // What a command was given by id points at the element's GUID; what it put in the library has an id and a GUID.
-                if verified {
-                    self.model_mut().resolve_changed(&before);
-                } else {
-                    self.model_mut().resolve();
-                }
-                // A library in step needs nothing; after a verified model, what the command changed says whether it is.
-                let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
-=======
-        let (run, first_new, session) = (cmd.run, self.model.next_id, (self.phase.clone(), self.option.clone()));
-        let result = catch_unwind(AssertUnwindSafe(|| run(self, params)))
-            .unwrap_or_else(|p| Err(format!("internal error in `{}`: {}", cmd.id, panic_text(p.as_ref()))))
-            .and_then(|v| {
-                if Arc::ptr_eq(&before, &self.model) {
-                    return Ok(v);
-                }
-                // Back to a model that passed (undo, redo): it is as it was then.
-                if self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &self.model)) {
-                    #[cfg(test)]
-                    assert_eq!(self.model.check(), Ok(()), "`{}` went back to a model that doesn't pass", cmd.id);
-                    return Ok(v);
-                }
-                // A command that splits what stands keeps its phase; one that makes something makes it in the session's;
-                // undo, redo and the commands that replace the project make nothing.
-                if cmd.undoable && cmd.id != "split" {
-                    self.stamp(first_new, COPIES.contains(&cmd.id));
-                }
-                // A scan goes with the last point cloud that placed it.
-                let unplaced = self.model.unplaced_clouds();
-                if !unplaced.is_empty() {
-                    let m = self.model_mut();
-                    for name in unplaced {
-                        m.clouds.remove(&name);
-                    }
-                }
-                // A CAD drawing, with the last import.
-                let unplaced = self.model.unplaced_cads();
-                if !unplaced.is_empty() {
-                    let m = self.model_mut();
-                    for name in &unplaced {
-                        m.cads.remove(name);
-                    }
-                    m.forget_cad_layers(&unplaced);
-                }
-                // Each loaded link placed by base points or shared coordinates remembers where it stands, as Revit's file does,
-                // so Reset Coordinates can pin it there when its file is gone.
-                let moved = self.model.links_moved();
-                if !moved.is_empty() {
-                    let m = self.model_mut();
-                    for (id, placed) in moved {
-                        if let Some(Element::Link(l)) = m.elements.get_mut(id) {
-                            l.placed = Some(placed);
-                        }
-                    }
-                }
-                // What a command was given by id points at the element's GUID; what it put in the library has an id and a GUID.
-                if verified {
-                    self.model_mut().resolve_changed(&before);
-                } else {
-                    self.model_mut().resolve();
-                }
-                // A view deleted leaves the print sets it was in.
-                if self.model.print_sets_dangle() {
-                    self.model_mut().prune_print_sets();
-                }
-                // A print set deleted leaves the publishing sets it was in.
-                if self.model.publish_sets_dangle() {
-                    self.model_mut().prune_publish_sets();
-                }
-                // A library in step needs nothing; after a verified model, what the command changed says whether it is.
-                let in_step = if verified { self.model.library_in_step_since(&before) } else { self.model.library_in_step() };
->>>>>>> bim-par-upstream-moved-s1b
                 #[cfg(test)]
                 assert_eq!(self.model.check(), Ok(()), "`{}` went back to a model that doesn't pass", cmd.id);
                 return Ok(v);
@@ -801,6 +672,17 @@ impl Session {
                     m.cads.remove(name);
                 }
                 m.forget_cad_layers(&unplaced);
+            }
+            // Each loaded link placed by base points or shared coordinates remembers where it stands, as Revit's file does,
+            // so Reset Coordinates can pin it there when its file is gone.
+            let moved = self.model.links_moved();
+            if !moved.is_empty() {
+                let m = self.model_mut();
+                for (id, placed) in moved {
+                    if let Some(Element::Link(l)) = m.elements.get_mut(id) {
+                        l.placed = Some(placed);
+                    }
+                }
             }
             // A pin goes with its element.
             if self.model.has_stale_pins() {
@@ -850,39 +732,12 @@ impl Session {
             if unsettled {
                 self.model_mut().keep_rooms();
             }
-            // The site's shapes worked out again where what they are drawn from changed (masterplan.rs): a site element
-            // moved, a lane that meets it, a car park round what it keeps clear of.
-            if cmd.undoable && !crate::masterplan::SHAPES_ITSELF.contains(&cmd.id) {
-                let updates = crate::masterplan::keep(&self.model, &before);
-                if !updates.is_empty() {
-                    crate::masterplan::apply(self.model_mut(), updates);
-                    // A car park laid out again may have loaded its family or made a type of it.
-                    if !self.model.library_in_step() {
-                        self.model_mut().sync_library();
-                    }
-                }
-            }
-            // Curtain walls the command touched laid out again: their panels and mullions as their grid, their type and
-            // their own lines now give them (curtain.rs).
-            if cmd.undoable {
-                let update = crate::curtain::keep(&self.model, &before);
-                if !update.is_empty() {
-                    // A door that filled a cell and has none now goes as a door deleted does, with what hangs on it.
-                    let doors = update.doors();
-                    crate::curtain::apply(self.model_mut(), update);
-                    if !doors.is_empty() {
-                        crate::commands::drop_curtain_doors(self, &doors)?;
-                    }
-                }
-<<<<<<< HEAD
-            }
-            // Locked and equal dimensions moved what they measure to as the command moved it.
-            if cmd.undoable {
-                keep_constraints(self, &before)?;
-            }
+            let shaped = !cmd.undoable || crate::masterplan::SHAPES_ITSELF.contains(&cmd.id);
+            self.follow_up(&before, verified, cmd.undoable, shaped, cmd.id)?;
             // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
             // from before may break; Insert from File brings in what it finds.
-            // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
+            // (Before the check, which would name a bow tie of no area by that, not by what to redraw.) A family made or changed says
+            // only names it has in its formulas, which a file from before may break: asked there too.
             let edited = if cmd.undoable && cmd.id != "insert" { self.model.check_edits(&before, cmd.id, params) } else { Ok(()) };
             edited
                 .and_then(|()| {
@@ -907,110 +762,6 @@ impl Session {
             Ok(_) if self.blocks.take_overrun() || self.model.blocks.take_overrun() => Err(crate::ids::OUT_OF_IDS.to_string()),
             r => r,
         };
-||||||| 445c3dcfb
-                // A room frozen keeps the boundary it has now; one thawed lets it go. After a verified model, only a room the
-                // command changed can be either.
-                let unsettled = |e: &Element| matches!(e, Element::Room(r) if r.frozen != r.kept.is_some());
-                let unsettled = match (verified, self.model.changed_since(&before)) {
-                    (true, crate::ids::Changed::Ids(ids)) => ids.iter().any(|id| self.model.elements.get(*id).is_some_and(unsettled)),
-                    _ => self.model.elements.values().any(unsettled),
-                };
-                if unsettled {
-                    self.model_mut().keep_rooms();
-                }
-                // Locked and equal dimensions moved what they measure to as the command moved it.
-                if cmd.undoable {
-                    crate::constraints::keep(self, &before)?;
-                }
-                // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
-                // from before may break; Insert from File brings in what it finds.
-                // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
-                let edited = if cmd.undoable && cmd.id != "insert" { self.model.check_edits(&before, cmd.id, params) } else { Ok(()) };
-                edited
-                    .and_then(|()| {
-                        #[cfg(test)]
-                        {
-                            self.checks += 1;
-                        }
-                        let checked = if verified { self.model.check_changed(&before) } else { self.model.check() };
-                        // Tests hold the two to the same answer after every command they run.
-                        #[cfg(test)]
-                        if verified {
-                            let full = self.model.check();
-                            assert_eq!(checked, full, "check_changed differs from check after `{}` {params}", cmd.id);
-                        }
-                        checked
-                    })
-                    .map(|()| v)
-            });
-=======
-                // A room frozen keeps the boundary it has now; one thawed lets it go. After a verified model, only a room the
-                // command changed can be either.
-                let unsettled = |e: &Element| matches!(e, Element::Room(r) if r.frozen != r.kept.is_some());
-                let unsettled = match (verified, self.model.changed_since(&before)) {
-                    (true, crate::ids::Changed::Ids(ids)) => ids.iter().any(|id| self.model.elements.get(*id).is_some_and(unsettled)),
-                    _ => self.model.elements.values().any(unsettled),
-                };
-                if unsettled {
-                    self.model_mut().keep_rooms();
-                }
-                // A hosted component goes where its plane is, or onto its plane where the command moved it.
-                let unsettled = self.model.unsettled(Some(&before));
-                if !unsettled.is_empty() {
-                    self.model_mut().settle(unsettled);
-                }
-                // A 3D view's work plane on a reference plane goes where the plane is; the plane gone, it stays, dissociated.
-                if !self.model.unsettled_work_planes().is_empty() {
-                    self.model_mut().settle_work_planes();
-                }
-                // An elevation that looks at a reference looks at it from wherever the command left its mark.
-                if cmd.undoable {
-                    crate::elevation::keep(self, &before, verified);
-                }
-                // Locked and equal dimensions moved what they measure to as the command moved it.
-                if cmd.undoable {
-                    crate::constraints::keep(self, &before)?;
-                    // A room's own floor and ceiling follow its boundary, on the levels the command changed.
-                    crate::rooms::follow(self, &before)?;
-                    // Tests hold that to what following every level makes.
-                    #[cfg(test)]
-                    {
-                        let mut whole = self.clone();
-                        crate::rooms::follow_all(&mut whole)?;
-                        assert!(
-                            whole.model.elements.iter().eq(self.model.elements.iter()),
-                            "the floors and ceilings of rooms followed by what `{}` changed aren't as following every level makes them",
-                            cmd.id
-                        );
-                    }
-                }
-                // What was made or changed must be as a sketch of it solves too (an outline that is simple), which a file
-                // from before may break; Insert from File brings in what it finds.
-                // (Before the check, which would name a bow tie of no area by that, not by what to redraw.)
-                // A family made or changed says only names it has in its formulas, which a file from before may break.
-                let edited = if cmd.undoable && cmd.id != "insert" {
-                    self.model.check_edits(&before, cmd.id, params).and_then(|()| crate::family::check_family_edits(&self.model, &before))
-                } else {
-                    Ok(())
-                };
-                edited
-                    .and_then(|()| {
-                        #[cfg(test)]
-                        {
-                            self.checks += 1;
-                        }
-                        let checked = if verified { self.model.check_changed(&before) } else { self.model.check() };
-                        // Tests hold the two to the same answer after every command they run.
-                        #[cfg(test)]
-                        if verified {
-                            let full = self.model.check();
-                            assert_eq!(checked, full, "check_changed differs from check after `{}` {params}", cmd.id);
-                        }
-                        checked
-                    })
-                    .map(|()| v)
-            });
->>>>>>> bim-par-upstream-moved-s1b
         match result {
             Err(e) => {
                 // A refused command changes nothing: not the model, nor the phase and the option it asked the session for.
@@ -1034,20 +785,12 @@ impl Session {
                     return Err(e);
                 }
                 self.verified = Some(Arc::clone(&self.model));
-<<<<<<< HEAD
                 if changed {
                     #[cfg(test)]
                     if !outermost {
                         self.shadow_review(&before);
                     }
-                    let step = Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) };
-||||||| 445c3dcfb
-                if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
-                    let step = Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) };
-=======
-                if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
->>>>>>> bim-par-upstream-moved-s1b
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
                         self.undo.remove(0);
@@ -1057,6 +800,90 @@ impl Session {
                 Ok(v)
             }
         }
+    }
+
+    /// What follows from what the command `name` changed since `before`, in the one order every command has, a plugin's too:
+    /// each step finds what the steps before it moved. `verified`, `before` passed the check; `undoable`, the command makes an
+    /// undo step; `shaped`, it left the site's shapes as they should be. The library is in step before it, and after it.
+    ///
+    /// Curtain walls are laid out before the locked dimensions, which measure to the doors in their cells, and again after what
+    /// those moved: a wall that stretched, a floor or a ceiling one is attached to.
+    fn follow_up(&mut self, before: &Arc<Model>, verified: bool, undoable: bool, shaped: bool, name: &str) -> Result<(), String> {
+        if undoable {
+            lay_curtain_walls(self, before)?;
+        }
+        // (Its state, not the model: one held here would be copied by the next change.)
+        let laid = self.model.elements.state();
+        // Locked and equal dimensions moved what they measure to as the command moved it.
+        if undoable {
+            keep_constraints(self, before)?;
+        }
+        // A hosted component goes where its plane is, or onto its plane where the command moved it.
+        let unsettled = self.model.unsettled(Some(before));
+        if !unsettled.is_empty() {
+            self.model_mut().settle(unsettled);
+        }
+        // A 3D view's work plane on a reference plane goes where the plane is; the plane gone, it stays, dissociated.
+        if !self.model.unsettled_work_planes().is_empty() {
+            self.model_mut().settle_work_planes();
+        }
+        // An elevation that looks at a reference looks at it from wherever the command left its mark.
+        if undoable {
+            crate::elevation::keep(self, before, verified);
+        }
+        // A view deleted leaves the print sets it was in.
+        if self.model.print_sets_dangle() {
+            self.model_mut().prune_print_sets();
+        }
+        // A print set deleted leaves the publishing sets it was in.
+        if self.model.publish_sets_dangle() {
+            self.model_mut().prune_publish_sets();
+        }
+        if undoable {
+            // A room's own floor and ceiling follow its boundary, on the levels the command changed.
+            crate::room_finishes::follow(self, before)?;
+            // Tests hold that to what following every level makes.
+            #[cfg(test)]
+            {
+                let mut whole = self.clone();
+                crate::room_finishes::follow_all(&mut whole)?;
+                assert!(
+                    whole.model.elements.iter().eq(self.model.elements.iter()),
+                    "the floors and ceilings of rooms followed by what `{name}` changed aren't as following every level makes them"
+                );
+            }
+        }
+        // The site's shapes worked out again where what they are drawn from changed (masterplan.rs): a site element
+        // moved, a lane that meets it, a car park round what it keeps clear of, a tree on ground a room's floor cuts into.
+        if !shaped {
+            let updates = crate::masterplan::keep(&self.model, before);
+            if !updates.is_empty() {
+                crate::masterplan::apply(self.model_mut(), updates);
+            }
+        }
+        if undoable {
+            // A curtain wall laid out already is found as it should be.
+            if self.model.elements.state() != laid {
+                lay_curtain_walls(self, before)?;
+            }
+            // A family changed: a project's family nested in another is a shared copy there, and every copy is as the project's.
+            if !self.model.families.same_allocation(&before.families) {
+                let m = self.model_mut();
+                m.nest_project_families();
+                m.refresh_shared();
+            }
+        }
+        // A car park laid out again may have loaded its family or made a type of it; a floor that followed its room has let its
+        // sketch go; a family may have a copy it hadn't.
+        let in_step = if verified { self.model.library_in_step_since(before) } else { self.model.library_in_step() };
+        if !in_step {
+            self.model_mut().sync_library();
+        }
+        #[cfg(test)]
+        assert!(self.model.library_in_step(), "the library isn't in step after what follows from `{name}`");
+        #[cfg(not(test))]
+        let _ = name;
+        Ok(())
     }
 
     /// The warnings of the model now ([`Model::review`]), the worst first. Kept with the model: asked again of the same one,
@@ -1133,9 +960,9 @@ impl Session {
         let params = named.as_ref().unwrap_or(params);
         let before = Arc::clone(&self.model);
         let verified = self.verified.clone();
+        let (checked, resets) = (verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &before)), self.resets);
         let (undo, redo, session) = (self.undo.clone(), self.redo.clone(), (self.phase.clone(), self.option.clone()));
-<<<<<<< HEAD
-        let outermost = self.nested == 0;
+        let (outermost, steps) = (self.nested == 0, self.steps_made);
         let ran = {
             let mut nest = Nesting::enter(self);
             catch_unwind(AssertUnwindSafe(|| (cmd.run)(&mut nest, params)))
@@ -1146,6 +973,18 @@ impl Session {
             }
             self.model_mut().resolve();
             self.model_mut().sync_library();
+            // Unless it put another project here, which is no change of the one before. (Each command it ran shaped the site, and
+            // was asked for simple outlines, `Model::check_edits`: asked again of the whole, a copy of a floor a file holds with a
+            // bad outline, or what Insert from File found, would be refused.)
+            if self.resets == resets {
+                // One that made no undo step and only turned 3D views moves nothing: no undo would give it back.
+                let undoable = self.steps_made != steps || {
+                    let (ids, settings) = self.model.diff(&before);
+                    let view = |m: &Model, id: Id| m.elements.get(id).is_none_or(|e| matches!(e, Element::View3D(_)));
+                    settings || ids.iter().any(|id| !(view(&before, *id) && view(&self.model, *id)))
+                };
+                self.follow_up(&before, checked, undoable, true, name)?;
+            }
             self.model.check()?;
             // What the plugin made questionable, said once, as a script's or a command's are: its own commands said none.
             if outermost {
@@ -1153,36 +992,6 @@ impl Session {
             }
             Ok(v)
         });
-||||||| 445c3dcfb
-        let result = catch_unwind(AssertUnwindSafe(|| (cmd.run)(self, params)))
-            .unwrap_or_else(|p| Err(format!("internal error in `{name}`: {}", panic_text(p.as_ref()))))
-            .and_then(|v| {
-                if Arc::ptr_eq(&before, &self.model) {
-                    return Ok(v);
-                }
-                self.model_mut().resolve();
-                self.model_mut().sync_library();
-                self.model.check().map(|()| v)
-            });
-=======
-        let result = catch_unwind(AssertUnwindSafe(|| (cmd.run)(self, params)))
-            .unwrap_or_else(|p| Err(format!("internal error in `{name}`: {}", panic_text(p.as_ref()))))
-            .and_then(|v| {
-                if Arc::ptr_eq(&before, &self.model) {
-                    return Ok(v);
-                }
-                self.model_mut().resolve();
-                if self.model.print_sets_dangle() {
-                    self.model_mut().prune_print_sets();
-                }
-                // A print set deleted leaves the publishing sets it was in.
-                if self.model.publish_sets_dangle() {
-                    self.model_mut().prune_publish_sets();
-                }
-                self.model_mut().sync_library();
-                self.model.check().map(|()| v)
-            });
->>>>>>> bim-par-upstream-moved-s1b
         match result {
             Err(e) => {
                 (self.model, self.phase, self.option) = (before, session.0, session.1);
@@ -1413,11 +1222,6 @@ impl Session {
         }
     }
 
-<<<<<<< HEAD
-    /// What the elements `made`, which a command just made, are made in: the session's phase
-||||||| 445c3dcfb
-    /// What elements from id `first` on, which a command just made, are made in: the session's phase
-=======
     /// The undo steps on top of the stack that are named exactly `from`, merged into one named `to`, which goes back to the
     /// model the first of them did. A front end that works in several transactions and wants one step for the whole (an
     /// assistant's turn) names each `from`, then renames at the end; a run of none or of one is only renamed.
@@ -1426,8 +1230,12 @@ impl Session {
         let at = self.undo.len() - run;
         let mut steps = self.undo.drain(at..);
         let Some((first, before)) = steps.next() else { return };
-        drop(steps);
-        let step = Step { checked: first.checked, by: first.by, ..self.stamped(Step::new(to, &before, &self.model)) };
+        // The views its steps turned, and none that was turned between them.
+        let mut turned = first.turned;
+        turned.extend(steps.flat_map(|(step, _)| step.turned));
+        turned.sort_unstable();
+        turned.dedup();
+        let step = Step { checked: first.checked, by: first.by, turned, ..self.stamped(Step::new(to, &before, &self.model)) };
         self.undo.push((step, before));
     }
 
@@ -1437,8 +1245,7 @@ impl Session {
         Step { by: self.author.clone(), n: self.steps_made, ..step }
     }
 
-    /// What elements from id `first` on, which a command just made, are made in: the session's phase
->>>>>>> bim-par-upstream-moved-s1b
+    /// What the elements `made`, which a command just made, are made in: the session's phase
     /// (the first phase is no value at all, but for a door or window, which would follow its wall) and design
     /// option. A name the project no longer has is left out. A copy is made in them whatever it was copied from,
     /// and isn't taken down with its original; anything else holds the phase or the option it was given.
@@ -1989,9 +1796,30 @@ fn sync_oracle(m: &Model, before: &Model) -> Option<(Model, Model)> {
     Some((incremental, whole))
 }
 
+/// Curtain walls touched since `before` laid out again: their panels and mullions as their grid, their type and their own
+/// lines now give them (curtain.rs).
+fn lay_curtain_walls(s: &mut Session, before: &Model) -> Result<(), String> {
+    let update = crate::curtain::keep(&s.model, before);
+    if !update.is_empty() {
+        // A door that filled a cell and has none now goes as a door deleted does, with what hangs on it.
+        let doors = update.doors();
+        crate::curtain::apply(s.model_mut(), update);
+        if !doors.is_empty() {
+            crate::commands::drop_curtain_doors(s, &doors)?;
+        }
+    }
+    Ok(())
+}
+
 /// The constrained dimensions kept after a command changed `before` into the session's model: what they measure to moved
 /// as they say. An error, saying which and why, when they can't be.
-fn keep_constraints(s: &mut Session, before: &Model) -> Result<(), String> {
+pub(crate) fn keep_constraints(s: &mut Session, before: &Model) -> Result<(), String> {
+    keep_more(s, before, &[])
+}
+
+/// [`keep_constraints`], with `also` staying where it is as the command's own changes do: the ends of an equal dimension it
+/// spreads.
+pub(crate) fn keep_more(s: &mut Session, before: &Model, also: &[crate::ids::Guid]) -> Result<(), String> {
     let lookup = s.model.lookup();
     let dims: Vec<Id> = lookup
         .dimensions()
@@ -2011,6 +1839,7 @@ fn keep_constraints(s: &mut Session, before: &Model) -> Result<(), String> {
             s.model.elements.with_guids().filter(|(id, _, e)| before.elements.get(*id) != Some(*e)).map(|(_, g, _)| g).collect()
         }
     };
+    stays.extend_from_slice(also);
     for _ in 0..crate::constraints::PASSES {
         let mut moved = false;
         for &id in &dims {
@@ -2039,5 +1868,109 @@ fn keep_constraints(s: &mut Session, before: &Model) -> Result<(), String> {
     match unkept {
         Some(id) => Err(format!("dimension {id}'s constraints can't be kept with the others: unlock one, or take its equality off")),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use serde_json::{Value, json};
+
+    use super::{ExternalCommand, Session};
+    use crate::model::Element;
+
+    fn run(s: &mut Session, c: &str, p: Value) -> Value {
+        s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+    }
+
+    /// A project with a door leaf that nests a shared handle, which the project has as a family of its own too.
+    fn leaf_with_handle() -> Session {
+        let handle = json!({"category": "generic", "shared": true, "parameters": [{"name": "W", "value": 50}], "types": {"B": {}},
+            "forms": [{"profile": [[0, 0], ["W", 0], ["W", 100], [0, 100]], "to": 100}]});
+        let leaf = json!({"category": "furniture", "types": {"A": {}},
+            "forms": [{"profile": [[0, 0], [10, 0], [10, 10], [0, 10]], "to": 10}], "nested": [{"name": "Handle", "family": handle}]});
+        let mut s = Session::new();
+        run(&mut s, "family", json!({"name": "Leaf", "definition": leaf}));
+        assert!(s.model.families.contains_key("Handle"), "the project has the shared family it nests");
+        s
+    }
+
+    /// Whether the project's handle, and the leaf's copy of it, have the type `Wide`.
+    fn wide(s: &Session) -> (bool, bool) {
+        (s.model.families["Handle"].types.contains_key("Wide"), s.model.families["Leaf"].nested[0].family.types.contains_key("Wide"))
+    }
+
+    #[test]
+    fn a_family_changed_changes_its_copies_in_the_same_undo_step() {
+        let mut s = leaf_with_handle();
+        let steps = s.history().len();
+        run(&mut s, "family", json!({"name": "Handle", "types": {"Wide": {"W": 900}}}));
+        assert_eq!((wide(&s), s.history().len()), ((true, true), steps + 1));
+        run(&mut s, "undo", json!({}));
+        assert_eq!((wide(&s), s.history().len()), ((false, false), steps), "one undo gives both back");
+    }
+
+    #[test]
+    fn what_a_plugin_changes_is_followed_as_what_a_command_does() {
+        let mut s = leaf_with_handle();
+        run(&mut s, "family", json!({"name": "Handle", "types": {"Wide": {"W": 900}}}));
+        s.register(ExternalCommand {
+            id: "narrow".into(),
+            label: "Narrow".into(),
+            aliases: Vec::new(),
+            params: "{}".into(),
+            menu: None,
+            plugin: "test".into(),
+            run: Arc::new(|s: &mut Session, _: &Value| {
+                if let Some(f) = s.model_mut().families.get_mut("Handle") {
+                    f.types.remove("Wide");
+                }
+                Ok(json!({}))
+            }),
+        })
+        .unwrap();
+        run(&mut s, "narrow", json!({}));
+        assert_eq!(wide(&s), (false, false));
+    }
+
+    #[test]
+    fn a_plugin_that_only_turns_a_view_moves_nothing_to_a_lock() {
+        let mut s = Session::new();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [0, 3000]]}))["ids"][0].as_u64().unwrap();
+        let grid = run(&mut s, "grid", json!({"start": [6000, -2000], "end": [6000, 5000]}))["id"].as_u64().unwrap();
+        let d = run(&mut s, "dimension", json!({"refs": [{"id": wall}, {"id": grid}], "at": [3000, -1000]}))["id"].as_u64().unwrap();
+        run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+        // A lock that does not hold, as a file may have one.
+        if let Some(Element::Grid(g)) = s.model_mut().elements.get_mut(grid) {
+            (g.start.0, g.end.0) = (6500.0, 6500.0);
+        }
+        s.register(ExternalCommand {
+            id: "turn".into(),
+            label: "Turn".into(),
+            aliases: Vec::new(),
+            params: "{}".into(),
+            menu: None,
+            plugin: "test".into(),
+            run: Arc::new(|s: &mut Session, _: &Value| s.execute("view_orientation", &json!({"azimuth": 30, "elevation": 20}))),
+        })
+        .unwrap();
+        let steps = s.history().len();
+        run(&mut s, "turn", json!({}));
+        let at = s.model.elements.get(grid).and_then(|e| if let Element::Grid(g) = e { Some(g.start.0) } else { None });
+        assert_eq!((s.model.wall(wall).map(|w| w.start.0), at, s.history().len()), (Some(0.0), Some(6500.0), steps));
+    }
+
+    #[test]
+    fn merged_steps_undone_leave_a_view_turned_between_them() {
+        let mut s = Session::new();
+        let wall = |y: f64| json!({"points": [[0.0, y], [3000.0, y]]});
+        s.transaction("Working", |s| s.execute("wall", &wall(0.0))).unwrap();
+        run(&mut s, "view_orientation", json!({"azimuth": 30, "elevation": 20}));
+        s.transaction("Working", |s| s.execute("wall", &wall(3000.0))).unwrap();
+        s.merge_steps("Working", "Two walls");
+        run(&mut s, "undo", json!({}));
+        let azimuth = s.model.elements.values().find_map(|e| if let Element::View3D(v) = e { Some(v.azimuth) } else { None });
+        assert_eq!((azimuth, s.history().len()), (Some(30.0), 0));
     }
 }
