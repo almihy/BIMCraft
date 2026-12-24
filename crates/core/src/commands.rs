@@ -4456,758 +4456,6 @@ fn next_grid_name(m: &Model) -> String {
     }
 }
 
-<<<<<<< HEAD
-||||||| 445c3dcfb
-/// An element as agents read it: its fields (what it points at by GUID) plus its `id`, its `guid` and derived values.
-pub fn element_json(m: &Model, id: Id) -> Value {
-    element_json_with(m, id, &crate::rooms::Rooms::new(m))
-}
-
-/// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
-pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let Some(e) = m.elements.get(id) else { return Value::Null };
-    let mut extra = Map::new();
-    extra.insert("id".into(), json!(id));
-    extra.insert("guid".into(), json!(m.guid(id)));
-    // Room Bounding, which a file leaves out while it is on.
-    if let Element::Wall(Wall { room_bounding, .. })
-    | Element::Column(Column { room_bounding, .. })
-    | Element::StructuralColumn(Column { room_bounding, .. }) = e
-    {
-        extra.insert("room_bounding".into(), json!(room_bounding));
-    }
-    // Its type's and its family's GUIDs, beside their names.
-    e.clone().lib_refs_mut(&mut |kind, name| {
-        let key = match kind {
-            LibKind::Type(_) => "type_guid",
-            LibKind::Family => "family_guid",
-            _ => return,
-        };
-        if let Some(g) = m.library.guid(kind, name) {
-            extra.insert(key.into(), json!(g));
-        }
-    });
-    // The room a component stands in, as Revit's Room parameter: by GUID, with its number and name for schedules and tags.
-    if let Element::Component(c) = e
-        && let Some(id) = rooms.room_at(c.level, c.at)
-        && let Some(Element::Room(r)) = m.elements.get(id)
-    {
-        extra.insert("room".into(), json!(m.guid(id)));
-        extra.insert("room_number".into(), json!(r.number));
-        extra.insert("room_name".into(), json!(r.name));
-    }
-    match e {
-        Element::CadImport(ci) => {
-            if let Some(cad) = m.cads.get(&ci.cad) {
-                extra.insert("source".into(), json!(cad.source()));
-                extra.insert("entities".into(), json!(cad.dxf().entities.len()));
-                extra.insert("layers".into(), json!(cad.dxf().layers.len()));
-                extra.insert("unit".into(), json!(cad.dxf().unit));
-                if let Some(path) = cad.path() {
-                    extra.insert("linked".into(), json!(path));
-                }
-            }
-            if let Some(b) = m.cad_box(id) {
-                extra.insert("extents".into(), json!(b));
-            }
-        }
-        Element::RoomSeparator(rs) => {
-            extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
-        }
-        Element::Rebar(rb) => {
-            let length = rebar::length(&rb.path);
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("weight_kg".into(), json!((rebar::weight_kg(rb.diameter, length) * 1000.0).round() / 1000.0));
-        }
-        Element::PointCloud(pc) => {
-            if let Some(cloud) = m.clouds.get(&pc.cloud) {
-                extra.insert("points".into(), json!(cloud.len()));
-                extra.insert("source".into(), json!(cloud.source()));
-                if !cloud.stations().is_empty() {
-                    extra.insert("stations".into(), json!(cloud.stations()));
-                }
-            }
-        }
-        Element::Wall(w) => {
-            let axis = Axis::of(w);
-            extra.insert("length".into(), json!(hundredth(axis.length() * 1e4) / 1e4));
-            extra.insert("height".into(), json!(hundredth(m.top_z(w) - m.base_z(w))));
-            extra.insert("thickness".into(), json!(m.thickness(w)));
-            if let Some(r) = axis.radius() {
-                extra.insert("radius".into(), json!(hundredth(r)));
-            }
-        }
-        Element::Door(o) | Element::Window(o) => {
-            if let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("height".into(), json!(t.height));
-                if let Some(op) = t.operation {
-                    extra.insert("operation".into(), json!(op.name()));
-                }
-                extra.insert("level".into(), json!(w.level));
-                extra.insert("at".into(), json!(m.anchor(id)));
-                // Of a family: every parameter's value, worked out.
-                if let Some(v) = o
-                    .family
-                    .as_ref()
-                    .and_then(|n| m.families.get(n))
-                    .and_then(|f| f.values_in(&o.type_name, &o.params, m.thickness(w)).ok())
-                {
-                    extra.insert("values".into(), values_json(v));
-                }
-            }
-        }
-        Element::Dimension(d) => {
-            extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
-            extra.insert("labels".into(), json!(m.dimension_labels(d)));
-        }
-        // Every parameter's value, worked out, and how high it reaches over its base.
-        Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
-                extra.insert("values".into(), values_json(v));
-            }
-            // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
-            // stands: none for a family with none.
-            let cs = m.component_connectors(cp);
-            if !cs.is_empty() {
-                extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
-            }
-            let base = m.elevation(cp.level) + cp.offset;
-            let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
-            extra.insert("height".into(), json!(hundredth(top - base)));
-        }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
-            let (bottom, top) = m.span(col.level, col.base_offset, col.top_level, col.height);
-            extra.insert("height".into(), json!(top - bottom));
-            if let Some(t) = m.column_type(e) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-            }
-        }
-        // Its section, how long it runs along its axis, and the heights of its centre line's ends.
-        crate::model::run_arm!(_) => {
-            if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                extra.insert("length".into(), json!(hundredth(g.length())));
-                extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
-            }
-        }
-        Element::Stair(st) => {
-            let (n, each, length) = m.flight(st);
-            let (bottom, top) = m.span(st.level, 0.0, st.top_level, st.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("risers".into(), json!(n));
-            extra.insert("riser_height".into(), json!(hundredth(each)));
-            extra.insert("length".into(), json!(length));
-            runs(&mut extra, &stairs::stair(m, st));
-        }
-        Element::Ramp(r) => {
-            let (bottom, top) = m.span(r.level, 0.0, r.top_level, r.height);
-            let l = stairs::ramp(m, r);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("length".into(), json!(hundredth(l.runs.iter().map(|r| r.length).sum())));
-            runs(&mut extra, &l);
-        }
-        Element::Railing(rl) => {
-            let path: Vec<P2> = stairs::railing(m, rl).into_iter().map(|(p, _)| micron(p)).collect();
-            extra.insert("path".into(), json!(path));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| t.height)));
-        }
-        Element::Roof(r) => {
-            let faces = m.roof_faces(r).unwrap_or_default();
-            let ridge = faces
-                .iter()
-                .flat_map(|(loops, p)| loops.iter().flatten().map(|q| p.at(*q)))
-                .fold(m.elevation(r.level) + r.offset, f64::max);
-            let outline = m.roof_outline(r);
-            let courtyards: f64 = r.courtyards.iter().map(|c| geom::area(c).abs()).sum();
-            extra.insert("ridge".into(), json!(hundredth(ridge)));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&outline).abs() - courtyards)));
-            extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
-        }
-        Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("paper".into(), json!(paper(&sh.size)));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some(tb) = m.title_blocks.get(&sh.title_block) {
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
-            }
-            let on: Vec<Id> =
-                m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
-            extra.insert("viewports".into(), json!(on));
-        }
-        Element::Viewport(v) => {
-            extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
-        }
-        Element::Section(v) | Element::Elevation(v) => {
-            let l = v.looking();
-            extra.insert("length".into(), json!(v.start.dist(v.end)));
-            // `+ 0.0`: no `-0`.
-            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-        }
-        Element::Tag(t) => {
-            extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
-        }
-        // Areas less the openings and shafts through them.
-        Element::Floor(f) => {
-            let left: f64 = m.floor_slabs(f).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
-            // What it holds, less its openings and the shafts through it: under a variable layer, less where its top falls.
-            extra.insert("volume_m3".into(), json!((m.floor_volume(f) / 1e6).round() / 1e3));
-            // How high its top is, at its lowest and its highest, its shape's points too.
-            extra.insert("top".into(), top_range(m, f));
-            // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
-            extra.insert("pattern_origin".into(), json!(f.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(f.pattern_angle));
-        }
-        Element::Ceiling(cl) => {
-            let left: f64 = m.ceiling_slabs(cl).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            if let Some(t) = m.types.ceiling.get(&cl.type_name) {
-                extra.insert("thickness".into(), json!(t.thickness));
-                extra.insert("grid".into(), json!(t.grid));
-            }
-        }
-        Element::Shaft(sh) => {
-            let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&sh.boundary).abs())));
-        }
-        Element::Mass(ms) => {
-            let (area, height, volume) = mass_size(m, ms);
-            extra.insert("area_m2".into(), json!(area));
-            extra.insert("height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(volume));
-            let gross: f64 = m.mass_slices(ms).iter().map(|(_, z, _)| geom::area(&m.mass_outline(ms, *z)).abs()).sum();
-            extra.insert("gross_floor_area_m2".into(), json!(m2(gross)));
-            extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
-        }
-        Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
-            if let Err(Unbound::Shared(other)) = bound {
-                extra.insert("shares_space_with".into(), json!(other));
-            }
-            let region = bound.ok();
-            extra.insert("enclosed".into(), json!(region.is_some()));
-            extra.insert("area_m2".into(), json!(region.as_ref().map_or(0.0, |g| m2(g.area()))));
-            extra.insert("perimeter_m".into(), json!(region.as_ref().map_or(0.0, |g| (g.perimeter() / 10.0).round() / 100.0)));
-            let height = m.room_height(r);
-            extra.insert("unbounded_height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
-        }
-        Element::Text(n) => {
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
-        }
-        Element::DetailGroup(g) => {
-            extra.insert("members".into(), json!(m.detail_groups.get(&g.type_name).map_or(0, |t| t.members.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::RepeatingDetail(r) => {
-            extra.insert("count".into(), json!(r.places().map_or(0, |v| v.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::FilledRegion(r) => {
-            let area = sketch::solve(&r.sketch).map_or(0.0, |p| p.area());
-            extra.insert("area_m2".into(), json!(m2(area)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("pattern_origin".into(), json!(r.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(r.pattern_angle));
-        }
-        Element::DetailLine(l) => {
-            let length = l.curve.length();
-            extra.insert("shape".into(), json!(l.curve.kind()));
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.slope => {
-            let read = m.spot_slope(sp);
-            extra.insert("slope".into(), json!(read.map(|(f, _)| hundredth(f))));
-            extra.insert("toward".into(), json!(read.and_then(|(_, d)| d).map(|d| [hundredth(d.0), hundredth(d.1)])));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) => {
-            extra.insert("elevation".into(), json!(m.spot_value(sp).map(hundredth)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Link(l) => {
-            extra.insert("loaded".into(), json!(m.loaded.contains_key(&l.path)));
-            extra.insert("elements".into(), json!(m.loaded.get(&l.path).map(|o| o.elements.len())));
-        }
-        // Its Computation Height, which its JSON leaves out at the usual 1200 mm.
-        Element::Level(l) => {
-            extra.insert("computation_height".into(), json!(l.computation_height));
-        }
-        Element::Dimension3D(d) => {
-            extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
-        }
-        Element::Grid(_) | Element::Schedule(_) | Element::View3D(_) | Element::PlanView(_) => {}
-    }
-    let mut v = serde_json::to_value(e).unwrap_or_default();
-    if let Some(o) = v.as_object_mut() {
-        o.extend(extra);
-    }
-    v
-}
-
-=======
-/// An element as agents read it: its fields (what it points at by GUID) plus its `id`, its `guid` and derived values.
-pub fn element_json(m: &Model, id: Id) -> Value {
-    element_json_with(m, id, &crate::rooms::Rooms::new(m))
-}
-
-/// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
-pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
-    let Some(e) = m.elements.get(id) else { return Value::Null };
-    let mut extra = Map::new();
-    extra.insert("id".into(), json!(id));
-    extra.insert("guid".into(), json!(m.guid(id)));
-    // Room Bounding, which a file leaves out while it is on.
-    if let Element::Wall(Wall { room_bounding, .. })
-    | Element::Column(Column { room_bounding, .. })
-    | Element::StructuralColumn(Column { room_bounding, .. }) = e
-    {
-        extra.insert("room_bounding".into(), json!(room_bounding));
-    }
-    // Its family's OmniClass number and title, where it has one.
-    if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
-        extra.insert("omniclass".into(), json!(o));
-    }
-    if m.is_pinned(id) {
-        extra.insert("pinned".into(), json!(true));
-    }
-    // Its type's and its family's GUIDs, beside their names.
-    e.clone().lib_refs_mut(&mut |kind, name| {
-        let key = match kind {
-            LibKind::Type(_) => "type_guid",
-            LibKind::Family => "family_guid",
-            _ => return,
-        };
-        if let Some(g) = m.library.guid(kind, name) {
-            extra.insert(key.into(), json!(g));
-        }
-    });
-    // The room a component is in, as Revit's Room parameter (`Rooms::component`: its family's room calculation point, else its
-    // insertion point, in a room's volume): by GUID, with its number and name for schedules and tags; left out outside every room.
-    if let Element::Component(c) = e
-        && let Some(id) = rooms.component(c)
-        && let Some(Element::Room(r)) = m.elements.get(id)
-    {
-        extra.insert("room".into(), json!(m.guid(id)));
-        extra.insert("room_number".into(), json!(r.number));
-        extra.insert("room_name".into(), json!(r.name));
-    }
-    // What a board's circuits load: worked out from them, never saved.
-    if let Some(t) = crate::electrical::board_totals(m, id) {
-        extra.insert("installed_va".into(), json!(t.installed_va));
-        extra.insert("demand_va".into(), json!(t.demand_va));
-        if let Some(a) = t.current_a {
-            extra.insert("current_a".into(), json!(a));
-        }
-    }
-    // A distribution board's data, by the names of Revit's parameters, which schedules and agents read it by.
-    if let Element::Component(Component { panel: Some(p), .. }) = e {
-        if let Some(d) = &p.distribution {
-            extra.insert("distribution_system".into(), json!(d));
-        }
-        if let Some(a) = p.mains {
-            extra.insert("mains".into(), json!(a));
-        }
-        if let Some(n) = p.slots {
-            extra.insert("slots".into(), json!(n));
-        }
-        if let Some(g) = p.supply_from {
-            extra.insert("supply_from".into(), json!(g));
-        }
-    }
-    match e {
-        Element::CadImport(ci) => {
-            if let Some(cad) = m.cads.get(&ci.cad) {
-                extra.insert("source".into(), json!(cad.source()));
-                extra.insert("entities".into(), json!(cad.dxf().entities.len()));
-                extra.insert("layers".into(), json!(cad.dxf().layers.len()));
-                extra.insert("unit".into(), json!(cad.dxf().unit));
-                if let Some(path) = cad.path() {
-                    extra.insert("linked".into(), json!(path));
-                }
-            }
-            if let Some(b) = m.cad_box(id) {
-                extra.insert("extents".into(), json!(b));
-            }
-        }
-        Element::PropertyLine(pl) => {
-            extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
-            extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
-            // From north on the map, where the project lies on one turned.
-            let rotation = m.georeference.as_ref().map_or(0.0, |g| g.rotation);
-            let segments: Vec<Value> = geom::ring_edges(&pl.points)
-                .map(|(a, b)| {
-                    let (bearing, azimuth) = crate::site::bearing(a, b, rotation);
-                    json!({"from": a, "to": b, "length": hundredth(a.dist(b)), "bearing": bearing, "azimuth": azimuth})
-                })
-                .collect();
-            extra.insert("segments".into(), json!(segments));
-        }
-        Element::RoomSeparator(rs) => {
-            extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
-        }
-        Element::Rebar(rb) => {
-            let length = rebar::length(&rb.path);
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("weight_kg".into(), json!((rebar::weight_kg(rb.diameter, length) * 1000.0).round() / 1000.0));
-        }
-        Element::PointCloud(pc) => {
-            if let Some(cloud) = m.clouds.get(&pc.cloud) {
-                extra.insert("points".into(), json!(cloud.len()));
-                extra.insert("source".into(), json!(cloud.source()));
-                if !cloud.stations().is_empty() {
-                    extra.insert("stations".into(), json!(cloud.stations()));
-                }
-            }
-        }
-        Element::Wall(w) => {
-            let axis = Axis::of(w);
-            extra.insert("length".into(), json!(hundredth(axis.length() * 1e4) / 1e4));
-            extra.insert("height".into(), json!(hundredth(m.top_z(w) - m.base_z(w))));
-            extra.insert("thickness".into(), json!(m.thickness(w)));
-            if let Some(r) = axis.radius() {
-                extra.insert("radius".into(), json!(hundredth(r)));
-            }
-        }
-        Element::Door(o) | Element::Window(o) => {
-            if let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("height".into(), json!(t.height));
-                if let Some(op) = t.operation {
-                    extra.insert("operation".into(), json!(op.name()));
-                }
-                extra.insert("level".into(), json!(w.level));
-                extra.insert("at".into(), json!(m.anchor(id)));
-                // Of a family: every parameter's value, worked out.
-                if let Some(v) = o
-                    .family
-                    .as_ref()
-                    .and_then(|n| m.families.get(n))
-                    .and_then(|f| f.values_in(&o.type_name, &o.params, m.thickness(w)).ok())
-                {
-                    extra.insert("values".into(), values_json(v));
-                }
-            }
-        }
-        Element::Dimension(d) => {
-            extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
-            extra.insert("labels".into(), json!(m.dimension_labels(d)));
-        }
-        // Every parameter's value, worked out, and how high it reaches over its base.
-        Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
-                extra.insert("values".into(), values_json(v));
-            }
-            // What it draws and where it joins a system, as its family's connectors say for its type, placed where it
-            // stands: none for a family with none.
-            let cs = m.component_connectors(cp);
-            if !cs.is_empty() {
-                extra.insert("connectors".into(), Value::Array(cs.iter().map(connector_json).collect()));
-            }
-            let base = m.elevation(cp.level) + cp.offset;
-            let top = m.component_pieces(cp).iter().map(|p| p.top).fold(base, f64::max);
-            extra.insert("height".into(), json!(hundredth(top - base)));
-            // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
-            extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
-            extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
-            // What it is hosted on, a face's element or a reference plane (Revit's Host); none on a level.
-            if let Some(h) = cp.host {
-                extra.insert("host_element".into(), json!(h.host.guid()));
-            }
-            shared_at(m, &mut extra, cp.at, base);
-        }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
-            let (bottom, top) = m.column_span(e);
-            extra.insert("height".into(), json!(top - bottom));
-            shared_at(m, &mut extra, col.at, bottom);
-            if let Some(t) = m.column_type(e) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                if let Some(pr) = &t.profile {
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), top - bottom, true);
-                }
-            }
-        }
-        // Its section, how long it runs along its axis, and the heights of its centre line's ends.
-        crate::model::run_arm!(_) => {
-            if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                extra.insert("width".into(), json!(t.width));
-                extra.insert("depth".into(), json!(t.depth));
-                extra.insert("round".into(), json!(t.round));
-                extra.insert("length".into(), json!(hundredth(g.length())));
-                extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
-                if let Some(pr) = &t.profile {
-                    // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
-                    let steel = t.material.is_empty() || t.material == m.language.word("Metal");
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), g.length(), steel);
-                }
-            }
-        }
-        Element::Stair(st) => {
-            let (n, each, length) = m.flight(st);
-            let (bottom, top) = m.stair_span(st);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("risers".into(), json!(n));
-            extra.insert("riser_height".into(), json!(hundredth(each)));
-            extra.insert("length".into(), json!(length));
-            // Where it is outside the project's building code, in words: a sign for whoever reads its properties.
-            // Whether it stands on each level on its way (always said, so a front end can switch it); and its storeys.
-            extra.insert("multistorey".into(), json!(st.multistorey));
-            // Its location line and how far it stands from it, said when they are the usual ones too.
-            extra.insert("line".into(), json!(st.line));
-            extra.insert("offset".into(), json!(st.offset));
-            extra.insert("base_offset".into(), json!(st.base_offset));
-            extra.insert("top_offset".into(), json!(st.top_offset));
-            extra.insert("lock_going".into(), json!(st.lock_going));
-            if st.multistorey {
-                let storeys: Vec<Value> = (m.storeys(st).into_iter())
-                    .map(|(level, base, rise)| {
-                        let (n, each, _) = m.flight_of(st, rise);
-                        json!({"level": level, "elevation": base, "risers": n, "riser_height": hundredth(each)})
-                    })
-                    .collect();
-                extra.insert("storeys".into(), json!(storeys));
-            }
-            // In short, and each finding of its own: a front end lists them.
-            let outside = crate::codes::stair_findings(m, st);
-            let said = match outside.len() {
-                0 => "Inside the rules".to_string(),
-                1 => "Outside 1 rule".to_string(),
-                n => format!("Outside {n} rules"),
-            };
-            extra.insert("code_check".into(), json!(said));
-            if !outside.is_empty() {
-                extra.insert("code_findings".into(), json!(outside));
-            }
-            runs(&mut extra, &stairs::stair(m, st));
-        }
-        Element::Ramp(r) => {
-            let (bottom, top) = m.span(r.level, 0.0, r.top_level, r.height);
-            let l = stairs::ramp(m, r);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("length".into(), json!(hundredth(l.runs.iter().map(|r| r.length).sum())));
-            runs(&mut extra, &l);
-        }
-        Element::Railing(rl) => {
-            let path: Vec<P2> = stairs::railing(m, rl).into_iter().map(|(p, _)| micron(p)).collect();
-            extra.insert("path".into(), json!(path));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| t.height)));
-        }
-        Element::Roof(r) => {
-            let faces = m.roof_faces(r).unwrap_or_default();
-            let ridge = faces
-                .iter()
-                .flat_map(|(loops, p)| loops.iter().flatten().map(|q| p.at(*q)))
-                .fold(m.elevation(r.level) + r.offset, f64::max);
-            let outline = m.roof_outline(r);
-            let courtyards: f64 = r.courtyards.iter().map(|c| geom::area(c).abs()).sum();
-            extra.insert("ridge".into(), json!(hundredth(ridge)));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&outline).abs() - courtyards)));
-            extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
-        }
-        Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("paper".into(), json!(paper(&sh.size)));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some(tb) = m.title_blocks.get(&sh.title_block) {
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
-            }
-            let on: Vec<Id> =
-                m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
-            extra.insert("viewports".into(), json!(on));
-        }
-        Element::Viewport(v) => {
-            extra.insert("title".into(), json!(m.view_name(v.view)));
-            extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
-            extra.insert("follow_scale".into(), json!(v.follow_scale));
-        }
-        Element::Section(v) | Element::Elevation(v) => {
-            let l = v.looking();
-            extra.insert("length".into(), json!(v.start.dist(v.end)));
-            // `+ 0.0`: no `-0`.
-            extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
-        }
-        Element::Tag(t) => {
-            extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
-        }
-        // Areas less the openings and shafts through them.
-        Element::Floor(f) => {
-            let left: f64 = m.floor_slabs(f).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
-            // What it holds, less its openings and the shafts through it: under a variable layer, less where its top falls.
-            extra.insert("volume_m3".into(), json!((m.floor_volume(f) / 1e6).round() / 1e3));
-            // How high its top is, at its lowest and its highest, its shape's points too.
-            extra.insert("top".into(), top_range(m, f));
-            // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
-            extra.insert("pattern_origin".into(), json!(f.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(f.pattern_angle));
-            // The room it follows, when it is a room's own.
-            if let Some((room, _)) = m.finish_of(id) {
-                extra.insert("room".into(), json!(room));
-            }
-        }
-        Element::Ceiling(cl) => {
-            let left: f64 = m.ceiling_slabs(cl).iter().map(|(face, rise)| area(&m.less_shafts(face, *rise).0)).sum();
-            extra.insert("area_m2".into(), json!(m2(left)));
-            if let Some(t) = m.types.ceiling.get(&cl.type_name) {
-                extra.insert("thickness".into(), json!(t.thickness));
-                extra.insert("grid".into(), json!(t.grid));
-            }
-            if let Some((room, _)) = m.finish_of(id) {
-                extra.insert("room".into(), json!(room));
-            }
-        }
-        Element::Shaft(sh) => {
-            let (bottom, top) = m.span(sh.level, sh.base_offset, sh.top_level, sh.height);
-            extra.insert("height".into(), json!(top - bottom));
-            extra.insert("area_m2".into(), json!(m2(geom::area(&sh.boundary).abs())));
-        }
-        Element::Mass(ms) => {
-            let (area, height, volume) = mass_size(m, ms);
-            extra.insert("area_m2".into(), json!(area));
-            extra.insert("height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(volume));
-            let gross: f64 = m.mass_slices(ms).iter().map(|(_, z, _)| geom::area(&m.mass_outline(ms, *z)).abs()).sum();
-            extra.insert("gross_floor_area_m2".into(), json!(m2(gross)));
-            extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
-        }
-        Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
-            if let Err(Unbound::Shared(other)) = bound {
-                extra.insert("shares_space_with".into(), json!(other));
-            }
-            let region = bound.ok();
-            extra.insert("enclosed".into(), json!(region.is_some()));
-            extra.insert("area_m2".into(), json!(region.as_ref().map_or(0.0, |g| m2(g.area()))));
-            extra.insert("perimeter_m".into(), json!(region.as_ref().map_or(0.0, |g| (g.perimeter() / 10.0).round() / 100.0)));
-            let height = m.room_height(r);
-            extra.insert("unbounded_height".into(), json!(height));
-            extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
-        }
-        Element::Text(n) => {
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("size".into(), json!(m.text_types.get(&n.type_name).map(|t| t.size)));
-        }
-        Element::DetailGroup(g) => {
-            extra.insert("members".into(), json!(m.detail_groups.get(&g.type_name).map_or(0, |t| t.members.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::RepeatingDetail(r) => {
-            extra.insert("count".into(), json!(r.places().map_or(0, |v| v.len())));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::FilledRegion(r) => {
-            let area = sketch::solve(&r.sketch).map_or(0.0, |p| p.area());
-            extra.insert("area_m2".into(), json!(m2(area)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("pattern_origin".into(), json!(r.pattern_origin));
-            extra.insert("pattern_angle".into(), json!(r.pattern_angle));
-        }
-        Element::DetailLine(l) => {
-            let length = l.curve.length();
-            extra.insert("shape".into(), json!(l.curve.kind()));
-            extra.insert("length".into(), json!(hundredth(length)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.slope => {
-            let read = m.spot_slope(sp);
-            extra.insert("slope".into(), json!(read.map(|(f, _)| hundredth(f))));
-            extra.insert("toward".into(), json!(read.and_then(|(_, d)| d).map(|d| [hundredth(d.0), hundredth(d.1)])));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) if sp.coordinate => {
-            let read = m.spot_coordinate_reads(sp);
-            extra.insert("east".into(), json!(read.map(|r| hundredth(r.east))));
-            extra.insert("north".into(), json!(read.map(|r| hundredth(r.north))));
-            extra.insert("elevation".into(), json!(read.and_then(|r| r.elevation).map(hundredth)));
-            extra.insert("text".into(), json!(m.spot_coordinate_text(sp)));
-            extra.insert(
-                "type".into(),
-                json!(sp.type_name.clone().or_else(|| crate::spots::default_type(&m.spot_coordinate_types, sp.origin).cloned())),
-            );
-            extra.insert("leader".into(), json!(sp.leader));
-            extra.insert("shoulder".into(), json!(sp.shoulder));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Spot(sp) => {
-            extra.insert("elevation".into(), json!(m.spot_reads(sp).map(hundredth)));
-            extra.insert("level".into(), json!(m.level_of(e)));
-        }
-        Element::Link(l) => {
-            extra.insert("loaded".into(), json!(m.loaded.contains_key(&l.path)));
-            extra.insert("elements".into(), json!(m.loaded.get(&l.path).map(|o| o.elements.len())));
-        }
-        // Its Computation Height, which its JSON leaves out at the usual 1200 mm.
-        Element::Level(l) => {
-            extra.insert("computation_height".into(), json!(l.computation_height));
-            extra.insert("elevation_shown".into(), json!(hundredth(m.level_shown(l))));
-        }
-        Element::Dimension3D(d) => {
-            extra.insert("length".into(), json!(hundredth(crate::dims3d::length(d))));
-        }
-        Element::Circuit(c) => {
-            extra.insert("panel_id".into(), json!(m.elements.id(c.panel)));
-            extra.insert("device_ids".into(), json!(c.devices.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<Id>>()));
-            extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("demand_factor".into(), json!(c.demand_factor));
-            if let Ok((name, v)) = crate::electrical::circuit_voltage(m, c) {
-                extra.insert("voltage_name".into(), json!(name));
-                extra.insert("voltage_v".into(), json!(v.nominal));
-            }
-            if let Some(t) = crate::electrical::circuit_totals(m, c) {
-                extra.insert("installed_va".into(), json!(t.installed_va));
-                extra.insert("demand_va".into(), json!(t.demand_va));
-                extra.insert("current_a".into(), json!(t.current_a));
-                extra.insert("pole_va".into(), json!(t.pole_va));
-            }
-        }
-        Element::PanelSchedule(ps) => {
-            if let Some(b) = m.elements.id(ps.panel) {
-                extra.insert("panel_id".into(), json!(b));
-                extra.insert("slots".into(), json!(crate::electrical::slot_count(m, b)));
-            }
-        }
-        Element::Grid(_)
-        | Element::RefPlane(_)
-        | Element::Schedule(_)
-        | Element::View3D(_)
-        | Element::PlanView(_)
-        | Element::ProjectInfo(_) => {}
-    }
-    let mut v = serde_json::to_value(e).unwrap_or_default();
-    if let Some(o) = v.as_object_mut() {
-        o.extend(extra);
-    }
-    v
-}
-
->>>>>>> bim-par-upstream-moved-s1b
 // ---------- files and history ----------
 
 /// Project and family files this large or larger (a project's JSON, inflated) are refused when nothing measures memory
@@ -5295,20 +4543,7 @@ fn with_links(s: &mut Session, mut reply: Value) -> Value {
 fn open_file(s: &mut Session, p: &Value) -> R {
     let c = "open";
     let path = PathBuf::from(string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?);
-<<<<<<< HEAD
     let size = s.files.given.size(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let most = max_file(&ext(&path));
-    if size >= most {
-        return Err(bad(c, format!("{} is too large ({size} bytes; `open` takes one under {most})", path.display())));
-    }
-||||||| 445c3dcfb
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-    let most = max_file(&ext(&path));
-    if size >= most {
-        return Err(bad(c, format!("{} is too large ({size} bytes; `open` takes one under {most})", path.display())));
-    }
-=======
-    let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
     let ifc = ext(&path) == "ifc";
     // Held to the memory the machine has free, where the app measures it; else to a fixed size.
     let budget = match memory::Budget::start(size, if ifc { memory::IFC } else { memory::PROJECT }) {
@@ -5329,18 +4564,9 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         }
     };
     let budget = budget.watched(progress.clone());
->>>>>>> bim-par-upstream-moved-s1b
     // IFC comes in as a new project: saving it asks where.
-<<<<<<< HEAD
-    if ext(&path) == "ifc" {
-        let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-||||||| 445c3dcfb
-    if ext(&path) == "ifc" {
-        let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-=======
     if ifc {
-        let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
->>>>>>> bim-par-upstream-moved-s1b
+        let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let stem = path.file_stem().map_or_else(|| "Project".into(), |s| s.to_string_lossy().into_owned());
         let file = crate::step::parse_within(&bytes, &budget).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         let seed = crate::import::seed(&bytes);
@@ -5363,15 +4589,8 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         s.reset(i.model, None);
         return Ok(reply);
     }
-<<<<<<< HEAD
-    let text = s.files.given.read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let (mut m, left_out) = Model::read(&text).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
-||||||| 445c3dcfb
-    let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-    let (mut m, left_out) = Model::read(&text).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
-=======
     stage(ui_msg!("Reading the file"));
-    let bytes = std::fs::read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    let bytes = s.files.given.read(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     // A project in its container takes what its JSON does: held to the memory there is for that, or to the fixed size.
     let inflated = crate::bimc::is_zip(&bytes).then(|| crate::bimc::inflated_size(&bytes)).flatten();
     let budget = match inflated {
@@ -5394,7 +4613,6 @@ fn open_file(s: &mut Session, p: &Value) -> R {
         Err(_) => bad(c, format!("{}: {e}", path.display())),
     })?;
     drop(text);
->>>>>>> bim-par-upstream-moved-s1b
     m.adopt_materials();
     // A project parameter named as a phase or a design option is held under is from before they were: it keeps its values, renamed.
     let mut renamed = BTreeMap::new();
@@ -5555,8 +4773,12 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         Some(_) => ids_param(c, &other.model, p)?,
         None => Vec::new(),
     };
-<<<<<<< HEAD
-    let mut made = crate::insert::insert(s.model_mut(), &other.model, &ids).map_err(|e| bad(c, e))?;
+    let same: BTreeSet<String> = match p.get("same_parameters") {
+        v if absent(v) => BTreeSet::new(),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
+        None => BTreeSet::new(),
+    };
+    let mut made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
     // A curtain wall brought in is laid out here, where its panels and mullions have this project's names: its hand-made
     // grid lines come with it, asked for or not, and what was done to its grid by hand is put where it was.
     let m = s.model_mut();
@@ -5586,16 +4808,6 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
         crate::curtain::hand_to(m, here, &hand, &|s| s);
     }
     made.copies.retain(|id| m.elements.contains_key(id));
-||||||| 445c3dcfb
-    let made = crate::insert::insert(s.model_mut(), &other.model, &ids).map_err(|e| bad(c, e))?;
-=======
-    let same: BTreeSet<String> = match p.get("same_parameters") {
-        v if absent(v) => BTreeSet::new(),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
-        None => BTreeSet::new(),
-    };
-    let made = crate::insert::insert_with(s.model_mut(), &other.model, &ids, &same).map_err(|e| bad(c, e))?;
->>>>>>> bim-par-upstream-moved-s1b
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
@@ -5646,18 +4858,41 @@ const LINK_TEXT: &str = crate::link::FROM_TEXT;
 
 /// A project's text, read as `open` reads a file: its own links are not followed.
 fn read_link_text(text: &str) -> Result<Arc<Model>, String> {
-    if text.len() as u64 >= MAX_FILE {
-        return Err(format!("the project's text is too large ({} bytes; a link takes one under {MAX_FILE})", text.len()));
-    }
-    let (mut m, _) = Model::read(text).map_err(|e| format!("`text` is not a BIMCraft project: {e}"))?;
+    // Held to the memory there is, or to the fixed size, as `open` holds a file.
+    let budget = match memory::Budget::start(text.len() as u64, memory::PROJECT).map_err(|e| format!("`text`: {e}"))? {
+        Some(budget) => budget,
+        None if text.len() as u64 >= MAX_FILE => {
+            return Err(format!("the project's text is too large ({} bytes; a link takes one under {MAX_FILE})", text.len()));
+        }
+        None => memory::Budget::none(),
+    };
+    let (mut m, _) = Model::read_within(text, &budget).map_err(|e| match budget.check() {
+        Ok(()) => format!("`text` is not a BIMCraft project: {e}"),
+        Err(_) => format!("`text`: {e}"),
+    })?;
     m.adopt_materials();
     m.sync_library();
     m.check().map_err(|e| format!("`text`: {e}"))?;
     Ok(Arc::new(m))
 }
 
-/// `link {text, name?, at?, angle?}`: a project given as its text. Linked again under a name a link from text already has,
-/// it takes that link's place: the newer text, and where it stands.
+/// How `p` asks the link of project `other` to stand: `by`, and by shared coordinates which of its locations it stands at.
+fn link_by(c: &str, p: &Value, other: &Model) -> Result<(crate::link::By, Option<String>), String> {
+    let by = match string(c, p, "by")? {
+        None => crate::link::By::Manual,
+        Some(b) => crate::link::By::parse(&b).ok_or_else(|| bad(c, format!("`by` is {}, not `{b}`", crate::link::By::NAMES)))?,
+    };
+    let location = name_param(c, p, "location")?;
+    if let Some(l) = &location
+        && other.site_named(l).is_none()
+    {
+        return Err(bad(c, format!("the linked project has no location `{l}`; it has {}", other.coordinates.names().join(", "))));
+    }
+    Ok((by, location))
+}
+
+/// `link {text, name?, at?, angle?, by?, location?}`: a project given as its text. Linked again under a name a link from text
+/// already has, it takes that link's place: the newer text, and where it stands.
 fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
     let c = "link";
     let other = read_link_text(text).map_err(|e| bad(c, e))?;
@@ -5665,13 +4900,15 @@ fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
     let path = format!("{LINK_TEXT}{name}");
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
+    let (by, location) = link_by(c, p, &other)?;
     let elements = other.elements.len();
     let there = s.model.elements.iter().find_map(|(id, e)| match e {
         Element::Link(l) if l.path == path => Some(*id),
         _ => None,
     });
     let m = s.model_mut();
-    let link = Element::Link(crate::model::Link { name: name.clone(), path: path.clone(), at, angle });
+    let link =
+        Element::Link(crate::model::Link { name: name.clone(), path: path.clone(), at, angle, by, location, raised: 0.0, placed: None });
     let id = match there {
         Some(id) => {
             m.elements.insert(id, link);
@@ -5706,16 +4943,7 @@ fn link_model(s: &mut Session, p: &Value) -> R {
     };
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
-    let by = match string(c, p, "by")? {
-        None => crate::link::By::Manual,
-        Some(b) => crate::link::By::parse(&b).ok_or_else(|| bad(c, format!("`by` is {}, not `{b}`", crate::link::By::NAMES)))?,
-    };
-    let location = name_param(c, p, "location")?;
-    if let Some(l) = &location
-        && other.site_named(l).is_none()
-    {
-        return Err(bad(c, format!("the linked project has no location `{l}`; it has {}", other.coordinates.names().join(", "))));
-    }
+    let (by, location) = link_by(c, p, &other)?;
     let elements = other.elements.len();
     let link = crate::model::Link { name: name.clone(), path: path.clone(), at, angle, by, location, raised: 0.0, placed: None };
     let (placed, turned, raised) = crate::link::placement(&s.model, &link, &other);
@@ -5775,14 +5003,7 @@ fn save(s: &mut Session, p: &Value) -> R {
     let format = ext(&path);
     let options = crate::export::Options { ifc_origin: ifc_origin(c, p)?, ..Default::default() };
     if format == "ifc" {
-<<<<<<< HEAD
-        let ifc = crate::ifc::export(&s.model).into_bytes();
-        s.files.write(&path, ifc).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-||||||| 445c3dcfb
-        std::fs::write(&path, crate::ifc::export(&s.model)).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-=======
         save_through(s, c, "ifc4", &[None], &options, &path)?;
->>>>>>> bim-par-upstream-moved-s1b
         return Ok(json!({"path": path, "format": "IFC4"}));
     }
     if format == "glb" {
@@ -5805,14 +5026,9 @@ fn save(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "there are no sheets to print; make one with `sheet` and `place` views on it"));
         }
         sheets.sort_by(|a, b| a.0.cmp(b.0));
-<<<<<<< HEAD
-        let pages: Vec<(&Drawing, P2)> = sheets.iter().map(|(_, d, p)| (d, *p)).collect();
-        let (bytes, count) = (pdf::pdf(&pages), pages.len());
-        drop(pages);
-        drop(sheets);
-        drop(seen);
-        s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": count}));
+        let ids: Vec<Option<Id>> = sheets.iter().map(|(_, id)| Some(*id)).collect();
+        let pages = save_through(s, c, "pdf", &ids, &options, &path)?;
+        return Ok(json!({"path": path, "format": "PDF", "pages": pages}));
     }
     if format == "dxf" {
         let seen = crate::link::seen(&s.model);
@@ -5821,15 +5037,6 @@ fn save(s: &mut Session, p: &Value) -> R {
         s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         info["path"] = json!(path);
         return Ok(info);
-||||||| 445c3dcfb
-        let pages: Vec<(&Drawing, P2)> = sheets.iter().map(|(_, d, p)| (d, *p)).collect();
-        std::fs::write(&path, pdf::pdf(&pages)).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": pages.len()}));
-=======
-        let ids: Vec<Option<Id>> = sheets.iter().map(|(_, id)| Some(*id)).collect();
-        let pages = save_through(s, c, "pdf", &ids, &options, &path)?;
-        return Ok(json!({"path": path, "format": "PDF", "pages": pages}));
->>>>>>> bim-par-upstream-moved-s1b
     }
     if matches!(format.as_str(), "svg" | "png") {
         let level = level_param(c, &s.model, &json!({}), "view")?;
@@ -5837,33 +5044,33 @@ fn save(s: &mut Session, p: &Value) -> R {
         s.files.write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         return Ok(json!({"path": path, "format": format}));
     }
-<<<<<<< HEAD
-    let text = s.model.to_json().map_err(|e| bad(c, e))?;
     if s.files.keeps_writes() {
         // Written for the front end to take: no file on disk is the project's.
-        s.files.write(&path, text.into_bytes()).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        let compress = compresses(c, p, &path)?;
+        let text = s.model.to_json().map_err(|e| bad(c, e))?;
+        let bytes = if compress { crate::bimc::pack(&text, 6).map_err(|e| bad(c, e))? } else { text.into_bytes() };
+        s.files.write(&path, bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "bimcraft"}));
     }
-    crate::autosave::atomic_write(&path, &text).map_err(|e| bad(c, e))?;
-||||||| 445c3dcfb
-    let text = s.model.to_json().map_err(|e| bad(c, e))?;
-    crate::autosave::atomic_write(&path, &text).map_err(|e| bad(c, e))?;
-=======
     let compressed = write_project(s, c, p, &path)?;
->>>>>>> bim-par-upstream-moved-s1b
     s.path = Some(path.clone());
     Ok(json!({"path": path, "format": "bimcraft", "compressed": compressed}))
+}
+
+/// Whether `p` asks for the project's file zipped (`compress: true`); a `.json` never is.
+fn compresses(c: &str, p: &Value, path: &Path) -> Result<bool, String> {
+    match p.get("compress") {
+        v if absent(v) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b && ext(path) != "json"),
+        Some(v) => Err(bad(c, format!("`compress` is true or false, not {v}"))),
+        None => Ok(false),
+    }
 }
 
 /// The project written to `path` as `save` and `autosave` write it: its JSON compact, zipped where `p` says `compress: true` and
 /// the path isn't a `.json`; whether it was.
 fn write_project(s: &Session, c: &str, p: &Value, path: &Path) -> Result<bool, String> {
-    let compress = match p.get("compress") {
-        v if absent(v) => false,
-        Some(Value::Bool(b)) => *b && ext(path) != "json",
-        Some(v) => return Err(bad(c, format!("`compress` is true or false, not {v}"))),
-        None => false,
-    };
+    let compress = compresses(c, p, path)?;
     let text = s.model.to_json().map_err(|e| bad(c, e))?;
     if compress {
         let bytes = crate::bimc::pack(&text, 6).map_err(|e| bad(c, e))?;
@@ -5886,7 +5093,7 @@ fn ifc_origin(c: &str, p: &Value) -> Result<crate::ifc::Origin, String> {
 /// `ids` (none: the project) written as the registry's `format` to the one file at `path`, as `save` writes its exports: the
 /// number of sources written.
 fn save_through(
-    s: &Session,
+    s: &mut Session,
     c: &str,
     format: &str,
     ids: &[Option<Id>],
@@ -5900,11 +5107,12 @@ fn save_through(
         .map(|id| crate::export::prepare_for(&s.model, &seen, *id, f.as_ref()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| bad(c, e))?;
-    let out = f.write(&prepared, options, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
-    let [out] = out.as_slice() else {
-        return Err(bad(c, format!("{} made {} files where one was asked for", f.label(), out.len())));
+    let mut out = f.write(&prepared, options, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let made = out.len();
+    let (Some(out), 1) = (out.pop(), made) else {
+        return Err(bad(c, format!("{} made {made} files where one was asked for", f.label())));
     };
-    std::fs::write(path, &out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+    s.files.write(path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
     Ok(prepared.len())
 }
 
@@ -6331,7 +5539,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let mut image = scene.render_in(&cam, &[], &look);
         // What its section box cuts, filled.
         if look.section_box().is_some() {
-            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, m.default_3d(), &look), &[], &look);
+            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, three, &look), &[], &look);
         }
         // Its dimensions, over the picture.
         if let Some(v) = three {
@@ -6389,19 +5597,11 @@ fn render_view(s: &mut Session, p: &Value) -> R {
     match string(c, p, "path")? {
         Some(path) => {
             let path = PathBuf::from(path);
-<<<<<<< HEAD
             s.files.write(&path, plan_bytes(&d, &path)?).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": level_name(m, level), "kind": kind}), &d.notes))
-||||||| 445c3dcfb
-            write_plan(&d, &path)?;
-            Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": level_name(m, level), "kind": kind}), &d.notes))
-=======
-            write_plan(&d, &path)?;
             Ok(with_notes(json!({"path": path, "width": w, "height": h, "view": name, "kind": kind}), &d.notes))
         }
         None => {
             Ok(with_notes(json!({"pngBase64": base64(&render::png(&d)?), "width": w, "height": h, "view": name, "kind": kind}), &d.notes))
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 }
@@ -6500,7 +5700,7 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         } else {
             crate::schedule::to_csv(&t).into_bytes()
         };
-        std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
+        s.files.write(Path::new(&path), bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
     let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
@@ -6593,13 +5793,7 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-<<<<<<< HEAD
-    let views_own = ["hide_elements", "show_elements", "elements"];
-||||||| 445c3dcfb
-    let views_own = ["hide_elements", "show_elements", "elements", "layers"];
-=======
-    let views_own = ["hide_elements", "show_elements", "elements", "layers", "orientation"];
->>>>>>> bim-par-upstream-moved-s1b
+    let views_own = ["hide_elements", "show_elements", "elements", "orientation"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, imports, a phase and design options")));
     }
