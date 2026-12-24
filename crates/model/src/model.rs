@@ -5070,9 +5070,16 @@ impl Georeference {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
-    /// Which version of the file this is: [`FORMAT`] when written; none, a file from before GUIDs.
+    /// Which version of the file this is: [`crate::convert::MERGED_FORMAT`] when written; none, a file from before GUIDs.
     #[serde(default)]
     pub format: u32,
+    /// Whose numbers `format` counts in: [`crate::convert::LINEAGE`] when written; empty, a file from before it was said
+    /// ([`crate::convert::origin`]).
+    #[serde(default)]
+    pub lineage: String,
+    /// The last of BIMCraft's own formats it has the shapes of: [`FORMAT`] when written.
+    #[serde(default)]
+    pub upstream: u32,
     pub name: String,
     /// Seeds the IFC GlobalIds, so every export of this model keeps them.
     pub uid: u64,
@@ -5218,7 +5225,6 @@ pub struct Model {
     /// opens the rest, so it took no `FORMAT` step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub georeference: Option<Georeference>,
-<<<<<<< HEAD
     /// The elements that are pinned (Revit's Pin: held where they are), by GUID. A file from before leaves it out, and an
     /// older BIMCraft opens the rest, so it took no `FORMAT` step.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -5231,12 +5237,6 @@ pub struct Model {
     /// a wall's lines, and a door's or a window's. A file from before leaves it out, and reads as centre lines, as it always did.
     #[serde(default, skip_serializing_if = "crate::tempdims::Settings::is_default")]
     pub temporary_dimensions: crate::tempdims::Settings,
-||||||| 445c3dcfb
-=======
-    /// The elements pinned where they are, by GUID: commands that place, draw or delete them refuse them until `unpin`. One of
-    /// FORMAT 18's: a build that reads up to 17 would leave it out of a file and let them move.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub pinned: BTreeSet<Guid>,
     /// The factor that counts of the load of the circuits of a classification (above 0 up to 1), applied in a board's totals and
     /// its panel schedule on top of each circuit's own; a classification with none counts whole.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -5244,7 +5244,6 @@ pub struct Model {
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
->>>>>>> bim-par-upstream-moved-s1b
     pub elements: Elements,
     /// The ids and GUIDs of the library: its types, materials, pictures, families, parameters, view filters and
     /// templates, phases, phase filters and design options.
@@ -5332,7 +5331,9 @@ impl Model {
             _ => None,
         };
         let mut m = Model {
-            format: FORMAT,
+            format: crate::convert::MERGED_FORMAT,
+            lineage: crate::convert::LINEAGE.into(),
+            upstream: FORMAT,
             name: name.into(),
             uid: fresh_uid(),
             units: Units::default(),
@@ -5382,15 +5383,10 @@ impl Model {
             distribution_systems: crate::electrical::distribution_systems(),
             wire_types: crate::electrical::wire_types(),
             georeference: None,
-<<<<<<< HEAD
-            pinned: BTreeSet::new(),
             wall_joins: Vec::new(),
             temporary_dimensions: Default::default(),
-||||||| 445c3dcfb
-=======
             demand_factors: BTreeMap::new(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
->>>>>>> bim-par-upstream-moved-s1b
             elements: Elements::new(),
             library: crate::library::Library::default(),
             loaded: BTreeMap::new(),
@@ -5447,35 +5443,35 @@ impl Model {
         for (n, w, h, s) in [("Fixed 1200 x 1500", 1200.0, 1500.0, 900.0), ("Fixed 600 x 900", 600.0, 900.0, 1100.0)] {
             m.types.window.insert(n.into(), OpeningType { width: w, height: h, sill: s, ..Default::default() });
         }
-        m.types
-            .column
-            .insert("Rectangular 400 x 400".into(), ColumnType { width: 400.0, depth: 400.0, round: false, identity: Default::default(), profile: None });
-        m.types.column.insert("Round 300".into(), ColumnType { width: 300.0, depth: 300.0, round: true, identity: Default::default(), profile: None });
+        m.types.column.insert(
+            "Rectangular 400 x 400".into(),
+            ColumnType { width: 400.0, depth: 400.0, round: false, identity: Default::default(), profile: None },
+        );
+        m.types.column.insert(
+            "Round 300".into(),
+            ColumnType { width: 300.0, depth: 300.0, round: true, identity: Default::default(), profile: None },
+        );
         // The structure's: concrete columns, footings, beams and strip footings.
         for (n, w, d, round) in [
             ("Concrete 300 x 300", 300.0, 300.0, false),
             ("Concrete 200 x 500", 200.0, 500.0, false),
             ("Concrete Round 400", 400.0, 400.0, true),
         ] {
-            m.types.structural_column.insert(n.into(), ColumnType { width: w, depth: d, round, identity: Default::default(), profile: None });
+            m.types
+                .structural_column
+                .insert(n.into(), ColumnType { width: w, depth: d, round, identity: Default::default(), profile: None });
         }
         for (n, w) in [("Footing 1200 x 1200", 1200.0), ("Footing 1500 x 1500", 1500.0)] {
             m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, identity: Default::default(), profile: None });
         }
-<<<<<<< HEAD
         let run = |width, depth, round, material: &str| RunType {
             width,
             depth,
             round,
             material: language.word(material).into(),
             identity: Default::default(),
+            profile: None,
         };
-||||||| 445c3dcfb
-        let run = |width, depth, round, material: &str| RunType { width, depth, round, material: language.word(material).into() };
-=======
-        let run =
-            |width, depth, round, material: &str| RunType { width, depth, round, material: language.word(material).into(), profile: None };
->>>>>>> bim-par-upstream-moved-s1b
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
             ("Beam 150 x 400", run(150.0, 400.0, false, "Concrete")),
@@ -5556,7 +5552,6 @@ impl Model {
             ("Wire 6", run(6.5, 6.5, true, "Copper")),
         ];
         m.types.runs.insert("wire".into(), wires.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
-<<<<<<< HEAD
         m.types.roof.insert("Generic - 300mm".into(), RoofType { thickness: 300.0, layers: Vec::new(), identity: Default::default() });
         m.types
             .ceiling
@@ -5566,19 +5561,8 @@ impl Model {
             CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new(), identity: Default::default() },
         );
         m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0, identity: Default::default() });
-||||||| 445c3dcfb
-        m.types.roof.insert("Generic - 300mm".into(), RoofType { thickness: 300.0, layers: Vec::new() });
-        m.types.ceiling.insert("Generic - 20mm".into(), CeilingType { thickness: 20.0, grid: 0.0, layers: Vec::new() });
-        m.types.ceiling.insert("Tile 600 x 600".into(), CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new() });
-        m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0 });
-=======
-        m.types.roof.insert("Generic - 300mm".into(), RoofType { thickness: 300.0, layers: Vec::new() });
-        m.types.ceiling.insert("Generic - 20mm".into(), CeilingType { thickness: 20.0, grid: 0.0, layers: Vec::new() });
-        m.types.ceiling.insert("Tile 600 x 600".into(), CeilingType { thickness: 20.0, grid: 600.0, layers: Vec::new() });
-        m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0 });
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
         m.types.stair = stair_types();
->>>>>>> bim-par-upstream-moved-s1b
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -5717,7 +5701,7 @@ impl Model {
         params: &BTreeMap<String, serde_json::Value>,
         wall: f64,
     ) -> Result<(), String> {
-        if params.is_empty() || f.references.is_empty() {
+        if params.is_empty() || f.dimensions.is_empty() {
             return Ok(());
         }
         let none = BTreeMap::new();
@@ -5787,16 +5771,7 @@ impl Model {
     /// for one that doesn't build.
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-<<<<<<< HEAD
-        let others = |n: &str| self.families.get(n);
-        let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_with(&c.type_name, &v, &others)) else {
-            return Vec::new();
-        };
-||||||| 445c3dcfb
-        let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces(&v)) else { return Vec::new() };
-=======
         let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
->>>>>>> bim-par-upstream-moved-s1b
         if !c.mirrored {
             return pieces;
         }
@@ -5813,58 +5788,32 @@ impl Model {
             .collect()
     }
 
-<<<<<<< HEAD
-    /// Component `c`'s plan marks in the model at detail level `detail`: its family's plan symbols of its type drawn at that
-    /// level ([`crate::family::Symbol::drawn_at`]), in its own axes, mirrored if it is, turned and moved to where it stands.
-    /// A label is lettered upright in the family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Mark> {
-        self.component_marks_styled(c, detail).into_iter().map(|(m, _)| m).collect()
-    }
-
-    /// [`Model::component_marks`], each with the subcategory of the symbol it came from.
-    pub fn component_marks_styled(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Marked> {
-||||||| 445c3dcfb
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
     /// where it stands. A label is lettered upright in the family's axes, so it turns (and mirrors) with the component.
     pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Mark> {
-=======
-    /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
-    /// where it stands. A label is lettered upright in the family's axes, so it turns (and mirrors) with the component.
-    pub fn component_marks(&self, c: &Component) -> Vec<crate::family::Mark> {
-        self.component_marks_at(c, None)
+        self.component_marks_at(c, None).into_iter().map(|(m, _)| m).collect()
     }
 
-    /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]).
-    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Mark> {
+    /// [`Model::component_marks`] that a plan at detail level `detail` draws ([`crate::family::Family::marks_in`]), each with the
+    /// subcategory of the symbol it came from.
+    pub fn component_marks_in(&self, c: &Component, detail: crate::graphics::Detail) -> Vec<crate::family::Marked> {
         self.component_marks_at(c, Some(detail))
     }
 
-    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Mark> {
->>>>>>> bim-par-upstream-moved-s1b
+    fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<crate::family::Marked> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
         if f.symbols.is_empty() && f.nested.is_empty() {
             return Vec::new();
         }
-<<<<<<< HEAD
-        let plan = crate::family::SymbolView::Plan;
-        let others = |n: &str| self.families.get(n);
-        let Ok(marks) = f.values(&c.type_name, &c.params).and_then(|v| f.marks_styled(&c.type_name, &v, plan, Some(detail), &others))
-        else {
-            return Vec::new();
-        };
-||||||| 445c3dcfb
-        let Ok(marks) = f.values(&c.type_name, &c.params).and_then(|v| f.marks(&v)) else { return Vec::new() };
-=======
         // Tilted with its plane, it has no plan of its own to draw its symbols in.
         if !self.component_placement(c).upright {
             return Vec::new();
         }
         let marks = f.values(&c.type_name, &c.params).and_then(|v| match detail {
-            Some(d) => f.marks_in(&v, d).map(|m| m.into_iter().map(|(k, _)| k).collect()),
-            None => f.marks(&v),
+            Some(d) => f.marks_in(&v, d),
+            None => f.marks_tagged(&v),
         });
         let Ok(marks) = marks else { return Vec::new() };
->>>>>>> bim-par-upstream-moved-s1b
         let (sin, cos) = c.angle.to_radians().sin_cos();
         let flip = if c.mirrored { -1.0 } else { 1.0 };
         marks
@@ -5988,23 +5937,28 @@ impl Model {
 
     /// [`Model::read_within`] with the elements read on every core: each one strictly, and only one that fails that looked into
     /// for what this version doesn't know, as [`Model::read_whole`] looks into all of them. None where the file is one the
-    /// whole read must take (from before pens, of a newer format, not an object, or with an element that fails even so), so its
-    /// error, and what it leaves out, are what they always were. The other way is the oracle (`a_file_read_on_every_core_..`).
-    pub(crate) fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+    /// whole read must take (one to convert, which takes the whole text at once, of a newer format, not an object, or with an
+    /// element that fails even so), so its error, and what it leaves out, are what they always were. The other way is the
+    /// oracle (`a_file_read_on_every_core_..`).
+    #[doc(hidden)]
+    pub fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+        use crate::convert::{self, Line, Said};
         use crate::lenient;
         use rayon::prelude::*;
         use serde_json::Value;
         use serde_json::value::RawValue;
         // One pass over the text: the elements' map read into its entries' raw text, the rest of the top kept as raw text too.
         let Ok(TopLevel { rest: top, elements }) = serde_json::from_str::<TopLevel>(text) else { return Ok(None) };
-        let format = match top.get("format") {
-            None => 0,
-            Some(raw) => match serde_json::from_str::<u64>(raw.get()) {
-                Ok(f) => f,
-                Err(_) => return Ok(None),
-            },
-        };
-        if !(4..=u64::from(FORMAT)).contains(&format) {
+        // Whose it is, by the keys that say so: any that doesn't say is one to convert.
+        let mut says = serde_json::Map::new();
+        for key in ["format", "lineage", "upstream"] {
+            if let Some(raw) = top.get(key) {
+                let Ok(v) = serde_json::from_str::<Value>(raw.get()) else { return Ok(None) };
+                says.insert(key.into(), v);
+            }
+        }
+        let Ok(origin) = convert::origin(&Value::Object(says)) else { return Ok(None) };
+        if origin.line != Line::Merged {
             return Ok(None);
         }
         let Some(raw) = elements else { return Ok(None) };
@@ -6068,42 +6022,31 @@ impl Model {
         if let Some(p) = budget.progress() {
             p.stage(ui_msg!("Bringing the project up to date"), 0);
         }
-        let Ok(mut rest) = Model::read_rest(&mut v, left_out, budget) else { return Ok(None) };
+        let Ok(mut rest) = Model::read_rest(&mut v, &origin, Vec::new(), left_out, budget) else { return Ok(None) };
         rest.0.elements = elements;
-        Model::after_read(rest).map(Some)
+        #[cfg(test)]
+        read_tests::FAST.with(|n| n.set(n.get() + 1));
+        Ok(Some(Model::after_read(rest, &origin, Said::default())))
     }
 
-    /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into.
-    pub(crate) fn read_whole(text: &str, budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+    /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into. One of an older
+    /// shape is converted on the way ([`crate::convert`]): in its text, before anything is left out of it, and as a model after.
+    #[doc(hidden)]
+    pub fn read_whole(text: &str, budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+        use crate::convert::{self, Converting, Line};
         use crate::lenient;
         use serde_json::Value;
         if let Some(p) = budget.progress() {
             p.stage(ui_msg!("Reading the project"), 0);
         }
         let mut v: Value = crate::memory::json(text, budget)?;
-        let format = v.get("format").map_or(Some(0), Value::as_u64).ok_or("`format` must be a whole number")?;
-        if format > u64::from(FORMAT) {
-            return Err(format!(
-                "it was saved by a newer BIMCraft (file format {format}; this one reads up to {FORMAT}): update BIMCraft to open it"
-            ));
-        }
-        if format < 4 {
-            pens_from_pixels(&mut v);
-        }
-        // 25 to 26: a building pad is an excavating floor now (Revit dropped the pad for the toposolid's Excavate).
-        let pads = crate::ground::pads_to_floors(&mut v);
-        // 26 to 27: a car park's laid-out blob goes; it is laid out again as elements once read (`carpark::convert`).
-        if format < u64::from(PARKING_FORMAT)
-            && let Some(Value::Object(es)) = v.get_mut("elements")
-        {
-            for e in es.values_mut() {
-                if let Some(o) = e.as_object_mut()
-                    && o.get("category").and_then(Value::as_str) == Some("site")
-                {
-                    o.remove("layout");
-                }
-            }
-        }
+        let origin = convert::origin(&v)?;
+        let holds = convert::holds(&v, &origin);
+        let said = {
+            // Not for a file from before GUIDs: its elements are given random ones as they are read.
+            let _held = (origin.line != Line::Merged && origin.format >= 1).then(Converting::new);
+            convert::raw(&mut v, &origin)?
+        };
         let mut left_out = Vec::new();
         // An element is an internally tagged enum, which serde reads whole: each is looked into as its category's struct.
         let mut elements = v.get_mut("elements").map_or(Value::Null, Value::take);
@@ -6125,17 +6068,21 @@ impl Model {
         if let Value::Object(o) = &mut v {
             o.insert("elements".into(), elements);
         }
-        let read = Model::read_rest(&mut v, left_out, budget)?;
-        Model::after_read(read)
+        let read = Model::read_rest(&mut v, &origin, holds, left_out, budget)?;
+        Ok(Model::after_read(read, &origin, said))
     }
 
     /// A model of what file `v` holds but its elements, kept as they are (the whole read's, or none, the elements being read on
-    /// their own), with what is left out added to `left_out`.
+    /// their own), with what is left out added to `left_out`. A file of BIMCraft's own that something would be left out of, or
+    /// that `holds` what this build can't keep, is refused, naming it all.
     fn read_rest(
         v: &mut serde_json::Value,
+        origin: &crate::convert::Origin,
+        mut holds: Vec<String>,
         mut left_out: Vec<String>,
         budget: &crate::memory::Budget,
     ) -> Result<(Model, Vec<String>), String> {
+        use crate::convert::{self, Line};
         use crate::lenient;
         use serde_json::Value;
         // A detail group's members are elements too, held by their type, and are looked into the same way.
@@ -6163,16 +6110,34 @@ impl Model {
             }
             v["elements"] = elements;
         }
+        if origin.line == Line::Upstream {
+            holds.extend(left_out.iter().cloned());
+            convert::refuse(&holds)?;
+        }
         budget.check()?;
         let m: Model = serde_json::from_value(v.take()).map_err(|e| e.to_string())?;
         budget.check()?;
         Ok((m, left_out))
     }
 
-    /// A model just read brought up to this version, with what can't stand in it left out.
-    fn after_read((mut m, mut left_out): (Model, Vec<String>)) -> Result<(Model, Vec<String>), String> {
-        m.migrate();
-        crate::ground::excavate_with_pads(&mut m, &pads);
+    /// A model just read of a file of `origin`, whose raw stage said `said`, brought up to this version, with what can't stand
+    /// in it left out. What makes something for an old file runs while [`crate::convert::Converting`] is held, so that two
+    /// copies of it read apart agree.
+    fn after_read(
+        (mut m, mut left_out): (Model, Vec<String>),
+        origin: &crate::convert::Origin,
+        said: crate::convert::Said,
+    ) -> (Model, Vec<String>) {
+        use crate::convert::{self, Converting, Line};
+        let old = origin.line != Line::Merged;
+        let ours = matches!(origin.line, Line::Ours | Line::Shared);
+        let held = (old && origin.format >= 1).then(Converting::new);
+        if old {
+            // The steps both sides share and BIMCraft's own, from the number the file has of those; then ours.
+            m.format = origin.up_from;
+            m.migrate();
+            convert::steps(&mut m, origin, &said);
+        }
         // An import's Patterns, which a file may hold from when they could be overridden, are left out: as in Revit, it has none.
         for g in
             m.elements.values_mut().filter_map(crate::graphics::graphics_mut).chain(m.view_templates.values_mut().map(|t| &mut t.graphics))
@@ -6180,15 +6145,15 @@ impl Model {
             crate::graphics::drop_import_patterns(g);
         }
         m.names_from_file();
-<<<<<<< HEAD
-        // 20 to 21: a template from a file of 20 or older can't name Imported Categories as a group it controls.
-        if format < u64::from(PDF_FORMAT) {
-            m.implied_imports();
+        // A family's nested parts that name a family of the project hold a copy of it, and each shared copy is the project's.
+        if ours {
+            m.nest_project_families();
         }
-        m.renamed_clashing_parameters();
-        m.renamed_clashing_calculated_fields();
-||||||| 445c3dcfb
-=======
+        m.refresh_shared();
+        if old {
+            convert::settle(&mut m, origin, said);
+            m.sync_library_stable();
+        }
         // A family's dimension measuring to something it hasn't is left out, as what this version can't read is: a file is
         // read kindly, and a command that would leave one is refused.
         for (name, f) in m.families.iter_mut() {
@@ -6209,15 +6174,24 @@ impl Model {
                 }
             }
         }
-        // A pin of an element this build left out (a newer one's kind) is dropped, and the rest of the file opens.
+        // A pin of an element that isn't there (one left out, or gone since) is dropped, and the rest of the file opens.
         m.pinned.retain(|g| m.elements.id(*g).is_some());
->>>>>>> bim-par-upstream-moved-s1b
-        Ok((m, left_out))
+        drop(held);
+        // Ours up to 20: a template from then can't name Imported Categories as a group it controls.
+        if ours && origin.ours_from < PDF_FORMAT {
+            m.implied_imports();
+        }
+        m.renamed_clashing_parameters();
+        m.renamed_clashing_calculated_fields();
+        m.sync_library_stable();
+        (m.format, m.lineage, m.upstream) = (convert::MERGED_FORMAT, convert::LINEAGE.into(), FORMAT);
+        (m, left_out)
     }
 
-    /// Brought up to [`FORMAT`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it was read, what points at an element
-    /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
-    /// (`1` is `100000`, `7` is `100006`).
+    /// Brought up to [`FORMAT`], from the number in `format`: the steps both sides share, up to 17, and BIMCraft's own; ours are
+    /// [`crate::convert::steps`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it
+    /// was read, what points at an element (its id, then) points at its GUID, and the ids move up to six digits, by as much as
+    /// takes the first to [`FIRST_ID`] (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         if self.format < 1 {
             self.resolve();
@@ -6281,58 +6255,6 @@ impl Model {
         // 15 to 16 (dimensions in 3D views, a category 15 doesn't know and would refuse; the locks Align leaves, which 15 would
         // read as dimensions of nothing) has no step: a file of 15 holds none.
         // 16 to 17 (multi-category schedules, Italian as a project's language) has none either: a file of 16 holds neither.
-<<<<<<< HEAD
-        // 17 to 18 (pipe, data and earthing connectors, a connector's place; title blocks of the project's own, their fields'
-        // values, and sheets with none; walls and runs that refuse to join; a dimension to the line across a column) has none
-        // either: a file of 17's connectors are a power or a switch one, each with its system, which 18 reads as they were; a
-        // file of 17 holds no title blocks, its sheets keeping the built-in one, no `join`, which reads as joining, as it always
-        // did, and none of its dimensions measures `across`.
-        // 18 to 19 (a dimension to a wall's core: its centre line and faces) has none either: a file of 18 holds no dimension
-        // to a core, and the temporary dimensions' settings are left out of a file that has none, which reads as centre lines.
-        // 19 to 20: a door's or window's From Room and To Room are kept on it (`to_room_side`). One of 19 had them from the side
-        // it swings to or faces, as they are given it here, once.
-        if self.format < 20 {
-            for e in self.elements.values_mut() {
-                if let Element::Door(o) | Element::Window(o) = e {
-                    o.to_room_side = o.swing_side();
-                }
-            }
-        }
-        // 20 to 21 has no step here: what it has, `Model::read` gives a template after this.
-        // 21 to 22: a swinging door family's leaf shut in its opening is drawn in no plan, and its open leaf is a panel as
-        // thick as the leaf, with its swing, at every detail level, as Revit's door families draw them.
-        if self.format < LEAF_FORMAT {
-            for f in self.families.values_mut() {
-                f.leaves_drawn_open();
-            }
-        }
-        // Of any format: the parts fixed to a swinging door's leaf (kick plates, levers, roses) that say nothing of their views
-        // go with the leaf hidden in plan, as in Revit ([`crate::family::Family::parts_hidden_with_leaves`]). It gives a `show`
-        // only where there is none, so a form a person set is kept and a file read again is as it was: it has no format step.
-        for f in self.families.values_mut() {
-            f.parts_hidden_with_leaves();
-        }
-        // 22 to 23 (a family's per-type forms and symbols, elevation symbols, traced outlines, cut and text parameters) and 23
-        // to 24 (a parametric family from Revit) have no step: a file of 22 or 23 holds none of them, which read as before.
-        // 25 to 26: the masterplan's areas are sub-divisions of the toposolid under them, its trees and furniture families'
-        // components on the ground (`ground::convert`); its georeference's numbers are the survey point's and the project
-        // base point's.
-        if self.format < SITE_FORMAT {
-            crate::ground::convert(self);
-            crate::ground::points_from_georeference(self);
-        }
-        // 26 to 27: the masterplan's ramps are Ramps, its parking stalls and bands' bays Parking Spaces, and its car parks
-        // laid out again as elements of their own (`carpark::convert`).
-        if self.format < PARKING_FORMAT && crate::carpark::convert(self) {
-            self.sync_library();
-        }
-||||||| 445c3dcfb
-        // 17 to 18 (pipe, data and earthing connectors, a connector's place; title blocks of the project's own, their fields'
-        // values, and sheets with none; walls and runs that refuse to join; a dimension to the line across a column) has none
-        // either: a file of 17's connectors are a power or a switch one, each with its system, which 18 reads as they were; a
-        // file of 17 holds no title blocks, its sheets keeping the built-in one, no `join`, which reads as joining, as it always
-        // did, and none of its dimensions measures `across`.
-=======
         // 17 to 18, for a type's steel section (`profile`), has none either: a file of 17 holds none, its types keeping the
         // plain rectangle or circle they had.
         // 17 to 18 (pipe, data and earthing connectors, a connector's place; title blocks of the project's own, with a
@@ -6419,11 +6341,18 @@ impl Model {
                 }
             }
             let mut defaults = Vec::new();
-            for tb in self.title_blocks.values_mut() {
+            // A sheet field's default, by its title block: each sheet drawn with that says it, where it gives no value of its own.
+            let mut on_sheets: Vec<(String, String, String)> = Vec::new();
+            for (name, tb) in self.title_blocks.iter_mut() {
                 tb.fields.retain(|f| match crate::project_info::field_of_key(&f.key) {
                     Some(field) => {
-                        if f.scope == crate::titleblock::Scope::Project && !f.default.trim().is_empty() {
-                            defaults.push((field, f.default.clone()));
+                        if !f.default.trim().is_empty() {
+                            match f.scope {
+                                crate::titleblock::Scope::Project => defaults.push((field, f.default.clone())),
+                                crate::titleblock::Scope::Sheet => {
+                                    on_sheets.push((name.clone(), f.key.trim().to_ascii_uppercase(), f.default.clone()));
+                                }
+                            }
                         }
                         false
                     }
@@ -6435,12 +6364,24 @@ impl Model {
                     self.set_info(field, v);
                 }
             }
+            for (name, key, default) in on_sheets {
+                // A sheet of a file names its title block by its GUID, or by its name in one from before the library.
+                let guid = self.library.guid(&crate::library::Kind::TitleBlock, &name).map(|g| g.to_string());
+                for e in self.elements.values_mut() {
+                    if let Element::Sheet(sh) = e
+                        && (sh.title_block == name || guid.as_ref() == Some(&sh.title_block))
+                    {
+                        let value = sh.fields.entry(key.clone()).or_default();
+                        if value.is_empty() {
+                            value.clone_from(&default);
+                        }
+                    }
+                }
+            }
         }
->>>>>>> bim-par-upstream-moved-s1b
         self.format = FORMAT;
     }
 
-<<<<<<< HEAD
     /// A project parameter named as a field its categories have of their own since (Area, Volume or Perimeter of walls, floors,
     /// ceilings and roofs) is `Custom <name>` now (`Custom <name> 2` and on, where that is taken), with its values and what
     /// names it: the schedules' fields, filters, sorts and calculated fields' formulas, the view filters' rules, the tags'
@@ -6562,8 +6503,6 @@ impl Model {
         }
     }
 
-||||||| 445c3dcfb
-=======
     /// The room type that is as type `like` and fills its rooms in `colour` on plans: one the project has, or one made,
     /// named after `like` and the colour (`Standard #D6E5D2`).
     pub fn coloured_room_type(&mut self, like: &str, colour: [u8; 3]) -> String {
@@ -6584,7 +6523,6 @@ impl Model {
         self.types.room.get(&r.type_name).and_then(|t| t.colour)
     }
 
->>>>>>> bim-par-upstream-moved-s1b
     /// Each dimension from before dimension types given the one its kind starts in.
     fn typed_dimensions(&mut self) {
         let types = &self.dimension_types;
@@ -13590,3 +13528,7 @@ mod tests;
 #[cfg(test)]
 #[path = "model_elements_tests.rs"]
 mod elements_tests;
+
+#[cfg(test)]
+#[path = "model_read_tests.rs"]
+mod read_tests;
