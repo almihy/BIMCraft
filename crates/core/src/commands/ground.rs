@@ -916,6 +916,7 @@ pub(super) fn site_component(s: &mut Session, p: &Value) -> R {
 // ====================================================================== the property line's table
 /// A table's rows walked from `start`: the property line's points ([x, y, bulge]) and, where they don't close, the
 /// closing segment's distance and bearing. Bearings are against true north (the project base point's angle).
+#[allow(clippy::type_complexity)]
 fn walk_table(c: &str, m: &Model, rows: &[Value], start: P2) -> Result<(Vec<[f64; 3]>, Option<(f64, f64)>), String> {
     if !(2..=MAX_POINTS).contains(&rows.len()) {
         return Err(bad(c, format!("`table` has 2 to {MAX_POINTS} rows")));
@@ -1033,6 +1034,7 @@ pub fn counter_clockwise(points: &mut Vec<[f64; 3]>, edges: &mut Vec<Edge>) {
 }
 
 /// `table` and `start`, if given: the points, and the closure.
+#[allow(clippy::type_complexity)]
 pub fn table_param(c: &str, m: &Model, p: &Value) -> Result<Option<(Vec<[f64; 3]>, Option<(f64, f64)>)>, String> {
     let Some(v) = p.get("table").filter(|v| !v.is_null()) else { return Ok(None) };
     let rows = v.as_array().ok_or_else(|| bad(c, "`table` is a list of rows {distance, bearing, type?, radius?, side?}"))?;

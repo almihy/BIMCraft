@@ -1248,6 +1248,8 @@ pub struct BimApp {
     /// Co-Work: the session the window is in, what Settings keeps of it, and its dialog while open.
     cowork: Option<cowork::Live>,
     pub(crate) cowork_prefs: cowork::Prefs,
+    // Only the live-sharing window reads it, which this build leaves out (`cowork_off.rs`).
+    #[allow(dead_code)]
     cowork_dialog: Option<cowork::Dialog>,
     /// What the window keeps of the others in the session and of where it is itself.
     cowork_seen: cowork::Seen,

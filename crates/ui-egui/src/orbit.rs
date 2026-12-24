@@ -462,9 +462,6 @@ pub struct Orbit {
     pub(crate) triad: crate::triad::Over,
     /// What the Aligned Dimension tool has picked in the 3D view so far: its references, before a click places its line.
     pub(crate) dim3: Vec<Ref3>,
-    /// The model's box ([`Model::model_box`]) as the model shown last has it, which the work plane's patch stands by in every
-    /// frame: found once for each model, for it builds every solid (a frame's worth and more of a large model in a browser).
-    model_box: std::sync::Mutex<Option<ModelBox>>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
     /// resized (a family's {3D}) looks at it.
     pub(crate) fitted: Option<(u32, u32)>,
@@ -488,11 +485,9 @@ pub struct Orbit {
     cap_source: Option<(Arc<Model>, Arc<CapSource>)>,
     caps: Option<Capped>,
     cap_worker: Option<crate::view_worker::Latest<CapJob, CapDone>>,
+    #[allow(clippy::type_complexity)]
     caps_requested: Option<(Arc<Model>, Option<Id>, (P3, P3))>,
 }
-
-/// The model shown last and its box ([`Model::model_box`]).
-type ModelBox = (Arc<Model>, Option<([f64; 3], [f64; 3])>);
 
 /// The next view's slot on the card.
 static NEXT_SLOT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -556,7 +551,6 @@ impl Default for Orbit {
             wall_base: None,
             triad: Default::default(),
             dim3: Vec::new(),
-            model_box: std::sync::Mutex::new(None),
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             name: "view3d",
@@ -983,19 +977,6 @@ impl Orbit {
         self.worker.as_ref().is_some_and(Latest::busy)
             || self.fit_worker.as_ref().is_some_and(Latest::busy)
             || self.cap_worker.as_ref().is_some_and(Latest::busy)
-    }
-
-    /// [`Model::model_box`] of `m`, found once for each model.
-    pub(crate) fn model_box(&self, m: &Arc<Model>) -> Option<([f64; 3], [f64; 3])> {
-        let mut kept = self.model_box.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        match &*kept {
-            Some((k, b)) if Arc::ptr_eq(k, m) => *b,
-            _ => {
-                let b = m.model_box();
-                *kept = Some((Arc::clone(m), b));
-                b
-            }
-        }
     }
 
     pub(crate) fn suspend(&mut self) {

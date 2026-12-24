@@ -19926,7 +19926,7 @@ fn wall_join(s: &mut Session, p: &Value) -> R {
     m.wall_joins.retain(|j| j.ends != key);
     if !reset {
         m.wall_joins.push(join.clone());
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     } else {
         join = WallJoin { ends: key, kind: JoinKind::Butt, first: None, display: JoinDisplay::ViewSetting };
     }
@@ -20015,7 +20015,7 @@ fn ordered_join(s: &mut Session, p: &Value, ids: &[Id]) -> R {
     m.wall_joins.retain(|j| !j.ends.iter().all(|e| ends.contains(e)));
     if !reset {
         m.wall_joins.extend(kept);
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     }
     Ok(json!({"walls": given, "order": order, "kind": kind.name(), "display": display.name()}))
 }
@@ -20072,7 +20072,7 @@ fn tee_join(s: &mut Session, p: &Value, a: Id, b: Id) -> R {
         join.display = JoinDisplay::ViewSetting;
     } else {
         m.wall_joins.push(join.clone());
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     }
     Ok(json!({
         "walls": [ender, through],
@@ -20162,6 +20162,7 @@ fn point_named(m: &Model, v: &Value) -> Option<(Point, Id)> {
 }
 
 /// The elements a command's `id` or `ids` name, and the two points among them ([`point_named`]), which are no elements.
+#[allow(clippy::type_complexity)]
 fn modify_targets(c: &str, m: &Model, p: &Value) -> Result<(Vec<Id>, Vec<(Point, Id)>), String> {
     let asked: Vec<&Value> = match (p.get("ids"), p.get("id")) {
         (Some(Value::Array(a)), _) if a.len() <= MAX_POINTS => a.iter().collect(),

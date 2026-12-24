@@ -873,11 +873,7 @@ fn build(st: &Stack, stack: &[(f64, Variant)], feet: &[Foot], turns: bool, cw: f
         parent[ra] = rb;
         reached[rb] = true;
     }
-    let mut on = vec![false; ns];
-    for k in 0..ns {
-        let r = find(&mut parent, k);
-        on[k] = reached[r];
-    }
+    let on: Vec<bool> = (0..ns).map(|k| reached[find(&mut parent, k)]).collect();
     // Loops: a cross aisle at an aisle's end that costs no bay and joins two aisles already reached; on a one-way car
     // park, one at each end of every aisle whatever it costs (the traffic must come round).
     let ends = |sg: &Seg, r: &Rect| (r.x0 - sg.x0).abs() < st.w + 0.5 || (sg.x1 - r.x1).abs() < st.w + 0.5;

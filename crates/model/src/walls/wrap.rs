@@ -106,10 +106,11 @@ pub(super) fn shape(t: &WallType, bodies: &[Body]) -> (Vec<Vec<Piece>>, Vec<Seam
             for (y0, y1) in parts {
                 let mid = (y0 + y1) / 2.0;
                 let (s0, s1) = (b.from + inset(&db, &at_start, mid), b.to - inset(&db, &at_end, mid));
-                if s1 - s0 > EPS && y1 - y0 > EPS {
-                    if let Some(p) = pieces.get_mut(k) {
-                        p.push([s0, s1, y0, y1]);
-                    }
+                if s1 - s0 > EPS
+                    && y1 - y0 > EPS
+                    && let Some(p) = pieces.get_mut(k)
+                {
+                    p.push([s0, s1, y0, y1]);
                 }
             }
         }

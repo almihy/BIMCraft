@@ -2826,6 +2826,7 @@ pub fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: Schema)
     // A wall opening (Revit's Wall Opening), and a curtain wall embedded in a basic wall, void the wall they cut: an
     // IfcOpeningElement each, filled by nothing (the curtain wall is its own product beside it).
     for (&id, e) in &m.elements {
+        #[allow(clippy::type_complexity)]
         let cuts: Vec<(Id, (f64, f64), (f64, f64))> = match e {
             Element::WallOpening(o) => {
                 let (Some(wl), Some(host)) = (m.wall(o.host), m.elements.id(o.host)) else { continue };

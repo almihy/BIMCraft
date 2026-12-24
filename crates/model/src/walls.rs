@@ -671,7 +671,7 @@ pub fn keep_upstream_order(m: &mut Model) {
     }
     if !found.is_empty() {
         m.wall_joins.extend(found);
-        m.wall_joins.sort_by(|x, y| x.ends.cmp(&y.ends));
+        m.wall_joins.sort_by_key(|x| x.ends);
     }
 }
 

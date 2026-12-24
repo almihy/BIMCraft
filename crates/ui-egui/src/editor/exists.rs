@@ -59,6 +59,8 @@ pub(crate) enum After {
     /// From family document `doc`: close it (Load into Project and Close), place the test placement, give it to the instance.
     Document { doc: DocId, close: bool, place: bool, apply_placement: bool },
     /// From Load Family: the Component tool takes the family.
+    // Made only by `load_family_file`; the window's Load Family goes through `load_picked_family`.
+    #[allow(dead_code)]
     Component,
     /// Insert > Load Family in family document `doc`: the family goes into it (T6a).
     Nest { doc: DocId },
@@ -303,6 +305,8 @@ impl BimApp {
 
     /// Load Family: the family in the file at `path`, asking first when the project has it otherwise; the Component tool
     /// then takes it.
+    // A second way to load a family: the window's Load Family goes through `load_picked_family` (`lib.rs`).
+    #[allow(dead_code)]
     pub(crate) fn load_family_file(&mut self, path: &Path) {
         let source = json!({"path": path.to_string_lossy()});
         // The name it loads under, as the command works it out; a file that isn't a family says so as the load would.

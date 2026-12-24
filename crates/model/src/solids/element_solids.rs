@@ -134,6 +134,7 @@ pub fn wall_volume(m: &Model, id: Id, openings: bool) -> Option<f64> {
 /// What host `id`, a wall, a floor, a ceiling or a roof, is before the voids of what is in it or on its faces cut it, and
 /// those voids, each a closed solid. None for another element, or where a void is not one: its pieces come cut
 /// ([`solids_in_with`]).
+#[allow(clippy::type_complexity)]
 fn uncut(m: &Model, id: Id, e: &Element, index: Option<&Index>) -> Option<(Vec<Solid>, Vec<Vec<[P3; 3]>>)> {
     let (pieces, voids) = match e {
         Element::Wall(_) => (wall_pieces(m, id, true, index), walls::host_voids_in(m, id, index)),
@@ -179,6 +180,7 @@ fn build(m: &Model, id: Id, index: Option<&Index>, components: &mut Components, 
     // A family's form that is no closed solid stays beyond a section's line, whether the family's others are cut or not.
     let family = matches!(e, Element::Component(_) | Element::Door(_) | Element::Window(_));
     let headroom = StairPart::Headroom.tag();
+    #[allow(clippy::type_complexity)]
     let mut by_layer: BTreeMap<u16, Vec<((u32, u8), Solid3)>> = BTreeMap::new();
     let mut open = Vec::new();
     // Where an element's type has no layers (a component, a door), the pieces of one material are one layer.

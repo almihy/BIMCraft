@@ -317,6 +317,7 @@ impl Body<'_> {
         Some(self.dashes.entry(key).or_insert_with(|| (format!("BC-DASH-{n}"), v)).0.clone())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn line(&mut self, pts: &[(f32, f32)], width: f32, color: Rgb, dash: Option<&Vec<f32>>, closed: bool, alpha: u8, i: usize) {
         let ring = self.ring(pts, closed);
         if ring.len() < 2 {
