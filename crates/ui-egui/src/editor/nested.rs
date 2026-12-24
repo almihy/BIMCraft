@@ -81,6 +81,11 @@ impl FamilyEditor {
         nested::nest_into(&mut self.nested, name, incoming, overwrite, answers)
     }
 
+    /// Nested family `name`, as this family holds it.
+    pub(super) fn nested_family(&self, name: &str) -> Option<&Family> {
+        nested::find(&self.nested, name).map(|n| &n.family)
+    }
+
     /// Nested family `name` taken away, refused while an instance places it.
     pub(crate) fn delete_nested_family(&mut self, name: &str) -> Result<(), String> {
         if self.nested_instances.iter().any(|n| n.family == name) {
@@ -230,14 +235,13 @@ impl Rows<'_> {
                 let mut shown = worked_out(e, kind, self.values);
                 ui.add_enabled(false, TextEdit::singleline(&mut shown).desired_width(w)).labelled_by(l.id);
             } else if kind == Holds::Material {
-                let c =
-                    ComboBox::from_id_salt(("nested-material", &id)).selected_text(text.clone()).width(w).truncate().show_ui(ui, |ui| {
-                        for m in self.materials {
-                            if ui.selectable_label(*m == text, m).clicked() {
-                                *e = Expr::Formula(m.clone());
-                            }
+                let c = crate::icons::combo(("nested-material", &id)).selected_text(text.clone()).width(w).truncate().show_ui(ui, |ui| {
+                    for m in self.materials {
+                        if ui.selectable_label(*m == text, m).clicked() {
+                            *e = Expr::Formula(m.clone());
                         }
-                    });
+                    }
+                });
                 c.response.labelled_by(l.id);
             } else if ui.add(TextEdit::singleline(&mut text).desired_width(w)).labelled_by(l.id).changed() {
                 *e = Expr::Formula(text.clone());
@@ -272,7 +276,7 @@ impl BimApp {
         group(ui, msg!("Constraints"), |ui| {
             let l = ui.label(t("Type"));
             let shown = format!("{} : {}", inst.family, inst.type_name);
-            let c = ComboBox::from_id_salt(("nested-type", i)).selected_text(shown).width(width(ui) + 26.0).truncate().show_ui(ui, |ui| {
+            let c = crate::icons::combo(("nested-type", i)).selected_text(shown).width(width(ui) + 26.0).truncate().show_ui(ui, |ui| {
                 for (f, ty) in &types {
                     if ui.selectable_label(*f == inst.family && *ty == inst.type_name, format!("{f} : {ty}")).clicked() {
                         // Another family's: what it set of the one before that this one hasn't goes.
@@ -439,7 +443,7 @@ impl BimApp {
             self.document_closed();
             return;
         }
-        match read_family_file(path) {
+        match read_family_file(&self.session.files.given, path) {
             Ok((name, family)) => self.nest_family(name, family, exists::After::Nest { doc }),
             Err(text) => self.status = Status { text, error: true },
         }
@@ -452,7 +456,7 @@ pub(super) fn placing_options(ui: &mut Ui, ed: &mut FamilyEditor) {
     let types: Vec<(String, String)> = ed.nested.iter().flat_map(|n| n.family.types.keys().map(|t| (n.name.clone(), t.clone()))).collect();
     ui.separator();
     let l = ui.label(t("Type"));
-    let c = ComboBox::from_id_salt("nested-placing").selected_text(format!("{family} : {type_name}")).width(240.0).show_ui(ui, |ui| {
+    let c = crate::icons::combo("nested-placing").selected_text(format!("{family} : {type_name}")).width(240.0).show_ui(ui, |ui| {
         for (f, ty) in types {
             let on = f == family && ty == type_name;
             let shown = format!("{f} : {ty}");

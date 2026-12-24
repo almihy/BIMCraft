@@ -29,6 +29,8 @@ const LOCK_NONE: &str = msg!("Only a parameter that labels a dimension, and that
 pub(crate) struct TypesDialog {
     search: String,
     collapsed: BTreeSet<Under>,
+    /// The Check tab, for a family from Revit, shown in place of its types.
+    check: bool,
     /// The parameter selected, by name: what Edit, Delete, Move Up and Move Down act on.
     selected: Option<String>,
     naming: Option<Naming>,
@@ -103,10 +105,7 @@ impl FamilyEditor {
         match self.family() {
             Ok(mut f) => {
                 f.rename_parameter(old, new);
-                let e = FamilyEditor::of(&self.name, &f);
-                (self.params, self.types, self.forms, self.symbols) = (e.params, e.types, e.forms, e.symbols);
-                (self.adaptive, self.connectors, self.planes, self.lines) = (e.adaptive, e.connectors, e.planes, e.lines);
-                self.options = e.options;
+                self.taken_from(&f);
             }
             Err(_) => {
                 for p in self.params.iter_mut().filter(|p| p.name.trim() == old) {
@@ -119,6 +118,15 @@ impl FamilyEditor {
                 }
             }
         }
+    }
+
+    /// What a rename changed in `f`, the draft's own family, taken into the draft.
+    pub(super) fn taken_from(&mut self, f: &Family) {
+        let e = FamilyEditor::of(&self.name, f);
+        (self.params, self.types, self.forms, self.symbols) = (e.params, e.types, e.forms, e.symbols);
+        (self.adaptive, self.connectors, self.planes, self.lines) = (e.adaptive, e.connectors, e.planes, e.lines);
+        (self.dimensions, self.nested_instances, self.kept) = (e.dimensions, e.nested_instances, e.kept);
+        self.options = e.options;
     }
 
     /// Delete Parameter: the `family` command's `delete_parameter` on a private session holding the draft (as Save Family
@@ -138,13 +146,19 @@ impl FamilyEditor {
     }
 
     /// Why Apply or OK can't take the draft: what T9 says of a parameter's formula that doesn't read or names what isn't
-    /// there, as the `family` command would refuse it.
+    /// there, as the `family` command would refuse it. What was so when the dialog opened stops nothing.
     pub(super) fn formula_refusal(&self) -> Option<String> {
         let f = self.family().ok()?;
         let named: Vec<String> =
             self.params.iter().filter(|p| !p.formula.trim().is_empty()).map(|p| format!("parameter `{}`", p.name.trim())).collect();
         let (errors, _) = f.problems(&|_| true);
-        let bad: Vec<String> = errors.into_iter().filter(|e| named.iter().any(|n| e.starts_with(n.as_str()))).collect();
+        let mut bad: Vec<String> = errors.into_iter().filter(|e| named.iter().any(|n| e.starts_with(n.as_str()))).collect();
+        if !bad.is_empty()
+            && let Some(was) = self.as_dialog_opened()
+        {
+            let (old, _) = was.problems(&|_| true);
+            bad.retain(|e| !old.contains(e));
+        }
         (!bad.is_empty()).then(|| bad.join("\n"))
     }
 
@@ -165,6 +179,7 @@ impl FamilyEditor {
     pub(super) fn types_closed(&mut self) {
         let d = &mut self.types_dialog;
         (d.naming, d.editing, d.said, d.refused) = (None, None, None, None);
+        d.check = false;
     }
 
     /// Move Up (`by` -1) or Move Down (+1): the parameter selected swaps places with the one before or after it in its group.
@@ -197,6 +212,21 @@ impl FamilyEditor {
 /// Family Types' body: the Type name row, the search, the table and the buttons under it, and what was refused.
 pub(super) fn body(ed: &mut FamilyEditor, ui: &mut Ui, base: &Arc<Model>, materials: &[String]) {
     ed.picked = ed.picked.min(ed.types.len().saturating_sub(1));
+    source_line(ed, ui);
+    if has_check(ed) {
+        ui.horizontal(|ui| {
+            for (check, label) in [(false, msg!("Types")), (true, msg!("Check"))] {
+                if ui.selectable_label(ed.types_dialog.check == check, t(label)).clicked() {
+                    ed.types_dialog.check = check;
+                }
+            }
+        });
+        ui.separator();
+        if ed.types_dialog.check {
+            check_tab(ed, ui);
+            return;
+        }
+    }
     type_row(ed, ui);
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -246,7 +276,8 @@ fn type_row(ed: &mut FamilyEditor, ui: &mut Ui) {
                 d.said = Some(t("The last type can't be deleted: a family needs a type to place.").to_string());
             } else {
                 d.said = None;
-                ed.types.remove(ed.picked);
+                let (gone, _) = ed.types.remove(ed.picked);
+                ed.type_gone(&gone);
                 ed.picked = ed.picked.min(ed.types.len() - 1);
             }
         }
@@ -505,12 +536,16 @@ fn naming(ctx: &Context, ed: &mut FamilyEditor) {
             n.error = Some(tf("The family has a type named {} already.", &[&name]));
         } else {
             if n.rename {
-                if let Some((was, _)) = ed.types.get_mut(ed.picked) {
-                    *was = name;
+                // Its forms and symbols follow it.
+                if let Some((n, _)) = ed.types.get_mut(ed.picked) {
+                    let was = std::mem::replace(n, name.clone());
+                    ed.type_renamed(&was, &name);
                 }
             } else {
                 // Revit's New Type starts from the type shown: its values copied.
-                let set = ed.types.get(ed.picked).map(|(_, s)| s.clone()).unwrap_or_default();
+                let (from, set) = ed.types.get(ed.picked).cloned().unwrap_or_default();
+                // The copy has the forms and symbols of the type it was made from.
+                ed.type_like(&name, &from);
                 ed.types.push((name, set));
                 ed.picked = ed.types.len() - 1;
             }
@@ -583,14 +618,12 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
                 let l = ui.label(t("Type of Parameter:"));
                 ui.add_enabled_ui(own, |ui| {
                     let was = e.kind;
-                    let c = ComboBox::from_id_salt("family-parameter-kind").selected_text(t(kind_name(e.kind))).width(180.0).show_ui(
-                        ui,
-                        |ui| {
+                    let c =
+                        crate::icons::combo("family-parameter-kind").selected_text(t(kind_name(e.kind))).width(180.0).show_ui(ui, |ui| {
                             for k in KINDS {
                                 ui.selectable_value(&mut e.kind, k, t(kind_name(k)));
                             }
-                        },
-                    );
+                        });
                     c.response.labelled_by(l.id);
                     // The group follows the kind while it is the kind's own.
                     if e.kind != was && e.group == kind_group(was) {
@@ -601,7 +634,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
                 if e.kind == Holds::FamilyType {
                     let l = ui.label(t("Category:"));
                     let shown = e.of.map_or_else(|| t("(none)").to_string(), category_label);
-                    let c = ComboBox::from_id_salt("family-parameter-of").selected_text(shown).width(180.0).show_ui(ui, |ui| {
+                    let c = crate::icons::combo("family-parameter-of").selected_text(shown).width(180.0).show_ui(ui, |ui| {
                         for c in CATEGORIES {
                             if ui.selectable_label(e.of == Some(c), category_label(c)).clicked() {
                                 e.of = Some(c);
@@ -614,7 +647,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor) {
                 let l = ui.label(t("Group parameter under:"));
                 // Revit's groups, then the headings of the family's own.
                 let own: Vec<Under> = headings(&ed.params).into_iter().filter(|g| matches!(g, Under::Own(_))).collect();
-                let c = ComboBox::from_id_salt("family-parameter-group").selected_text(t(e.group.label())).width(180.0).show_ui(ui, |ui| {
+                let c = crate::icons::combo("family-parameter-group").selected_text(t(e.group.label())).width(180.0).show_ui(ui, |ui| {
                     for g in Group::ALL.into_iter().map(Under::Group).chain(own) {
                         let label = t(g.label()).to_string();
                         ui.selectable_value(&mut e.group, g, label);

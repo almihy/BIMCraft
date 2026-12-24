@@ -190,6 +190,7 @@ impl FamilyEditor {
             name: "{3D}".into(),
             azimuth: AZIMUTH,
             elevation: ELEVATION,
+            framing: None,
             graphics,
             section_box: None,
             perspective: None,
@@ -220,6 +221,12 @@ impl FamilyEditor {
 fn alone(f: &Family, p: Part) -> Family {
     let off = || Some(Expr::Number(0.0));
     let mut g = f.clone();
+    // A void shown as a solid cuts nothing, so no form's list may name it.
+    if let Part::Form(i) = p
+        && let Some(void) = f.forms.get(i).filter(|form| form.void)
+    {
+        g.forget_cuts(void.guid);
+    }
     for (k, form) in g.forms.iter_mut().enumerate() {
         if p == Part::Form(k) {
             if form.void {

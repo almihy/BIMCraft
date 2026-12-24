@@ -178,8 +178,8 @@ impl FormSketch {
             (FormKind::Blend, Part::Top, true) => msg!("Modify | Create Void Blend Top Boundary"),
             (FormKind::Blend, _, false) => msg!("Modify | Create Blend Base Boundary"),
             (FormKind::Blend, _, true) => msg!("Modify | Create Void Blend Base Boundary"),
-            (FormKind::Sweep, Part::Main, _) => msg!("Modify | Sweep > Sketch Path"),
-            (FormKind::Sweep, _, _) => msg!("Modify | Sweep > Edit Profile"),
+            (FormKind::Sweep | FormKind::Sweep3d, Part::Main, _) => msg!("Modify | Sweep > Sketch Path"),
+            (FormKind::Sweep | FormKind::Sweep3d, _, _) => msg!("Modify | Sweep > Edit Profile"),
             (FormKind::SweptBlend, Part::Main, _) => msg!("Modify | Swept Blend > Sketch Path"),
             (FormKind::SweptBlend, Part::End, _) => msg!("Modify | Swept Blend > Edit Profile 2"),
             (FormKind::SweptBlend, _, _) => msg!("Modify | Swept Blend > Edit Profile 1"),
@@ -566,7 +566,7 @@ impl FamilyEditor {
     /// flat, else in {3D}.
     pub(crate) fn edit_form_sketch(&mut self, i: usize) -> Result<(), String> {
         let f = self.forms.get(i).ok_or_else(|| t("the form is gone").to_string())?.form()?;
-        if !f.mesh.is_empty() {
+        if self.forms.get(i).is_some_and(FormText::mesh) {
             return Err(t("A mesh from a file has no sketch to edit.").to_string());
         }
         let values = self.values();
@@ -615,7 +615,7 @@ impl FamilyEditor {
         let revolve = kind == FormKind::Revolve;
         let (from, to) = match kind {
             FormKind::Revolve => ("0", "360"),
-            FormKind::Sweep | FormKind::SweptBlend => ("0", "0"),
+            FormKind::Sweep | FormKind::SweptBlend | FormKind::Sweep3d => ("0", "0"),
             FormKind::Blend => ("0", "1000"),
             FormKind::Extrusion => ("0", "250"),
         };
@@ -833,7 +833,7 @@ impl FamilyEditor {
 
     /// Form `form` (made by Finish from `before`, the one at `index`, or a new one) put in the draft with the locks added and
     /// taken off while sketching: built with each type first, a fault of it or a constraint a type can't hold refusing it,
-    /// the draft as it was.
+    /// the draft as it was. What the family had wrong before stops nothing: it is said (`views.status`).
     fn commit_form(&mut self, index: Option<usize>, form: Form, before: &Form) -> Result<(), String> {
         let Some(s) = self.sketch.as_ref() else { return Ok(()) };
         let (added, unlocked) = (s.locks.clone(), s.unlocked.clone());
@@ -858,6 +858,7 @@ impl FamilyEditor {
                 forms.len() - 1
             }
         };
+        let was = self.family().ok();
         let kept = std::mem::replace(&mut self.forms, forms);
         let kept_dims = std::mem::replace(&mut self.dimensions, dims);
         // Each type built with it: what is wrong with this form refuses it (another form's fault is the draft's, as before);
@@ -865,23 +866,37 @@ impl FamilyEditor {
         let built = self.family().and_then(|f| {
             let mine = format!("form {}:", at + 1);
             for name in f.types.keys() {
-                let values = f.values(name, &BTreeMap::new())?;
-                if let Err(e) = f.solve(&values) {
+                let before = was.as_ref().map(|w| (w, w.values(name, &BTreeMap::new())));
+                let values = match f.values(name, &BTreeMap::new()) {
+                    Ok(values) => values,
+                    Err(_) if before.as_ref().is_some_and(|(_, v)| v.is_err()) => continue,
+                    Err(e) => return Err(e),
+                };
+                if let Err(e) = f.solve(&values)
+                    && !was.as_ref().is_some_and(|w| unheld_before(w, &f, name, &BTreeMap::new(), &e))
+                {
                     return Err(format!("{name}: {e}"));
                 }
                 if let Err(e) = f.pieces(&values)
                     && e.contains(&mine)
+                    && !before.is_some_and(|(w, v)| v.is_ok_and(|v| w.pieces(&v).as_ref().err() == Some(&e)))
                 {
                     return Err(e);
                 }
             }
-            Ok(())
+            let Some(was) = &was else { return Ok(Vec::new()) };
+            let new = new_faults(was, &f);
+            if new.is_empty() { Ok(f.faults(&|_| true)) } else { Err(new.join("\n")) }
         });
-        if let Err(e) = built {
-            self.forms = kept;
-            self.dimensions = kept_dims;
-            return Err(e);
-        }
+        let faults = match built {
+            Ok(faults) => faults,
+            Err(e) => {
+                self.forms = kept;
+                self.dimensions = kept_dims;
+                return Err(e);
+            }
+        };
+        self.views.status = (!faults.is_empty()).then(|| faults.join("; "));
         self.views.aligning = None;
         self.sketch = None;
         self.form = Some(at);
@@ -1168,6 +1183,7 @@ impl FamilyEditor {
                             equal: false,
                             alignment: true,
                             kind: DimKind::Aligned,
+                            sense: None,
                         });
                         s.align_from = None;
                         None
@@ -1237,7 +1253,7 @@ impl FamilyEditor {
         let Some(i) = self.selected_form() else { return Vec::new() };
         let Some(ft) = self.forms.get(i) else { return Vec::new() };
         let Ok(f) = ft.form() else { return Vec::new() };
-        if !matches!(f.kind(), FormKind::Extrusion | FormKind::Blend) || !f.mesh.is_empty() {
+        if !matches!(f.kind(), FormKind::Extrusion | FormKind::Blend) || ft.mesh() {
             return Vec::new();
         }
         let Ok(frame) = self.plane_set().frame(&f.host) else { return Vec::new() };
@@ -1427,7 +1443,7 @@ impl BimApp {
                             }
                             // Revit's Select Profile: a sketched profile; profile families are not here yet (F6c).
                             ui.add_enabled_ui(false, |ui| {
-                                ComboBox::from_id_salt("sweep-profile").selected_text(t("<By Sketch>")).width(110.0).show_ui(ui, |_| {});
+                                crate::icons::combo("sweep-profile").selected_text(t("<By Sketch>")).width(110.0).show_ui(ui, |_| {});
                             });
                         });
                     })
@@ -1552,7 +1568,8 @@ impl BimApp {
         }
         if finish {
             match ed.finish_form_sketch(units) {
-                Ok(()) => self.status = Status::default(),
+                // What was wrong with the family before, and still is, is said and stops nothing.
+                Ok(()) => self.status = Status { text: ed.views.status.take().unwrap_or_default(), error: false },
                 Err(e) => self.status = Status { text: e, error: true },
             }
         }
@@ -1571,11 +1588,11 @@ impl BimApp {
             let (label, tip) = match kind {
                 FormKind::Revolve => (msg!("Edit Revolve"), msg!("Edit Revolve: sketch its profile and its axis again")),
                 FormKind::Blend => (msg!("Edit Blend"), msg!("Edit Blend: sketch its base and its top again")),
-                FormKind::Sweep => (msg!("Edit Sweep"), msg!("Edit Sweep: sketch its path and its profile again")),
+                FormKind::Sweep | FormKind::Sweep3d => (msg!("Edit Sweep"), msg!("Edit Sweep: sketch its path and its profile again")),
                 FormKind::SweptBlend => (msg!("Edit Swept Blend"), msg!("Edit Swept Blend: sketch its path and its profiles again")),
                 FormKind::Extrusion => (msg!("Edit Extrusion"), msg!("Edit Extrusion: sketch its profile again")),
             };
-            edit = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::Line, label, false, tip)).inner.clicked();
+            edit = ui.add_enabled_ui(!mesh && kind.sketched(), |ui| crate::big_button(ui, Icon::Line, label, false, tip)).inner.clicked();
         });
         if edit && let Err(e) = ed.edit_form_sketch(i) {
             self.status = Status { text: e, error: true };
@@ -1593,12 +1610,12 @@ impl BimApp {
             (FormKind::Extrusion, false) => t("Extrusion"),
             (FormKind::Revolve, false) => t("Revolve"),
             (FormKind::Blend, false) => t("Blend"),
-            (FormKind::Sweep, false) => t("Sweep"),
+            (FormKind::Sweep | FormKind::Sweep3d, false) => t("Sweep"),
             (FormKind::SweptBlend, false) => t("Swept Blend"),
             (FormKind::Extrusion, true) => t("Void Extrusion"),
             (FormKind::Revolve, true) => t("Void Revolve"),
             (FormKind::Blend, true) => t("Void Blend"),
-            (FormKind::Sweep, true) => t("Void Sweep"),
+            (FormKind::Sweep | FormKind::Sweep3d, true) => t("Void Sweep"),
             (FormKind::SweptBlend, true) => t("Void Swept Blend"),
         };
         ui.label(RichText::new(what).strong());
@@ -1620,7 +1637,7 @@ impl BimApp {
         document::group(ui, msg!("Materials and Finishes"), |ui| {
             let l = ui.label(t("Material"));
             let shown = if s.material.is_empty() { t("(none)").to_string() } else { s.material.clone() };
-            let c = ComboBox::from_id_salt("sketch-material").selected_text(shown).width(120.0).truncate().show_ui(ui, |ui| {
+            let c = crate::icons::combo("sketch-material").selected_text(shown).width(120.0).truncate().show_ui(ui, |ui| {
                 for m in &materials {
                     if ui.selectable_label(*m == s.material, if m.is_empty() { t("(none)") } else { m }).clicked() {
                         s.material.clone_from(m);

@@ -1,9 +1,9 @@
 //! F8: Revit's Family Element Visibility Settings in the family document, for a form (its contextual tab's Visibility
 //! Settings, or Properties' Visibility/Graphics Overrides Edit…), a nested instance and a symbol (its row's Visibility…, the
-//! detail levels only, as Revit's symbolic lines have them). View Specific Display (Plan/RCP, Front/Back, Left/Right, Only
-//! shown when cut) and Detail Levels (Coarse, Medium, Fine); Default ticks them as a new element is, OK writes them to the
-//! draft (a step of its history), Cancel leaves them. What the dialog sets is `bimcraft_core::family::visibility`'s: drawing
-//! only, never the model's or IFC's.
+//! detail levels only, as Revit's symbolic lines have them). View Specific Display (Plan/RCP, Front/Back, Left/Right, When
+//! cut in Plan/RCP, Only shown when cut) and Detail Levels (Coarse, Medium, Fine); Default ticks them as a new element is, OK
+//! writes them to the draft (a step of its history), Cancel leaves them. What the dialog sets is
+//! `bimcraft_core::family::visibility`'s: drawing only, never the model's or IFC's.
 use super::*;
 use bimcraft_core::family::Visibility;
 use bimcraft_core::family::visibility::SYMBOL_DEFAULT;
@@ -77,9 +77,12 @@ impl FamilyEditor {
                 let off = msg!("A symbol is drawn only in plan: only its detail levels change");
                 ui.add_enabled_ui(!symbol, |ui| {
                     ui.label(t("Display in 3D views and:"));
-                    for (b, label) in
-                        [(&mut v.plan, msg!("Plan/RCP")), (&mut v.front_back, msg!("Front/Back")), (&mut v.left_right, msg!("Left/Right"))]
-                    {
+                    for (b, label) in [
+                        (&mut v.plan, msg!("Plan/RCP")),
+                        (&mut v.front_back, msg!("Front/Back")),
+                        (&mut v.left_right, msg!("Left/Right")),
+                        (&mut v.plan_cut, msg!("When cut in Plan/RCP (if category permits)")),
+                    ] {
                         ui.horizontal(|ui| {
                             ui.add_space(12.0);
                             ui.checkbox(b, t(label));

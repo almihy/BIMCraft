@@ -80,6 +80,12 @@ impl FamilyEditor {
     }
 }
 
+/// Whether Revit gives a family of `category` the Enable Cutting in Views option (Furniture, Furniture Systems, Specialty
+/// Equipment, Plumbing Fixtures): the engine's categories of those.
+fn cut_option(category: Category) -> bool {
+    bimcraft_core::graphics::cut_needs_family_option(category)
+}
+
 /// The options' rows, in a two-column grid already begun: a label, then its value `w` wide, each row ended. `salt` keeps the
 /// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means.
 pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: Units, salt: &str, w: f32) {
@@ -140,7 +146,8 @@ fn tick(ui: &mut Ui, label: &str, on: &mut bool, enabled: bool) -> egui::Respons
 }
 
 /// Enable Cutting in Views: Revit's tick, and beside it By Category, ticked while the category's rule decides (the tick then
-/// shows that rule, greyed). Untick By Category and the tick is the family's own.
+/// shows that rule, greyed). Untick By Category and the tick is the family's own: where Revit leaves it to the family
+/// (`cut_option`), or a file gave it one, which can still be taken off.
 fn cut_in_views(ui: &mut Ui, o: &mut OptionsText, category: Category) {
     let l = ui.label(t(CUT_IN_VIEWS));
     ui.horizontal(|ui| {
@@ -154,7 +161,9 @@ fn cut_in_views(ui: &mut Ui, o: &mut OptionsText, category: Category) {
         }
         let mut by = !own;
         let tip = if category.cut() { t("By its category, sections cut it.") } else { t("By its category, sections don't cut it.") };
-        if ui.checkbox(&mut by, t(BY_CATEGORY)).on_hover_text(tip).changed() {
+        let free = own || cut_option(category);
+        let r = ui.add_enabled(free, egui::Checkbox::new(&mut by, t(BY_CATEGORY))).on_hover_text(tip).on_disabled_hover_text(tip);
+        if r.changed() {
             o.cut_in_views = (!by).then(|| category.cut());
         }
     });
