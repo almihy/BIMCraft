@@ -180,6 +180,14 @@ impl View {
         let hi = corners.iter().fold(P2(f64::MIN, f64::MIN), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
         [lo, hi]
     }
+
+    /// The same view of the rectangle `lo`–`hi` of its pixels, that rectangle's top left corner its own: each point of the
+    /// model is where it was, `lo` pixels up and left.
+    pub fn cropped(&self, lo: (f32, f32), hi: (f32, f32)) -> View {
+        let (w, h) = ((hi.0 - lo.0).round().max(1.0), (hi.1 - lo.1).round().max(1.0));
+        let centre = self.mm((lo.0 + w / 2.0, lo.1 + h / 2.0));
+        View { cx: centre.0, cy: centre.1, width: w as u32, height: h as u32, ..*self }
+    }
 }
 
 #[cfg(test)]
