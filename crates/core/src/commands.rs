@@ -9389,6 +9389,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             params: BTreeMap::new(),
             host: None,
             panel: None,
+            moves_with_nearby: false,
         }));
         families.push(name);
         components.push(id);
