@@ -2962,7 +2962,7 @@ impl Family {
     /// what their kinds hold; its types setting only the type parameters no formula works out; its
     /// materials in the library (`has_material`); and every type building.
     pub fn check(&self, has_material: &dyn Fn(&str) -> bool) -> Result<(), String> {
-        let (mut faults, refused) = self.checked(has_material);
+        let (mut faults, refused) = self.checked(has_material, true);
         faults.extend(refused.err());
         if faults.is_empty() { Ok(()) } else { Err(faults.join("\n")) }
     }
@@ -2971,32 +2971,35 @@ impl Family {
     /// project, a live change and every command that doesn't change the family ask, so that a fault it was saved with is kept
     /// and told, and never a reason not to open.
     pub fn check_held(&self, has_material: &dyn Fn(&str) -> bool) -> Result<(), String> {
-        self.checked(has_material).1
+        self.checked(has_material, false).1
     }
 
     /// What is wrong with it that [`Family::check`] refuses and [`Family::check_held`] lets by, a sentence each naming the part:
     /// a nested instance of a family or a type that isn't there, one that sets what its family hasn't or works out, planes its
     /// dimensions can't place.
     pub fn faults(&self, has_material: &dyn Fn(&str) -> bool) -> Vec<String> {
-        self.checked(has_material).0
+        self.checked(has_material, true).0
     }
 
-    /// Its faults as far as they were looked for, and what it is refused for even as it was saved.
-    pub(super) fn checked(&self, has_material: &dyn Fn(&str) -> bool) -> (Vec<String>, Result<(), String>) {
+    /// Its faults as far as they were looked for, and what it is refused for even as it was saved. With `said` false its faults
+    /// are not wanted, and what could find no more than one is not built.
+    pub(super) fn checked(&self, has_material: &dyn Fn(&str) -> bool, said: bool) -> (Vec<String>, Result<(), String>) {
         let mut faults = Vec::new();
         // Its own name isn't known here: a blank stands for it, as no nested family is named so.
-        let refused = self.check_in(has_material, &mut vec![String::new()], &mut 0, &mut faults);
+        let refused = self.check_in(has_material, &mut vec![String::new()], &mut 0, &mut faults, said);
         (faults, refused)
     }
 
     /// [`Family::checked`], within a tree of nested families: `chain` the names of the families it is nested in, `total` the
-    /// nested definitions counted so far ([`nested`]), `faults` where what a saved one is let by with is said.
+    /// nested definitions counted so far ([`nested`]), `faults` where what a saved one is let by with is said, as far as
+    /// `said` wants it.
     pub(super) fn check_in(
         &self,
         has_material: &dyn Fn(&str) -> bool,
         chain: &mut Vec<String>,
         total: &mut usize,
         faults: &mut Vec<String>,
+        said: bool,
     ) -> Result<(), String> {
         if let Some(definition) = &self.adaptive {
             definition.check()?;
@@ -3224,7 +3227,7 @@ impl Family {
                 return Err(format!("its `cut`: a formula of it is longer than {MAX_FORMULA} characters"));
             }
         }
-        self.check_nested(has_material, chain, total, faults)?;
+        self.check_nested(has_material, chain, total, faults, said)?;
         // Its own symbols apart from its nested instances', which a saved family may hold and not draw.
         let own = if self.nested_instances.is_empty() {
             Cow::Borrowed(self)
@@ -3272,13 +3275,18 @@ impl Family {
             if !self.nested_instances.is_empty() && !self.places_a_missing_type(t) {
                 // Counted for each type on its own, as each is drawn.
                 let mut meter = nested::Meter::default();
-                let placed = flexed.nested_pieces(&v, &mut meter).and_then(|pieces| {
-                    VIEWS.into_iter().try_for_each(|view| self.marks_view(&v, view, None).map(|_| ()))?;
-                    Ok(pieces.iter().map(|p| p.tris.len()).sum::<usize>())
-                });
+                // A shared family's copy is the project's own, counted there: it is built here only for its faults, as the
+                // symbols are drawn.
+                let placed = if said {
+                    flexed.nested_pieces(&v, &mut meter).and_then(|pieces| {
+                        VIEWS.into_iter().try_for_each(|view| self.marks_view(&v, view, None).map(|_| ()))?;
+                        Ok(pieces.iter().map(|p| p.tris.len()).sum::<usize>().saturating_sub(meter.shared()))
+                    })
+                } else {
+                    flexed.nested_triangles(&v, &mut meter)
+                };
                 match placed {
-                    // A shared family's copy is the project's own, counted there.
-                    Ok(n) => built += n.saturating_sub(meter.shared()),
+                    Ok(n) => built += n,
                     Err(e) => faults.push(who(e)),
                 }
             }

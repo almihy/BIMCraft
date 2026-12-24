@@ -176,8 +176,8 @@ impl Family {
     }
 
     /// Instance `inst`'s parameter values worked out over the host's `values`: the nested family's parameter, its kind, and
-    /// what it comes to. A text-like parameter takes a host parameter's words where it names one, else its own. One its family
-    /// hasn't or works out itself, and words given as a number, set nothing ([`Family::faults`] says them).
+    /// what it comes to, a yes or no as 1 or 0. A text-like parameter takes a host parameter's words where it names one, else its
+    /// own. One its family hasn't or works out itself, and words given as a number, set nothing ([`Family::faults`] says them).
     fn instance_seeds(
         &self,
         inst: &NestedInstance,
@@ -198,7 +198,11 @@ impl Family {
                 }
             } else {
                 let x = number(e, values, &mut read).map_err(|e| format!("`{name}`: {e}"))?;
-                Val::Number(if p.kind == Kind::Integer { x.round() } else { x })
+                Val::Number(match p.kind {
+                    Kind::YesNo => truth(x != 0.0),
+                    Kind::Integer => x.round(),
+                    _ => x,
+                })
             };
             out.insert(name.clone(), v);
         }
@@ -244,6 +248,20 @@ impl Family {
             out.extend(self.instance_built(i, values, meter).map_err(|e| format!("nested instance {}: {e}", i + 1))?);
         }
         Ok(out)
+    }
+
+    /// How many triangles its nested instances build, sized by `values` (the host's), but those of shared families, whose copies
+    /// are the project's own: an instance of one isn't built.
+    pub(super) fn nested_triangles(&self, values: &BTreeMap<String, Val>, meter: &mut Meter) -> Result<usize, String> {
+        let mut built = 0;
+        for (i, inst) in self.nested_instances.iter().enumerate() {
+            if self.nested_family(&inst.family).is_some_and(|n| n.family.shared) {
+                continue;
+            }
+            built += self.instance_built(i, values, meter)?.iter().map(|p| p.tris.len()).sum::<usize>();
+        }
+        // One of its own may place a shared one.
+        Ok(built.saturating_sub(meter.shared()))
     }
 
     /// Nested instance `i`'s pieces, sized by `values` (the host's), where it stands in the host flexed for them: what a view
@@ -389,13 +407,15 @@ impl Family {
     /// family is loaded into itself), within the caps, each definition sound in turn; each instance of a family it nests and
     /// one of its types, on one of its planes, setting parameters that family has and may be set. What a saved family may have
     /// of these and still be held is said in `faults`: an instance of a family or a type that isn't there, or that sets what
-    /// can't be set so, a name with spaces round it, a family of its own that a family it is in is named as.
+    /// can't be set so, a name with spaces round it, a family of its own that a family it is in is named as. `said` is
+    /// [`Family::check_in`]'s.
     pub(super) fn check_nested(
         &self,
         has_material: &dyn Fn(&str) -> bool,
         chain: &mut Vec<String>,
         total: &mut usize,
         faults: &mut Vec<String>,
+        said: bool,
     ) -> Result<(), String> {
         if self.nested.len() > MAX_NESTED {
             return Err(format!("it nests more than {MAX_NESTED} families"));
@@ -432,7 +452,7 @@ impl Family {
             }
             chain.push(n.name.clone());
             let mut its = Vec::new();
-            let checked = n.family.check_in(has_material, chain, total, &mut its);
+            let checked = n.family.check_in(has_material, chain, total, &mut its, said);
             chain.pop();
             faults.extend(its.into_iter().map(|e| format!("{who}: {e}")));
             checked.map_err(|e| format!("{who}: {e}"))?;

@@ -16,7 +16,7 @@ pub(crate) fn problems(f: &Family, has_material: &dyn Fn(&str) -> bool) -> (Vec<
     let mut errors = Vec::new();
     formulas(f, &mut errors);
     // A room calculation point's name is the check's to refuse too, in the same words: said once.
-    let (faults, refused) = f.checked(has_material);
+    let (faults, refused) = f.checked(has_material, true);
     for e in faults.into_iter().chain(refused.err()) {
         if !errors.contains(&e) {
             errors.push(e);
@@ -185,7 +185,7 @@ pub(crate) fn every_formula(f: &Family) -> Vec<(String, &str)> {
     out
 }
 
-/// What the forms' boxes say, over every type: a void that reaches no solid before it (but a door's or a window's, which
+/// What the forms' boxes say, over every type: a void that reaches no solid it may cut (but a door's or a window's, which
 /// cuts its wall), a door's or
 /// a window's form wholly outside the opening it stands in, one thicker than the wall it's in, a
 /// plan with nothing drawn on it, a door's leaf drawn shut in a plan that draws it open, and a part fixed to a leaf hidden in plan
@@ -196,13 +196,13 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
     }
     for i in f.shut_leaves() {
         out.push(format!(
-            "form {}: a door's leaf, shut in its opening, is drawn in plan beside its swing; as Revit's door families do, give it              `show: {{plan: false}}` and draw the leaf open with its symbols (a panel as thick as the leaf, square to the wall)",
+            "form {}: a door's leaf, shut in its opening, is drawn in plan beside its swing; as Revit's door families do, give it `visibility: {{plan: false}}` and draw the leaf open with its symbols (a panel as thick as the leaf, square to the wall)",
             i + 1
         ));
     }
     for (i, _) in f.leaf_parts() {
         out.push(format!(
-            "form {}: part of a door's leaf, shut in its opening, is drawn in plan while its leaf is not; as in Revit, a kick plate, lever or rose fixed to the leaf goes with it: give it the leaf's `show: {{plan: false}}`",
+            "form {}: part of a door's leaf, shut in its opening, is drawn in plan while its leaf is not; as in Revit, a kick plate, lever or rose fixed to the leaf goes with it: give it the leaf's `visibility: {{plan: false}}`",
             i + 1
         ));
     }
@@ -226,7 +226,7 @@ fn geometry(f: &Family, out: &mut Vec<String>) {
             let host = f.category.hosted() && cuts.host();
             // A work plane-based family's cuts the face it is placed on ([`Family::face_voids`]), where it reaches it.
             if !cut && !(f.work_plane_based && cuts.host()) && (!host || void.max[1] <= -wall / 2.0 || void.min[1] >= wall / 2.0) {
-                let what = if host { "no solid form listed before it, nor its wall" } else { "no solid form listed before it" };
+                let what = if host { "no solid form it may cut, nor its wall" } else { "no solid form it may cut" };
                 faults
                     .entry(format!("form {}: its void passes through {what}; it cuts nothing", void.index + 1))
                     .or_default()
@@ -290,7 +290,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::family::{MAX_FORMS, MAX_PARAMETERS, MAX_WORDS};
+    use crate::family::constraints::MAX_DIM_REFS;
+    use crate::family::{DimRef, MAX_FORMS, MAX_NESTED, MAX_PARAMETERS, MAX_PLANES, MAX_SYMBOLS, MAX_WORDS};
     use crate::ids::Guid;
 
     fn family(v: Value) -> Family {
@@ -433,6 +434,20 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_yes_or_no_set_by_a_number_is_one_or_nought() {
+        for (flag, top) in [(json!(2), 50.0), (json!("1000 - 600"), 50.0), (json!(-0.5), 50.0), (json!(0), 10.0)] {
+            let mut v = holding(json!({"params": {"Flag": flag}}));
+            let handle = &mut v["nested"][0]["family"];
+            handle["parameters"][3] = json!({"name": "Flag", "kind": "yesno"});
+            handle["forms"][0]["to"] = json!("10 + Flag * 40");
+            let f = family(v);
+            assert_eq!((f.check_held(&any), f.faults(&any)), (Ok(()), Vec::new()), "{flag}");
+            let pieces = f.pieces(&f.values("A", &BTreeMap::new()).unwrap()).unwrap();
+            assert!(pieces.len() == 1 && (pieces[0].top - top).abs() < 1e-6, "{flag}: {}", pieces[0].top);
+        }
+    }
+
+    #[test]
     fn a_family_of_forty_types_and_thirty_parts_opens() {
         // A hundred little pyramids, 400 triangles.
         let mesh: Vec<Value> = (0..100)
@@ -474,6 +489,37 @@ mod tests {
         f.forms.truncate(1);
         f.parameters.push(f.parameters[0].clone());
         assert!(f.check_held(&any).is_err_and(|e| e.contains("more than 256 parameters")));
+    }
+
+    #[test]
+    fn a_family_of_the_old_limits_of_planes_symbols_and_nested_families_loads() {
+        let guid = |i: usize| Guid::seeded(7, i as u64);
+        // Its three datums are planes too.
+        let planes: Vec<Value> = (0..MAX_PLANES - 3)
+            .map(|i| json!({"guid": guid(i), "name": format!("P{i}"), "start": [i * 10, -1000, 0], "end": [i * 10, 1000, 0], "up": [0, 0, 1000]}))
+            .collect();
+        let refs: Vec<Value> = (0..MAX_DIM_REFS).map(|i| json!({"plane": guid(i)})).collect();
+        let nested: Vec<Value> = (0..MAX_NESTED).map(|i| json!({"name": format!("N{i}"), "family": {"types": {"A": {}}}})).collect();
+        let f = family(json!({
+            "types": {"A": {}},
+            "planes": planes,
+            "dimensions": [{"refs": refs, "at": [0, -500, 0]}],
+            "symbols": vec![json!({"line": [[0, 0], [10, 0]]}); MAX_SYMBOLS],
+            "nested": nested
+        }));
+        assert_eq!((f.planes.len(), f.dimensions[0].refs.len(), f.symbols.len(), f.nested.len()), (512, 256, 8192, 256));
+        assert_eq!((f.check_held(&any), f.faults(&any)), (Ok(()), Vec::new()));
+        // One more of each is refused.
+        let more = |change: &dyn Fn(&mut Family)| {
+            let mut f = f.clone();
+            change(&mut f);
+            f.check_held(&any)
+        };
+        assert!(more(&|f| f.planes.push(f.planes[3].clone())).is_err_and(|e| e.contains("more than 512 planes")));
+        assert!(more(&|f| f.symbols.push(f.symbols[0].clone())).is_err_and(|e| e.contains("more than 8192 symbols")));
+        assert!(more(&|f| f.nested.push(f.nested[0].clone())).is_err_and(|e| e.contains("more than 256 families")));
+        let another = f.planes[3 + MAX_DIM_REFS].guid;
+        assert!(more(&|f| f.dimensions[0].refs.push(DimRef::Plane(another))).is_err_and(|e| e.starts_with("dimension 1: ")));
     }
 
     #[test]
