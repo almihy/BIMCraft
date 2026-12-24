@@ -12,7 +12,8 @@
 //! The pieces are today's, as the 3D view draws them ([`solids_in_with`], [`layered_indexed`]); nothing about what that view, glTF
 //! and IFC render changes. Only the voids that cut a wall, a floor, a ceiling or a roof (its doors' and windows' families', those of
 //! what is on its faces) are taken from its solids here, layer by layer, not from its pieces: the kernel leaves closed solids with
-//! their layers and their arcs. The design and the numbers are in `docs/manifold-elements.md`.
+//! their layers and their arcs. It cuts by a void's faces where they are: one that stops a hair (Revit's 0.02 to 0.06 mm) short of
+//! its host's face, which `csg` takes as in it, leaves a skin that thin here. The design and the numbers are in `docs/manifold-elements.md`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};

@@ -512,7 +512,8 @@ impl Solid {
 /// (along, up) in mm, each counter-clockwise: each loop the plane cuts the mesh's skin in, those inside one taken out of it
 /// (a frame cut across its face is a ring round its opening). None where no loop closes, which only an open mesh
 /// leaves: the caller then falls back on its hull.
-fn slice(tris: &[[P3; 3]], p: P2, u: P2, len: f64) -> Option<Vec<Vec<P2>>> {
+#[doc(hidden)]
+pub fn slice(tris: &[[P3; 3]], p: P2, u: P2, len: f64) -> Option<Vec<Vec<P2>>> {
     // On the plane counts as in front of it, so a corner on it doesn't leave the loop through it twice.
     let side = |q: &P3| (P2(q[0], q[1]) - p).dot(u.perp());
     let at = |q: &P3| P2((P2(q[0], q[1]) - p).dot(u), q[2]);
@@ -1119,13 +1120,18 @@ pub fn host_holes(m: &Model, host: Id, z_at: impl Fn(P2) -> Option<f64>) -> Vec<
 }
 
 /// Where the level plane at height `z` cuts closed mesh `tris`, as rings in plan: [`slice`] of the mesh turned on its side,
-/// so its upright plane is the level one.
+/// so its upright plane is the level one, cut from end to end of the mesh wherever it stands. None of a mesh whose corners
+/// aren't numbers.
 #[doc(hidden)]
 pub fn level_slice(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
-    const FAR: f64 = 1.0e6;
+    let (lo, hi) = tri_box(tris);
+    let (from, len) = (lo[0] - 1.0, hi[0] - lo[0] + 2.0);
+    if !from.is_finite() || !len.is_finite() {
+        return Vec::new();
+    }
     let turned: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[2] - z, p[1]])).collect();
-    let rings = slice(&turned, P2(-FAR, 0.0), P2(1.0, 0.0), 2.0 * FAR).unwrap_or_default();
-    rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 - FAR, q.1)).collect()).collect()
+    let rings = slice(&turned, P2(from, 0.0), P2(1.0, 0.0), len).unwrap_or_default();
+    rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 + from, q.1)).collect()).collect()
 }
 
 /// The corners of the box round `tris`.
@@ -1302,9 +1308,9 @@ pub fn solids_in_with(
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
             // Each form in its material's colour; a curved one's facets one surface, as a curved wall's are. A section cuts it
-            // from the element solids, where Revit cuts its category (`graphics::cuttable`).
+            // from the element solids, and a section box these, where Revit cuts its category (`graphics::cuttable`).
             Element::Component(c) => {
-                let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
+                let cut = crate::graphics::cuttable(m, e);
                 let x = m.component_placement(c).axes[0];
                 for piece in components.pieces(c) {
                     let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
