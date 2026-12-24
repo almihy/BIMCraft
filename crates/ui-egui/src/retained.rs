@@ -249,7 +249,7 @@ impl egui_wgpu::CallbackTrait for Draw {
         pass.set_bind_group(0, &self.mesh.group, &[]);
         // Zoomed, the lines that stay sharp; else (still, or panned by whole points) egui's own triangles, exact.
         match &self.mesh.motion {
-            Some((vertices, indices, count)) if self.k != 1.0 => {
+            Some((vertices, indices, _)) if self.k != 1.0 => {
                 pass.set_pipeline(&self.pipeline.motion);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
