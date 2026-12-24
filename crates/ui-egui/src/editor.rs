@@ -2222,7 +2222,7 @@ mod tests {
         ],
         "connectors": [
             {"guid": "6f1c2a3b-4d5e-4f60-8a71-000000000040", "kind": "pipe", "domain": "cold", "at": [0, 0, 100],
-             "direction": [0, 0, -1], "size": 15}
+             "direction": [0.7071067811865, 0, -0.7071067811865], "size": 15}
         ],
         "work_plane_based": true, "always_vertical": false, "default_elevation": 300.5, "cut_with_voids_when_loaded": true,
         "shared": true, "room_calculation_point": [0, 0, "Height"], "cut_in_views": false,
