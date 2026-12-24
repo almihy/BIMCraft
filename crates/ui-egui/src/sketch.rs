@@ -880,7 +880,7 @@ impl BimApp {
                     }
                 }
                 if placing {
-                    let tip = msg!("Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own");
+                    let tip = msg!("Load Family: a family saved as a .json file, BIMCraft's own");
                     if big_button(ui, Icon::LoadFamily, "Load Family", false, tip).clicked() {
                         self.load_family(ui.ctx());
                     }
