@@ -3,16 +3,10 @@
 //! tube it makes in 3D. It knows no category but for the table that gives its IFC class and the defaults it takes (may it stand,
 //! where its heights are); the plan, the section, the 3D view, the snaps and IFC ask it.
 
-use crate::geom::v3::{P3, cross, mul, sub, unit};
+use crate::geom::v3::{P3, add, cross, mul, sub, unit};
 use crate::geom::{self, P2};
 use crate::model::{Element, Id, Justify, MAX_SLOPE, Model, Run, RunType, TOL, Wall, heading};
-<<<<<<< HEAD
-||||||| 445c3dcfb
-use crate::view3d::{P3, cross, mul, sub, unit};
-=======
 use crate::profiles::Piece;
-use crate::view3d::{P3, add, cross, mul, sub, unit};
->>>>>>> bim-par-upstream-moved-s1b
 use crate::walls::{self, Axis, Plane};
 
 /// Sides a round run's tube is drawn with.
@@ -800,7 +794,8 @@ mod tests {
     #[test]
     fn a_round_run_is_a_closed_tube_turned_out() {
         let (m, level) = model();
-        let round = RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), identity: Default::default(), profile: None };
+        let round =
+            RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), identity: Default::default(), profile: None };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.
         let from = P2(1000.0, -2000.0);
         for (by, end_offset) in

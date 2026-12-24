@@ -98,7 +98,8 @@ pub(crate) fn piece_volume(piece: &Solid) -> f64 {
 /// beyond.
 fn plan_of(ring: &[P2], curve: Option<(P2, f64)>) -> f64 {
     let signed = geom::area(ring);
-    let Some((centre, _)) = curve else { return signed.abs() };
+    // One of a negative radius is no arc: it is how a stair's bent underside is kept.
+    let Some((centre, _)) = curve.filter(|(_, r)| *r >= 0.0) else { return signed.abs() };
     let toward = signed.signum();
     let on_arc = geom::ring_edges(ring).filter_map(|(a, b)| {
         let (ra, rb, chord) = (a.dist(centre), b.dist(centre), a.dist(b));
@@ -318,8 +319,8 @@ pub struct ColumnQ {
 /// Column `id` (a column, a structural column or a footing), measured from its solid. None for another element.
 pub fn column(m: &Model, id: Id) -> Option<ColumnQ> {
     let e = m.elements.get(id)?;
-    let col = e.column()?;
-    let (bottom, top) = m.span(col.level, col.base_offset, col.top_level, col.height);
+    e.column()?;
+    let (bottom, top) = m.column_span(e);
     Some(ColumnQ { height: top - bottom, volume: solid_volume(m, id) })
 }
 

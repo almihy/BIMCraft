@@ -87,14 +87,9 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::Component(crate::model::Component { host: None, .. })
             | Element::Room(_)
             | Element::RoomSeparator(_)
-<<<<<<< HEAD
             // The masterplan's on their level: what points at it.
             | Element::Site(_)
             | Element::PropertyLine(_)
-||||||| 445c3dcfb
-=======
-            | Element::PropertyLine(_)
->>>>>>> bim-par-upstream-moved-s1b
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)
@@ -121,25 +116,17 @@ fn elevation_in(elements: &Elements, level: Guid) -> f64 {
 
 /// The group a component is banded in: its family, type, mirroring and values.
 pub(crate) fn component_group(c: &crate::model::Component) -> Group {
-    let params = serde_json::to_string(&c.params).unwrap_or_default();
+    let params = serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default();
     Group::Component { family: c.family.clone(), type_name: c.type_name.clone(), mirrored: c.mirrored, params }
 }
 
 /// The group and own heights of an element banded by height; none for another, or a run too steep.
 fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
     if let Element::Component(c) = e {
-<<<<<<< HEAD
-||||||| 445c3dcfb
-        let params = serde_json::to_string(&c.params).unwrap_or_default();
-        let group = Group::Component { family: c.family.clone(), type_name: c.type_name.clone(), mirrored: c.mirrored, params };
-=======
         // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
         if c.host.is_some() {
             return None;
         }
-        let params = serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default();
-        let group = Group::Component { family: c.family.clone(), type_name: c.type_name.clone(), mirrored: c.mirrored, params };
->>>>>>> bim-par-upstream-moved-s1b
         let base = elevation_in(elements, c.level) + c.offset;
         return Some((component_group(c), base, base));
     }
@@ -177,15 +164,9 @@ pub const RARE: &[&str] = &[
     "schedule",
     "panelschedule",
     "view3d",
-<<<<<<< HEAD
-    "surveypoint",
-    "projectbasepoint",
-||||||| 445c3dcfb
-=======
     "stair",
     // A storey's ceilings, which a stair's headroom is measured to.
     "ceiling",
->>>>>>> bim-par-upstream-moved-s1b
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
@@ -607,9 +588,14 @@ pub struct Derived {
     parent: Option<(u64, u64, Arc<Lookup>)>,
     /// What a slab asks of each shaft, with the token and version of the elements it is of.
     shafts: Mutex<Option<KeptShafts>>,
-<<<<<<< HEAD
     /// The elements' solids, with the token and version of the elements they are of.
     solids: Mutex<Option<(u64, u64, Arc<Solids>)>>,
+    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
+    /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
+    index: Mutex<Option<KeptIndex>>,
+    /// The box round every solid ([`crate::model::Model::model_box`]), with what it was made of: making every solid again for it
+    /// cost a tower's 3D view seconds a frame.
+    model_box: Mutex<Option<KeptBox>>,
 }
 
 /// The solids of one model as it is (one snapshot: a copy of the model starts with none): each element's, made when first asked
@@ -638,15 +624,6 @@ impl Solids {
         }
         Some(made)
     }
-||||||| 445c3dcfb
-=======
-    /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
-    /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
-    index: Mutex<Option<KeptIndex>>,
-    /// The box round every solid ([`crate::model::Model::model_box`]), with what it was made of: making every solid again for it
-    /// cost a tower's 3D view seconds a frame.
-    model_box: Mutex<Option<KeptBox>>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A model's box, with the token and version of its elements and the types, families and materials it was made of.
@@ -693,7 +670,6 @@ impl Derived {
         made
     }
 
-<<<<<<< HEAD
     /// The solids of the model whose elements are `elements`: those kept, or an empty set to fill as they are asked for.
     pub fn solids(&self, elements: &Elements) -> Arc<Solids> {
         let (token, version) = elements.state();
@@ -717,8 +693,6 @@ impl Derived {
         }
     }
 
-||||||| 445c3dcfb
-=======
     /// The tile index of the walls and runs of `elements` with `types`, made by `make` and kept until either changes.
     pub(crate) fn index(
         &self,
@@ -764,7 +738,6 @@ impl Derived {
         made
     }
 
->>>>>>> bim-par-upstream-moved-s1b
     /// The lookup of `elements` if it is made already: what asks only where it costs nothing.
     pub fn made(&self, elements: &Elements) -> Option<Arc<Lookup>> {
         let state = elements.state();
@@ -795,19 +768,14 @@ impl Clone for Derived {
     /// For the model's copy: what it starts from, this one's lookup. It is the copy's to bring up to date, if its elements
     /// were cloned from the elements this lookup is of, as they were then.
     fn clone(&self) -> Derived {
-<<<<<<< HEAD
-        Derived { now: Mutex::new(None), parent: self.current(), shafts: Mutex::new(None), solids: Mutex::new(None) }
-||||||| 445c3dcfb
-        Derived { now: Mutex::new(None), parent: self.current(), shafts: Mutex::new(None) }
-=======
         Derived {
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
+            solids: Mutex::new(None),
             index: Mutex::new(None),
             model_box: Mutex::new(None),
         }
->>>>>>> bim-par-upstream-moved-s1b
     }
 }
 
