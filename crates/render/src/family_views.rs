@@ -13,7 +13,8 @@ use crate::ids::{Guid, Id};
 use crate::model::{Element, Model, Section};
 use crate::render::{self, Drawing, View};
 use crate::view3d::{self, P3};
-use bimcraft_model::family::{self, Family, Val};
+use bimcraft_model::family::constraints::Staging;
+use bimcraft_model::family::{self, DimView, Family, Val};
 
 /// The side of the family an elevation shows, as Revit names them: Front shows its front (-y), looking north (+y).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -90,6 +91,44 @@ impl Which {
         let e = self.eye();
         let n = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
         n > 0.0 && ((normal[0] * e[0] + normal[1] * e[1] + normal[2] * e[2]) / n).abs() > 1.0 - 1e-9
+    }
+}
+
+/// The view a dimension is drawn in, as the family names it.
+impl From<Which> for DimView {
+    fn from(which: Which) -> DimView {
+        match which {
+            Which::Plan => DimView::Plan,
+            Which::Ceiling => DimView::Ceiling,
+            Which::Elevation(Side::Front) => DimView::Front,
+            Which::Elevation(Side::Back) => DimView::Back,
+            Which::Elevation(Side::Left) => DimView::Left,
+            Which::Elevation(Side::Right) => DimView::Right,
+        }
+    }
+}
+
+impl From<DimView> for Which {
+    fn from(view: DimView) -> Which {
+        match view {
+            DimView::Plan => Which::Plan,
+            DimView::Ceiling => Which::Ceiling,
+            DimView::Front => Which::Elevation(Side::Front),
+            DimView::Back => Which::Elevation(Side::Back),
+            DimView::Left => Which::Elevation(Side::Left),
+            DimView::Right => Which::Elevation(Side::Right),
+        }
+    }
+}
+
+/// What marks a family's dimensions and pivots in its views ([`bimcraft_model::family::constraints`]).
+impl Staging for Staged {
+    fn seen_at(&self, view: DimView, p: P3) -> P2 {
+        self.to_view(view.into(), p)
+    }
+
+    fn outline_of(&self, family: &Family, values: &BTreeMap<String, Val>, view: DimView, i: usize) -> Vec<P2> {
+        outline(family, values, self, view.into(), i)
     }
 }
 
