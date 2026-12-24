@@ -137,7 +137,8 @@ fn project_parameters_go_out_in_a_property_set_and_come_back_with_their_kinds() 
         s.execute("modify", &json!({"id": id, "params": values})).unwrap();
     }
     let file = crate::ifc::export(&s.model);
-    // One parameter set for each element with values, plus each wall's authored intent; quantities also use relations.
+    // One property set for each element with values, and each of the four walls' common set, which says whether it is
+    // external; the elements' quantities are defined by properties too.
     let (sets, quantities) = (file.matches("IFCPROPERTYSET(").count(), file.matches("IFCELEMENTQUANTITY(").count());
     assert_eq!((sets, file.matches("IFCRELDEFINESBYPROPERTIES(").count()), (4 + 4, sets + quantities));
     assert_eq!(file.matches("'Project Parameters'").count(), 4);
