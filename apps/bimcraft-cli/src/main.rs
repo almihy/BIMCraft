@@ -14,16 +14,8 @@ use bimcraft_plugin::{Level, Plugins};
 use serde_json::{Value, json};
 
 const USAGE: &str = "USAGE:
-<<<<<<< HEAD
   bimcraft-cli run [FILE] [--sample | --highrise] [--font FILE]… [--cmd 'ID {json}']… [--script FILE]… [--save PATH]…
-      Open FILE (a .bimcraft project, or an .ifc or Revit .rvt file to import) or start empty, then in order: build the sample house, run
-||||||| 445c3dcfb
-  bimcraft-cli run [FILE] [--sample | --highrise] [--cmd 'ID {json}']… [--script FILE]… [--save PATH]…
-      Open FILE (a .bimcraft project, or an .ifc or Revit .rvt file to import) or start empty, then in order: build the sample house, run
-=======
-  bimcraft-cli run [FILE] [--sample | --highrise] [--cmd 'ID {json}']… [--script FILE]… [--save PATH]…
       Open FILE (a .bimc project or an earlier .bimcraft, or an .ifc or Revit .rvt file to import) or start empty, then in order: build the sample house, run
->>>>>>> bim-par-upstream-moved-s1b
       commands and scripts (one `ID {json}` per line), save. --save writes by extension:
       .bimc (the project; .bimt the same), .ifc (IFC4), .glb (the 3D view's scene as glTF), .svg or .png (the lowest level's plan).
       Scripts may name a line `@name = ID {json}`; later values use `@name`, `$last`, `$-2` or a field such as `@walls.ids.0`.
@@ -79,13 +71,6 @@ pub(crate) fn note_plugins(plugins: &Plugins, seen: &mut usize) {
 
 fn cli(args: &[String], out: &mut impl Write) -> Result<(), String> {
     let mut s = Session::new();
-<<<<<<< HEAD
-||||||| 445c3dcfb
-    s.dwg = dwg_reader();
-=======
-    s.dwg = dwg_reader();
-    dwg_writer(&mut s);
->>>>>>> bim-par-upstream-moved-s1b
     let plugins = load_plugins(&mut s);
     let mut seen = plugins.log().len();
     match args {
@@ -195,7 +180,6 @@ fn mcp_server(args: McpArgs) -> Result<mcp::Server, String> {
     Ok(server)
 }
 
-<<<<<<< HEAD
 /// What this program does when it's started as the worker that reads a DWG first (`cadcraft_dwg::worker`): none when it
 /// isn't. Otherwise it says to read each new DWG first in such a worker, a copy of itself, so a file that brings the
 /// decoder down costs only that copy.
@@ -204,61 +188,6 @@ fn dwg_worker() -> Option<ExitCode> {
         return Some(ExitCode::from(u8::try_from(code).unwrap_or(1)));
     }
     cadcraft_dwg::worker::use_own_worker();
-||||||| 445c3dcfb
-/// The DWG reader a session is given: `bimcraft-dwg`'s, which reads a drawing in a child process of this program, behind the
-/// `dwg` feature. A build without it hands none, and a DWG says to save it as DXF.
-#[cfg(feature = "dwg")]
-fn dwg_reader() -> Option<DwgReader> {
-    bimcraft_dwg::reader()
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_reader() -> Option<DwgReader> {
-    None
-}
-
-/// What this program does when it's started as the child that reads a DWG (`bimcraft_dwg::CHILD_ARG`): none when it isn't.
-#[cfg(feature = "dwg")]
-fn dwg_child(args: &[String]) -> Option<ExitCode> {
-    bimcraft_dwg::child_main(args)
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_child(_: &[String]) -> Option<ExitCode> {
-=======
-/// The DWG reader a session is given: `bimcraft-dwg`'s, which reads a drawing in a child process of this program, behind the
-/// `dwg` feature. A build without it hands none, and a DWG says to save it as DXF.
-#[cfg(feature = "dwg")]
-fn dwg_reader() -> Option<DwgReader> {
-    bimcraft_dwg::reader()
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_reader() -> Option<DwgReader> {
-    None
-}
-
-/// The DWG writer a session's exports are given: `bimcraft-dwg`'s, which writes a drawing in a child process of this program,
-/// behind the `dwg` feature. A build without it leaves DWG listed as planned.
-#[cfg(feature = "dwg")]
-pub(crate) fn dwg_writer(session: &mut Session) {
-    if let Some(w) = bimcraft_dwg::writer() {
-        session.exports.register(w);
-    }
-}
-
-#[cfg(not(feature = "dwg"))]
-pub(crate) fn dwg_writer(_: &mut Session) {}
-
-/// What this program does when it's started as the child that reads a DWG (`bimcraft_dwg::CHILD_ARG`): none when it isn't.
-#[cfg(feature = "dwg")]
-fn dwg_child(args: &[String]) -> Option<ExitCode> {
-    bimcraft_dwg::child_main(args)
-}
-
-#[cfg(not(feature = "dwg"))]
-fn dwg_child(_: &[String]) -> Option<ExitCode> {
->>>>>>> bim-par-upstream-moved-s1b
     None
 }
 
@@ -280,13 +209,9 @@ fn free_memory() -> Option<u64> {
 }
 
 fn main() -> ExitCode {
-<<<<<<< HEAD
     // A debug build runs as fast as a release one: the model's self-checks are its tests' (`selfcheck`).
     bimcraft_core::selfcheck::off();
-||||||| 445c3dcfb
-=======
     bimcraft_core::memory::install(meter());
->>>>>>> bim-par-upstream-moved-s1b
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = dwg_worker() {
         return code;

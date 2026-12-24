@@ -121,19 +121,7 @@ fn box_family(category: Category) -> Family {
         category,
         parameters: ["Width", "Depth", "Height"]
             .into_iter()
-<<<<<<< HEAD
             .map(|name| Parameter { name: name.to_string(), kind: Kind::Length, instance: true, value: 100.0.into(), ..Default::default() })
-||||||| 445c3dcfb
-            .map(|name| Parameter { name: name.to_string(), kind: Kind::Length, instance: true, value: 100.0.into(), formula: None })
-=======
-            .map(|name| Parameter {
-                name: name.to_string(),
-                kind: Kind::Length,
-                instance: true,
-                value: 100.0.into(),
-                ..Parameter::default()
-            })
->>>>>>> bim-par-upstream-moved-s1b
             .collect(),
         types: BTreeMap::from([("Imported".to_string(), BTreeMap::new())]),
         forms: vec![{
@@ -197,14 +185,11 @@ fn boxes(
         )
     };
     for r in f.of_category(category) {
-<<<<<<< HEAD
         // A panel its curtain wall's grid was worked out from is that wall's panel, laid out by it: no box too.
         if cx.curtain_panels.contains_key(&r.id) {
             cx.note(label, r.id, "comes in as a panel of its curtain wall, where the wall's grid puts it: its type is not read");
             continue;
         }
-||||||| 445c3dcfb
-=======
         // A model group is no body, and terrain's box is a solid block over the site: neither is a box of anything.
         if f.tags.group == Some(r.class_tag) {
             cx.left_out(label, r.id, "it is a model group (class ElementGroup): its members come in on their own, and its box is no body");
@@ -216,7 +201,6 @@ fn boxes(
             cx.left_out(label, r.id, why);
             continue;
         }
->>>>>>> bim-par-upstream-moved-s1b
         if known.is_some_and(|k| k.contains(&boxed(&r.bbox))) {
             let why =
                 "its box is that of an element of a category the reader knows: it is taken as that element's companion, not a second body";
