@@ -2409,14 +2409,10 @@ impl BimApp {
         #[cfg(feature = "updater")]
         self.poll_updates(&ctx);
         self.poll_revit(&ctx);
-<<<<<<< HEAD
-        #[cfg(feature = "plugins")]
-||||||| 445c3dcfb
-=======
         self.poll_opening(&ctx);
         self.poll_swap(&ctx);
         self.poll_export(&ctx);
->>>>>>> bim-par-upstream-moved-s1b
+        #[cfg(feature = "plugins")]
         self.poll_plugins(&ctx);
         self.poll_autosave(&ctx);
         self.keys(&ctx);
@@ -2491,32 +2487,14 @@ impl BimApp {
                 titlebar::caption_buttons(ui, bar);
             }
         });
-<<<<<<< HEAD
-        let card = style::card([true, true, true, false]);
-        Panel::top("ribbon").frame(card).show_separator_line(false).show(ui, |ui| self.ribbon(ui));
-        #[cfg(feature = "updater")]
-||||||| 445c3dcfb
-        // The ribbon is Rev's: BIMCraft's tools are a palette (`Palette::Tools`), which Rev never shows.
-        if style::rev() {
-            self.docking.show(dock::Palette::Tools, false);
-            let card = style::card([true, true, true, false]);
-            Panel::top("ribbon").frame(card).show_separator_line(false).show(ui, |ui| self.ribbon(ui));
-        }
-=======
-        // The ribbon is Rev's: BIMCraft's tools are a palette (`Palette::Tools`), which Rev never shows. A family document (an
-        // adaptive family open) has a ribbon, palettes and a view of its own, as Revit's family editor, in either profile.
+        // A family document (an adaptive family open) has a ribbon, palettes and a view of its own, as Revit's family editor.
         let family = self.family_doc();
-        if style::rev() {
-            self.docking.show(dock::Palette::Tools, false);
-        }
-        if style::rev() || family {
-            let card = style::card([true, true, true, false]);
-            Panel::top("ribbon")
-                .frame(card)
-                .show_separator_line(false)
-                .show(ui, |ui| if family { self.family_ribbon(ui) } else { self.ribbon(ui) });
-        }
->>>>>>> bim-par-upstream-moved-s1b
+        let card = style::card([true, true, true, false]);
+        Panel::top("ribbon")
+            .frame(card)
+            .show_separator_line(false)
+            .show(ui, |ui| if family { self.family_ribbon(ui) } else { self.ribbon(ui) });
+        #[cfg(feature = "updater")]
         if self.has_update_banner() {
             Panel::top("update").frame(Frame::NONE).show_separator_line(false).show(ui, |ui| self.update_banner(ui));
         }
@@ -2748,12 +2726,8 @@ impl BimApp {
             || self.options_dialog.is_some()
             || self.purge_dialog.is_some()
             || self.select_by_id.is_some()
-<<<<<<< HEAD
             || self.go_to_view.is_some()
-||||||| 445c3dcfb
-=======
             || self.run_script.is_some()
->>>>>>> bim-par-upstream-moved-s1b
             || self.work_plane.as_ref().is_some_and(|d| d.picking.is_none())
             || self.ids_of_selection.is_some()
             || self.warnings_dialog.is_some()
@@ -2827,7 +2801,6 @@ impl BimApp {
         }
         if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
             self.save_as(ctx, None);
-<<<<<<< HEAD
         } else if pressed(Modifiers::COMMAND, Key::S) {
             self.save(ctx, None);
         }
@@ -2840,25 +2813,10 @@ impl BimApp {
         }
         if pressed(Modifiers::COMMAND, Key::K) {
             self.find = Some(String::new());
-||||||| 445c3dcfb
-        } else if pressed(Modifiers::COMMAND, Key::S) {
-            self.save(ctx, None);
-        }
-        if pressed(Modifiers::COMMAND, Key::O) {
-            self.guard(Pending::Open, ctx);
-        }
-        if pressed(Modifiers::COMMAND, Key::N) {
-            self.guard(Pending::New, ctx);
-        }
-        if pressed(Modifiers::COMMAND, Key::K) {
-            self.find = Some(String::new());
-=======
->>>>>>> bim-par-upstream-moved-s1b
         }
         if pressed(Modifiers::COMMAND, Key::Comma) {
             self.settings_page = Some(settings::Page::Interface);
         }
-<<<<<<< HEAD
         if pressed(Modifiers::COMMAND, Key::Num1) {
             self.toggle_properties();
         }
@@ -2866,27 +2824,9 @@ impl BimApp {
             self.export(ctx, "PDF", "pdf");
         }
         // The rest belongs to a text field while one has the keyboard.
-||||||| 445c3dcfb
-        if pressed(Modifiers::COMMAND, Key::Num1) {
-            self.toggle_properties();
-        }
-        if pressed(Modifiers::COMMAND, Key::P) {
-            self.export(ctx, "PDF", "pdf");
-        }
-        // The rest belongs to a text field while one has the keyboard.
-=======
-        // A text field has the letters: there Ctrl's own keys that aren't a field's act at once, and no shortcut is typed.
->>>>>>> bim-par-upstream-moved-s1b
         if ctx.egui_wants_keyboard_input() {
-            for (key, letter) in [(Key::S, 'S'), (Key::O, 'O'), (Key::N, 'N'), (Key::K, 'K'), (Key::P, 'P'), (Key::Num1, '1')] {
-                if pressed(Modifiers::COMMAND, key) {
-                    self.ctrl_key(ctx, letter);
-                }
-            }
-            self.typed.clear();
             return;
         }
-<<<<<<< HEAD
         // Ctrl+C and Ctrl+V: the clipboard of the model's elements.
         self.clipboard_keys(ctx);
         if pressed(Modifiers::COMMAND, Key::D) {
@@ -2899,43 +2839,14 @@ impl BimApp {
                 self.unsketch();
             }
         } else if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
-||||||| 445c3dcfb
-        if pressed(Modifiers::COMMAND, Key::D) {
-            self.toggle_home();
-        }
-        if self.sketch.is_some() {
-            // While sketching, Ctrl+Z takes back a line; the model's steps wait until Finish or Cancel.
-            if pressed(Modifiers::COMMAND, Key::Z) {
-                self.unsketch();
-            }
-        } else if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
-=======
-        if self.sketch.is_none() && pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) {
->>>>>>> bim-par-upstream-moved-s1b
             self.run("redo", json!({}));
+        } else if pressed(Modifiers::COMMAND, Key::Z) {
+            self.run("undo", json!({}));
         }
-        // Shortcuts are two letters typed with Ctrl held; a letter that is a Ctrl key of its own waits for a second.
-        for letter in ctrl_letters(ctx) {
-            self.ctrl_letter(ctx, letter);
-        }
-        self.ctrl_waited(ctx);
         // Esc while a custom fill pattern is picked brings its dialog back.
         if pressed(Modifiers::NONE, Key::Escape) && !self.cancel_pattern_pick() {
             self.escape();
         }
-<<<<<<< HEAD
-        // Enter starts the tool waiting for its elements, or repeats the last tool when none is running.
-        let enter = pressed(Modifiers::NONE, Key::Enter);
-        if enter && (self.enter_for_pending() || self.enter_to_repeat()) {
-            self.snap_once = None;
-        } else if enter && let Some(level) = self.plan_level() {
-            // Enter places a typed length, else builds the wall chain.
-||||||| 445c3dcfb
-        // Enter places a typed length, else builds the wall chain.
-        if pressed(Modifiers::NONE, Key::Enter)
-            && let Some(level) = self.plan_level()
-        {
-=======
         // Enter ends the 3D view's measured chain where it is.
         if self.sheet == Sheet::View3D
             && matches!(self.tool, Tool::Measure(_))
@@ -2945,14 +2856,16 @@ impl BimApp {
         {
             self.orbit.chain_done = Some(false);
         }
-        // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
+        // Enter confirms Edit Dimension References; else it starts the tool waiting for its elements, or repeats the last tool
+        // when none is running; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
         if enter && self.dimension_refs_edit.is_some() {
             self.commit_dimension_refs();
             enter = false;
         }
-        if enter && let Some(level) = self.plan_level() {
->>>>>>> bim-par-upstream-moved-s1b
+        if enter && (self.enter_for_pending() || self.enter_to_repeat()) {
+            self.snap_once = None;
+        } else if enter && let Some(level) = self.plan_level() {
             match (&self.tool, self.typed_length.is_empty() && self.drawing.other.is_empty()) {
                 (&Tool::Rotate { centre, .. }, false) if let Some(angle) = self.typed_angle() => {
                     self.typed_length.clear();
@@ -2990,29 +2903,20 @@ impl BimApp {
         if pressed(Modifiers::NONE, Key::Delete) {
             self.delete();
         }
-<<<<<<< HEAD
-        // Space flips: what is selected, the door or window about to be placed, the wall about to be drawn.
-        if matches!(self.tool, Tool::Modify | Tool::Door | Tool::Window | Tool::Wall(_)) && pressed(Modifiers::NONE, Key::Space) {
+        // Space flips: what is selected, the door or window about to be placed, the wall about to be drawn. consume_key also
+        // matches Alt/Shift and key repeats: only an unmodified downstroke flips, so holding Space cannot fill the Undo history.
+        let plain_space = ctx.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers: Modifiers::NONE, .. }))
+        });
+        if matches!(self.tool, Tool::Modify | Tool::Door | Tool::Window | Tool::Wall(_))
+            && pressed(Modifiers::NONE, Key::Space)
+            && plain_space
+        {
             self.flip_key();
-||||||| 445c3dcfb
-        if self.tool == Tool::Modify && pressed(Modifiers::NONE, Key::Space) {
-            self.flip();
-=======
-        // consume_key also matches Alt/Shift and key repeats. Only an unmodified downstroke
-        // changes a door, so holding Space cannot fill the Undo history.
-        let plain_space =
-            |e: &Event| matches!(e, Event::Key { key: Key::Space, pressed: true, repeat: false, modifiers: Modifiers::NONE, .. });
-        if matches!(self.tool, Tool::Door | Tool::Modify) && ctx.input(|i| i.events.iter().any(plain_space)) && self.door_space() {
-            pressed(Modifiers::NONE, Key::Space);
         }
-        if self.tool == Tool::Modify && pressed(Modifiers::NONE, Key::Space) {
-            self.flip();
->>>>>>> bim-par-upstream-moved-s1b
-        }
-<<<<<<< HEAD
         self.reset_flips();
-||||||| 445c3dcfb
-=======
         // Space while rotating: the next click places the centre, as Revit's Space does.
         if let Tool::Rotate { place, start, .. } | Tool::RotateNorth { place, start, .. } = &mut self.tool
             && pressed(Modifiers::NONE, Key::Space)
@@ -3020,7 +2924,6 @@ impl BimApp {
             *place = true;
             *start = None;
         }
->>>>>>> bim-par-upstream-moved-s1b
         // Space steps the Dimension tool's lay: Auto, Aligned, Horizontal, Vertical.
         if let Tool::Dimension(mode, _) = &mut self.tool
             && pressed(Modifiers::NONE, Key::Space)
@@ -3052,7 +2955,6 @@ impl BimApp {
                 .collect()
         });
         // A digit starts a length while a tool is picking its next point, and everything typed
-<<<<<<< HEAD
         // after it (feet, inches, fractions, a unit) is the length's until Enter; letters before
         // one are shortcuts.
         let mut shortcut = String::new();
@@ -3060,86 +2962,27 @@ impl BimApp {
             self.typed.clear();
             return;
         }
-||||||| 445c3dcfb
-        // after it (feet, inches, fractions, a unit) is the length's until Enter; letters before
-        // one are shortcuts.
-        let mut shortcut = String::new();
-=======
-        // after it (feet, inches, fractions, a unit) is the length's until Enter. Letters typed
-        // without Ctrl are no shortcut.
->>>>>>> bim-par-upstream-moved-s1b
         for ch in typed.chars() {
-<<<<<<< HEAD
-            let listening = self.base().is_some() || self.filleting();
+            let listening = self.base().is_some() || self.filleting() || self.rotating();
+            let sign = ch == '-' && self.rotating() && self.typed_length.is_empty();
             // S2 is a shortcut (Snap Mid Between 2 Points): its 2, after an S, starts no length.
             let s2 = ch == '2'
                 && self.typed_length.is_empty()
                 && (shortcut.ends_with(['s', 'S']) || shortcut.is_empty() && self.typed.ends_with('S'));
-            if listening && !s2 && (ch.is_ascii_digit() || ch == '.' || !self.typed_length.is_empty()) {
-||||||| 445c3dcfb
-            let listening = self.base().is_some() || self.filleting();
-            if listening && (ch.is_ascii_digit() || ch == '.' || !self.typed_length.is_empty()) {
-=======
-            let listening = self.base().is_some() || self.filleting() || self.rotating();
-            let sign = ch == '-' && self.rotating() && self.typed_length.is_empty();
-            if listening && (ch.is_ascii_digit() || ch == '.' || sign || !self.typed_length.is_empty()) {
->>>>>>> bim-par-upstream-moved-s1b
+            if listening && !s2 && (ch.is_ascii_digit() || ch == '.' || sign || !self.typed_length.is_empty()) {
                 self.typed_length.push(ch);
+            } else {
+                shortcut.push(ch);
             }
         }
-    }
-
-    /// A letter typed with Ctrl held: with the one before it, a shortcut; if the two aren't one, the first does its own job
-    /// as a Ctrl key ([`BimApp::ctrl_key`]) and the second waits in its place.
-    fn ctrl_letter(&mut self, ctx: &Context, letter: char) {
-        self.typed.push(letter);
-        self.typed_at = ctx.input(|i| i.time);
-        if self.typed.len() < 2 {
-            return;
-        }
-        if self.shortcut() {
-            self.typed.clear();
-            return;
-        }
-        let first = self.typed.remove(0);
-        self.ctrl_key(ctx, first);
-    }
-
-    /// A letter left waiting for a second does its own job once Ctrl is let go, or after [`CTRL_WAIT`] with Ctrl still held.
-    fn ctrl_waited(&mut self, ctx: &Context) {
-        if self.typed.len() != 1 {
-            return;
-        }
-        let (held, now) = ctx.input(|i| (i.modifiers.command, i.time));
-        let left = CTRL_WAIT - (now - self.typed_at);
-        if held && left > 0.0 {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
-            return;
-        }
-        let letter = self.typed.remove(0);
-        self.ctrl_key(ctx, letter);
-    }
-
-    /// What a letter typed with Ctrl does on its own: S saves, O opens, N makes a new project, K finds a command, P prints
-    /// to PDF, D shows the start page, Z undoes (a sketch's last line while sketching), Y redoes, 1 shows Properties.
-    fn ctrl_key(&mut self, ctx: &Context, letter: char) {
-        match letter {
-            'S' => self.save(ctx, None),
-            'O' => self.guard(Pending::Open, ctx),
-            'N' => self.guard(Pending::New, ctx),
-            'K' => self.find = Some(String::new()),
-            'P' => self.open_export(Some("pdf")),
-            'D' => self.toggle_home(),
-            // While sketching, Ctrl+Z takes back a line; the model's steps wait until Finish or Cancel.
-            'Z' if self.sketch.is_some() => self.unsketch(),
-            'Z' => {
-                self.run("undo", json!({}));
+        for ch in shortcut.chars().filter(|c| c.is_ascii_alphanumeric()) {
+            self.typed.push(ch.to_ascii_uppercase());
+            if self.typed.len() > 2 {
+                self.typed.remove(0);
             }
-            'Y' if self.sketch.is_none() => {
-                self.run("redo", json!({}));
+            if self.typed.len() == 2 && self.shortcut() {
+                self.typed.clear();
             }
-            '1' => self.toggle_properties(),
-            _ => {}
         }
     }
 
@@ -3207,19 +3050,7 @@ impl BimApp {
                 self.toggle_browser();
                 return true;
             }
-<<<<<<< HEAD
             // Revit's SA is Select All Instances: In Entire Project.
-||||||| 445c3dcfb
-=======
-            "AI" => {
-                self.toggle_assistant();
-                return true;
-            }
-            "CW" => {
-                self.open_cowork();
-                return true;
-            }
->>>>>>> bim-par-upstream-moved-s1b
             "SA" => {
                 self.select_all_instances_in_project();
                 return true;
@@ -3303,16 +3134,15 @@ impl BimApp {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
                 return true;
             }
-            // The stair selected: its code check, or it made a sketch or a stair for each storey (the core says why not).
+            // The stair selected: its code check, or it made a stair for each storey (the core says why not).
             "CK" => {
                 if let [id] = self.selected_stairs().as_slice() {
                     self.code_check(*id);
                 }
                 return true;
             }
-            "TS" | "SY" => {
-                let command = if self.typed == "TS" { "stair_sketch" } else { "stair_storeys" };
-                self.run(command, json!({"id": self.selection.first()}));
+            "SY" => {
+                self.run("stair_storeys", json!({"id": self.selection.first()}));
                 return true;
             }
             "EU" | "UE" => {
@@ -3362,7 +3192,6 @@ impl BimApp {
                 Some("room_separator") => Tool::RoomSeparator(None),
                 Some("level") => Tool::Level,
                 Some("grid") => Tool::Grid(None),
-<<<<<<< HEAD
                 Some("pin") => {
                     self.pin_selection(true);
                     return true;
@@ -3371,10 +3200,7 @@ impl BimApp {
                     self.pin_selection(false);
                     return true;
                 }
-||||||| 445c3dcfb
-=======
                 Some("reference_plane") => Tool::ReferencePlane(None),
->>>>>>> bim-par-upstream-moved-s1b
                 Some("move") => Tool::Move(None),
                 Some("copy") => Tool::Copy(None),
                 Some("rotate") => Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false },
@@ -3442,14 +3268,6 @@ impl BimApp {
                 }
                 Some("delete") => {
                     self.delete();
-                    return true;
-                }
-                Some("pin") => {
-                    self.set_pinned(true);
-                    return true;
-                }
-                Some("unpin") => {
-                    self.set_pinned(false);
                     return true;
                 }
                 Some("fillet") => {
@@ -3707,7 +3525,6 @@ impl BimApp {
             self.ask_selection_for(tool);
             return;
         }
-<<<<<<< HEAD
         // A pinned element stays where it is: Unpin (UP) frees it.
         let moves = match tool {
             Tool::Move(_) => true,
@@ -3720,15 +3537,8 @@ impl BimApp {
             return;
         }
         self.remember_tool(&tool);
-        if tool == Tool::Attach && self.selected_walls().is_empty() {
-            self.status = Status { text: t("select the walls to attach first").into(), error: true };
-||||||| 445c3dcfb
-        if tool == Tool::Attach && self.selected_walls().is_empty() {
-            self.status = Status { text: t("select the walls to attach first").into(), error: true };
-=======
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
             self.status = Status { text: t("select the walls or columns to attach first").into(), error: true };
->>>>>>> bim-par-upstream-moved-s1b
             return;
         }
         if matches!(tool, Tool::SlopeArrow(_)) && self.selected_floor().is_none() {
@@ -3782,7 +3592,6 @@ impl BimApp {
             (self.orbit.chain, self.orbit.chain_done) = (Vec::new(), None);
         }
         self.snap_once = None;
-        self.door_flip_hand = false;
         self.tool = tool;
         // A site tool that draws an outline or a path sketches it at once, as Floor does.
         if let Tool::Site(t) = self.tool {
@@ -3931,60 +3740,20 @@ impl BimApp {
         }
     }
 
-<<<<<<< HEAD
-    /// The selected walls turned round about their location lines, and the selected doors and windows a step through their
-    /// four ways: Revit's flip arrows, or Space.
+    /// The selected walls turned round about their location lines, the selected stairs made to climb the other way, and the
+    /// selected doors and windows a step through their four ways: Revit's flip arrows, or Space.
     pub(crate) fn flip(&mut self) {
-        let walls = self.selected_walls();
+        let mut turned = self.selected_walls();
+        turned.extend(self.selected_stairs());
         let openings = self.opening_step();
-        if walls.is_empty() && openings.is_empty() {
+        if turned.is_empty() && openings.is_empty() {
             return;
         }
-        let ids: Vec<Id> = walls.into_iter().chain(openings.iter().copied()).collect();
+        let ids: Vec<Id> = turned.into_iter().chain(openings.iter().copied()).collect();
         if openings.is_empty() {
             self.run("flip", json!({"ids": ids}));
         } else {
             self.run("flip", json!({"ids": ids, "step": true}));
-||||||| 445c3dcfb
-    /// The selected walls turned round about their location lines: Revit's flip arrows, or Space.
-    fn flip(&mut self) {
-        let walls = self.selected_walls();
-        if !walls.is_empty() {
-            self.run("flip", json!({"ids": walls}));
-=======
-    /// While placing a swinging door Space changes only its pending hand. With one selected,
-    /// step through the four Opens tiles in order with the same instance edit as a tile click.
-    fn door_space(&mut self) -> bool {
-        let m = &self.session.model;
-        match self.tool {
-            Tool::Door if self.plan_level().is_some() => {
-                let (family, ty) = self.opening_pick("door");
-                if !ty.as_deref().is_some_and(|t| m.single_swing_door(family.as_deref(), t)) {
-                    return false;
-                }
-                self.door_flip_hand = !self.door_flip_hand;
-            }
-            Tool::Modify if self.sketch.is_none() => {
-                let &[id] = self.selection.as_slice() else { return false };
-                let Some(Element::Door(o)) = m.elements.get(id) else { return false };
-                if !m.single_swing_door(o.family.as_deref(), &o.type_name) {
-                    return false;
-                }
-                // Hand alternates every step; facing changes when hand wraps back to as placed.
-                self.run("modify", json!({"id": id, "flip_hand": !o.flip_hand, "flip_facing": o.flip_facing ^ o.flip_hand}));
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    /// The selected walls turned round about their location lines: Revit's flip arrows, or Space. Stairs selected climb
-    /// the other way.
-    fn flip(&mut self) {
-        let mut ids = self.selected_walls();
-        ids.extend(self.selected_stairs());
-        if !ids.is_empty() {
-            self.run("flip", json!({"ids": ids}));
         }
     }
 
@@ -4002,7 +3771,6 @@ impl BimApp {
             self.code_findings = Some(id);
         } else {
             self.status = Status { text: t("This stair meets every rule of the project's building code.").to_string(), error: false };
->>>>>>> bim-par-upstream-moved-s1b
         }
     }
 
@@ -4211,17 +3979,9 @@ impl BimApp {
             self.delete_sketch_lines();
             return;
         }
-<<<<<<< HEAD
         if !self.selection.is_empty() {
             self.delete_selection();
         }
-||||||| 445c3dcfb
-        if !self.selection.is_empty() {
-            self.run("delete", json!({"ids": self.selection}));
-        }
-=======
-        self.delete_elements(self.selection.clone());
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// Zoom the view on screen by `factor` about its middle.
@@ -4251,7 +4011,7 @@ impl BimApp {
             match sheet {
                 Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) => self.canvas.fit(id),
                 Sheet::View3D => self.fit3d(),
-                Sheet::Schedule(_) | Sheet::Table(_) => {}
+                Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {}
             }
         }
     }
@@ -4270,7 +4030,7 @@ impl BimApp {
                 let n = bimcraft_core::graphics::scale_of(m, id).max(1.0);
                 self.canvas.set_scale(id, mm / n);
             }
-            Sheet::View3D | Sheet::Schedule(_) | Sheet::Table(_) => {
+            Sheet::View3D | Sheet::Schedule(_) | Sheet::Table(_) | Sheet::Family(..) => {
                 self.status = Status { text: t("Zoom Sheet Size: not in this view").into(), error: true }
             }
         }
@@ -4319,6 +4079,10 @@ impl BimApp {
 
     /// Open a view in a tab, or bring its tab forward.
     fn open_sheet(&mut self, sheet: Sheet) {
+        // A family document takes its letters with Ctrl held: a shortcut half typed is not carried to it, or from it.
+        if matches!(sheet, Sheet::Family(..)) || matches!(self.sheet, Sheet::Family(..)) {
+            self.typed.clear();
+        }
         // A family document's view: its tab after the document's others (after the project's and the documents' before it),
         // and the document showing it. The project's tool, selection and views are left as they are.
         if let Sheet::Family(id, view) = sheet {
@@ -4524,13 +4288,7 @@ impl BimApp {
             return self.ask_host_to_save(ctx, then);
         }
         let later = ctx.clone();
-<<<<<<< HEAD
-        self.ask_path(ctx, "Save", msg!("BIMCraft project"), "bimcraft", move |app, p| {
-||||||| 445c3dcfb
-        self.ask_path(ctx, msg!("BIMCraft project"), "bimcraft", move |app, p| {
-=======
-        self.ask_path(ctx, msg!("BIMCraft project"), &files::SAVED, move |app, p| {
->>>>>>> bim-par-upstream-moved-s1b
+        self.ask_path(ctx, "Save", msg!("BIMCraft project"), &files::SAVED, move |app, p| {
             if app.save_to(&p)
                 && let Some(then) = then
             {
@@ -4539,46 +4297,19 @@ impl BimApp {
         });
     }
 
-<<<<<<< HEAD
     fn export(&mut self, ctx: &Context, what: &str, ext: &str) {
-        self.ask_path(ctx, "Export", what, ext, |app, p| {
+        self.ask_path(ctx, "Export", what, &[ext], |app, p| {
             app.save_to(&p);
         });
     }
 
-    /// Asks, in the system's file dialog titled `title`, where to save, and calls `then` with the path, ending in `.ext`, in a
-    /// later frame.
-    fn ask_path(&mut self, ctx: &Context, title: &str, what: &str, ext: &str, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
-        let name = format!("{}.{ext}", self.session.model.name.replace(['/', '\\'], "-"));
-        let ext = ext.to_string();
-        let dialog = crate::dialog::Ask::new().add_filter(t(what), &[&ext]).set_file_name(name).set_title(t(title));
-        self.ask_file(ctx, dialog, true, move |app, p| {
-            then(app, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case(&ext)) { p } else { p.with_extension(&ext) });
-        });
-||||||| 445c3dcfb
-    fn export(&mut self, ctx: &Context, what: &str, ext: &str) {
-        self.ask_path(ctx, what, ext, |app, p| {
-            app.save_to(&p);
-        });
-    }
-
-    /// Asks, in the system's file dialog, where to save, and calls `then` with the path, ending in `.ext`, in a later frame.
-    fn ask_path(&mut self, ctx: &Context, what: &str, ext: &str, then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
-        let name = format!("{}.{ext}", self.session.model.name.replace(['/', '\\'], "-"));
-        let ext = ext.to_string();
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t(what), &[&ext]).set_file_name(name);
-        self.ask_file(ctx, dialog, true, move |app, p| {
-            then(app, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case(&ext)) { p } else { p.with_extension(&ext) });
-        });
-=======
-    /// Asks, in the system's file dialog, where to save, and calls `then` with the path in a later frame: the first of `exts` is
-    /// what it offers and what a path with none of them gets.
-    fn ask_path(&mut self, ctx: &Context, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
+    /// Asks, in the system's file dialog titled `title`, where to save, and calls `then` with the path in a later frame: the
+    /// first of `exts` is what it offers and what a path with none of them gets.
+    fn ask_path(&mut self, ctx: &Context, title: &str, what: &str, exts: &[&str], then: impl FnOnce(&mut BimApp, PathBuf) + 'static) {
         let name = files::file_name(&self.session.model.name, exts.first().copied().unwrap_or_default());
         let exts: Vec<String> = exts.iter().map(|e| e.to_string()).collect();
-        let dialog = rfd::AsyncFileDialog::new().add_filter(t(what), &exts).set_file_name(name);
+        let dialog = crate::dialog::Ask::new().add_filter(t(what), &exts).set_file_name(name).set_title(t(title));
         self.ask_file(ctx, dialog, true, move |app, p| then(app, files::named(p, &exts)));
->>>>>>> bim-par-upstream-moved-s1b
     }
 
     /// Open a project, or import an IFC file and say what came in and what was left out.
@@ -4586,31 +4317,18 @@ impl BimApp {
         if revit::is_revit(path) {
             return self.open_revit(path);
         }
-<<<<<<< HEAD
-        let Some(reply) = self.run("open", json!({"path": path.to_string_lossy()})) else {
-            self.forget_recent_if_gone(path);
-            // Even a damaged original can have a healthy recovery copy.
-            if !self.hosted && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
-                self.inspect_recovery(path.to_path_buf());
-||||||| 445c3dcfb
-        let Some(reply) = self.run("open", json!({"path": path.to_string_lossy()})) else {
-            self.forget_recent_if_gone(path);
-            // Even a damaged original can have a healthy recovery copy.
-            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
-                self.inspect_recovery(path.to_path_buf());
-=======
         // A family opens in its own document, the project left as it is.
         if files::is_family(path) {
             self.open_family_file(path);
             if self.home.shown {
                 self.family_from_start_page();
->>>>>>> bim-par-upstream-moved-s1b
             }
             return self.active_family().is_some();
         }
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
-        let big = std::fs::metadata(path).is_ok_and(|m| m.len() >= opening::IN_BACKGROUND);
+        let given = &self.session.files.given;
+        let big = !given.has(path) && given.size(path).is_ok_and(|n| n >= opening::IN_BACKGROUND);
         if big && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path);
         }
@@ -4626,7 +4344,7 @@ impl BimApp {
     pub(crate) fn open_failed(&mut self, path: &Path) {
         self.forget_recent_if_gone(path);
         // Even a damaged original can have a healthy recovery copy.
-        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
+        if !self.hosted && !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
             self.inspect_recovery(path.to_path_buf());
         }
     }
@@ -4679,14 +4397,10 @@ impl BimApp {
         fresh.font_finder = self.font_finder;
         fresh.scan_contrast = self.scan_contrast;
         fresh.grid_snapping = self.grid_snapping;
-<<<<<<< HEAD
         fresh.drag_on_selection = self.drag_on_selection;
-||||||| 445c3dcfb
-=======
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
         fresh.cut_fills_3d = self.cut_fills_3d;
->>>>>>> bim-par-upstream-moved-s1b
         (fresh.show_origin, fresh.show_view_name) = (self.show_origin, self.show_view_name);
         fresh.canvas.nav.wheel = self.canvas.nav.wheel;
         fresh.custom_shortcuts = std::mem::take(&mut self.custom_shortcuts);
@@ -4700,20 +4414,14 @@ impl BimApp {
         (fresh.settings_path, fresh.settings_kept) = (self.settings_path.take(), self.settings_kept.take());
         (fresh.settings_to_page, fresh.settings_out) = (self.settings_to_page, self.settings_out.take());
         fresh.window = std::mem::take(&mut self.window);
-<<<<<<< HEAD
         #[cfg(feature = "updater")]
         {
             fresh.updates = self.updates.take();
         }
         fresh.revit = self.revit.take();
-||||||| 445c3dcfb
-        (fresh.updates, fresh.revit) = (self.updates.take(), self.revit.take());
-=======
-        (fresh.updates, fresh.revit) = (self.updates.take(), self.revit.take());
         // The assistant's network and the user's choices are the window's, not the project's: its conversation ends with the project.
         fresh.assistant = std::mem::take(&mut self.assistant);
         fresh.assistant.project_replaced();
->>>>>>> bim-par-upstream-moved-s1b
         // The 3D mouse's reader runs for the window, not the project: without it the cap would move nothing once a project is open.
         fresh.space_mouse = self.space_mouse.take();
         fresh.control = self.control.take();
