@@ -669,7 +669,6 @@ dependencies = [
  "bimcraft-i18n",
  "bimcraft-model",
  "bimcraft-workspace-hack",
- "flate2",
  "i_overlay",
  "krilla",
  "rayon",

@@ -840,6 +840,8 @@ struct NestedEdits<'a> {
     changed: BTreeSet<&'a str>,
     /// Why nested parts don't build, by the project (whether it is `now`), the family, the type, the values and the wall.
     built: HashMap<(bool, &'a str, &'a str, String, u64), Option<String>>,
+    /// Whether the project held one that is broken, by the family, the type and the values ([`NestedEdits::held`]).
+    held: HashMap<(&'a str, &'a str, String), bool>,
 }
 
 impl<'a> NestedEdits<'a> {
@@ -849,7 +851,7 @@ impl<'a> NestedEdits<'a> {
             let nesting = now.families.iter().filter(|(_, f)| !f.nested_instances.is_empty());
             changed.extend(nesting.filter(|(name, f)| before.families.get(*name) != Some(*f)).map(|(name, _)| name.as_str()));
         }
-        NestedEdits { now, before, changed, built: HashMap::new() }
+        NestedEdits { now, before, changed, built: HashMap::new(), held: HashMap::new() }
     }
 
     /// Refused where the nested parts of element `id`, `e`, don't build at its values and do at its type's own. One that builds
@@ -883,14 +885,28 @@ impl<'a> NestedEdits<'a> {
         }
         let let_by = match was {
             Some(w) => Built::of(before, w).is_some_and(|w| self.broken(before, &w).is_some()),
-            None => before
-                .elements
-                .iter()
-                .filter_map(|(_, w)| Built::of(before, w))
-                .find(|w| w.same(&b, f))
-                .is_some_and(|w| self.broken(before, &w).is_some()),
+            None => self.held(&b, f),
         };
         if let_by { Ok(()) } else { Err(format!("{} {id}: {why}", e.category())) }
+    }
+
+    /// Whether the project held an element of `b`'s family, type and own values whose nested parts didn't build, in a wall of any
+    /// thickness: what a new element is a copy of.
+    fn held(&mut self, b: &Built<'a>, f: &'a Family) -> bool {
+        let own: BTreeMap<_, _> = b.own(f).collect();
+        let Ok(own) = serde_json::to_string(&own) else { return false };
+        let key = (b.family, b.type_name, own);
+        if let Some(held) = self.held.get(&key) {
+            return *held;
+        }
+        let before = self.before;
+        let held = before
+            .elements
+            .iter()
+            .filter_map(|(_, w)| Built::of(before, w))
+            .any(|w| w.same(&Built { wall: w.wall, ..*b }, f) && self.broken(before, &w).is_some());
+        self.held.insert(key, held);
+        held
     }
 
     /// Why the family `b` builds in `m` doesn't build with its nested parts, or draw in plan; none where it does, has none, or
