@@ -1,4 +1,4 @@
-//! A plan's openings in its walls, through the same commands used by the CLI and MCP.
+//! A plan's openings in its walls, and what its rooms' colours lie over, through the same commands used by the CLI and MCP.
 #[cfg(test)]
 mod tests {
     use bimcraft_core::engine::Session;
@@ -9,28 +9,30 @@ mod tests {
         s.execute(command, &params).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
     }
 
-    #[test]
-    fn a_plan_shows_an_opening_as_wide_as_its_void() {
+    /// The stretches of the two faces of a wall 200 thick from (0, 0) to (4000, 0), with a door 900 wide of a family in its
+    /// middle, as its plan draws them: the face's side (1 the exterior's, -1 the interior's), from and to along the wall. The
+    /// family is a leaf well inside the wall, `cut` where it says one, and `void` before the leaf where it has one.
+    fn faces(cut: Option<Value>, void: Option<Value>) -> Vec<(f64, f64, f64)> {
         let mut s = Session::new();
-        // A door 900 wide whose void is 1000, its one form a leaf well inside the wall.
-        run(
-            &mut s,
-            "family",
-            json!({
-                "name": "Wide void door",
-                "category": "door",
-                "operation": "swing",
-                "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
-                "types": {"900": {}},
-                "cut": {"width": "Width + 100", "height": "Height"},
-                "forms": [{"profile": [["-Width / 2", -20], ["Width / 2", -20], ["Width / 2", 20], ["-Width / 2", 20]], "from": 0, "to": "Height"}]
-            }),
-        );
+        let leaf =
+            json!({"profile": [["-Width / 2", -20], ["Width / 2", -20], ["Width / 2", 20], ["-Width / 2", 20]], "from": 0, "to": "Height"});
+        let mut family = json!({
+            "name": "Plain door",
+            "category": "door",
+            "operation": "swing",
+            "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 2100}],
+            "types": {"900": {}},
+            "forms": void.into_iter().chain([leaf]).collect::<Vec<_>>()
+        });
+        if let Some(cut) = cut {
+            family["cut"] = cut;
+        }
+        run(&mut s, "family", family);
         run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
-        run(&mut s, "door", json!({"at": [2000, 0], "family": "Wide void door", "type": "900"}));
+        run(&mut s, "door", json!({"at": [2000, 0], "family": "Plain door", "type": "900"}));
         let level = s.model.levels()[0].0;
         let view = View { angle: 0.0, scale: 0.1, cx: 2000.0, cy: 0.0, width: 600, height: 300 };
-        // The stretches of the wall's two faces, 100 either side of its axis; long enough to be no end of a leaf.
+        // Long enough to be no end of a leaf.
         let mut faces = Vec::new();
         for p in &draw(&s.model, level, view).prims {
             let Prim::Line { pts, closed, .. } = p else { continue };
@@ -38,13 +40,72 @@ mod tests {
             for (a, b) in pts.windows(2).map(|w| (w[0], w[1])).chain(back) {
                 let (a, b) = (view.mm(a), view.mm(b));
                 if (a.1.abs() - 100.0).abs() < 1.0 && (a.1 - b.1).abs() < 1.0 && (a.0 - b.0).abs() > 200.0 {
-                    faces.push((a.0.min(b.0), a.0.max(b.0)));
+                    faces.push((a.1.signum(), a.0.min(b.0), a.0.max(b.0)));
                 }
             }
         }
-        // They stop at the void's jambs, 1500 and 2500, not the width's 1550 and 2450.
-        assert!(faces.iter().all(|&(from, to)| to < 1501.0 || from > 2499.0), "{faces:?}");
-        assert!(faces.iter().any(|&(_, to)| (to - 1500.0).abs() < 1.0), "{faces:?}");
-        assert!(faces.iter().any(|&(from, _)| (from - 2500.0).abs() < 1.0), "{faces:?}");
+        faces
+    }
+
+    /// A void 100 wider than the door's Width, as tall as the door, between `from` and `to` across the wall.
+    fn void(from: &str, to: &str) -> Value {
+        json!({"void": true, "plane": "xz", "from": from, "to": to, "profile": [
+            ["-Width / 2 - 50", 0], ["Width / 2 + 50", 0], ["Width / 2 + 50", "Height"], ["-Width / 2 - 50", "Height"]
+        ]})
+    }
+
+    /// Whether the face on `side` stops at the jambs 1500 and 2500, not the width's 1550 and 2450.
+    fn stops(faces: &[(f64, f64, f64)], side: f64) -> bool {
+        let on: Vec<_> = faces.iter().filter(|f| f.0 == side).collect();
+        on.iter().all(|f| f.2 < 1501.0 || f.1 > 2499.0)
+            && on.iter().any(|f| (f.2 - 1500.0).abs() < 1.0)
+            && on.iter().any(|f| (f.1 - 2500.0).abs() < 1.0)
+    }
+
+    /// Whether the face on `side` runs on past the door.
+    fn runs_on(faces: &[(f64, f64, f64)], side: f64) -> bool {
+        faces.iter().any(|f| f.0 == side && f.1 < 1499.0 && f.2 > 2501.0)
+    }
+
+    #[test]
+    fn a_plan_shows_an_opening_as_wide_as_its_cut() {
+        let f = faces(Some(json!({"width": "Width + 100", "height": "Height"})), None);
+        assert!(stops(&f, 1.0) && stops(&f, -1.0), "{f:?}");
+    }
+
+    #[test]
+    fn a_plan_shows_an_opening_as_wide_as_its_void() {
+        let f = faces(None, Some(void("-Wall Thickness / 2", "Wall Thickness / 2")));
+        assert!(stops(&f, 1.0) && stops(&f, -1.0), "as deep as the wall: {f:?}");
+        let f = faces(None, Some(void("-Wall Thickness", "Wall Thickness")));
+        assert!(stops(&f, 1.0) && stops(&f, -1.0), "deeper than it: {f:?}");
+    }
+
+    #[test]
+    fn a_walls_face_runs_on_where_a_void_does_not_come_out_of_it() {
+        let f = faces(None, Some(void("-50", "50")));
+        assert!(runs_on(&f, 1.0) && runs_on(&f, -1.0), "a niche inside the wall: {f:?}");
+        let f = faces(None, Some(void("0", "Wall Thickness / 2")));
+        assert!(stops(&f, 1.0) && runs_on(&f, -1.0), "a recess in its exterior: {f:?}");
+    }
+
+    #[test]
+    fn a_rooms_colour_lies_over_the_ground_and_the_paving_under_it() {
+        let mut s = Session::new();
+        run(&mut s, "toposolid", json!({"boundary": [[-5000, -5000], [13000, -5000], [13000, 11000], [-5000, 11000]]}));
+        let paving = run(&mut s, "sub_division", json!({"boundary": [[-2000, -2000], [10000, -2000], [10000, 8000], [-2000, 8000]]}));
+        let paving = paving["id"].as_u64().unwrap();
+        run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+        run(&mut s, "room", json!({"point": [4000, 3000]}));
+        run(&mut s, "type", json!({"category": "room", "name": "Standard", "colour": [255, 0, 255]}));
+        let level = s.model.levels()[0].0;
+        let view = View { angle: 0.0, scale: 0.05, cx: 4000.0, cy: 3000.0, width: 1000, height: 900 };
+        let d = draw(&s.model, level, view);
+        let fills = || d.prims.iter().zip(&d.owners).enumerate().filter(|(_, (p, _))| matches!(p, Prim::Fill { .. }));
+        let ground = fills().filter(|(_, (_, o))| **o == Some(paving)).map(|(i, _)| i).max();
+        let room = fills()
+            .find(|(_, (p, _))| matches!(p, Prim::Fill { color, .. } if (color.0, color.1, color.2) == (255, 0, 255)))
+            .map(|(i, _)| i);
+        assert!(ground.is_some() && room > ground, "the paving's fill {ground:?}, the room's {room:?}");
     }
 }

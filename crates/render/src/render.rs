@@ -4086,38 +4086,43 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
     let inside = |p: P2| crop.is_none_or(|[lo, hi]| (lo.0..=hi.0).contains(&p.0) && (lo.1..=hi.1).contains(&p.1));
     // Every room of the level is found among the same lines, which take each wall's joins and heights to find: once.
     let rooms = crate::rooms::Rooms::new(m);
-    // Each room it shows: its region, or that it is redundant. Its colour is a fill of that region behind the model, as
-    // Revit's colour fill is: under whatever stands in the room and under a floor's lines, and over a floor's solid fill.
+    // Each room it shows: its region, or that it is redundant.
     let mut bounded: std::collections::BTreeMap<Id, (Option<geom::Region>, bool)> = std::collections::BTreeMap::new();
-    let under = d.prims.len();
-    for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
-        let Element::Room(r) = e else { continue };
-        if r.level != level || !inside(r.point) {
-            continue;
-        }
-        // A frozen room has its boundary: the level's lines are found only for those that don't.
-        let (region, redundant) = match &r.kept {
-            Some(k) => (k.at(m.room_area).cloned(), false),
-            // Two rooms can't share a space: the one placed later is left unbounded, Revit's redundant room.
-            None => match rooms.loop_at(r.level, m.room_area, r.point) {
-                Some(g) if rooms.before(r, &g).is_some() => (None, true),
-                g => (g, false),
-            },
-        };
-        if let (Some([red, green, blue]), Some(g)) = (m.room_colour(r), &region) {
-            let rings: Vec<Vec<P2>> = std::iter::once(g.outer.clone()).chain(g.holes.iter().cloned()).collect();
-            d.owner = Some(id);
-            d.fill(&rings, Rgb(red, green, blue));
-        }
-        bounded.insert(id, (region, redundant));
-    }
-    let coloured = d.prims.len() > under;
+    // Where the rooms' colours start in the drawing, and whether there are any.
+    let (mut under, mut coloured) = (0, false);
     // Floors whose tops it sees, from the cut plane down to the view depth: their outlines and their
     // openings', the holes shafts cut in them, and a sloped one's slope arrow. The ground first (toposolids, as their
-    // building pads cut them), then the site's elements on it (`render/site.rs`), then the building's floors.
+    // building pads cut them), then the site's elements on it (`render/site.rs`), then the rooms' colours and the building's floors.
     for pass in 0..2 {
         if pass == 1 && !up {
             site::draw(&mut d, m, level, &elements, &shown);
+        }
+        if pass == 1 {
+            // A room's colour is a fill of its region behind the model, as Revit's colour fill is: over the ground and the site,
+            // under whatever stands in the room and under a floor's lines, and over a floor's solid fill.
+            under = d.prims.len();
+            for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
+                let Element::Room(r) = e else { continue };
+                if r.level != level || !inside(r.point) {
+                    continue;
+                }
+                // A frozen room has its boundary: the level's lines are found only for those that don't.
+                let (region, redundant) = match &r.kept {
+                    Some(k) => (k.at(m.room_area).cloned(), false),
+                    // Two rooms can't share a space: the one placed later is left unbounded, Revit's redundant room.
+                    None => match rooms.loop_at(r.level, m.room_area, r.point) {
+                        Some(g) if rooms.before(r, &g).is_some() => (None, true),
+                        g => (g, false),
+                    },
+                };
+                if let (Some([red, green, blue]), Some(g)) = (m.room_colour(r), &region) {
+                    let rings: Vec<Vec<P2>> = std::iter::once(g.outer.clone()).chain(g.holes.iter().cloned()).collect();
+                    d.owner = Some(id);
+                    d.fill(&rings, Rgb(red, green, blue));
+                }
+                bounded.insert(id, (region, redundant));
+            }
+            coloured = d.prims.len() > under;
         }
         for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
             let cut;
@@ -4801,7 +4806,7 @@ fn component(d: &mut Drawing, m: &Model, e: &Element, pieces: &[crate::family::P
 fn slab_holes(m: &Model, id: Id, seen: crate::hosting::FaceRole) -> Vec<Vec<P2>> {
     let Some(g) = m.elements.guid(id) else { return Vec::new() };
     let inward = if seen == crate::hosting::FaceRole::Top { -1.0 } else { 1.0 };
-    view3d::host_holes(m, id, |q| m.face_at(g, seen, [q.0, q.1]).filter(|a| a.on).map(|a| a.point[2] + inward))
+    solids::host_holes(m, id, |q| m.face_at(g, seen, [q.0, q.1]).filter(|a| a.on).map(|a| a.point[2] + inward))
 }
 
 /// `pieces` less each of `holes`: convex pieces where there are any, else as they are.
@@ -5272,7 +5277,7 @@ fn fit_by(extent: impl Fn(f64) -> [P2; 2], width: u32, height: u32, n: f64) -> V
 /// the wall clears no more than the wall; its edges across the wall, the jambs.
 fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), past: f64, voids: &[Vec<[view3d::P3; 3]>], cut: f64) {
     let off = |q: P2| axis.project(q).1;
-    for ring in voids.iter().flat_map(|v| view3d::level_slice(v, cut)) {
+    for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
         let clear = geom::clip(&geom::clip(&ring, |q| ext + past - off(q)), |q| off(q) - (int - past));
         if clear.len() >= 3 {
             d.fill(&[clear], PAPER);
@@ -5413,7 +5418,7 @@ fn below_tris(tris: &[[view3d::P3; 3]], cut: f64) -> Vec<[view3d::P3; 3]> {
 
 /// The gaps the doors and windows the plan at height `cut` cuts leave in their walls, by wall: each a polygon from jamb to jamb
 /// and a little past the wall's two faces, convex pieces (an opening in an arc wall is curved), where the wall and the opening
-/// are shown ([`opening`]).
+/// are shown ([`opening`]). One whose family's voids cut the wall leaves a gap in a face only where they come out of it.
 fn opening_gaps<'a>(
     m: &Model,
     elements: impl Iterator<Item = (Id, &'a Element)>,
@@ -5422,6 +5427,8 @@ fn opening_gaps<'a>(
 ) -> std::collections::HashMap<Id, Vec<Vec<P2>>> {
     // How far past the faces a gap reaches, so a face's line lies inside it: mm.
     const PAST: f64 = 0.5;
+    // How far inside a face a void is looked at, so one that ends on the face comes out of it: mm.
+    const NEAR: f64 = 0.01;
     let mut out: std::collections::HashMap<Id, Vec<Vec<P2>>> = std::collections::HashMap::new();
     for (id, e) in elements {
         let (Element::Door(o) | Element::Window(o)) = e else { continue };
@@ -5434,6 +5441,18 @@ fn opening_gaps<'a>(
             continue;
         }
         let (axis, (ext, int)) = (Axis::of(w), walls::faces(m, w));
+        let voids = m.opening_voids(e);
+        if !voids.is_empty() {
+            for ring in voids.iter().flat_map(|v| solids::level_slice(v, cut)) {
+                for (face, inside) in [(ext, ext - NEAR), (int, int + NEAR)] {
+                    for (g0, g1) in stretches_at(&axis, &ring, inside).into_iter().filter(|(g0, g1)| g1 - g0 > NEAR) {
+                        let gap: Vec<P2> = axis.points(g0, g1, face - PAST).into_iter().chain(axis.points(g1, g0, face + PAST)).collect();
+                        out.entry(wall).or_default().extend(walls::convex_pieces(&gap));
+                    }
+                }
+            }
+            continue;
+        }
         let (g0, g1) = (h.s0.max(0.0), h.s1.min(axis.length()));
         if g1 - g0 <= 0.0 {
             continue;
@@ -5451,6 +5470,19 @@ fn opening_gaps<'a>(
         }
     }
     out
+}
+
+/// The stretches along `axis` (mm from its start, held to its ends) where the line `off` mm to its left runs inside `ring`.
+fn stretches_at(axis: &Axis, ring: &[P2], off: f64) -> Vec<(f64, f64)> {
+    let past = |q: P2| axis.project(q).1 - off;
+    let mut at: Vec<f64> = geom::ring_edges(ring)
+        .filter_map(|(a, b)| {
+            let (fa, fb) = (past(a), past(b));
+            ((fa >= 0.0) != (fb >= 0.0)).then(|| axis.project(a + (b - a) * (fa / (fa - fb))).0)
+        })
+        .collect();
+    at.sort_by(f64::total_cmp);
+    at.as_chunks::<2>().0.iter().map(|[a, b]| (*a, *b)).collect()
 }
 
 /// The walls of the model the plan cut at `cut` passes through, shown, that something other than a door or window cuts
