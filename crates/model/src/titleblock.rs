@@ -675,8 +675,11 @@ impl Model {
         let keys: Vec<String> = self.title_values.keys().filter(|k| field_of_key(k).is_some()).cloned().collect();
         let mut said: BTreeMap<String, String> = BTreeMap::new();
         for key in keys {
-            if let Some(v) = self.title_values.remove(&key).filter(|v| !v.trim().is_empty()) {
-                self.inform(&key, &v);
+            if let Some(v) = self.title_values.remove(&key).filter(|v| !v.is_empty()) {
+                // Spaces alone are a blank that was meant: they go on no information, and no default stands in for them.
+                if !v.trim().is_empty() {
+                    self.inform(&key, &v);
+                }
                 said.insert(key, v);
             }
         }
@@ -697,7 +700,7 @@ impl Model {
             return;
         }
         for (_, f) in gone.iter().filter(|(_, f)| f.scope == Scope::Project && !f.default.trim().is_empty()) {
-            if self.info_title_values().get(&f.key).is_none_or(String::is_empty) {
+            if !said.contains_key(&f.key) && self.info_title_values().get(&f.key).is_none_or(String::is_empty) {
                 self.inform(&f.key, &f.default);
             }
         }
@@ -719,7 +722,7 @@ impl Model {
                     }
                     Scope::Sheet => sheet.fields.get(&f.key).filter(|v| !v.is_empty()).unwrap_or(&f.default),
                 };
-                let kept = f.scope == Scope::Sheet || now.get(&f.key) != Some(lettered);
+                let kept = f.scope == Scope::Sheet || now.get(&f.key).is_none_or(|n| n.trim() != lettered.trim());
                 if kept && !lettered.is_empty() && sheet.fields.len() < MAX_FIELDS {
                     let lettered = lettered.clone();
                     sheet.fields.insert(f.key.clone(), lettered);
@@ -953,6 +956,28 @@ mod tests {
         }
         let again = Model::from_json(&text).unwrap();
         assert_eq!(serde_json::to_string(&m).unwrap(), serde_json::to_string(&again).unwrap());
+
+        // A client longer than the information's field holds: it opens, and the sheets letter all of it.
+        let long = "x".repeat(300);
+        v["title_values"]["CLIENT"] = json!(long);
+        let m = Model::from_json(&v.to_string()).unwrap();
+        m.check().unwrap();
+        assert_eq!(m.project_info().map(|(_, i)| i.client.len()), Some(crate::model::MAX_TEXT));
+        for id in [100_074, id] {
+            assert_eq!(values(&m, id, "").get("CLIENT"), Some(&long));
+        }
+    }
+
+    #[test]
+    fn a_title_value_of_spaces_stays_a_blank_over_the_fields_default() {
+        let mut m = Model::new("P");
+        let one = TitleBlock { fields: vec![field("CLIENT", Scope::Project, "ACME")], ..TitleBlock::default() };
+        m.title_blocks = BTreeMap::from([("One".to_string(), one)]);
+        m.title_values = BTreeMap::from([("CLIENT".to_string(), "  ".to_string())]);
+        let a = sheet(&mut m, "A1", "One", &[]);
+        m.information_from_title_blocks();
+        assert_eq!(values(&m, a, "").get("CLIENT").map(|v| v.trim()), Some(""));
+        assert!(m.title_values.is_empty() && m.sheet(a).unwrap().fields.is_empty(), "a client said later is lettered");
     }
 
     #[test]
