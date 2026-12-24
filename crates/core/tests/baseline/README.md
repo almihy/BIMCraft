@@ -37,3 +37,7 @@ project, so after the merge read its diff before keeping it.
 **When something here fails.** A difference made on purpose is recorded with `BIMCRAFT_BLESS=1` and its reason said in the
 commit; read the diff of the sidecars, line by line, before committing it. `figures`, `counts` and the projects themselves are never
 made again after the merge. `make_todays` (ignored) wrote `today-*`.
+
+**Tests that already failed** on 24 December, before the merge: `model_tests::view3d_gpu::picking_the_mesh_through_a_section_box...`,
+`..._in_hidden_line...` and `..._with_a_scan...` (85, 85 and 105 of 34,240 pixels), and in the interface
+`curtain::a_duplicate_of_a_curtain_wall_type...` (the copy loses `embed`) and `popup::popup_actions_and_close_stay_visible...`.
