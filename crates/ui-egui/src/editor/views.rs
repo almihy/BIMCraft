@@ -285,20 +285,19 @@ impl FamilyEditor {
 
     /// The plane named `was` now named `now`: the formulas that read where it stands (`ref(Name)`) read it by its new name.
     pub(crate) fn plane_renamed(&mut self, was: &str, now: &str) {
-        let (from, to) = (bimcraft_core::family::ref_key(was), bimcraft_core::family::ref_key(now));
         if was.is_empty() || now.trim().is_empty() || self.planes.iter().filter(|p| p.name == now).count() != 1 {
             return;
         }
-        let Some(mut v) = self.family().ok().and_then(|f| serde_json::to_value(&f).ok()) else { return };
-        let mut found = false;
-        texts(&mut v, &mut |s| {
-            if s.contains(&from) {
-                *s = s.replace(&from, &to);
-                found = true;
-            }
-        });
-        if found && let Ok(f) = serde_json::from_value::<Family>(v) {
-            self.taken_from(&f);
+        let Ok(f) = self.family() else { return };
+        // Its planes as they were before the typing.
+        let mut before = f.planes.clone();
+        for p in before.iter_mut().filter(|p| p.name == now) {
+            p.name = was.to_string();
+        }
+        let mut renamed = f.clone();
+        renamed.planes_renamed(&before);
+        if renamed != f {
+            self.taken_from(&renamed);
         }
     }
 
@@ -313,20 +312,7 @@ impl FamilyEditor {
         if !on.is_empty() {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
         }
-        if let Some(p) = self.planes.iter().find(|p| p.guid == g).filter(|p| !p.name.is_empty()) {
-            let key = bimcraft_core::family::ref_key(&p.name);
-            let mut reads = None;
-            if let Ok(mut v) = serde_json::to_value(&f) {
-                texts(&mut v, &mut |s| {
-                    if s.contains(&key) {
-                        reads = Some(s.clone());
-                    }
-                });
-            }
-            if let Some(formula) = reads {
-                return Err(tf("the plane can't go while the formula {} reads it", &[&formula]));
-            }
-        }
+        f.plane_unread(g)?;
         self.planes.retain(|p| p.guid != g);
         self.forget_reference(g);
         self.views.plane = None;
@@ -543,6 +529,7 @@ impl FamilyEditor {
                     equal: false,
                     alignment: true,
                     kind: Default::default(),
+                    // The line drawn is its other reference, and only between planes is there a way to say.
                     sense: None,
                 };
                 // The planes as the type previewed puts them, as the view draws them.
@@ -1297,16 +1284,6 @@ impl FamilyEditor {
             return None;
         }
         self.plane_set().frame(&self.views.work_plane()).ok()
-    }
-}
-
-/// Every text in `v`, given to `each`: a family's formulas among them.
-fn texts(v: &mut Value, each: &mut dyn FnMut(&mut String)) {
-    match v {
-        Value::String(s) => each(s),
-        Value::Array(a) => a.iter_mut().for_each(|v| texts(v, each)),
-        Value::Object(o) => o.values_mut().for_each(|v| texts(v, each)),
-        _ => {}
     }
 }
 

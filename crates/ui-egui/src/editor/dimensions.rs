@@ -724,7 +724,8 @@ impl FamilyEditor {
 
     /// The draft's dimensions measuring to plane or form `g` lose it, as deleting it does in Revit.
     pub(crate) fn forget_reference(&mut self, g: Guid) {
-        let mut f = Family { dimensions: std::mem::take(&mut self.dimensions), ..Family::default() };
+        // The planes with them: which way a dimension's next reference is from the one before is read off them.
+        let mut f = Family { dimensions: std::mem::take(&mut self.dimensions), planes: self.planes.clone(), ..Family::default() };
         f.forget_reference(g);
         self.dimensions = f.dimensions;
     }
@@ -849,23 +850,39 @@ impl FamilyEditor {
         self.forms[i] = FormText::again(&f, tag);
     }
 
-    /// Line `k` of form `i`'s sketch, an arc, turning `t` degrees, a number.
+    /// Line `k` of form `i`'s sketch (a blend's top after its base), an arc, turning `t` degrees, a number: one about a centre or
+    /// through a point is told by its ends and its turn from then on.
     fn turn_sketch_arc(&mut self, i: usize, k: usize, t: f64) {
         use bimcraft_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
-        let Some(FormCurve::Line { turn, .. }) = f.sketch.get_mut(k).map(|l| &mut l.curve) else { return };
-        *turn = Some(Expr::Number(t));
+        let Some(line) = f.plane_line_mut(k) else { return };
+        line.curve = match &line.curve {
+            FormCurve::Line { start, end, .. } | FormCurve::Arc { start, end, .. } => {
+                FormCurve::Line { start: start.clone(), end: end.clone(), turn: Some(Expr::Number(t)) }
+            }
+            FormCurve::Circle { .. } => return,
+        };
         let tag = ft.tag;
         self.forms[i] = FormText::again(&f, tag);
     }
 
-    /// Point `spot` of line `k` of form `i`'s sketch put at `p` (its host's axes), a number.
+    /// Point `spot` of line `k` of form `i`'s sketch (a blend's top after its base) put at `p` (its host's axes), a number. An arc
+    /// back to its own start is a circle: its centre takes its ends, and the point it goes through, with it.
     fn move_sketch_point(&mut self, i: usize, k: usize, spot: Spot, p: [f64; 2]) {
         use bimcraft_core::family::sketch::FormCurve;
         let Some(ft) = self.forms.get(i) else { return };
         let Ok(mut f) = ft.form() else { return };
-        let Some(line) = f.sketch.get_mut(k) else { return };
+        let Some(line) = f.plane_line_mut(k) else { return };
+        if let (FormCurve::Arc { start, end, centre: Some(centre), through, .. }, Spot::Centre) = (&mut line.curve, spot)
+            && self.one_point(start, end)
+        {
+            for q in [Some(start), Some(end), through.as_mut()].into_iter().flatten() {
+                for (n, x) in q.iter_mut().enumerate() {
+                    *x = as_far_from(x, &centre[n], p[n]);
+                }
+            }
+        }
         let at = [Expr::Number(p[0]), Expr::Number(p[1])];
         match (&mut line.curve, spot) {
             (FormCurve::Line { start, .. } | FormCurve::Arc { start, .. }, Spot::Start) => *start = at,
@@ -876,6 +893,16 @@ impl FamilyEditor {
         }
         let tag = ft.tag;
         self.forms[i] = FormText::again(&f, tag);
+    }
+
+    /// Whether sketch points `a` and `b` are one, in the type previewed.
+    fn one_point(&self, a: &[Expr; 2], b: &[Expr; 2]) -> bool {
+        if a == b {
+            return true;
+        }
+        let values = self.values();
+        let at = |e: &Expr| crate::adaptive_editor::worth(e, &values);
+        a.iter().zip(b).all(|(a, b)| matches!((at(a), at(b)), (Some(a), Some(b)) if (a - b).abs() < 1e-6))
     }
 
     /// Plane `g` dragged to `to` along its normal, through its constraints: done, or "Constraints are not satisfied".
@@ -931,20 +958,23 @@ impl FamilyEditor {
     pub(super) fn lock_alignment(&mut self) {
         let Some((reference, target, at, which)) = self.views.align_lock.take() else { return };
         let Some(st) = self.views.staged_for(which) else { return };
+        let was = self.family();
+        let refs = vec![reference, target];
+        let sense = was.as_ref().ok().and_then(|f| f.sense_between(&refs));
         let lock = FamilyDimension {
             id: 0,
             guid: Guid::new(),
             view: DimView::of(which),
-            refs: vec![reference, target],
+            refs,
             at: st.from_view(which, at),
             label: None,
             locked: vec![Lock { segment: 0, length: 0.0 }],
             equal: false,
             alignment: true,
             kind: DimKind::Aligned,
-            sense: None,
+            sense,
         };
-        let (before, was) = (self.dimensions.clone(), self.family());
+        let before = self.dimensions.clone();
         if let Err(e) = self.try_dimensions(|dims| dims.push(lock)) {
             self.views.status = Some(said(e));
         } else if let Err(e) = was.and_then(|was| match new_faults(&was, &self.family()?) {
@@ -1160,6 +1190,24 @@ fn plus(e: &mut Expr, d: f64) {
     }
 }
 
+/// `e`, a coordinate of a point drawn about `centre`, as far from `to` as it was from that, whatever the parameters come to.
+fn as_far_from(e: &Expr, centre: &Expr, to: f64) -> Expr {
+    match (e, centre) {
+        _ if e == centre => Expr::Number(to),
+        (Expr::Number(e), Expr::Number(c)) => Expr::Number(to + (e - c)),
+        (_, Expr::Number(c)) => {
+            let mut e = e.clone();
+            plus(&mut e, to - c);
+            e
+        }
+        _ => {
+            let mut off = Expr::Formula(format!("({}) - ({})", expr_text(e), expr_text(centre)));
+            plus(&mut off, to);
+            off
+        }
+    }
+}
+
 /// Plane `p` moved `by` along its normal, and the place it is told to stand at with it, which is along the family's own axis.
 pub(super) fn slide_plane(p: &mut RefPlane, by: f64) {
     let z = p.frame().z;
@@ -1207,7 +1255,8 @@ pub(super) fn has_way(flexed: &Family, values: &BTreeMap<String, Val>, refs: &[D
 }
 
 /// A new dimension in view `which` between `refs`, put in order along the way it measures (its first reference that faces
-/// one), its line through `at`. A radial or diameter one (`kind`) measures its one circle.
+/// one), its line through `at`. A radial or diameter one (`kind`) measures its one circle. That way may run toward -x, -y or -z,
+/// which a family whose planes are placed in order has to be told (`sense`).
 pub(super) fn new_dimension(
     flexed: &Family,
     values: &BTreeMap<String, Val>,
@@ -1226,18 +1275,20 @@ pub(super) fn new_dimension(
     if kind == DimKind::Aligned {
         placed.sort_by(|a, b| a.0.total_cmp(&b.0));
     }
+    let refs: Vec<DimRef> = placed.into_iter().map(|(_, r)| r).collect();
+    let sense = flexed.sense_between(&refs);
     FamilyDimension {
         id: 0,
         guid: Guid::new(),
         view: DimView::of(which),
-        refs: placed.into_iter().map(|(_, r)| r).collect(),
+        refs,
         at: st.from_view(which, at),
         label: None,
         locked: Vec::new(),
         equal: false,
         alignment: false,
         kind,
-        sense: None,
+        sense,
     }
 }
 
