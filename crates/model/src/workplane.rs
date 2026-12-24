@@ -185,11 +185,11 @@ impl Model {
                 let next = match self.elements.get(g) {
                     Some(Element::RefPlane(rp)) => {
                         let f = rp.frame();
-                        WorkPlane { surface: Some(Surface { point: f.origin, normal: f.z }), ..wp.clone() }
+                        WorkPlane { surface: Some(Surface { point: f.origin, normal: f.z }), ..(**wp).clone() }
                     }
-                    _ => WorkPlane { ref_plane: None, ..wp.clone() },
+                    _ => WorkPlane { ref_plane: None, ..(**wp).clone() },
                 };
-                (next != *wp).then_some((id, next))
+                (next != **wp).then_some((id, next))
             })
             .collect()
     }
@@ -198,7 +198,7 @@ impl Model {
     pub fn settle_work_planes(&mut self) {
         for (id, wp) in self.unsettled_work_planes() {
             if let Some(Element::View3D(v)) = self.elements.get_mut(id) {
-                v.work_plane = Some(wp);
+                v.work_plane = Some(Box::new(wp));
             }
         }
     }

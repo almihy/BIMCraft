@@ -10665,7 +10665,7 @@ impl Model {
                     self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
                     self.family_values_hold(&who, f, &o.type_name, &o.params, self.thickness(w))?;
                     let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
-                    f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
+                    f.builds(&values).map_err(|e| format!("{who}: {e}"))?;
                     size(&format!("{who} width"), t.width)?;
                     size(&format!("{who} height"), t.height)?;
                 }
@@ -11230,7 +11230,7 @@ impl Model {
                     placement.check().map_err(|e| format!("{who}: {e}"))?;
                 }
                 // Its shape, built once for each family, type and values the project's components have.
-                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.pieces(&v).and(f.marks(&v))).map(|_| ());
+                let build = || f.values(&c.type_name, &c.params).and_then(|v| f.builds(&v));
                 let built = match serde_json::to_string(&c.params) {
                     Ok(values) => shapes.entry((c.family.as_str(), c.type_name.as_str(), values)).or_insert_with(build).clone(),
                     Err(_) => build(),

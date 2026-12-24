@@ -4150,7 +4150,7 @@ impl BimApp {
             return;
         }
         if self.snaps_kept.is_none() {
-            self.snaps_kept = Some((self.snaps, self.snap_steps.clone(), self.grid_snapping));
+            self.snaps_kept = Some((self.snaps, self.snap_steps.clone(), self.grid_snapping, self.guide_style));
             self.snap_text = (Increments::text(&self.snap_steps.lengths), angles_text(&self.snap_steps.angles));
         }
         let (mut ok, mut cancel, mut restore) = (false, false, false);
@@ -4274,8 +4274,8 @@ impl BimApp {
             self.snap_text = (Increments::text(&self.snap_steps.lengths), angles_text(&self.snap_steps.angles));
         }
         if cancel || (r.should_close() && !ok) {
-            if let Some((snaps, steps, grid)) = self.snaps_kept.take() {
-                (self.snaps, self.snap_steps, self.grid_snapping) = (snaps, steps, grid);
+            if let Some((snaps, steps, grid, guide)) = self.snaps_kept.take() {
+                (self.snaps, self.snap_steps, self.grid_snapping, self.guide_style) = (snaps, steps, grid, guide);
             }
             self.show_snaps = false;
         } else if ok {

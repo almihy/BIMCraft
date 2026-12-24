@@ -167,7 +167,7 @@ pub fn surface_at(m: &Model, level: Guid, at: P2) -> (Option<Guid>, f64) {
 /// The rings in plan of a stair's or a ramp's runs and landings whose heights reach between `lo` and `hi`.
 fn flight_rings(m: &Model, e: &Element, lo: f64, hi: f64) -> Vec<Vec<P2>> {
     let Some(l) = crate::stairs::layout(m, e) else { return Vec::new() };
-    let mut out: Vec<Vec<P2>> = l.runs.iter().filter(|r| r.z.0.min(r.z.1) < hi && r.z.0.max(r.z.1) > lo).map(|r| r.ring(l.width)).collect();
+    let mut out: Vec<Vec<P2>> = l.runs.iter().filter(|r| r.z.0.min(r.z.1) < hi && r.z.0.max(r.z.1) > lo).map(|r| r.ring()).collect();
     out.extend(l.pads.iter().filter(|p| p.z > lo && p.z < hi).map(|p| p.ring.clone()));
     out
 }
@@ -181,13 +181,13 @@ fn ramp_ends(m: &Model, r: &crate::model::Ramp, z: f64) -> Vec<((P2, P2), P2)> {
     if (base - z).abs() < 1.0
         && let Some(first) = l.runs.first()
     {
-        let ring = first.ring(l.width);
+        let ring = first.ring();
         out.push(((ring[0], ring[3]), first.u * -1.0));
     }
     if (top - z).abs() < 1.0
         && let Some(last) = l.runs.last()
     {
-        let ring = last.ring(l.width);
+        let ring = last.ring();
         out.push(((ring[1], ring[2]), last.u));
     }
     out
@@ -700,9 +700,7 @@ fn plan_box(m: &Model, e: &Element) -> Option<[f64; 4]> {
         Element::Mass(ms) => ms.boundary.clone(),
         Element::SubDivision(sd) => sd.boundary.clone(),
         Element::Site(s) => s.outline.iter().flat_map(|p| p.outer.clone()).collect(),
-        Element::Stair(_) | Element::Ramp(_) => {
-            crate::stairs::layout(m, e).map(|l| l.runs.iter().flat_map(|r| r.ring(l.width)).collect())?
-        }
+        Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map(|l| l.runs.iter().flat_map(|r| r.ring()).collect())?,
         _ => return None,
     };
     let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];

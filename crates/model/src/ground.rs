@@ -798,9 +798,13 @@ pub fn load_family(m: &mut Model, name: &str) -> bool {
 
 /// Whether component `c` is planting or a site component, which stands on the ground.
 pub fn on_the_ground(m: &Model, c: &crate::model::Component) -> bool {
-    m.families.get(&c.family).is_some_and(|f| {
-        matches!(f.category, crate::family::Category::Planting | crate::family::Category::SiteComponent | crate::family::Category::Parking)
-    })
+    c.host.is_none()
+        && m.families.get(&c.family).is_some_and(|f| {
+            matches!(
+                f.category,
+                crate::family::Category::Planting | crate::family::Category::SiteComponent | crate::family::Category::Parking
+            )
+        })
 }
 
 // ====================================================================== keeping it

@@ -286,7 +286,7 @@ pub fn cut_needs_family_option(category: crate::family::Category) -> bool {
 /// |---|---|
 /// | Everything that is not a family component (walls, floors, roofs, ceilings, columns, structural framing and columns,
 ///   foundations, stairs, ramps, railings, doors, windows, toposolids, site and building pads, runs, rebar, masses as they were) | yes |
-/// | Component of `Casework`, `Generic` (Generic Models, curtain panels and mullions) | yes |
+/// | Component of `Casework`, `Generic` (Generic Models, curtain panels and mullions) | yes, unless its family has the option off |
 /// | Component of `Furniture`, `Plumbing`, `Drain` (Furniture, Furniture Systems, Specialty Equipment, Plumbing Fixtures) | only when its family has Enable Cutting in Views on (default off) |
 /// | Component of `PipeFitting`, `PipeAccessory`, `Equipment` (Electrical Equipment), `Outlet`, `Switch`, `DataOutlet`, `VoiceOutlet`, `Lighting`, `PatchPanel`, `Rack`, `AirTerminal`, `Earthing`, `InspectionBox` (Electrical Fixtures, Lighting Devices, Data and Communication Devices, Lighting Fixtures) | never |
 /// | Component whose family is gone, or a door's or a window's | never (it has no forms) |
@@ -295,8 +295,8 @@ pub fn cuttable(m: &Model, e: &Element) -> bool {
     let Element::Component(c) = e else { return true };
     let Some(f) = m.families.get(&c.family) else { return false };
     match f.category {
-        C::Casework | C::Generic => true,
-        category if cut_needs_family_option(category) => f.cut_in_views,
+        C::Casework | C::Generic => f.cut_in_views != Some(false),
+        category if cut_needs_family_option(category) => f.cut_in_views == Some(true),
         _ => false,
     }
 }

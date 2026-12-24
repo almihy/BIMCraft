@@ -3198,16 +3198,7 @@ fn annotation_of(n: f64, scale: f64) -> f32 {
     (n * scale / crate::prim::DENSITY).clamp(0.1, 10.0) as f32
 }
 
-/// A dash, 2 mm on and 1 mm off on the paper.
-pub(crate) const DASHED: [f32; 2] = [10.0, 5.0];
-
-/// `pattern`'s on and off lengths, pixels of a sheet's drawing, at `k` times them: none, so a solid line, where a repeat would be
-/// under two pixels or isn't a number, as a line pattern's is.
-pub(crate) fn on_paper(pattern: &[f32], k: f32) -> Option<Vec<f32>> {
-    let dash: Vec<f32> = pattern.iter().map(|x| x * k).collect();
-    let repeat: f32 = dash.iter().sum();
-    (repeat.is_finite() && repeat >= 2.0 && dash.iter().all(|x| *x >= 0.0)).then_some(dash)
-}
+pub(crate) use crate::prim::{DASHED, on_paper};
 
 /// [`annotation_of`] unclamped, what sizes the pens: but for a hostile scale or zoom, 0 (a hairline) when it isn't a
 /// number and no more than a million.

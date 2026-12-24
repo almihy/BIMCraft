@@ -1011,7 +1011,7 @@ pub struct BimApp {
     /// Manage > Snaps' dimension snap increments: the lengths and angles a point steps by, the one in force by the zoom.
     snap_steps: Increments,
     /// While the Snaps dialog is open: what was in force when it opened, for Cancel, and its two lists as typed.
-    snaps_kept: Option<(Snaps, Increments, bool)>,
+    snaps_kept: Option<(Snaps, Increments, bool, style::GuideStyle)>,
     snap_text: (String, String),
     /// How many times Tab has stepped the snap on from the nearest (Shift and Tab back), and the cursor it was stepped at:
     /// moved, the snap is the nearest again.
@@ -1147,9 +1147,6 @@ pub struct BimApp {
     electrical_dialog: Option<electrical::ElectricalDialog>,
     /// Manage > Coordinates, while it is open.
     coordinates_dialog: Option<coordinates::CoordinatesDialog>,
-    /// How the Survey Point goes when it's dragged, moved or typed in Properties: clipped (the point alone, the world staying)
-    /// or unclipped (the shared coordinates with it), as Revit's clip says.
-    pub(crate) survey_moves: bimcraft_core::coordinates::Move,
     options_dialog: Option<phasing::OptionsDialog>,
     purge_dialog: Option<purge::PurgeDialog>,
     /// Manage > Select by ID and IDs of Selection, while open.
@@ -2038,7 +2035,6 @@ impl BimApp {
             plugins_job: None,
             electrical_dialog: None,
             coordinates_dialog: None,
-            survey_moves: bimcraft_core::coordinates::Move::Point,
             options_dialog: None,
             purge_dialog: None,
             select_by_id: None,

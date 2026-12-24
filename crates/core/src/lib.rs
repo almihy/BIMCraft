@@ -9,7 +9,7 @@ pub use bimcraft_mep_calc::{conduit, demand, dps, dr, drainage, hydrant, loads, 
 pub use bimcraft_model::run_arm;
 pub use bimcraft_model::{
     adaptive, alignment, background_grid, bimc, boundary, bounds, cad, camera, carpark, cloud, codes, coordinates, crosscheck, crs,
-    curtain, curves, derived, dims, draw, dxf, electrical, falls, family, favorites, fills, glue, graphics, ground, groups, hosting, ids,
+    convert, curtain, curves, derived, dims, draw, dxf, electrical, falls, favorites, fills, glue, graphics, ground, groups, hosting, ids,
     ifc_classes, insert, json, lenient, library, lines, link, massing, masterplan, merge, model, motion, network, paint, panel_schedule,
     parameters, pat, pen, phasing, printset, profiles, project_info, quantities, raster, rebar, reinforce, rooms, runs, schedule,
     selection, selfcheck, site, sketch, solids, spots, stairs, standards, styles, symbol_set, tempdims, text, texture, titleblock,
@@ -20,6 +20,11 @@ pub use bimcraft_render::{dims3d, dxf_out, gltf, inquiry, pdf, render, sheet, sn
 // What only the tests here name by its old path.
 #[cfg(test)]
 use bimcraft_model::{component_geometry, fixtures};
+/// The families, with their own views' drawings beside them.
+pub mod family {
+    pub use bimcraft_model::family::*;
+    pub use bimcraft_render::family_views as views;
+}
 pub mod align;
 #[cfg(test)]
 mod align_tests;
@@ -130,6 +135,8 @@ mod ifc_geometry_tests;
 mod ifc_member_tests;
 #[cfg(test)]
 mod image_tests;
+#[cfg(test)]
+mod live_tests;
 #[cfg(test)]
 mod masterplan_tests;
 #[cfg(test)]

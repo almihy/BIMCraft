@@ -775,7 +775,8 @@ pub fn outline_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
 }
 
 /// An outline whose caps join only walls kept by the caller; physical wall geometry still uses every overlapping wall.
-pub(crate) fn outline_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
+#[doc(hidden)]
+pub fn outline_filtered(m: &Model, id: Id, index: Option<&Index>, keep: &impl Fn(&Wall) -> bool) -> Vec<P2> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     let axis = Axis::of(w);
     let (ext, int) = faces(m, w);
