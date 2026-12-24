@@ -607,12 +607,34 @@ pub fn semibold(size: f32) -> FontId {
 }
 
 const SEMIBOLD: &str = "plex-semibold";
+/// What a view shows of the model in the window's own widgets (a schedule's table) is lettered as the drawings are, in IBM
+/// Plex Sans and Mono, whatever the hosting page's fonts: those letter the interface alone. A drawing's own lettering is the
+/// core's outlines ([`bimcraft_core::text`]), never egui's.
+const DRAWING_SANS: &str = "drawing-sans";
+const DRAWING_MONO: &str = "drawing-mono";
 
 /// Every family the window's text is set in. A font meant for all the text (the Chinese one) joins each: egui does not fall back
 /// from one family to another.
-pub fn families() -> [FontFamily; 3] {
-    [FontFamily::Proportional, FontFamily::Monospace, FontFamily::Name(SEMIBOLD.into())]
+pub fn families() -> [FontFamily; 5] {
+    [
+        FontFamily::Proportional,
+        FontFamily::Monospace,
+        FontFamily::Name(SEMIBOLD.into()),
+        FontFamily::Name(DRAWING_SANS.into()),
+        FontFamily::Name(DRAWING_MONO.into()),
+    ]
 }
+
+/// A view's content lettered as its drawings are: IBM Plex Sans, `size` points, never the page's fonts.
+pub fn drawing(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(DRAWING_SANS.into()))
+}
+
+/// The same in IBM Plex Mono, for figures in columns.
+pub fn drawing_mono(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(DRAWING_MONO.into()))
+}
+
 // The core's, which text types letter notes in: the window holds one copy.
 use bimcraft_core::text::{NOTO_ARABIC as ARABIC, NOTO_ARABIC_BOLD as ARABIC_BOLD, PLEX_MONO, PLEX_SANS};
 
@@ -632,6 +654,7 @@ pub struct PageFonts {
 /// Arabic; egui's own faces behind them for the
 /// symbols and emoji Plex hasn't, in a build with them (the `egui-fonts` feature: the desktop's, not a page's). A hosting
 /// page's own faces (`page`) go before Plex, which stays behind them for what they haven't.
+/// A view's content keeps Plex, with the same Arabic behind it ([`drawing`]).
 fn fonts(page: Option<&PageFonts>) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let behind = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
@@ -657,6 +680,13 @@ fn fonts(page: Option<&PageFonts>) -> FontDefinitions {
     let mono = fonts.families.entry(FontFamily::Monospace).or_default();
     mono.insert(0, "plex-mono".to_owned());
     mono.insert(1, "arabic".to_owned());
+    let plex_mono = mono.clone();
+    // A view's content: the same Plex faces by their keys, so no second copy of them, without the page's before them.
+    fonts
+        .families
+        .insert(FontFamily::Name(DRAWING_SANS.into()), ["plex-sans".to_owned(), "arabic".to_owned()].into_iter().chain(behind).collect());
+    fonts.families.insert(FontFamily::Name(DRAWING_MONO.into()), plex_mono);
+    let mono = fonts.families.entry(FontFamily::Monospace).or_default();
     if let Some(bytes) = page.and_then(|p| p.mono.as_ref()) {
         mono.insert(0, "page-mono".to_owned());
         fonts.font_data.insert("page-mono".to_owned(), Arc::new(FontData::from_owned(bytes.as_ref().clone())));
@@ -764,6 +794,27 @@ fn visuals(ctx: &Context, look: Look) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hosting page's fonts letter the interface, before Plex; a view's content (a schedule's table) keeps Plex alone, as its
+    /// drawings do, and holds the same Plex faces as the interface, not copies.
+    #[test]
+    fn the_pages_fonts_letter_the_interface_and_a_views_content_stays_plex() {
+        let page = PageFonts { sans: Some(Arc::new(PLEX_MONO.to_vec())), mono: Some(Arc::new(PLEX_SANS.to_vec())) };
+        let f = fonts(Some(&page));
+        let first = |family: FontFamily| f.families[&family].first().cloned().unwrap();
+        assert_eq!(first(FontFamily::Proportional), "page-plex-sans");
+        assert_eq!(first(FontFamily::Monospace), "page-mono");
+        for family in [drawing(13.0).family, drawing_mono(12.0).family] {
+            assert!(f.families[&family].iter().all(|n| !n.starts_with("page-")), "{family:?} has none of the page's fonts");
+        }
+        assert_eq!(first(drawing(13.0).family), "plex-sans");
+        assert_eq!(first(drawing_mono(12.0).family), "plex-mono");
+        assert_eq!(
+            f.font_data.keys().filter(|k| !k.starts_with("page-")).filter(|k| k.contains("plex")).count(),
+            3,
+            "plex-sans, its semibold, plex-mono"
+        );
+    }
 
     #[test]
     fn contrast_is_wcags_ratio() {

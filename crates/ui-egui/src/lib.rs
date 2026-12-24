@@ -4674,7 +4674,12 @@ impl BimApp {
                 self.views.retain(|v| *v == active);
                 self.floating.retain(|f| f.sheet == active);
             }
-            let tip = msg!("Show or hide the palettes, and pick the interface's language");
+            // A hosted window speaks its page's language, which the page decides: its menu has the palettes alone.
+            let tip = if self.hosted {
+                msg!("Show or hide the palettes")
+            } else {
+                msg!("Show or hide the palettes, and pick the interface's language")
+            };
             let r = big_button(ui, Icon::Interface, "User Interface", false, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 for p in self.palettes() {
@@ -6441,7 +6446,8 @@ impl BimApp {
             let ground = ui.interact(ui.max_rect(), ui.id().with("schedule menu"), egui::Sense::click());
             context::menu(&ground, &groups, &mut chosen);
             let name = self.view_name(self.sheet);
-            ui.label(RichText::new(&name).heading());
+            // The schedule's own lettering is its drawing's, Plex, as on a sheet; what the window says of it is the interface's.
+            ui.label(RichText::new(&name).font(style::drawing(15.0)));
             ui.add_space(8.0);
             match schedule::table(&self.session.model, &sc) {
                 Err(e) => {
@@ -6469,14 +6475,17 @@ impl BimApp {
                         Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
                             for c in &table.columns {
                                 let heading = schedule::Column { heading: t(&c.heading).to_string(), kind: c.kind };
-                                ui.label(RichText::new(schedule::heading(units, &heading)).strong());
+                                ui.label(RichText::new(schedule::heading(units, &heading)).font(style::drawing(13.0)).strong());
                             }
                             ui.end_row();
                             for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
                                 for (v, c) in row.iter().zip(&table.columns) {
                                     let said = said(c, v);
-                                    let text = RichText::new(&said);
-                                    let text = if v.is_number() { text.monospace() } else { text };
+                                    let text = RichText::new(&said).font(if v.is_number() {
+                                        style::drawing_mono(12.0)
+                                    } else {
+                                        style::drawing(13.0)
+                                    });
                                     let r = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
                                     // Selected or not, for screen readers, as a selectable label says.
                                     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, &said));
@@ -6490,8 +6499,8 @@ impl BimApp {
                             if let Some(totals) = &table.totals {
                                 for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
                                     match v {
-                                        Value::Null if i == 0 => ui.label(RichText::new(t("Total")).strong()),
-                                        v => ui.monospace(RichText::new(said(c, v)).strong()),
+                                        Value::Null if i == 0 => ui.label(RichText::new(t("Total")).font(style::drawing(13.0)).strong()),
+                                        v => ui.label(RichText::new(said(c, v)).font(style::drawing_mono(12.0)).strong()),
                                     };
                                 }
                                 ui.end_row();

@@ -604,6 +604,7 @@ impl BimApp {
             "The name of the floor plan or ceiling plan in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
+        let hosted = self.hosted();
         later(ui, |ui| {
             let (mut scale, mut keys, mut reopen, mut views) = (100.0, true, false, false);
             ui.horizontal(|ui| {
@@ -611,8 +612,11 @@ impl BimApp {
                 ui.add(egui::Slider::new(&mut scale, 75.0..=200.0).suffix(" %"));
             });
             ui.checkbox(&mut keys, t("Show shortcut keys in tooltips"));
-            ui.checkbox(&mut reopen, t("Open the last project at startup"));
-            ui.checkbox(&mut views, t("Reopen the views that were open"));
+            // A hosted window opens what its page gives it: it has no last project of its own to open.
+            if !hosted {
+                ui.checkbox(&mut reopen, t("Open the last project at startup"));
+                ui.checkbox(&mut views, t("Reopen the views that were open"));
+            }
         });
     }
 

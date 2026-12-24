@@ -491,3 +491,26 @@ fn select_by_ids_dialog_keeps_the_selection_on_a_mistyped_id_and_the_agents_sele
     h.state_mut().host_select("999999999", false, false);
     assert!(h.state().selection.is_empty());
 }
+
+/// What View > User Interface's tooltip says, hovered.
+fn user_interface_tip(h: &mut Harness<'static, BimApp>) -> Vec<String> {
+    press(h, "View");
+    let at = h.get_by_role_and_label(Role::Button, "User Interface").rect().center();
+    h.hover_at(at);
+    for _ in 0..4 {
+        h.run();
+    }
+    painted_text(h).into_iter().filter(|t| t.starts_with("Show or hide the palettes")).collect()
+}
+
+#[test]
+fn view_user_interface_in_a_hosted_window_offers_the_palettes_alone_and_its_tooltip_says_so() {
+    let mut h = hosted(BOX);
+    assert_eq!(user_interface_tip(&mut h), ["Show or hide the palettes"], "the page decides the language");
+    press(&mut h, "User Interface");
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Properties").is_some(), "the palettes");
+    assert!(h.query_by_label("Language").is_none() && h.query_by_label("English").is_none(), "no language to pick");
+    // The desktop's window picks its language there too.
+    let mut d = app(BOX);
+    assert_eq!(user_interface_tip(&mut d), ["Show or hide the palettes, and pick the interface's language"]);
+}
