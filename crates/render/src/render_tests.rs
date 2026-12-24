@@ -17,7 +17,7 @@ fn spot_elevations_read_signed_heights_in_the_project_units() {
 
 #[test]
 fn lettering_turns_its_corners_round_while_a_pens_lines_turn_them_square() {
-    let view = View { scale: 1.0, cx: 0.0, cy: 0.0, width: 400, height: 200 };
+    let view = View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 400, height: 200 };
     let mut d = Drawing::new(view);
     d.text("VW", (200.0, 100.0), 80.0, INK);
     d.line(&[P2(-150.0, 0.0), P2(-100.0, 50.0), P2(-50.0, 0.0)], Pen::MEDIUM, INK, false);
@@ -26,7 +26,10 @@ fn lettering_turns_its_corners_round_while_a_pens_lines_turn_them_square() {
     assert_eq!(joins.last(), Some(&"miter"), "the pen's line");
     assert!(joins.len() > 2 && joins[..joins.len() - 1].iter().all(|j| *j == "round"), "{joins:?}");
     let (pdf, _) = crate::pdf::contents(&d, P2(100.0, 50.0));
-    assert!(pdf.contains(" 1 j ") && pdf.trim_end().rsplit('\n').next().is_some_and(|l| l.contains(" 0 j ")), "{pdf}");
+    // Round is ` 1 j`; mitred is the PDF's own join, so it is said by saying none.
+    let strokes: Vec<&str> = pdf.lines().filter(|l| l.contains(" RG ")).collect();
+    assert!(strokes.len() > 2 && strokes[..strokes.len() - 1].iter().all(|l| l.contains(" 1 j ")), "{pdf}");
+    assert!(strokes.last().is_some_and(|l| !l.contains(" j ")), "{pdf}");
 }
 
 /// The pixels `d` paints on paper, RGBA.
@@ -67,7 +70,7 @@ fn a_dense_drawing_zoomed_out_on_a_screen_draws_its_cells_and_looks_as_it_does_d
         colors: Default::default(),
     };
     // Fitted: the sheet 420 px across.
-    let view = View { scale: 0.42, cx: 0.0, cy: 0.0, width: 440, height: 320 };
+    let view = View { angle: 0.0, scale: 0.42, cx: 0.0, cy: 0.0, width: 440, height: 320 };
     let (whole, cells) = (dense_drawn(&cad, &ci, view, false, None), dense_drawn(&cad, &ci, view, true, None));
     assert!(whole.prims.len() > 60_000, "{}", whole.prims.len());
     assert!(cells.prims.len() * 10 < whole.prims.len(), "{}", cells.prims.len());
@@ -111,7 +114,7 @@ fn a_dense_drawing_zoomed_out_on_a_screen_draws_its_cells_and_looks_as_it_does_d
     let (g0, g1) = (greens(&painted(&whole)), greens(&painted(&cells)));
     assert!(g0 > 1000 && g1 > g0 / 2, "{g1} green pixels against {g0}");
     // Zoomed in, or not for a screen, every entity in view is drawn.
-    let near = View { scale: 8.0, cx: -300.0, cy: 100.0, width: 400, height: 300 };
+    let near = View { angle: 0.0, scale: 8.0, cx: -300.0, cy: 100.0, width: 400, height: 300 };
     let shown = cad.entities_in(P2(500.0 - 300.0 - 25.0, 350.0 + 100.0 - 19.0), P2(500.0 - 300.0 + 25.0, 350.0 + 100.0 + 19.0)).len();
     assert!(dense_drawn(&cad, &ci, near, true, None).prims.len() >= shown * 2 / 3, "{shown}");
     assert!(dense_drawn(&cad, &ci, view, false, None).prims.len() > 40_000);
@@ -175,7 +178,7 @@ fn zoomed_out_a_dense_drawing_keeps_the_pages_order_a_fill_under_its_lines_and_a
     let red = |c: &[u8]| c[0] > 180 && c[1] < 90 && c[2] < 90;
     // Fitted (the sheet 380 px across) and three times as near, whole and from its level of detail.
     for (scale, width) in [(1.0, 440), (3.0, 1300)] {
-        let view = View { scale, cx: 0.0, cy: 0.0, width, height: (width as f64 * 0.75) as u32 };
+        let view = View { angle: 0.0, scale, cx: 0.0, cy: 0.0, width, height: (width as f64 * 0.75) as u32 };
         let (whole, cells) = (dense_drawn(&cad, &ci, view, false, None), dense_drawn(&cad, &ci, view, true, None));
         assert!(cells.prims.len() * 20 < whole.prims.len(), "drawn from its cells: {} prims", cells.prims.len());
         let (a, b) = (painted(&whole), painted(&cells));
@@ -217,7 +220,7 @@ fn zoomed_out_solid_fills_stay_solid_and_take_the_views_overrides_as_they_do_dra
     let red = |c: &[u8]| c[0] > 200 && c[1] < 70 && c[2] < 70;
     let bluish = |c: &[u8]| i32::from(c[2]) > i32::from(c[0]) + 30;
     let pink = |c: &[u8]| c[0] > 230 && c[1] > 110 && c[1] < 170 && c[2] > 110 && c[2] < 170;
-    let view = View { scale: 3.0, cx: 0.0, cy: 0.0, width: 1300, height: 900 };
+    let view = View { angle: 0.0, scale: 3.0, cx: 0.0, cy: 0.0, width: 1300, height: 900 };
     let both = |look: Option<&crate::graphics::ImportLook>| {
         (painted(&dense_drawn(&cad, &ci, view, false, look)), painted(&dense_drawn(&cad, &ci, view, true, look)))
     };
@@ -253,7 +256,7 @@ fn a_line_keeps_its_pen_when_a_link_goes_under_the_projects() {
     use crate::pen::Pen;
     use crate::prim::{Rgb, View};
     use crate::render::Drawing;
-    let mut d = Drawing::new(View { scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
+    let mut d = Drawing::new(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 10, height: 10 });
     d.own(Some(7));
     d.stroke(vec![(0.0, 0.0), (1.0, 1.0)], Pen::CUT, Rgb(0, 0, 0), None, false);
     d.own(Some(LINKED));
@@ -274,7 +277,7 @@ fn zoomed_out_a_big_hatch_with_no_pattern_held_is_as_pale_as_drawn_whole() {
     d.entities.push(crate::dxf::Entity { color: Color::True(255, 0, 255), ..entity("Hatch", hatch) });
     let cad = crate::cad::Cad::of_drawing("pale.pdf", d);
     let ci = placed(P2(500.0, 350.0));
-    let view = View { scale: 0.42, cx: 0.0, cy: 0.0, width: 440, height: 320 };
+    let view = View { angle: 0.0, scale: 0.42, cx: 0.0, cy: 0.0, width: 440, height: 320 };
     let (whole, cells) = (dense_drawn(&cad, &ci, view, false, None), dense_drawn(&cad, &ci, view, true, None));
     assert!(cells.prims.len() * 10 < whole.prims.len(), "drawn from its cells: {}", cells.prims.len());
     let magenta = |c: &[u8]| c[0] > 200 && c[1] < 60 && c[2] > 200;

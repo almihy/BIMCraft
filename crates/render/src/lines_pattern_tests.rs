@@ -16,7 +16,7 @@ fn graphic_segments_render_as_pixels_and_keep_their_paper_size() {
         Segment::Zigzag { length: 8.0, frequency: 2.0, amplitude: 1.0 },
         Segment::Text { length: 16.0, size: 3.0, text: "Gas 42".into() },
     ]);
-    let mut d = Drawing::new(View { scale: 1.0, cx: 0.0, cy: 0.0, width: 620, height: 200 });
+    let mut d = Drawing::new(View { angle: 0.0, scale: 1.0, cx: 0.0, cy: 0.0, width: 620, height: 200 });
     d.prims = pattern.draw(&[(10.0, 100.0), (610.0, 100.0)], 10.0, 4.0, Rgb(0, 0, 0));
     let png = render::png(&d).unwrap();
     let image = tiny_skia::Pixmap::decode_png(&png).unwrap();
