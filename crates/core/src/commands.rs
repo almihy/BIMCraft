@@ -10450,7 +10450,8 @@ fn publish(s: &mut Session, p: &Value) -> R {
     let set = s.model.publish_sets.get(&name).ok_or_else(|| bad(c, format!("there's no publishing set `{name}`")))?;
     let given = string(c, p, "folder")?.map(PathBuf::from);
     let root = set.root(s.path.as_deref(), given.as_deref()).map_err(|e| bad(c, e))?;
-    let report = crate::publish::run(&s.model, &s.exports, &name, &root, &crate::export::Ctx::quiet()).map_err(|e| bad(c, e))?;
+    let report =
+        crate::publish::run(&s.model, &s.exports, &name, &root, &crate::export::Ctx::quiet(), &mut s.files).map_err(|e| bad(c, e))?;
     if report.written.is_empty() {
         let why: Vec<String> = report.failed.iter().map(|f| format!("{}: {}", f.of, f.error)).collect();
         return Err(bad(c, format!("nothing was written; {}", why.join("; "))));
@@ -11522,13 +11523,10 @@ fn flip(s: &mut Session, p: &Value) -> R {
     // A stair climbs the other way: from where its top was, down the same runs, to where its foot was.
     let mut flipped: BTreeMap<Id, Stair> = BTreeMap::new();
     for id in &all {
-        if let Some(Element::Stair(st)) = m.elements.get(*id)
-            && let Some(turned) = stairs::flipped(m, st)
-        {
-            // A stair by its runs turns round only when its runs do.
-            if !st.flights.is_empty() && turned.flights == st.flights {
-                return Err(bad(c, format!("stair {id} is drawn by its `runs`, which don't turn round: draw them from its top instead")));
-            }
+        if let Some(Element::Stair(st)) = m.elements.get(*id) {
+            let turned = stairs::flipped(m, st).ok_or_else(|| {
+                bad(c, format!("stair {id} can't be turned round: it has no run, or landings after only some of its runs"))
+            })?;
             flipped.insert(*id, turned);
         }
     }
@@ -13534,7 +13532,8 @@ fn stair(s: &mut Session, p: &Value) -> R {
         if !absent(p.get("start")) {
             return Err(bad(c, "a stair by its `runs` starts where its first run does: give `runs` or `start`, not both"));
         }
-        if let Some(key) = ["sketch", "path", "spiral"].into_iter().find(|k| !absent(p.get(*k))) {
+        let others = ["sketch", "path", "spiral", "line", "offset", "edges", "lock_going"];
+        if let Some(key) = others.into_iter().find(|k| !absent(p.get(*k))) {
             return Err(bad(c, format!("a stair by its `runs` is drawn by them: give `runs` or `{key}`, not both")));
         }
         let level = level_param(c, m, p, "level")?;
@@ -24908,5 +24907,24 @@ mod walls_views_tests {
         let refused = s.execute("stair", &both).unwrap_err();
         assert!(refused.contains("`sketch`"), "{refused}");
         assert!(!s.model.elements.values().any(|e| matches!(e, Element::Stair(_))));
+        let refused = s.execute("stair", &json!({"runs": both["runs"], "offset": 500})).unwrap_err();
+        assert!(refused.contains("`offset`"), "{refused}");
+    }
+
+    #[test]
+    fn a_stair_that_cannot_turn_round_is_refused_a_flip() {
+        let mut s = Session::new();
+        // Three runs, and a landing after the first alone.
+        let stair = json!({
+            "runs": [
+                {"start": [0, 0], "end": [1400, 0], "risers": 6},
+                {"start": [2400, 0], "end": [3800, 0], "risers": 6},
+                {"start": [3800, 0], "end": [5200, 0], "risers": 6}
+            ],
+            "landings": [{"outline": [[1400, -500], [2400, -500], [2400, 500], [1400, 500]]}]
+        });
+        let id = run(&mut s, "stair", stair)["id"].clone();
+        let refused = s.execute("flip", &json!({"ids": [id]})).unwrap_err();
+        assert!(refused.contains("can't be turned round"), "{refused}");
     }
 }
