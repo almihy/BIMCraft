@@ -1,7 +1,8 @@
 //! What an element made from a mass remembers of it, under reserved names in its `params` (as phases and paint are held):
 //! a floor `mass_floors` made holds `{mass, level}` under [`FLOOR`], so a second run updates it instead of making another;
 //! a wall, floor or roof made by face holds `{mass, face}` under [`FACE`] (an edge number for a wall, `"top"` for a floor or
-//! a roof), so `update_by_face` can rebuild it from the mass as it is now.
+//! a roof), so `update_by_face` can rebuild it from the mass as it is now. A roof from a project of ours from before, whose
+//! outline is the mass's top itself whatever its overhang, holds `{mass, face, eaves: true}` ([`EAVES`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,6 +14,8 @@ use crate::model::{Element, Guid, Id, Mass, Model};
 
 pub const FLOOR: &str = "Mass Floor";
 pub const FACE: &str = "Mass Face";
+/// What a roof's mark under [`FACE`] says, `true`, when the mass's top is its eaves: its overhang is not added to it.
+pub const EAVES: &str = "eaves";
 
 /// The face of a mass whose footprint edge lies nearest `p` in plan, within `reach` mm: the mass, and the edge's number
 /// from its footprint's first point, as `wall_by_face` takes it. What Pick Faces picks.
@@ -67,9 +70,14 @@ pub fn refs(params: &BTreeMap<String, Value>) -> Vec<Guid> {
 /// What an element's mark says, if `key` is where one is held: a mass of the project, and the level or the face of it.
 pub(crate) fn check_value(m: &Model, who: &str, key: &str, v: &Value, e: &Element) -> Option<Result<(), String>> {
     reserved(key).then(|| {
-        let shape = if key == FLOOR { "{mass, level}" } else { "{mass, face}" };
+        let roof = key == FACE && matches!(e, Element::Roof(_));
+        let shape = match key {
+            FLOOR => "{mass, level}",
+            _ if roof => "{mass, face}, with `eaves: true` where the mass's top is its eaves",
+            _ => "{mass, face}",
+        };
         let wrong = || format!("{who}: `{key}` is {shape}, not {v}");
-        let o = v.as_object().filter(|o| o.len() == 2).ok_or_else(wrong)?;
+        let o = v.as_object().filter(|o| o.len() == 2 + usize::from(roof && top_is_eaves(o))).ok_or_else(wrong)?;
         let mass = mark(o, "mass").ok_or_else(wrong)?;
         if !matches!(m.elements.get(mass), Some(Element::Mass(_))) {
             return Err(format!("{who}: `{key}` names {mass}, which isn't a mass"));
@@ -88,6 +96,11 @@ pub(crate) fn check_value(m: &Model, who: &str, key: &str, v: &Value, e: &Elemen
             }
         }
     })
+}
+
+/// Whether a roof's mark `o` says the mass's top is its eaves.
+fn top_is_eaves(o: &serde_json::Map<String, Value>) -> bool {
+    o.get(EAVES) == Some(&Value::Bool(true))
 }
 
 /// The mass and the face a by-face element was made on, if it holds a mark: a `Some` face is an edge number, `None` the top.
@@ -165,8 +178,8 @@ pub fn roof_eaves(ring: &[P2], d: f64) -> Option<Vec<P2>> {
 }
 
 /// Element `e`, made on `face` of `ms` (an edge number for a wall, none for the top), rebuilt from the mass as it is now:
-/// a wall stands on the edge as tall as the mass, a floor or a roof lies on its top face. What was done to it since
-/// (its type, a roof's slope) stays. The reason, when the face is gone.
+/// a wall stands on the edge as tall as the mass, a floor or a roof lies on its top face, a roof's eaves its overhang past it
+/// unless its mark says the top is its eaves ([`EAVES`]). What was done to it since (its type, a roof's slope) stays. The reason, when the face is gone.
 pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Option<usize>) -> Result<(), String> {
     let ring = ms.footprint();
     match (e, face) {
@@ -191,7 +204,8 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Option<usize>) -> Resu
             Ok(())
         }
         (Element::Roof(r), None) => {
-            let boundary = roof_eaves(&ms.top_ring(), r.overhang).ok_or_else(|| {
+            let past = if r.params.get(FACE).and_then(Value::as_object).is_some_and(top_is_eaves) { 0.0 } else { r.overhang };
+            let boundary = roof_eaves(&ms.top_ring(), past).ok_or_else(|| {
                 format!("cannot follow mass {mass}: its top face is too small for an overhang of {} mm; make it less", r.overhang)
             })?;
             (r.boundary, (r.level, r.offset)) = (boundary, ms.top_face());
@@ -342,4 +356,63 @@ pub fn loft_problem(bottom: &[P2], top: &[P2]) -> Option<String> {
         (geom::area(&ring) * base <= crate::model::TOL * crate::model::TOL)
             .then(|| format!("lofted between its outlines it collapses {k}/16 of the way up"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn element(v: Value) -> Element {
+        serde_json::from_value(v).unwrap()
+    }
+
+    const TOP: [[f64; 2]; 4] = [[0.0, 0.0], [8000.0, 0.0], [8000.0, 6000.0], [0.0, 6000.0]];
+
+    #[test]
+    fn only_a_roof_says_its_eaves_are_the_masss_top() {
+        let mut m = Model::new("Masses");
+        let level = m.guid(100000);
+        let mass = m.insert(element(json!({"category": "mass", "level": level, "boundary": TOP, "height": 3000.0})));
+        let mass = m.guid(mass);
+        let roof = element(json!({"category": "roof", "type": "Roof", "level": level, "boundary": TOP, "overhang": 200.0}));
+        let floor = element(json!({"category": "floor", "type": "Floor", "level": level, "boundary": TOP}));
+        let ok = |key: &str, v: Value, e: &Element| check_value(&m, "it", key, &v, e).unwrap().is_ok();
+
+        let plain = json!({"mass": mass, "face": "top"});
+        let marked = json!({"mass": mass, "face": "top", "eaves": true});
+        assert!(ok(FACE, plain.clone(), &roof) && ok(FACE, plain, &floor));
+        assert!(ok(FACE, marked.clone(), &roof));
+        assert!(!ok(FACE, marked, &floor), "a floor has no eaves");
+        for bad in [
+            json!({"mass": mass, "face": "top", "eaves": false}),
+            json!({"mass": mass, "face": "top", "eaves": 1}),
+            json!({"mass": mass, "face": "top", "level": level}),
+            json!({"mass": mass, "face": "top", "eaves": true, "level": level}),
+            json!({"mass": mass, "eaves": true}),
+        ] {
+            assert!(!ok(FACE, bad.clone(), &roof), "{bad}");
+        }
+        assert!(!ok(FLOOR, json!({"mass": mass, "level": level, "eaves": true}), &floor));
+    }
+
+    #[test]
+    fn a_roofs_eaves_mark_stays_as_its_mass_is_mirrored_or_named_anew() {
+        let mut m = Model::new("Masses");
+        let level = m.guid(100000);
+        let mass = m.insert(element(json!({"category": "mass", "level": level, "boundary": TOP, "height": 3000.0})));
+        let guid = m.guid(mass);
+        let mark = json!({"mass": guid, "face": "top", "eaves": true});
+        let roof = m.insert(element(json!({"category": "roof", "type": "Roof", "level": level, "boundary": TOP, "overhang": 200.0,
+            "params": {FACE: mark}})));
+        mirrored(&mut m, mass);
+        let held = |m: &Model| m.elements.get(roof).unwrap().params().unwrap()[FACE].clone();
+        assert_eq!(held(&m), mark);
+
+        let other = Guid::seeded(1, 1);
+        let params = m.elements.get_mut(roof).unwrap().params_mut().unwrap();
+        refs_mut(params, &mut |g| *g = other);
+        assert_eq!(held(&m), json!({"mass": other, "face": "top", "eaves": true}));
+    }
 }

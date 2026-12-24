@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::ids::{Guid, Id};
 use crate::library::{Kind, stable_guid};
+use crate::massing;
 use crate::model::{Element, LEAF_FORMAT, Model, PARKING_FORMAT};
 
 pub(crate) mod before;
@@ -124,6 +125,7 @@ pub fn settle(m: &mut Model, o: &Origin, said: Said) -> Vec<String> {
         Line::Upstream => crate::walls::keep_upstream_order(m),
         Line::Shared | Line::Ours => {
             own_scales(m);
+            eaves_on_tops(m);
             ground::heights_from_internal(m);
         }
     }
@@ -142,6 +144,24 @@ fn own_scales(m: &mut Model) {
     for id in own {
         if let Some(Element::Viewport(vp)) = m.elements.get_mut(id) {
             vp.follow_scale = false;
+        }
+    }
+}
+
+/// Each roof made on a mass by face with an overhang says that the mass's top is its eaves: ours, as both before the two parted,
+/// laid its outline on the top itself, where one made now lies its overhang past it. So Update by Face leaves it where it is.
+fn eaves_on_tops(m: &mut Model) {
+    let of: Vec<Id> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| matches!(e, Element::Roof(r) if r.overhang != 0.0 && r.params.contains_key(massing::FACE)))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in of {
+        if let Some(Element::Roof(r)) = m.elements.get_mut(id)
+            && let Some(mark) = r.params.get_mut(massing::FACE).and_then(Value::as_object_mut)
+        {
+            mark.insert(massing::EAVES.into(), Value::Bool(true));
         }
     }
 }
@@ -286,7 +306,7 @@ mod tests {
 
     use super::*;
     use crate::geom::P2;
-    use crate::model::Viewport;
+    use crate::model::{Roof, Viewport};
 
     fn saved() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/tests/baseline/saved")
@@ -508,6 +528,101 @@ mod tests {
         // BIMCraft's own said so itself.
         settle(&mut m, &Origin { line: Line::Upstream, format: 20, ours_from: 18, up_from: 20 }, Said::default());
         assert!(follows(&m, own));
+    }
+
+    /// The roof made on a mass by face in `m`: its id and it.
+    fn by_face(m: &Model) -> (Id, Roof) {
+        let mut found = m.elements.iter().filter_map(|(id, e)| match e {
+            Element::Roof(r) if r.params.contains_key(massing::FACE) => Some((*id, r.clone())),
+            _ => None,
+        });
+        let one = found.next().unwrap();
+        assert!(found.next().is_none());
+        one
+    }
+
+    /// Roof `id` as Update by Face makes it.
+    fn updated(m: &Model, id: Id) -> Roof {
+        let mut e = m.elements.get(id).unwrap().clone();
+        let (mass, face) = massing::face_of(&e).unwrap();
+        let Some(Element::Mass(ms)) = m.elements.get(mass) else { panic!("no mass {mass}") };
+        massing::follow(&mut e, ms, m.elements.id(mass).unwrap(), face).unwrap();
+        match e {
+            Element::Roof(r) => r,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The mass roof `id` was made on given the outline `to`, and 1000 mm more height.
+    fn grow(m: &mut Model, id: Id, to: &[P2]) {
+        let (mass, _) = massing::face_of(m.elements.get(id).unwrap()).unwrap();
+        match m.elements.get_mut(mass) {
+            Some(Element::Mass(ms)) => (ms.boundary, ms.height) = (to.to_vec(), ms.height + 1000.0),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    const GROWN: [P2; 4] = [P2(62_000.0, 0.0), P2(71_000.0, 0.0), P2(71_000.0, 8000.0), P2(62_000.0, 8000.0)];
+
+    #[test]
+    fn update_by_face_leaves_the_eaves_of_a_saved_roof_of_ours() {
+        for file in ["upstream-17-building", "ours-18-building", "ours-33-building"] {
+            let text = text(&format!("{file}.bimcraft.gz"));
+            let v: Value = serde_json::from_str(&text).unwrap();
+            let is = |e: &&Value| e["category"] == "roof" && e["params"].get(massing::FACE).is_some();
+            let was = v["elements"].as_object().unwrap().values().find(is).unwrap();
+
+            let (mut m, _) = Model::read(&text).unwrap();
+            let (id, roof) = by_face(&m);
+            assert_eq!(
+                json!([roof.boundary, roof.overhang, roof.offset]),
+                json!([was["boundary"], was["overhang"], was["offset"]]),
+                "{file}"
+            );
+            assert_eq!(roof.overhang, 200.0, "{file}");
+            assert_eq!(roof.params[massing::FACE], json!({"mass": was["params"][massing::FACE]["mass"], "face": "top", "eaves": true}));
+            assert_eq!(updated(&m, id), roof, "{file}: the mass as it stood");
+
+            // Saved and read again it says so still, once.
+            let (again, left) = Model::read(&m.to_json().unwrap()).unwrap();
+            assert_eq!((by_face(&again), left), ((id, roof.clone()), Vec::new()), "{file}");
+
+            grow(&mut m, id, &GROWN);
+            let now = updated(&m, id);
+            assert_eq!((now.boundary.as_slice(), now.offset), (GROWN.as_slice(), roof.offset + 1000.0), "{file}: the mass grown");
+            assert_eq!((now.overhang, &now.params), (roof.overhang, &roof.params), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_roof_by_face_of_bimcrafts_own_or_of_today_keeps_its_overhang_past_the_mass() {
+        let mut m = Model::new("Masses");
+        let level = m.guid(100000);
+        let top = [P2(62_000.0, 0.0), P2(68_000.0, 0.0), P2(68_000.0, 6000.0), P2(62_000.0, 6000.0)];
+        let past = |ring: &[P2]| massing::roof_eaves(ring, 200.0).unwrap();
+        let kind = m.types.roof.keys().next().unwrap().clone();
+        let of = |v: Value| serde_json::from_value::<Element>(v).unwrap();
+        let mass = m.insert(of(json!({"category": "mass", "level": level, "boundary": top, "height": 5000.0})));
+        let mark = json!({"mass": m.guid(mass), "face": "top"});
+        let id = m.insert(of(json!({"category": "roof", "type": kind, "level": level, "boundary": past(&top), "slope": 10.0,
+            "overhang": 200.0, "offset": 5000.0, "params": {massing::FACE: mark}})));
+
+        let today: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
+        let mut theirs = today.clone();
+        let o = theirs.as_object_mut().unwrap();
+        o.remove("lineage");
+        o.remove("upstream");
+        o.insert("format".into(), json!(20));
+        o.entry("coordinates").or_insert_with(|| json!({}));
+        for (v, line) in [(today, Line::Merged), (theirs, Line::Upstream)] {
+            assert_eq!(origin(&v).unwrap().line, line);
+            let (mut m, _) = Model::read(&v.to_string()).unwrap();
+            let (same, roof) = by_face(&m);
+            assert_eq!((same, &roof.params[massing::FACE]), (id, &mark), "{line:?}");
+            assert_eq!(updated(&m, id), roof, "{line:?}");
+            grow(&mut m, id, &GROWN);
+            assert_eq!(updated(&m, id).boundary, past(&GROWN), "{line:?}");
+        }
     }
 
     #[test]
