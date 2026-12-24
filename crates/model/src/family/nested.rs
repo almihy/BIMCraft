@@ -9,9 +9,14 @@
 //! shared nested families there too, asking about the ones the target has defined otherwise ("Shared Family Already Loaded"),
 //! and one definition of a shared family is kept across the target. The instances are built into the host either way: a
 //! shared instance as an element of its own in the project (scheduled, tagged, selected apart) is T6b's.
+//!
+//! In a project the family of a shared one's name is its definition, and every copy follows it: [`Model::nest_project_families`]
+//! gives a family whose parts name a family of the project a copy of it, both shared by that, and [`Model::refresh_shared`]
+//! makes every shared copy the project's as it is now.
 use super::*;
 use crate::geom::v3::{dot, sub};
 use crate::ids::{Guid, Id};
+use crate::model::Model;
 
 /// How many levels of nested families a project's family may hold under it.
 pub const MAX_NESTING: usize = 5;
@@ -383,6 +388,54 @@ impl Family {
         Ok(out)
     }
 
+    /// How many families it holds, at every depth.
+    fn held(&self) -> usize {
+        self.nested.iter().map(|n| 1 + n.family.held()).sum()
+    }
+
+    /// How many levels of nested families it holds.
+    fn levels(&self) -> usize {
+        self.nested.iter().map(|n| 1 + n.family.levels()).max().unwrap_or(0)
+    }
+
+    /// Whether it may be held as a shared family within the families `chain`, the outermost first: no deeper than families
+    /// nest, and none of `chain` shared within it, which would be in itself.
+    fn fits_in(&self, chain: &[String]) -> bool {
+        fn none_of(f: &Family, chain: &[String]) -> bool {
+            f.nested.iter().all(|n| !(n.family.shared && chain.contains(&n.name)) && none_of(&n.family, chain))
+        }
+        chain.len() + self.levels() <= MAX_NESTING && none_of(self, chain)
+    }
+
+    /// It without the ids of its parts, at every depth, nor the GUIDs of the families it nests, which nothing names: what two
+    /// copies of one definition are the same by. A project's library gives its own family's parts theirs, and no copy's.
+    fn without_ids(&self) -> Family {
+        fn clear(f: &mut Family) {
+            f.forms.iter_mut().for_each(|x| {
+                x.id = 0;
+                x.all_lines_mut().for_each(|l| l.id = 0);
+            });
+            f.symbols.iter_mut().for_each(|x| x.id = 0);
+            f.connectors.iter_mut().for_each(|x| x.id = 0);
+            f.planes.iter_mut().for_each(|x| x.id = 0);
+            f.lines.iter_mut().for_each(|x| x.id = 0);
+            f.dimensions.iter_mut().for_each(|x| x.id = 0);
+            f.nested_instances.iter_mut().for_each(|x| x.id = 0);
+            for n in &mut f.nested {
+                (n.id, n.guid) = (0, Guid::default());
+                clear(&mut n.family);
+            }
+        }
+        let mut f = self.clone();
+        clear(&mut f);
+        f
+    }
+
+    /// Whether it and `other` are one definition, whatever ids their parts have in the project or the file each is in.
+    pub fn same_as(&self, other: &Family) -> bool {
+        self == other || self.without_ids() == other.without_ids()
+    }
+
     /// Whether it nests a family named `name`, at any depth.
     pub fn nests(&self, name: &str) -> bool {
         self.nested.iter().any(|n| n.name == name || n.family.nests(name))
@@ -618,10 +671,88 @@ fn replace_shared(list: &mut [NestedFamily], name: &str, definition: &Family, de
 /// otherwise (Family Already Exists), and the shared families nested in it that the target has otherwise (Shared Family
 /// Already Loaded).
 pub fn conflicts(incoming: &Family, name: &str, has: &dyn Fn(&str) -> Option<Family>) -> (bool, Vec<String>) {
-    let exists = has(name).is_some_and(|f| f != *incoming);
-    let shared =
-        incoming.shared_within().into_iter().filter(|(n, def)| n != name && has(n).is_some_and(|f| f != *def)).map(|(n, _)| n).collect();
+    let exists = has(name).is_some_and(|f| !f.same_as(incoming));
+    let otherwise = |(n, def): &(String, Family)| n != name && has(n).is_some_and(|f| !f.same_as(def));
+    let shared = incoming.shared_within().into_iter().filter(otherwise).map(|(n, _)| n).collect();
     (exists, shared)
+}
+
+/// Whether two values are the same, a number however it is written (`900` and `900.0`).
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Explicit reloads retain part identities, project-only types and the types' identity data. Instance overrides stay on their
+/// elements. With `keep_values` the values of `old`'s types stay where the parameter is still of its kind, and a type they change
+/// is edited: it is drawn by its rules, not as Revit made it.
+#[doc(hidden)]
+pub fn family_reload(mut incoming: Family, old: &Family, keep_values: bool) -> Family {
+    let compatible = |p: &Parameter| {
+        old.parameters.iter().find(|q| {
+            q.name == p.name
+                && q.kind == p.kind
+                && q.instance == p.instance
+                && q.shared == p.shared
+                && !q.reporting
+                && !p.reporting
+                && q.of == p.of
+                && q.formula.is_none()
+                && p.formula.is_none()
+        })
+    };
+    let came = (keep_values && !incoming.check.is_empty()).then(|| (incoming.types.clone(), incoming.parameters.clone()));
+    // Keep incoming defaults on new types before replacing the family's defaults.
+    if keep_values {
+        for (name, values) in &mut incoming.types {
+            if !old.types.contains_key(name) {
+                for p in incoming.parameters.iter().filter(|p| !p.instance && !p.reporting && p.formula.is_none()) {
+                    values.entry(p.name.clone()).or_insert_with(|| p.value.clone());
+                }
+            }
+        }
+    }
+    for (name, values) in &old.types {
+        let only_in_project = !incoming.types.contains_key(name);
+        let target = incoming.types.entry(name.clone()).or_default();
+        if keep_values || only_in_project {
+            for p in incoming.parameters.iter().filter(|p| !p.instance) {
+                if let Some(q) = compatible(p) {
+                    target.insert(p.name.clone(), values.get(&p.name).unwrap_or(&q.value).clone());
+                }
+            }
+        }
+    }
+    if keep_values {
+        for p in &mut incoming.parameters {
+            if let Some(q) = compatible(p) {
+                p.value.clone_from(&q.value);
+            }
+        }
+    }
+    if let Some((types, parameters)) = came {
+        for (t, c) in &mut incoming.check {
+            let (Some(was), Some(now)) = (types.get(t), incoming.types.get(t)) else { continue };
+            let mut set = parameters.iter().zip(&incoming.parameters).filter(|(q, _)| !q.instance && q.formula.is_none());
+            c.edited |= set.any(|(q, k)| !same_value(was.get(&q.name).unwrap_or(&q.value), now.get(&k.name).unwrap_or(&k.value)));
+        }
+    }
+    for (t, identity) in old.identity.iter().filter(|(t, _)| old.types.contains_key(*t)) {
+        incoming.identity.entry(t.clone()).or_insert_with(|| identity.clone());
+    }
+    let mut old = old.clone();
+    crate::library::keep_parts(&mut old.forms, &mut incoming.forms);
+    old.forms.iter().zip(incoming.forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
+    crate::library::keep_parts(&mut old.symbols, &mut incoming.symbols);
+    crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
+    crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
+    crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
+    crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
+    crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
+    crate::library::keep_parts(&mut old.nested_instances, &mut incoming.nested_instances);
+    incoming
 }
 
 /// The shared families nested in `incoming` (a family loaded into a target holding `has`) made one definition each within it
@@ -645,14 +776,14 @@ pub fn reconcile_shared(
             continue;
         }
         match has(&s) {
-            Some(own) if own != def => {
+            Some(own) if !own.same_as(&def) => {
                 asked.push(s.clone());
                 match answers.get(&s).copied().unwrap_or_default() {
                     Keep::Project => {
                         incoming.replace_shared(&s, &own);
                     }
                     Keep::Family => {
-                        let overwritten = crate::commands::family_reload(def, &own, false);
+                        let overwritten = family_reload(def, &own, false);
                         incoming.replace_shared(&s, &overwritten);
                         takes.push((s, overwritten));
                     }
@@ -710,7 +841,7 @@ pub fn nest_into(
     let mut report = Nesting::default();
     let at = list.iter().position(|n| n.name == name);
     if let Some(i) = at
-        && list[i].family != incoming
+        && !list[i].family.same_as(&incoming)
         && overwrite.is_none()
     {
         return Err(format!(
@@ -732,13 +863,20 @@ pub fn nest_into(
         replace_shared(&mut work, &s, &def, MAX_NESTING + 1);
     }
     let now = match at {
-        Some(i) if work[i].family == incoming => {
+        Some(i) if work[i].family.same_as(&incoming) => {
             report.unchanged = true;
             incoming
         }
         Some(i) => {
             let keep = overwrite.unwrap_or(true);
-            let now = crate::commands::family_reload(incoming, &work[i].family, keep);
+            let defaults: Vec<Parameter> = incoming.parameters.iter().filter(|p| p.instance).cloned().collect();
+            let mut now = family_reload(incoming, &work[i].family, keep);
+            // An instance parameter's default kept is every type's: none is as Revit made it.
+            let kept = |p: &Parameter| defaults.iter().any(|q| q.name == p.name && !same_value(&q.value, &p.value));
+            if now.parameters.iter().filter(|p| p.instance).any(kept) {
+                now.check.values_mut().for_each(|c| c.edited = true);
+            }
+            now.summarize();
             work[i].family = now.clone();
             report.overwritten = true;
             now
@@ -761,4 +899,477 @@ pub fn on_plane(f: &Family, host: &PlaneRef, p: P3) -> Option<(P2, f64)> {
     let frame = f.frame(host).ok()?;
     let d = sub(p, frame.origin);
     Some((P2(dot(d, frame.x), dot(d, frame.y)), dot(d, frame.z)))
+}
+
+/// The families of `families`, each after those `needs` names of it, so that what is made of one is made of it as it will be.
+/// Families that need each other come in some order, each once.
+fn in_order<'a>(families: &'a BTreeMap<String, Family>, needs: &dyn Fn(&'a Family) -> BTreeSet<&'a str>) -> Vec<String> {
+    let (mut out, mut seen) = (Vec::new(), BTreeSet::new());
+    for start in families.keys() {
+        // Each family to come, and whether what it needs has.
+        let mut stack = vec![(start.as_str(), false)];
+        while let Some((name, ready)) = stack.pop() {
+            if ready {
+                out.push(name.to_string());
+            } else if let Some(f) = families.get(name)
+                && seen.insert(name)
+            {
+                stack.push((name, true));
+                stack.extend(needs(f).into_iter().map(|n| (n, false)));
+            }
+        }
+    }
+    out
+}
+
+/// The families of `families` that parts of `f` itself are of and it doesn't hold, each once, in the parts' order.
+fn lacking<'a>(f: &'a Family, families: &BTreeMap<String, Family>) -> Vec<&'a str> {
+    let mut out: Vec<&str> = Vec::new();
+    for name in f.nested_instances.iter().map(|x| x.family.as_str()) {
+        if !out.contains(&name) && f.nested_family(name).is_none() && families.contains_key(name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// [`lacking`] of `f` and of every family it holds.
+fn lacking_within<'a>(f: &'a Family, families: &BTreeMap<String, Family>, out: &mut BTreeSet<&'a str>) {
+    out.extend(lacking(f, families));
+    f.nested.iter().for_each(|n| lacking_within(&n.family, families, out));
+}
+
+/// The shared families of `families` that `f` holds copies of, but for those within such a copy.
+fn copied<'a>(f: &'a Family, families: &BTreeMap<String, Family>, out: &mut BTreeSet<&'a str>) {
+    for n in &f.nested {
+        if n.family.shared && families.get(&n.name).is_some_and(|own| own.shared) {
+            out.insert(&n.name);
+        } else {
+            copied(&n.family, families, out);
+        }
+    }
+}
+
+/// Copies of a project's families put into one that lacks them ([`Model::nest_project_families`]).
+struct Filling<'a> {
+    families: &'a BTreeMap<String, Family>,
+    /// How many more families it may hold.
+    room: usize,
+    /// Those a copy was made of.
+    copied: BTreeSet<String>,
+}
+
+impl Filling<'_> {
+    /// `f` and what it holds, within the families `chain` (the project's family first, `f` last), given what their parts lack.
+    fn fill(&mut self, f: &mut Family, chain: &mut Vec<String>) {
+        for n in &mut f.nested {
+            chain.push(n.name.clone());
+            self.fill(&mut n.family, chain);
+            chain.pop();
+        }
+        let wanted: Vec<String> = lacking(f, self.families).into_iter().map(String::from).collect();
+        for name in wanted {
+            let Some(own) = self.families.get(&name) else { continue };
+            let size = 1 + own.held();
+            if f.nested.len() >= MAX_NESTED || size > self.room || chain.contains(&name) || !own.fits_in(chain) {
+                continue;
+            }
+            self.room -= size;
+            // From before, a material or words a part of a project's family set by a number or a formula did nothing.
+            if crate::convert::converting() {
+                let words = |k: &String| own.parameters.iter().any(|p| p.name == *k && p.kind.text());
+                f.nested_instances.iter_mut().filter(|x| x.family == name).for_each(|x| x.params.retain(|k, _| !words(k)));
+            }
+            f.nested.push(NestedFamily { name: name.clone(), family: Family { shared: true, ..own.clone() }, ..Default::default() });
+            self.copied.insert(name);
+        }
+    }
+}
+
+/// Every shared copy in `list`, within the families `chain`, made the family of its name in `families` where that is shared too;
+/// whether any was otherwise. `plain` holds the project's without their ids, as they are asked for; `room`, how many more
+/// families may be held. One that couldn't be held as it is now stays as it was.
+fn refresh(
+    list: &mut [NestedFamily],
+    chain: &mut Vec<String>,
+    families: &BTreeMap<String, Family>,
+    plain: &mut BTreeMap<String, Family>,
+    room: &mut usize,
+) -> bool {
+    let mut any = false;
+    for n in list {
+        let Some(own) = families.get(&n.name).filter(|own| own.shared && n.family.shared) else {
+            chain.push(n.name.clone());
+            any |= refresh(&mut n.family.nested, chain, families, plain, room);
+            chain.pop();
+            continue;
+        };
+        if n.family == *own || n.family.without_ids() == *plain.entry(n.name.clone()).or_insert_with(|| own.without_ids()) {
+            continue;
+        }
+        let (had, has) = (n.family.held(), own.held());
+        if chain.contains(&n.name) || !own.fits_in(chain) || has > *room + had {
+            continue;
+        }
+        *room = *room + had - has;
+        n.family = own.clone();
+        any = true;
+    }
+    any
+}
+
+impl Model {
+    /// Gives each family whose nested parts, or those of a family it holds, are of a family of the project it doesn't hold a copy
+    /// of that one, whole: the copy and the project's are shared by it. One it holds already by that name stays. A family is never
+    /// put in itself, nor deeper or in greater number than families nest: such a part is left without
+    /// ([`Family::faults`] says it).
+    pub fn nest_project_families(&mut self) {
+        let lacks = |f: &Family| {
+            let mut out = BTreeSet::new();
+            lacking_within(f, &self.families, &mut out);
+            !out.is_empty()
+        };
+        if !self.families.values().any(lacks) {
+            return;
+        }
+        let order = in_order(&self.families, &|f| {
+            let mut out = BTreeSet::new();
+            lacking_within(f, &self.families, &mut out);
+            out
+        });
+        let mut shared = BTreeSet::new();
+        for name in order {
+            let Some(mut f) = self.families.get(&name).cloned() else { continue };
+            let mut filling =
+                Filling { families: &self.families, room: MAX_NESTED_TOTAL.saturating_sub(f.held()), copied: BTreeSet::new() };
+            filling.fill(&mut f, &mut vec![name.clone()]);
+            let mut made = filling.copied;
+            if !made.is_empty() {
+                shared.append(&mut made);
+                self.families.insert(name, f);
+            }
+        }
+        for name in shared {
+            if self.families.get(&name).is_some_and(|f| !f.shared)
+                && let Some(f) = self.families.get_mut(&name)
+            {
+                f.shared = true;
+            }
+        }
+    }
+
+    /// Makes every shared copy of a family in another, at any depth, the project's shared family of that name as it is now: one
+    /// definition of each. A copy the project has no shared family of the name of stays as it is. Copies that differ by their
+    /// parts' ids alone are the same, so nothing changes where nothing did.
+    pub fn refresh_shared(&mut self) {
+        if self.families.values().all(|f| f.nested.is_empty()) {
+            return;
+        }
+        // Those copied first, so that what is copied holds its own copies as they will be.
+        let order = in_order(&self.families, &|f| {
+            let mut out = BTreeSet::new();
+            copied(f, &self.families, &mut out);
+            out
+        });
+        let mut plain = BTreeMap::new();
+        for name in order {
+            let Some(f) = self.families.get(&name).filter(|f| !f.nested.is_empty()) else { continue };
+            let mut room = MAX_NESTED_TOTAL.saturating_sub(f.held());
+            let mut nested = f.nested.clone();
+            if refresh(&mut nested, &mut vec![name.clone()], &self.families, &mut plain, &mut room)
+                && let Some(f) = self.families.get_mut(&name)
+            {
+                f.nested = nested;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::family::TypeCheck;
+    use crate::library::Kind as Entry;
+
+    /// Family `name` as a file of before says it.
+    fn before(name: &str, v: Value) -> Family {
+        crate::family::site::from_library(name, v).unwrap()
+    }
+
+    /// A block 100 square from `from` up to `to`.
+    fn block(from: f64, to: f64) -> Value {
+        json!({"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": from, "to": to})
+    }
+
+    /// How high it reaches in type `t`, and how many solids it is.
+    fn built(f: &Family, t: &str) -> (f64, usize) {
+        let pieces = f.pieces(&f.values(t, &BTreeMap::new()).unwrap()).unwrap();
+        (pieces.iter().map(|p| p.top).fold(f64::NEG_INFINITY, f64::max), pieces.len())
+    }
+
+    /// A project of before of `families`, opened.
+    fn opened(families: &[(&str, Value)]) -> Model {
+        let mut m = Model::new("Doors");
+        for (name, v) in families {
+            m.families.insert(name.to_string(), before(name, v.clone()));
+        }
+        let held = crate::convert::Converting::new();
+        m.nest_project_families();
+        m.refresh_shared();
+        drop(held);
+        m.sync_library();
+        for (name, _) in families {
+            assert_eq!(m.families[*name].check_held(&|_| true), Ok(()), "{name}");
+        }
+        m
+    }
+
+    /// A lever 50 high, on a door whose panel is 1000 high, at 1000 over its foot.
+    fn doors() -> Model {
+        opened(&[
+            ("Lever", json!({"types": {"A": {}, "B": {}}, "forms": [block(0.0, 50.0)]})),
+            (
+                "Door",
+                json!({"types": {"D": {}, "E": {}}, "forms": [block(0.0, 1000.0)],
+                    "nested": [{"family": "Lever", "type": "A", "at": [0, 0, 1000], "type_in": {"E": "B"}}]}),
+            ),
+        ])
+    }
+
+    /// Whether every copy of `Lever` in `Door` is the project's.
+    fn one_lever(m: &Model) -> bool {
+        m.families["Door"].nested_family("Lever").is_some_and(|n| n.family.same_as(&m.families["Lever"]))
+    }
+
+    #[test]
+    fn a_family_a_nested_part_names_is_copied_and_shared_by_it() {
+        let m = doors();
+        assert!(m.families["Lever"].shared && one_lever(&m));
+        assert!(!m.families["Door"].shared);
+        assert_eq!(built(&m.families["Door"], "D"), (1050.0, 2));
+        // Once more changes nothing, though the library gave the project's own parts ids since.
+        let mut again = m.clone();
+        again.nest_project_families();
+        again.refresh_shared();
+        assert!(again.families.same_allocation(&m.families));
+    }
+
+    #[test]
+    fn a_family_held_already_wins_and_one_it_holds_is_given_what_its_parts_lack() {
+        let part = |name: &str, z: f64| json!({"family": name, "type": "A", "at": [0, 0, z]});
+        let of = |to: f64| json!({"types": {"A": {}}, "forms": [block(0.0, to)]});
+        // The door's own Lever is 80 high; its Panel is its own too, and has a Rose of the project's on it.
+        let panel = json!({"types": {"A": {}}, "forms": [block(0.0, 200.0)], "nested": [part("Rose", 200.0)]});
+        let m = opened(&[
+            ("Lever", of(50.0)),
+            ("Rose", of(10.0)),
+            (
+                "Door",
+                json!({"types": {"A": {}}, "embedded": {"Lever": of(80.0), "Panel": panel},
+                    "nested": [part("Lever", 0.0), part("Panel", 0.0)]}),
+            ),
+        ]);
+        let door = &m.families["Door"];
+        assert!(!m.families["Lever"].shared && !door.nested_family("Lever").unwrap().family.shared);
+        let panel = &door.nested_family("Panel").unwrap().family;
+        assert!(!panel.shared && panel.nested_family("Rose").unwrap().family.shared && m.families["Rose"].shared);
+        assert!(door.nested_family("Rose").is_none());
+        assert_eq!(built(door, "A"), (210.0, 3));
+        // The Rose follows the project's inside the Panel; the door's own Lever follows nothing.
+        let mut m = m.clone();
+        for name in ["Rose", "Lever"] {
+            m.families.get_mut(name).unwrap().forms[0].to = Expr::Number(500.0);
+        }
+        m.refresh_shared();
+        assert_eq!(built(&m.families["Door"], "A"), (700.0, 3));
+    }
+
+    #[test]
+    fn families_nested_deep_or_in_each_other_are_held_and_end() {
+        // Each stands on the next: the deepest is copied first, and none deeper than families nest.
+        let on = |next: &str| json!({"types": {"A": {}}, "forms": [block(0.0, 10.0)], "nested": [{"family": next, "type": "A", "at": [0, 0, 10]}]});
+        let names: Vec<String> = (0..9).map(|k| format!("F{k}")).collect();
+        let list: Vec<(&str, Value)> =
+            (0..9).map(|k| (names[k].as_str(), on(names.get(k + 1).map_or("nothing", String::as_str)))).collect();
+        let m = opened(&list);
+        assert!(m.families.values().all(|f| f.levels() <= MAX_NESTING));
+        assert_eq!(built(&m.families["F4"], "A"), (50.0, 5));
+        assert_eq!(built(&m.families["F8"], "A"), (10.0, 1));
+        // Two that nest each other: neither is put in itself.
+        let m = opened(&[("P", on("Q")), ("Q", on("P"))]);
+        assert!(!m.families["P"].nests("P") && !m.families["Q"].nests("Q"));
+    }
+
+    #[test]
+    fn words_a_part_set_by_a_number_did_nothing_before_and_do_nothing_now() {
+        let families = [
+            (
+                "Knob",
+                json!({"parameters": [{"name": "Finish", "kind": "material", "value": "Oak"}, {"name": "Size", "value": 10}],
+                "types": {"A": {}}, "forms": [{"profile": [[0, 0], [9, 0], [9, 9]], "to": "Size", "material": "Finish"}]}),
+            ),
+            (
+                "Door",
+                json!({"types": {"A": {}}, "nested": [{"family": "Knob", "type": "A", "at": [0, 0, 0], "params": {"Finish": 3, "Size": 30}}]}),
+            ),
+        ];
+        let m = opened(&families);
+        let door = &m.families["Door"];
+        assert_eq!(door.nested_instances[0].params, BTreeMap::from([("Size".to_string(), Expr::Number(30.0))]));
+        assert_eq!(door.faults(&|_| true), Vec::<String>::new());
+        assert_eq!(built(door, "A"), (30.0, 1));
+        // A part placed today says what it means.
+        let mut m = Model::new("Today");
+        for (name, v) in &families {
+            m.families.insert(name.to_string(), before(name, v.clone()));
+        }
+        m.families.get_mut("Door").unwrap().nested_instances[0].params.insert("Finish".into(), Expr::Formula("Brass".into()));
+        m.nest_project_families();
+        assert!(m.families["Door"].nested_instances[0].params.contains_key("Finish"));
+    }
+
+    #[test]
+    fn one_person_changes_the_handle_another_the_door() {
+        let base = doors();
+        // One makes the lever 70 high; the other puts a sill on the door.
+        let mut one = base.clone();
+        one.families.get_mut("Lever").unwrap().forms[0].to = Expr::Number(70.0);
+        one.refresh_shared();
+        assert!(one_lever(&one));
+        let mut other = base.clone();
+        let sill = before("Sill", json!({"types": {"D": {}}, "forms": [block(0.0, 20.0)]})).forms.remove(0);
+        other.families.get_mut("Door").unwrap().forms.push(Form { guid: Guid::seeded(9, 9), ..sill });
+        other.refresh_shared();
+        // Each is told of the family the other changed, in either order: the door comes with the lever it had then.
+        let told = |m: &mut Model, from: &Model, name: &str| {
+            m.families.insert(name.to_string(), from.families[name].clone());
+            m.refresh_shared();
+        };
+        let mut ends = Vec::new();
+        for order in [["Lever", "Door"], ["Door", "Lever"]] {
+            let mut m = base.clone();
+            for name in order {
+                told(&mut m, if name == "Lever" { &one } else { &other }, name);
+            }
+            ends.push(m);
+        }
+        told(&mut one, &other, "Door");
+        told(&mut other, &one, "Lever");
+        ends.extend([one, other]);
+        for m in &ends {
+            assert!(one_lever(m) && m.families["Door"].same_as(&ends[0].families["Door"]));
+            assert_eq!(built(&m.families["Door"], "D"), (1070.0, 3));
+        }
+    }
+
+    #[test]
+    fn a_renamed_shared_family_keeps_its_parents() {
+        let mut m = doors();
+        // Renamed as the `family` command does: the copies and the parts placed of them with it.
+        let lever = m.families.remove("Lever").unwrap();
+        m.families.insert("Handle".into(), lever);
+        let door = m.families.get_mut("Door").unwrap();
+        door.nested[0].name = "Handle".into();
+        door.nested_instances[0].family = "Handle".into();
+        m.families.get_mut("Handle").unwrap().forms[0].to = Expr::Number(60.0);
+        m.nest_project_families();
+        m.refresh_shared();
+        let door = &m.families["Door"];
+        assert_eq!((door.nested.len(), built(door, "D")), (1, (1060.0, 2)));
+        // A type of it renamed is followed by what places it.
+        m.sync_library();
+        assert!(m.move_entry(&Entry::FamilyType, "Handle: B", "Handle: Long"));
+        m.refresh_shared();
+        let door = &m.families["Door"];
+        assert_eq!(door.nested_instances[0].type_for("E"), "Long");
+        assert_eq!(built(door, "E"), (1060.0, 2));
+        // One deleted leaves its copies, and so does one no longer shared.
+        let was = door.clone();
+        m.families.get_mut("Handle").unwrap().shared = false;
+        m.refresh_shared();
+        assert_eq!(m.families["Door"], was);
+        m.families.remove("Handle");
+        m.nest_project_families();
+        m.refresh_shared();
+        assert_eq!(m.families["Door"], was);
+    }
+
+    #[test]
+    fn a_type_renamed_deleted_and_duplicated_in_a_converted_family() {
+        let of = |to: f64, types: Value| {
+            let mut v = block(0.0, to);
+            v["types"] = types;
+            v
+        };
+        let line = |types: Value| json!({"line": [[0, 0], [100, 0]], "types": types});
+        let mut f = before(
+            "Shelf",
+            json!({
+                "types": {"A": {}, "B": {}, "C": {}},
+                "forms": [of(100.0, json!(["A"])), of(200.0, json!(["A", "B"])), of(300.0, json!(["C"])), block(0.0, 10.0)],
+                "symbols": [line(json!(["A"])), line(json!(["B"])), line(json!([]))],
+                "embedded": {"Knob": {"types": {"K": {}, "L": {}}, "forms": [block(0.0, 1.0)]}},
+                "nested": [{"family": "Knob", "type": "K", "at": [0, 0, 0], "types": ["A", "C"], "type_in": {"A": "L"}}],
+                "check": {"A": {"matched": true}, "B": {"matched": false}}
+            }),
+        );
+        // What type `t` draws: how high, its solids, its marks, and the type of the knob it places.
+        let draws = |f: &Family, t: &str| {
+            assert_eq!(f.check_held(&|_| true), Ok(()));
+            let (top, solids) = built(f, t);
+            (top, solids, f.marks(&f.values(t, &BTreeMap::new()).unwrap()).unwrap().len(), f.nested_instances[0].type_for(t).to_string())
+        };
+        let (a, b, c) = (draws(&f, "A"), draws(&f, "B"), draws(&f, "C"));
+        assert_eq!((a.0, a.1, a.2, &*a.3), (200.0, 4, 2, "L"));
+        assert_eq!((b.0, b.1, b.2), (200.0, 2, 2));
+        assert_eq!((c.0, c.1, c.2, &*c.3), (300.0, 3, 1, "K"));
+        // Renamed, it draws what it drew.
+        f.rename_type("A", "A2");
+        let values = f.types.remove("A").unwrap();
+        f.types.insert("A2".into(), values);
+        assert_eq!((draws(&f, "A2"), draws(&f, "B"), draws(&f, "C")), (a.clone(), b.clone(), c.clone()));
+        assert!(f.check["A2"].matched && !f.check.contains_key("A"));
+        // Duplicated, the copy draws the same, and the others what they drew.
+        f.types.insert("A3".into(), BTreeMap::new());
+        f.type_like("A3", "A2");
+        assert_eq!((draws(&f, "A3"), draws(&f, "A2"), draws(&f, "B"), draws(&f, "C")), (a.clone(), a.clone(), b.clone(), c.clone()));
+        // Deleted, what was of it alone goes, and nothing is drawn in every type for it.
+        for t in ["A2", "A3"] {
+            f.forget_type(t);
+            f.types.remove(t);
+        }
+        assert_eq!((draws(&f, "B"), draws(&f, "C")), (b, c));
+        assert_eq!((f.forms.len(), f.symbols.len()), (3, 2));
+        assert!(f.nested_instances[0].type_in.is_empty() && f.nested_instances[0].types == ["C"]);
+    }
+
+    #[test]
+    fn a_type_whose_values_a_reload_keeps_is_edited() {
+        let shelf = |width: f64, a: Value| {
+            let mut f = before(
+                "Shelf",
+                json!({"parameters": [{"name": "Width", "value": 500}, {"name": "Lean", "value": width, "instance": true}],
+                "types": {"A": a, "B": {}}, "forms": [block(0.0, 10.0)]}),
+            );
+            f.check = ["A", "B"].map(|t| (t.to_string(), TypeCheck::default())).into();
+            f
+        };
+        let edited = |f: &Family| (f.check["A"].edited, f.check["B"].edited);
+        let old = shelf(1.0, json!({"Width": 700}));
+        let new = shelf(1.0, json!({"Width": 900}));
+        let kept = family_reload(new.clone(), &old, true);
+        assert_eq!((&kept.types["A"]["Width"], edited(&kept)), (&json!(700), (true, false)));
+        let taken = family_reload(new.clone(), &old, false);
+        assert_eq!((&taken.types["A"]["Width"], edited(&taken)), (&json!(900), (false, false)));
+        // The same number written otherwise is no change.
+        assert_eq!(edited(&family_reload(shelf(1.0, json!({"Width": 700.0})), &old, true)), (false, false));
+        // In a family that nests it, a kept default of an instance parameter is every type's.
+        for (lean, want) in [(1.0, (true, false)), (2.0, (true, true))] {
+            let mut list = vec![NestedFamily { name: "Shelf".into(), family: old.clone(), ..Default::default() }];
+            nest_into(&mut list, "Shelf", shelf(lean, json!({"Width": 900})), Some(true), &BTreeMap::new()).unwrap();
+            assert_eq!(edited(&list[0].family), want);
+        }
+    }
 }

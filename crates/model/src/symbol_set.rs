@@ -73,7 +73,8 @@ pub fn families(set: &str, names: Names) -> Vec<(String, Family)> {
             };
             let layer = v.get("layer")?.as_str()?;
             let family = json!({"category": category(layer, english), "types": {"Standard": {}}, "symbols": v.get("symbols")?});
-            Some((name.to_string(), serde_json::from_value(family).ok()?))
+            let family = crate::family::site::from_library(name, family).ok()?;
+            Some((name.to_string(), family))
         })
         .collect()
 }
