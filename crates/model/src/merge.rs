@@ -700,6 +700,7 @@ pub fn plural(category: &str) -> String {
         "refplane" => "reference planes".into(),
         "circuit" => "circuits".into(),
         "panelschedule" => "panel schedules".into(),
+        "spotcoordinate" => "spot coordinates".into(),
         "project" => "project information".into(),
         c if c.ends_with('s') => format!("{c}es"),
         c => format!("{c}s"),

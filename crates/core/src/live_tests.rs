@@ -66,7 +66,7 @@ const WHOLE: [(&str, &str); 19] = [
     ("pinned", "a set of elements' GUIDs"),
     ("wall_joins", "a list by elements' GUIDs"),
     ("temporary_dimensions", "one set of choices"),
-    ("coordinates", "two points and the sites, which are entries of the library and told with them"),
+    ("coordinates", "two points and the sites, each site by its name: the GUIDs of their entries in the library are each copy's"),
 ];
 
 /// How the entries of a kind of the library travel.
@@ -280,6 +280,34 @@ fn a_copy_keeps_the_numbers_of_its_own_file() {
     }
     told(&all, &mut a);
     assert_eq!((a.model.format, a.model.lineage.clone(), a.model.upstream), own);
+}
+
+#[test]
+fn the_active_site_is_told_by_its_name() {
+    let (mut a, mut b) = two();
+    assert!(!sync::entries(&a.model).unwrap().project.contains_key("coordinates"), "nobody set a site");
+    // A site added and made the active one, then renamed.
+    for (p, name) in [
+        (json!({"name": "Lot B", "east": 5_000.0, "north": 7_000.0, "activate": true}), "Lot B"),
+        (json!({"name": "Lot B", "rename": "Plot 2"}), "Plot 2"),
+    ] {
+        let before = a.model.clone();
+        run(&mut a, "location", p);
+        assert_eq!(a.model.coordinates.active, name);
+        told(&sent(&before, &a.model), &mut b);
+        assert_eq!(b.model.coordinates, a.model.coordinates);
+        assert_eq!(b.model.georeference, a.model.georeference);
+    }
+    // A whole room, into a copy that has none of its GUIDs and into the one that told it.
+    let all = sync::entries(&a.model).unwrap();
+    let want = a.model.coordinates.clone();
+    let mut late = Session::new();
+    told(&all, &mut late);
+    told(&all, &mut a);
+    for s in [&a, &late] {
+        assert_eq!(s.model.coordinates, want);
+        assert_eq!(sync::entries(&s.model).unwrap().project.get("coordinates"), all.project.get("coordinates"), "told again the same");
+    }
 }
 
 #[test]

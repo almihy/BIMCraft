@@ -275,11 +275,13 @@ pub(crate) fn without_elements(m: &Model) -> Model {
 }
 
 /// The project's settings as the file has them, by key: everything but what each copy has of its own, and what points at a
-/// library entry holding its GUID. A map of entries the file leaves out when it is empty or the default is there all the same
-/// (as the entries it has).
+/// library entry holding its GUID, but for the active site, which is named: `coordinates` is told whole and its library entries
+/// are not, so another copy has other GUIDs for them. A map of entries the file leaves out when it is empty or the default is
+/// there all the same (as the entries it has).
 pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     let mut bare = without_elements(m);
     bare.refs_to_file();
+    bare.coordinates.active.clone_from(&m.coordinates.active);
     let Value::Object(mut out) = serde_json::to_value(&bare).map_err(|e| e.to_string())? else {
         return Err("a project is not an object".into());
     };
