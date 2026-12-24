@@ -16,30 +16,26 @@ use crate::csg;
 use crate::font;
 use crate::geom::P2;
 use crate::geom::v3::{P3, add, cross, mul};
+use crate::ids::Guid;
 use crate::model::{MAX_COORD, MAX_TEXT};
 
 mod bounds;
-<<<<<<< HEAD
 pub mod check;
 pub mod compare;
+pub mod constraints;
+pub mod cutting;
+pub mod forms;
 mod leaves;
+pub mod nested;
+mod options;
 mod parametric;
+mod planes;
 pub mod revit;
 mod shapes;
 pub mod site;
-mod solid_cut;
-pub use site::site_library;
-||||||| 445c3dcfb
-=======
-pub mod constraints;
-pub mod forms;
-pub mod nested;
-mod options;
-mod planes;
 pub mod sketch;
->>>>>>> bim-par-upstream-moved-s1b
+mod solid_cut;
 mod validate;
-pub mod views;
 pub mod visibility;
 
 pub(crate) use validate::check_family_edits;
@@ -48,8 +44,9 @@ pub use constraints::{
     DimKind, DimRef, DimView, Extent, FamilyDimension, MAX_DIMENSIONS, MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint,
     Pivoted, Spot, Unsat,
 };
-pub use nested::{Keep, NestedFamily, NestedInstance};
+pub use nested::{Keep, MAX_NESTED, MAX_NESTING, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
+pub use site::site_library;
 pub use visibility::Visibility;
 
 pub use planes::{
@@ -57,10 +54,7 @@ pub use planes::{
     Reference, datums,
 };
 
-pub use parametric::{
-    Axis, Catalog, CatalogColumn, Dimension, DimensionKind, Editable, MAX_DIMENSION_REFERENCES, MAX_DIMENSIONS, MAX_NESTED, MAX_NESTING,
-    MAX_REFERENCES, Nested, Reference, TypeCheck, ref_key,
-};
+pub use parametric::{Axis, Catalog, CatalogColumn, Editable, TypeCheck, ref_key};
 
 /// What a family is: how IFC names its components; a door or a window is hosted in a wall, which
 /// its `Width` and `Height` open.
@@ -105,7 +99,7 @@ pub enum Category {
     /// A tree, a shrub, a hedge: Revit's Planting.
     Planting,
     /// A bike rack, a bench, play equipment: Revit's Site (components).
-    #[serde(rename = "sitecomponent")]
+    #[serde(rename = "sitecomponent", alias = "site")]
     SiteComponent,
     /// A parking space (a bay): Revit's Parking.
     Parking,
@@ -295,11 +289,7 @@ pub enum Kind {
     Angle,
     YesNo,
     Material,
-<<<<<<< HEAD
-    Text,
-||||||| 445c3dcfb
-=======
-    /// Words, up to [`MAX_TEXT`] characters: no formula reads them, and none works them out.
+    /// Words, up to [`MAX_WORDS`] characters on one line or several: no formula reads them, and none works them out.
     Text,
     /// A whole number; a formula's result is rounded half away from zero.
     Integer,
@@ -311,7 +301,6 @@ pub enum Kind {
     Url,
     /// A type of a family of the category its parameter's `of` names, for nested families: none is chosen yet.
     FamilyType,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 impl Kind {
@@ -505,122 +494,72 @@ pub struct Parameter {
     /// Computed from the others, as Revit's formulas are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
-<<<<<<< HEAD
+    /// The heading it is listed under; none, its kind's ([`Parameter::group`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<Under>,
+    /// A shared parameter's GUID, which is the same wherever it is used: none, a family parameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<crate::ids::Guid>,
+    /// Reads a dimension and never drives one: a length or an angle that no type or component sets. Until labelled
+    /// dimensions exist it holds its `value`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reporting: bool,
+    /// A family type parameter's: the category of the families whose types it picks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<Category>,
     /// The unit a `number` is shown in (`m²`, `W`, `%`): said beside it, never converted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
-    /// Revit's parameter group (`Dimensions`, `Construction`, `Identity Data`): Properties and Type Properties list it under it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<String>,
 }
 
-fn yes() -> bool {
-    true
-}
-
-fn is_yes(b: &bool) -> bool {
-    *b
-}
-
-/// Revit's Visibility Settings of a family's form (Family Element Visibility Settings: Plan/RCP, Front/Back, Left/Right, When
-/// cut in Plan/RCP, Coarse/Medium/Fine): the detail levels a view draws it at, and whether a plan (or a ceiling plan), a view
-/// along the family's y (its front or back) and a view along its x (its left or right) draw it. Each is true unless it says
-/// otherwise.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Show {
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub coarse: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub medium: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub fine: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub plan: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub front: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub side: bool,
-    /// Revit's Top/Bottom: a plan draws it seen from above, wholly below its cut plane.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub plan_top: bool,
-    /// Revit's Plan/RCP when cut: a plan draws it where its cut plane passes through it.
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub plan_cut: bool,
-}
-
-impl Default for Show {
-    fn default() -> Show {
-        Show { coarse: true, medium: true, fine: true, plan: true, front: true, side: true, plan_top: true, plan_cut: true }
-    }
-}
-
-impl Show {
-    /// Revit's default: every view, every detail level.
-    pub const ALL: Show =
-        Show { coarse: true, medium: true, fine: true, plan: true, front: true, side: true, plan_top: true, plan_cut: true };
-
-    /// What a view (a plan, 3D, a section, an elevation, IFC) draws of a form whose settings are `show`: its settings, or
-    /// every one, as Revit's default (a door's or a window's form that says nothing is drawn in a Coarse plan too).
-    pub fn in_view(show: Option<Show>) -> Show {
-        show.unwrap_or(Show::ALL)
+impl Parameter {
+    /// The heading it is listed under: its own, else its kind's (lengths, areas, volumes and angles under Dimensions,
+    /// materials under Materials and Finishes, the rest under Other).
+    pub fn group(&self) -> Under {
+        self.group.clone().unwrap_or(Under::Group(match self.kind {
+            Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => Group::Dimensions,
+            Kind::Material => Group::MaterialsAndFinishes,
+            _ => Group::Other,
+        }))
     }
 
-    /// What both say draws: a nested part's settings over those of a form of the family it is of.
-    pub fn and(self, o: Show) -> Show {
-        Show {
-            coarse: self.coarse && o.coarse,
-            medium: self.medium && o.medium,
-            fine: self.fine && o.fine,
-            plan: self.plan && o.plan,
-            front: self.front && o.front,
-            side: self.side && o.side,
-            plan_top: self.plan_top && o.plan_top,
-            plan_cut: self.plan_cut && o.plan_cut,
+    /// The formula that works it out, when one does: then no type or component sets it, and Family Types and Properties
+    /// show what it comes to, greyed, as Revit's do.
+    pub fn driven(&self) -> Option<&str> {
+        self.formula.as_deref()
+    }
+
+    /// What it may be on its own, `who` saying which it is: a family type parameter names its category and holds no value,
+    /// nothing else names one; a reporting parameter is a length or an angle worked out by no formula; a shared one's GUID
+    /// is a GUID.
+    pub fn check_own(&self, who: &str) -> Result<(), String> {
+        match (self.kind, self.of) {
+            (Kind::FamilyType, None) => {
+                return Err(format!("{who}: a family type parameter needs `of`, the category of the families whose types it picks"));
+            }
+            (Kind::FamilyType, Some(_)) if !self.value.is_null() => {
+                return Err(format!("{who}: a family type parameter holds no value until nested families exist; leave `value` out"));
+            }
+            (k, Some(_)) if k != Kind::FamilyType => return Err(format!("{who}: `of` is for a family type parameter; leave it out")),
+            _ => {}
         }
-    }
-
-    /// Whether a view at detail level `d` draws it.
-    pub fn at(&self, d: crate::graphics::Detail) -> bool {
-        use crate::graphics::Detail;
-        match d {
-            Detail::Coarse => self.coarse,
-            Detail::Medium => self.medium,
-            Detail::Fine => self.fine,
+        if self.reporting {
+            if !matches!(self.kind, Kind::Length | Kind::Angle) {
+                return Err(format!("{who}: a reporting parameter reads a dimension, so it is a length or an angle"));
+            }
+            if self.formula.is_some() {
+                return Err(format!("{who}: a reporting parameter takes no formula: its dimension says what it is"));
+            }
         }
-    }
-}
-
-/// The detail levels a symbol is drawn at (Revit's Visibility Settings of a symbolic line), each true unless it says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Levels {
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub coarse: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub medium: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
-    pub fine: bool,
-}
-
-impl Default for Levels {
-    fn default() -> Levels {
-        Levels { coarse: true, medium: true, fine: true }
-    }
-}
-
-impl Levels {
-    /// What a symbol that says nothing is drawn at: every detail level but Coarse.
-    pub const UNSAID: Levels = Levels { coarse: false, medium: true, fine: true };
-
-    /// What a symbol whose settings are `levels` is drawn at: its settings, or what a symbol that says nothing is drawn at.
-    pub fn of(levels: Option<Levels>) -> Levels {
-        levels.unwrap_or(Levels::UNSAID)
-    }
-
-    /// Whether a view at detail level `d` draws it.
-    pub fn at(&self, d: crate::graphics::Detail) -> bool {
-        Show { coarse: self.coarse, medium: self.medium, fine: self.fine, ..Show::default() }.at(d)
+        if let Some(u) = &self.group {
+            u.check(who)?;
+        }
+        if let Some(g) = self.shared
+            && g.pending().is_some()
+        {
+            return Err(format!("{who}: `shared` is a GUID, xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx, not {g}"));
+        }
+        Ok(())
     }
 }
 
@@ -681,7 +620,7 @@ impl SymbolView {
 /// and the file (`Single-Flush.rfa`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Source {
+pub struct Provenance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -698,7 +637,7 @@ pub struct Source {
 /// roof, a face, or nothing at all. A door's and a window's stand in a wall whatever it says; the others place on a level.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Host {
+pub enum HostedBy {
     #[default]
     Level,
     Wall,
@@ -710,9 +649,9 @@ pub enum Host {
     Unhosted,
 }
 
-impl Host {
+impl HostedBy {
     fn is_level(&self) -> bool {
-        *self == Host::Level
+        *self == HostedBy::Level
     }
 }
 
@@ -761,9 +700,9 @@ pub struct Cut {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Flips {
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
     pub hand: bool,
-    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    #[serde(default = "options::yes", skip_serializing_if = "options::is_yes")]
     pub facing: bool,
 }
 
@@ -777,73 +716,6 @@ impl Flips {
     fn is_default(&self) -> bool {
         *self == Flips::default()
     }
-||||||| 445c3dcfb
-=======
-    /// The heading it is listed under; none, its kind's ([`Parameter::group`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group: Option<Under>,
-    /// A shared parameter's GUID, which is the same wherever it is used: none, a family parameter.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shared: Option<crate::ids::Guid>,
-    /// Reads a dimension and never drives one: a length or an angle that no type or component sets. Until labelled
-    /// dimensions exist it holds its `value`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub reporting: bool,
-    /// A family type parameter's: the category of the families whose types it picks.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub of: Option<Category>,
-}
-
-impl Parameter {
-    /// The heading it is listed under: its own, else its kind's (lengths, areas, volumes and angles under Dimensions,
-    /// materials under Materials and Finishes, the rest under Other).
-    pub fn group(&self) -> Under {
-        self.group.clone().unwrap_or(Under::Group(match self.kind {
-            Kind::Length | Kind::Area | Kind::Volume | Kind::Angle => Group::Dimensions,
-            Kind::Material => Group::MaterialsAndFinishes,
-            _ => Group::Other,
-        }))
-    }
-
-    /// The formula that works it out, when one does: then no type or component sets it, and Family Types and Properties
-    /// show what it comes to, greyed, as Revit's do.
-    pub fn driven(&self) -> Option<&str> {
-        self.formula.as_deref()
-    }
-
-    /// What it may be on its own, `who` saying which it is: a family type parameter names its category and holds no value,
-    /// nothing else names one; a reporting parameter is a length or an angle worked out by no formula; a shared one's GUID
-    /// is a GUID.
-    pub fn check_own(&self, who: &str) -> Result<(), String> {
-        match (self.kind, self.of) {
-            (Kind::FamilyType, None) => {
-                return Err(format!("{who}: a family type parameter needs `of`, the category of the families whose types it picks"));
-            }
-            (Kind::FamilyType, Some(_)) if !self.value.is_null() => {
-                return Err(format!("{who}: a family type parameter holds no value until nested families exist; leave `value` out"));
-            }
-            (k, Some(_)) if k != Kind::FamilyType => return Err(format!("{who}: `of` is for a family type parameter; leave it out")),
-            _ => {}
-        }
-        if self.reporting {
-            if !matches!(self.kind, Kind::Length | Kind::Angle) {
-                return Err(format!("{who}: a reporting parameter reads a dimension, so it is a length or an angle"));
-            }
-            if self.formula.is_some() {
-                return Err(format!("{who}: a reporting parameter takes no formula: its dimension says what it is"));
-            }
-        }
-        if let Some(u) = &self.group {
-            u.check(who)?;
-        }
-        if let Some(g) = self.shared
-            && g.pending().is_some()
-        {
-            return Err(format!("{who}: `shared` is a GUID, xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx, not {g}"));
-        }
-        Ok(())
-    }
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// A number, or a formula over the family's parameters.
@@ -862,8 +734,8 @@ impl Default for Expr {
 
 /// The shorthand a form (and a file of 17 or before) names its sketch plane by, from before reference planes: across the
 /// family's x and y, swept up (Ref. Level); upright, across x and z, swept along +y (Center (Front/Back), whose normal is
-/// -y, so its `from` and `to` are negated and swap places, a formula wrapped as `-(…)`; a revolve's angles stay as they
-/// are); or across y and z, swept along x (Center (Left/Right)).
+/// -y, so its `from` and `to` are negated and swap places, a formula wrapped as `-(…)`; a blend's are negated where they
+/// are, its base at `from` still, and a revolve's angles stay as they are); or across y and z, swept along x (Center (Left/Right)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Plane {
@@ -1020,16 +892,10 @@ pub enum Mark {
     Label { at: P2, height: f64, text: String, align: Align },
 }
 
-<<<<<<< HEAD
-/// A mark with the subcategory of the symbol it came from: what the pens, colour and pattern it is drawn in come from.
+/// A mark and the subcategory of the symbol it came from, by its name in the family (`Opening`, `Frame`): what the pens,
+/// colour and pattern it is drawn in come from; none, its family's category.
 pub type Marked = (Mark, Option<String>);
 
-||||||| 445c3dcfb
-=======
-/// A mark and the subcategory key it is drawn in (`dooropening`); none, its family's category.
-pub type Tagged = (Mark, Option<&'static str>);
-
->>>>>>> bim-par-upstream-moved-s1b
 impl Mark {
     /// The same mark with every point taken through `f`.
     pub fn map(&self, f: impl Fn(P2) -> P2) -> Mark {
@@ -1073,20 +939,22 @@ pub struct Symbol {
     pub dot: Option<Circle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible: Option<Expr>,
-<<<<<<< HEAD
+    /// The subcategory it is drawn in, by its name: one of its family's `subcategories`, or of its family's category's
+    /// (`Opening`: a door's swing, a window's opening lines), which a view hides and restyles apart from the rest
+    /// ([`crate::graphics::SUBCATEGORIES`]); none, the category itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcategory: Option<String>,
+    /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine
+    /// ([`visibility::SYMBOL_DEFAULT`]), as a plan's symbols always were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Visibility>,
     /// The plane its points are in, and so the views that draw it: plans (the default), or sections and elevations along
     /// the family's y (`front`) or x (`side`).
     #[serde(default, skip_serializing_if = "SymbolView::is_plan")]
     pub view: SymbolView,
-    /// The detail levels it is drawn at; none, every level but Coarse.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show: Option<Levels>,
     /// The types it is drawn in; none, every type.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<String>,
-    /// One of its family's `subcategories`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subcategory: Option<String>,
     /// Revit's own result for its types, kept as the check and the fallback: drawn only in a type that draws Revit's
     /// ([`Family::draws_snapshot`]), and a parametric one only in a type that doesn't.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1094,22 +962,15 @@ pub struct Symbol {
 }
 
 impl Symbol {
-    /// Whether a view at detail level `d` draws it: at the levels its `show` says, else at every level but Coarse.
+    /// Whether a view at detail level `d` draws it: at the levels its `visibility` says, else at every level but Coarse.
     pub fn drawn_at(&self, d: crate::graphics::Detail) -> bool {
-        Levels::of(self.show).at(d)
+        self.visibility.unwrap_or(visibility::SYMBOL_DEFAULT).at(d)
     }
-||||||| 445c3dcfb
-=======
-    /// The subcategory of its family's category it is drawn in, by its English name (`Opening`: a door's swing, a window's
-    /// opening lines), which a view hides and restyles apart from the rest ([`crate::graphics::SUBCATEGORIES`]); none, the
-    /// category itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subcategory: Option<String>,
-    /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine
-    /// ([`visibility::SYMBOL_DEFAULT`]), as a plan's symbols always were.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visibility: Option<Visibility>,
->>>>>>> bim-par-upstream-moved-s1b
+
+    /// Whether it is drawn in type `type_name`: one it names, or any when it names none.
+    pub fn of_type(&self, type_name: &str) -> bool {
+        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
+    }
 }
 
 /// What a connector joins: `power` carries a load, `switch` only switches one, `pipe` joins a pipe of its `domain`, `data`
@@ -1311,30 +1172,68 @@ pub struct Form {
     /// Shared, so an undo step's copy of the model doesn't copy it.
     #[serde(default, skip_serializing_if = "no_mesh")]
     pub mesh: Arc<Vec<[P3; 3]>>,
-<<<<<<< HEAD
-    /// Revit's Visibility Settings: the detail levels and the views it is drawn in; none (it says nothing), every one, as
-    /// Revit's default.
+    /// A Blend's top (F6): lines in its host plane's axes, at `to` along its normal; its `sketch` is then its base, at `from`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub top: Vec<sketch::FormLine>,
+    /// A Sweep's profile, or a Swept Blend's two (F6): its `sketch` is then the path they are swept along.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show: Option<Show>,
+    pub sweep: Option<forms::Swept>,
+    /// Edit Vertices' Twist (F6): a Blend's top's, or a Swept Blend's second profile's, first vertex moved on by so many.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub twist: i32,
+    /// Its Visibility Settings (F8): the views it is drawn in by the way they look and their detail level. None draws as a
+    /// file of 17 did. A void cuts whatever they say: they are drawing, and a void is never drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Visibility>,
+    /// What a void cuts (F10d): none, [`Cuts::Both`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cuts: Option<Cuts>,
+    /// The forms that cut this one besides the voids listed after it, by GUID: a void listed before it, or a solid.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut_by: Vec<Guid>,
+    /// The voids listed after it that leave it whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncut_by: Vec<Guid>,
+    /// The solid forms joined to it, each of which keeps what they share.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined_by: Vec<Guid>,
     /// The types it is built in; none, every type. A family exported from Revit carries each type's own geometry.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<String>,
+    /// The subcategory it is drawn in, by its name: one of its family's `subcategories`, or of its family's category's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcategory: Option<String>,
     /// A `mesh`'s outline seen from above, in the family's axes, as whoever made it traced it, in place of the hull round it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<[f64; 2]>,
-    /// One of its family's `subcategories`.
+    /// Revit's own result for its types, kept as the check and the fallback ([`Family::draws_snapshot`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub snapshot: bool,
+    /// How far along its host's normal a revolve's or a sweep's sketch is drawn; none, on the host itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subcategory: Option<String>,
-    /// Rings inside its `profile` its sweep leaves open (Revit's inner loops of an extrusion's sketch).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub holes: Vec<Vec<[Expr; 2]>>,
-    /// A blend: its profile at `to`, its `profile` being the one at `from`; the sides run between corners paired as Revit
-    /// pairs them (one for one where both have as many, else along their lengths from the corners nearest each other).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub top: Vec<[Expr; 2]>,
-    /// A sweep: the line its profile follows, points in the family's axes (an arc as short chords), and its profile there,
-    /// `section`, points in the family's axes at the path's first point; a swept blend's profile at the path's last point is
-    /// `section_end`, as many corners as `section`.
+    pub at: Option<Expr>,
+    /// A sweep along a path in space, which a sketch on one plane can't hold (Revit's Pick Path); it has no `sketch` then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path3d: Option<Path3d>,
+    /// How a blend whose ends have different numbers of curves joins them; none, from corner to corner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<Pairing>,
+    /// The id of the Revit definition form it was made from, which every form it was split into carries: what a void's
+    /// `revit_cuts` name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// A void's, where it came from Revit: the `source` ids of the forms Revit says it cuts. Kept as Revit said it and read by
+    /// nothing: what cuts what is the order of the forms, `cut_by` and `uncut_by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revit_cuts: Option<Vec<String>>,
+}
+
+/// A sweep along a path in space: the line its profile follows, points in the family's axes, and its profile there,
+/// `section`, points in the family's axes at the path's first point; a swept blend's profile at the path's last point is
+/// `section_end`, as many corners as `section`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Path3d {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<[Expr; 3]>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1347,24 +1246,30 @@ pub struct Form {
     pub section_holes: Vec<Vec<[Expr; 3]>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_end_holes: Vec<Vec<[Expr; 3]>>,
-    /// A revolve's sketch plane, where it is along the axis it is square to (none, through the family's origin).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at: Option<Expr>,
-    /// Edges of its rings that are true arcs (Revit's arcs in its sketches): drawn as a circle is, kept as arcs.
+    /// Edges of its path and its rings that are true arcs (Revit's arcs in its sketches): drawn as a circle is, kept as arcs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arcs: Vec<Bend>,
-    /// Revit's own result for its types, kept as the check and the fallback ([`Family::draws_snapshot`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub snapshot: bool,
-    /// The id of the Revit definition form it was made from, which every form it was split into carries: what a void's `cuts`
-    /// name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// A void's, where it came from Revit: the `source` ids of the forms Revit says it cuts. Kept as Revit said it and used for
-    /// nothing: Revit's lists leave out forms its void plainly cuts (and say none for one that does), and name solids made after
-    /// the void, which it doesn't cut. A void cuts every solid listed before it that it reaches, whatever this says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cuts: Option<Vec<String>>,
+}
+
+impl Path3d {
+    /// Every number or formula it is sized by.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        let rings = [&self.path, &self.section, &self.section_end].into_iter();
+        rings
+            .chain(&self.section_holes)
+            .chain(&self.section_end_holes)
+            .flatten()
+            .flatten()
+            .chain(self.arcs.iter().flat_map(|b| b.centre.iter().chain(&b.through)))
+    }
+}
+
+/// How a blend's ends are joined where they have different numbers of curves: `by_length`, each point to the one as far along
+/// the other end, from the corners nearest each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pairing {
+    ByLength,
 }
 
 /// Which ring of a form an arc is an edge of.
@@ -1386,9 +1291,10 @@ impl Ring {
     }
 }
 
-/// An edge of a form's ring that is a true arc: the edge from corner `edge` to the next (the last to the first in a closed
-/// ring), about `centre` (two numbers in a plane's ring, three in a sweep's), counter-clockwise unless `clockwise`, about
-/// `normal` in 3D; its ends are the corners, so it follows them as they flex, and its radius goes from one's to the other's.
+/// An edge of a sweep's path or of its profile's rings ([`Path3d`]) that is a true arc: the edge from corner `edge` to the
+/// next (the last to the first in a closed ring), about `centre` (two numbers in a plane's ring, three in a sweep's),
+/// counter-clockwise unless `clockwise`, about `normal` in 3D; its ends are the corners, so it follows them as they flex,
+/// and its radius goes from one's to the other's.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bend {
@@ -1412,53 +1318,6 @@ pub struct Bend {
 
 fn is_naught(n: &usize) -> bool {
     *n == 0
-}
-
-impl Form {
-    /// Every number or formula it is sized by.
-    pub fn exprs(&self) -> Vec<&Expr> {
-        let circle = self.circle.iter().flat_map(|c| c.centre.iter().chain([&c.radius]));
-        self.profile
-            .iter()
-            .flatten()
-            .chain([&self.from, &self.to])
-            .chain(&self.visible)
-            .chain(circle)
-            .chain(self.axis.iter().flatten().flatten())
-            .chain(self.holes.iter().flatten().flatten())
-            .chain(self.top.iter().flatten())
-            .chain(self.path.iter().flatten())
-            .chain(self.section.iter().flatten())
-            .chain(self.section_end.iter().flatten())
-            .chain(self.section_holes.iter().flatten().flatten())
-            .chain(self.section_end_holes.iter().flatten().flatten())
-            .chain(self.arcs.iter().flat_map(|b| b.centre.iter().chain(&b.through)))
-            .chain(&self.at)
-            .collect()
-    }
-
-    /// Whether it is built in type `type_name`: one it names, or any when it names none.
-    pub fn of_type(&self, type_name: &str) -> bool {
-        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
-    }
-||||||| 445c3dcfb
-=======
-    /// A Blend's top (F6): lines in its host plane's axes, at `to` along its normal; its `sketch` is then its base, at `from`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub top: Vec<sketch::FormLine>,
-    /// A Sweep's profile, or a Swept Blend's two (F6): its `sketch` is then the path they are swept along.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sweep: Option<forms::Swept>,
-    /// Edit Vertices' Twist (F6): a Blend's top's, or a Swept Blend's second profile's, first vertex moved on by so many.
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
-    pub twist: i32,
-    /// Its Visibility Settings (F8): the views it is drawn in by the way they look and their detail level. None draws as a
-    /// file of 17 did. A void cuts whatever they say: they are drawing, and a void is never drawn.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visibility: Option<Visibility>,
-    /// What a void cuts (F10d): none, [`Cuts::Both`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cuts: Option<Cuts>,
 }
 
 /// What a void cuts (F10d): the solid forms listed before it that it reaches, and in a door's or a window's family the wall
@@ -1487,6 +1346,21 @@ impl Cuts {
 }
 
 impl Form {
+    /// Every number or formula it is sized by.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        self.sketch_exprs()
+            .chain([&self.from, &self.to])
+            .chain(&self.visible)
+            .chain(&self.at)
+            .chain(self.path3d.iter().flat_map(Path3d::exprs))
+            .collect()
+    }
+
+    /// Whether it is built in type `type_name`: one it names, or any when it names none.
+    pub fn of_type(&self, type_name: &str) -> bool {
+        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
+    }
+
     /// What it cuts, a void: as it says, else both.
     pub fn cuts(&self) -> Cuts {
         self.cuts.unwrap_or_default()
@@ -1495,7 +1369,6 @@ impl Form {
 
 fn is_zero_i32(x: &i32) -> bool {
     *x == 0
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 fn no_mesh(mesh: &Arc<Vec<[P3; 3]>>) -> bool {
@@ -1544,16 +1417,44 @@ struct FormIn {
     visibility: Option<Visibility>,
     #[serde(default)]
     cuts: Option<Cuts>,
+    #[serde(default)]
+    cut_by: Vec<Guid>,
+    #[serde(default)]
+    uncut_by: Vec<Guid>,
+    #[serde(default)]
+    joined_by: Vec<Guid>,
+    #[serde(default)]
+    types: Vec<String>,
+    #[serde(default)]
+    subcategory: Option<String>,
+    #[serde(default)]
+    outline: Vec<[f64; 2]>,
+    #[serde(default)]
+    snapshot: bool,
+    #[serde(default)]
+    at: Option<Expr>,
+    #[serde(default)]
+    path3d: Option<Path3d>,
+    #[serde(default)]
+    pairing: Option<Pairing>,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    revit_cuts: Option<Vec<String>>,
 }
 
 impl TryFrom<FormIn> for Form {
     type Error = String;
     fn try_from(f: FormIn) -> Result<Form, String> {
+        // Across x and z what it says is along +y; Center (Front/Back)'s normal is -y.
+        let front = f.host.is_none() && matches!(f.plane, Some(Plane::Xz));
+        let at = if front { f.at.map(|e| e.negated()) } else { f.at };
         let (host, from, to) = match (f.host, f.plane) {
             (Some(_), Some(_)) => return Err("a form takes `host` or `plane` (the shorthand for a datum), not both".into()),
             (Some(host), None) => (host, f.from, f.to),
             (None, None) => (PlaneRef::default(), f.from, f.to),
-            // Across x and z it swept along +y; Center (Front/Back)'s normal is -y.
+            // A blend's base stays at `from` and its top at `to`; any other sweep starts from its lower end.
+            (None, Some(Plane::Xz)) if !f.top.is_empty() => (Plane::Xz.host(), f.from.negated(), f.to.negated()),
             (None, Some(Plane::Xz)) if f.axis.is_none() && !f.sketch.iter().any(|l| l.axis) => {
                 (Plane::Xz.host(), f.to.negated(), f.from.negated())
             }
@@ -1593,6 +1494,18 @@ impl TryFrom<FormIn> for Form {
             twist: f.twist,
             visibility: f.visibility,
             cuts: f.cuts,
+            cut_by: f.cut_by,
+            uncut_by: f.uncut_by,
+            joined_by: f.joined_by,
+            types: f.types,
+            subcategory: f.subcategory,
+            outline: f.outline,
+            snapshot: f.snapshot,
+            at,
+            path3d: f.path3d,
+            pairing: f.pairing,
+            source: f.source,
+            revit_cuts: f.revit_cuts,
         })
     }
 }
@@ -1617,12 +1530,9 @@ pub struct Family {
     pub parameters: Vec<Parameter>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
-<<<<<<< HEAD
     /// Each type's identity data (Type Mark, Manufacturer…), by the type's name: only those that hold any.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub identity: BTreeMap<String, crate::type_data::TypeIdentity>,
-||||||| 445c3dcfb
-=======
     /// Its reference planes: its three datums first ([`datums`], pinned), then its own. A family read without the datums
     /// gets them.
     #[serde(default = "datums", deserialize_with = "planes::with_datums")]
@@ -1630,7 +1540,6 @@ pub struct Family {
     /// Its reference lines, each with four planes a form may be drawn on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<RefLine>,
->>>>>>> bim-par-upstream-moved-s1b
     #[serde(default)]
     pub forms: Vec<Form>,
     /// Its dimensions (F7): between its planes and its extrusions' ends, labelled, locked and EQ, and the locks Align leaves;
@@ -1646,71 +1555,6 @@ pub struct Family {
     /// Where it joins a system: an electrical device's load, a switch. At most one is `power`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connectors: Vec<Connector>,
-<<<<<<< HEAD
-    /// Where it came from: a firm library's entry, an application, a file. Carried and shown, never acted on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<Source>,
-    /// What it is hosted by, as Revit says it: a level unless it says.
-    #[serde(default, skip_serializing_if = "Host::is_level")]
-    pub host: Host,
-    /// Its category's subcategories its forms and symbols are drawn in.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub subcategories: Vec<Subcategory>,
-    /// A door's or a window's opening in its wall, where it isn't `Width` by `Height`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cut: Option<Cut>,
-    /// Whether it has Revit's flip controls.
-    #[serde(default, skip_serializing_if = "Flips::is_default")]
-    pub flips: Flips,
-    /// Its reference planes, which formulas read as `ref(Name)`, and the dimensions between them that place them per type.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub references: Vec<Reference>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub dimensions: Vec<Dimension>,
-    /// Other families placed in it, as Revit's nested families: its own `embedded` ones first, else the project's.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub nested: Vec<Nested>,
-    /// The families its nested parts are of that it holds itself, by name, as Revit's family holds a nested family that isn't
-    /// shared: never one of the project's, so the project's list shows only what is placed in it.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub embedded: BTreeMap<String, Family>,
-    /// Its type catalog, as Revit's `.txt` beside a family.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub catalog: Option<Catalog>,
-    /// Per type, whether its parametric result matched Revit's own when it came in ([`Family::run_check`]).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub check: BTreeMap<String, TypeCheck>,
-    /// Whether it can be edited as in Revit's Family Editor, and why not.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub editable: Option<Editable>,
-    /// Whether it is a Revit RPC planting (a tree, a person): the 3D Revit draws of it is a render placeholder, so its check
-    /// compares only its plan and its 3D is always Revit's own result ([`Family::draws_snapshot_forms`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub rpc: bool,
-    /// Whether what each of its voids cuts (`Form::cuts`) was measured from the instance (the definition's `cuts_by` is `instance`).
-    /// Then a void cuts exactly the solids it names, whatever their order in the family; a family without it (every package
-    /// before the add-in measured) has a void cut every solid listed before it that it reaches.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub cuts_measured: bool,
-    /// Revit's per-family "Enable Cutting in Views" (Family Category and Parameters), which Furniture, Furniture Systems,
-    /// Specialty Equipment and Plumbing Fixtures have since Revit 2023: only then does a section or a plan's cut plane cut the
-    /// family's components (see [`crate::graphics::cuttable`]); off, they stay in projection. Revit's default is off, and it is
-    /// type-independent. Of no other category (they are always cut or never cut).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub cut_in_views: bool,
-    /// The line patterns its subcategories name, by name, as Revit's Line Patterns the family was made with: each added to the
-    /// project's when the family is loaded, unless the project has one of the name.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
-}
-
-impl Symbol {
-    /// Whether it is drawn in type `type_name`: one it names, or any when it names none.
-    pub fn of_type(&self, type_name: &str) -> bool {
-        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
-    }
-||||||| 445c3dcfb
-=======
     /// Revit's Work Plane-Based: its components may be hosted on a reference plane (`Component::host`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub work_plane_based: bool,
@@ -1744,6 +1588,50 @@ impl Symbol {
     /// The instances of its nested families placed in it, built into its own pieces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nested_instances: Vec<NestedInstance>,
+    /// Whether its planes are placed in order, as Revit places a family's: those `fixed` and the host's faces first, then what
+    /// each dimension says from the planes it finds placed. Otherwise its dimensions move its planes as little as holds them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub planes_in_order: bool,
+    /// Why its dimensions can't hold, whatever its values: its planes stand at their `place`, or as drawn. A command that changes
+    /// its planes or its dimensions works it out again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsolved: Option<String>,
+    /// Where it came from: a firm library's entry, an application, a file. Carried and shown, never acted on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<Provenance>,
+    /// What it is hosted by, as Revit says it: a level unless it says.
+    #[serde(default, skip_serializing_if = "HostedBy::is_level")]
+    pub host: HostedBy,
+    /// Its category's subcategories its forms and symbols are drawn in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subcategories: Vec<Subcategory>,
+    /// A door's or a window's opening in its wall, where it isn't `Width` by `Height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<Cut>,
+    /// Whether it has Revit's flip controls.
+    #[serde(default, skip_serializing_if = "Flips::is_default")]
+    pub flips: Flips,
+    /// Its type catalog, as Revit's `.txt` beside a family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<Catalog>,
+    /// Per type, whether its parametric result matched Revit's own when it came in ([`Family::run_check`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub check: BTreeMap<String, TypeCheck>,
+    /// Whether it can be edited as in Revit's Family Editor, and why not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editable: Option<Editable>,
+    /// Whether it is a Revit RPC planting (a tree, a person): the 3D Revit draws of it is a render placeholder, so its check
+    /// compares only its plan and its 3D is always Revit's own result ([`Family::draws_snapshot_forms`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rpc: bool,
+    /// Whether what each of its voids cuts was measured from the instance (the definition's `cuts_by` is `instance`): its solids'
+    /// `cut_by` and `uncut_by` say it. In a family without it a void cuts every solid listed before it that it reaches.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cuts_measured: bool,
+    /// The line patterns its subcategories name, by name, as Revit's Line Patterns the family was made with: each added to the
+    /// project's when the family is loaded, unless the project has one of the name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line_patterns: BTreeMap<String, crate::lines::LinePattern>,
 }
 
 impl Default for Family {
@@ -1755,6 +1643,7 @@ impl Default for Family {
             ifc: None,
             parameters: Vec::new(),
             types: BTreeMap::new(),
+            identity: BTreeMap::new(),
             planes: datums(),
             lines: Vec::new(),
             forms: Vec::new(),
@@ -1772,9 +1661,21 @@ impl Default for Family {
             omniclass: None,
             nested: Vec::new(),
             nested_instances: Vec::new(),
+            planes_in_order: false,
+            unsolved: None,
+            provenance: None,
+            host: HostedBy::default(),
+            subcategories: Vec::new(),
+            cut: None,
+            flips: Flips::default(),
+            catalog: None,
+            check: BTreeMap::new(),
+            editable: None,
+            rpc: false,
+            cuts_measured: false,
+            line_patterns: BTreeMap::new(),
         }
     }
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// The IFC class a product came in as, which a generic family remembers (BIMCraft has no element for it): the class as STEP
@@ -1836,6 +1737,10 @@ pub enum Val {
     Text(String),
 }
 
+/// What the name of the type a family's values are of goes by among them, as a [`Val::Text`]: no parameter can have such a
+/// name, and no reply, dialog or formula shows it.
+pub const TYPE_KEY: &str = "\u{1}type";
+
 /// A form's solid in the family's own axes: its triangles, its caps' first; its outline seen from
 /// above, from its bottom to its top, what it's made of; a round one's sides read as one surface.
 #[derive(Clone, Debug, PartialEq)]
@@ -1849,50 +1754,46 @@ pub struct Piece {
     pub top: f64,
     pub material: String,
     pub round: bool,
-<<<<<<< HEAD
-    /// Its form's Visibility Settings ([`Form::show`]); none, every view at every level.
-    pub show: Option<Show>,
+    /// Its form's Visibility Settings (and a nested instance's over them): where views draw it. None, every view at every level.
+    pub vis: Option<Visibility>,
     /// Its form's subcategory ([`Form::subcategory`]): the pens it is outlined in come from it, else from its category.
     pub subcategory: Option<String>,
 }
 
 impl Piece {
-    /// Whether a plan at detail level `d` draws it: `plan` and that level, as its form says.
+    /// Whether a plan at detail level `d` draws it, wherever its cut plane is: its Plan/RCP and that level, as its form says.
+    /// What a cut plane decides besides is [`Piece::in_plan_cut`]'s.
     pub fn in_plan(&self, d: crate::graphics::Detail) -> bool {
-        let s = Show::in_view(self.show);
-        s.plan && s.at(d)
+        self.vis.is_none_or(|v| v.plan && v.at(d))
     }
 
     /// Whether a plan at detail level `d` cutting at height `cut` (in its own axes) draws it, as Revit's floor plan does: one
     /// the plane cuts where its Plan/RCP (and Plan/RCP when cut) say, one wholly below it (or standing on it) where its
     /// Top/Bottom says, and for a family other than a door's or a window's (`hosted`) its Plan/RCP too; one above it only
-    /// for such a family, where its Plan/RCP says.
+    /// for such a family, where its Plan/RCP says. One only shown when cut, only where the plane cuts it.
     pub fn in_plan_cut(&self, d: crate::graphics::Detail, cut: f64, hosted: bool) -> bool {
         let eps = check::CUT_EPS;
-        let s = Show::in_view(self.show);
-        if !s.at(d) {
+        let v = self.vis.unwrap_or_default();
+        if !v.at(d) {
             return false;
         }
         if self.bottom < cut - eps && cut < self.top {
-            s.plan && s.plan_cut
+            v.plan && v.plan_cut
+        } else if v.only_when_cut {
+            false
         } else if self.bottom <= cut + eps {
-            s.plan_top && (hosted || s.plan)
+            v.plan_top && (hosted || v.plan)
         } else {
             // Above it: a door's or a window's isn't seen; another family's plan draws it where its Plan/RCP says, as
             // Revit's plan of it (a ceiling light's, looking up) does.
-            !hosted && s.plan
+            !hosted && v.plan
         }
     }
 
     /// Whether a view at detail level `d` draws it, whichever way it looks (a 3D view's, IFC's at Fine).
     pub fn at(&self, d: crate::graphics::Detail) -> bool {
-        Show::in_view(self.show).at(d)
+        self.vis.is_none_or(|v| v.at(d))
     }
-||||||| 445c3dcfb
-=======
-    /// Its form's Visibility Settings (and a nested instance's over them): where views draw it. None, as a file of 17 drew it.
-    pub vis: Option<Visibility>,
->>>>>>> bim-par-upstream-moved-s1b
 }
 
 /// Where one form lies before any void cuts it: its box in the family's own axes (x along a
@@ -1956,7 +1857,7 @@ pub(crate) fn sides(turn: f64, r: f64) -> usize {
 }
 /// Degrees a symbol's arc turns between the corners it is drawn with.
 const ARC_STEP: f64 = 3.75;
-/// Points a symbol's line may have, and corners a face read from a file is cut into ears with.
+/// Corners a face read from a file is cut into ears with.
 pub const MAX_PROFILE: usize = 64;
 /// Formulas one may take from in a row: `A` from `B` from `C`…
 pub const MAX_CHAIN: usize = 16;
@@ -1972,7 +1873,7 @@ pub const MAX_LINE_PATTERNS: usize = 256;
 pub const MAX_PARAMETERS: usize = 256;
 pub const MAX_FORMS: usize = 8192;
 pub const MAX_SYMBOLS: usize = 8192;
-/// Corners one ring of a family's form may have (a profile, a hole, a blend's top, a sweep's section), and points its path.
+/// Corners one ring of a sweep in space may have ([`Path3d`]), and points its path.
 pub const MAX_RING: usize = 1024;
 /// Points one symbol's `line` may have.
 pub const MAX_SYMBOL_POINTS: usize = 1024;
@@ -1983,8 +1884,8 @@ pub const MAX_CONNECTORS: usize = 8;
 pub const MAX_VOLTAGE: f64 = 1.0e5;
 pub const MAX_LOAD_VA: f64 = 1.0e9;
 pub const MAX_TYPES: usize = 1000;
-/// The longest formula, in characters.
-pub const MAX_FORMULA: usize = 1024;
+/// The longest formula, in characters: twice what a person types, since one turned round is wrapped (`-(…)`).
+pub const MAX_FORMULA: usize = 2048;
 
 /// The units a number in a formula may be given in, each with what one of it is in the family's own: lengths in mm, areas in
 /// mm², volumes in mm³. An angle's `°` (or `º`) is a degree, as angles already are.
@@ -2472,14 +2373,17 @@ pub(crate) fn read(p: &Parameter, v: &Value) -> Result<Val, String> {
                 .map(Val::Number)
                 .ok_or_else(|| bad("a whole number")),
         },
-        Kind::Text | Kind::Url => {
-            let (most, what) = if p.kind == Kind::Url { (MAX_URL, "a URL") } else { (MAX_TEXT, "text") };
-            match v {
-                Value::Null => Ok(Val::Text(String::new())),
-                Value::String(t) if t.chars().count() <= most && !t.chars().any(char::is_control) => Ok(Val::Text(t.clone())),
-                _ => Err(format!("parameter `{}` holds {what} on one line, up to {most} characters, not {v}", p.name)),
-            }
-        }
+        // Whatever its characters: a value of several lines is read as it was typed.
+        Kind::Text => match v {
+            Value::Null => Ok(Val::Text(String::new())),
+            Value::String(t) if t.chars().count() <= MAX_WORDS => Ok(Val::Text(t.clone())),
+            _ => Err(format!("parameter `{}` holds text, up to {MAX_WORDS} characters, not {v}", p.name)),
+        },
+        Kind::Url => match v {
+            Value::Null => Ok(Val::Text(String::new())),
+            Value::String(t) if t.chars().count() <= MAX_URL && !t.chars().any(char::is_control) => Ok(Val::Text(t.clone())),
+            _ => Err(format!("parameter `{}` holds a URL on one line, up to {MAX_URL} characters, not {v}", p.name)),
+        },
         // None is chosen until nested families exist.
         Kind::FamilyType => match v {
             Value::Null => Ok(Val::Text(String::new())),
@@ -6444,5 +6348,205 @@ mod tests {
             .check(&|_| true)
             .unwrap_err();
         assert!(e.contains("balanced"), "{e}");
+    }
+
+    #[test]
+    fn every_added_field_of_a_family_reads_back_and_is_left_out_at_its_default() {
+        let full: Value = serde_json::from_str(
+            r#"{
+            "category": "sitecomponent",
+            "parameters": [{"name": "Load", "kind": "number", "value": 3.0, "unit": "W"}],
+            "types": {"A": {}, "B": {}},
+            "identity": {"A": {"type_mark": "D1"}},
+            "planes": [{"name": "Sill", "start": [-1000.0, 0.0, 900.0], "end": [1000.0, 0.0, 900.0], "up": [0.0, 1000.0, 0.0],
+                "reference": "host_exterior", "place": "Load * 300", "fixed": true, "is_reference": "level"}],
+            "forms": [
+                {"sketch": [{"start": [0.0, 0.0], "end": [100.0, 0.0]},
+                        {"start": [100.0, 0.0], "end": [0.0, 0.0], "centre": [50.0, 0.0], "through": [50.0, "Load"], "clockwise": true}],
+                    "to": 10.0, "cut_by": ["9e3c0a10-1f0b-4d8c-8a5e-000000000001"], "uncut_by": ["9e3c0a10-1f0b-4d8c-8a5e-000000000002"],
+                    "joined_by": ["9e3c0a10-1f0b-4d8c-8a5e-000000000003"], "types": ["A"], "subcategory": "Frame",
+                    "outline": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], "snapshot": true, "at": "Load", "pairing": "by_length", "source": "12",
+                    "revit_cuts": ["7"], "visibility": {"plan_top": false, "plan_cut": false}},
+                {"path3d": {"path": [[0.0, 0.0, 0.0], [0.0, 0.0, "Load"]], "section": [[0.0, 0.0, 0.0], [9.0, 0.0, 0.0], [9.0, 9.0, 0.0]],
+                    "section_end": [[0.0, 0.0, 9.0], [5.0, 0.0, 9.0], [5.0, 5.0, 9.0]], "section_holes": [[[1.0, 1.0, 0.0]]],
+                    "section_end_holes": [[[1.0, 1.0, 9.0]]],
+                    "arcs": [{"ring": "section_end", "hole": 1, "edge": 2, "centre": [1.0, 1.0, 0.0], "clockwise": true,
+                        "normal": [0.0, 0.0, 1.0], "through": [2.0, 1.0, 0.0]}]}}
+            ],
+            "dimensions": [{"refs": [{"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a1"}, {"plane": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3"}], "at": [0.0, 0.0, 0.0], "sense": [-1]}],
+            "symbols": [{"arc": {"centre": [0.0, 0.0], "radius": 5.0, "from": 0.0, "to": 90.0, "start": [5.0, 0.0], "end": [0.0, "Load"]},
+                "view": "front", "types": ["B"], "snapshot": true}],
+            "nested_instances": [{"family": "Lamp", "type": "S", "types": ["A"], "type_in": {"A": "L"}, "mirrored": true,
+                "axes": [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], "scale": "Load / 2"}],
+            "planes_in_order": true,
+            "unsolved": "two locks disagree",
+            "provenance": {"library": "L1", "version": 2, "app": "Revit 2025", "category": "Site", "file": "bench.rfa"},
+            "host": "floor",
+            "subcategories": [{"name": "Frame", "color": [1, 2, 3], "material": "Steel", "projection": 2, "cut": 4, "pattern": "Dash"}],
+            "cut": {"width": "Load", "height": 2000.0},
+            "flips": {"hand": false},
+            "catalog": {"columns": [{"name": "Load", "kind": "number", "unit": "W"}], "rows": {"C": {"Load": 5.0}}},
+            "check": {"A": {"matched": true, "opening": [900.0, 2100.0, 0.0]}},
+            "editable": {"ok": true},
+            "rpc": true,
+            "cuts_measured": true,
+            "line_patterns": {"Dash": [{"dash": 3.0}, {"space": 2.0}]}
+        }"#,
+        )
+        .unwrap();
+        // Every key of `want` is in `got` with its value: `got` may say more (ids, a datum, what had a default written).
+        fn holds(got: &Value, want: &Value, at: &str) {
+            match (got, want) {
+                (Value::Object(g), Value::Object(w)) => {
+                    for (k, v) in w {
+                        holds(g.get(k).unwrap_or(&Value::Null), v, &format!("{at}.{k}"));
+                    }
+                }
+                (Value::Array(g), Value::Array(w)) => {
+                    assert_eq!(g.len(), w.len(), "{at}");
+                    g.iter().zip(w).enumerate().for_each(|(i, (g, w))| holds(g, w, &format!("{at}[{i}]")));
+                }
+                _ => assert_eq!(got, want, "{at}"),
+            }
+        }
+        let family: Family = serde_json::from_value(full.clone()).unwrap();
+        let once = serde_json::to_value(&family).unwrap();
+        let mut own = once.clone();
+        own["planes"].as_array_mut().unwrap().drain(..3);
+        holds(&own, &full, "family");
+        let again: Family = serde_json::from_value(once.clone()).unwrap();
+        assert_eq!(again, family);
+        assert_eq!(serde_json::to_value(&again).unwrap(), once);
+        assert_eq!(serde_json::from_value::<Category>(json!("site")).unwrap(), Category::SiteComponent);
+
+        // One of each part, saying only what it must: none of the keys.
+        let plain: Family = serde_json::from_value(json!({
+            "parameters": [{"name": "Load"}],
+            "planes": [{"start": [0.0, 0.0, 9.0], "end": [9.0, 0.0, 9.0], "up": [0.0, 9.0, 0.0]}],
+            "forms": [{"sketch": [{"start": [0.0, 0.0], "end": [1.0, 0.0]}], "visibility": {}}],
+            "dimensions": [{"refs": [], "at": [0.0, 0.0, 0.0]}],
+            "symbols": [{"arc": {"centre": [0.0, 0.0], "radius": 5.0}}],
+            "nested_instances": [{"family": "Lamp", "type": "S"}]
+        }))
+        .unwrap();
+        let said = serde_json::to_value(&plain).unwrap();
+        let none_of = |v: &Value, keys: &[&str]| {
+            for k in keys {
+                assert!(v.get(*k).is_none(), "`{k}` is written at its default: {v}");
+            }
+        };
+        let family_keys = [
+            "identity",
+            "planes_in_order",
+            "unsolved",
+            "provenance",
+            "host",
+            "subcategories",
+            "cut",
+            "flips",
+            "catalog",
+            "check",
+            "editable",
+            "rpc",
+            "cuts_measured",
+            "line_patterns",
+        ];
+        none_of(&said, &family_keys);
+        none_of(&serde_json::to_value(Family::default()).unwrap(), &family_keys);
+        none_of(&said["parameters"][0], &["unit"]);
+        none_of(&said["planes"][3], &["place", "fixed", "is_reference"]);
+        none_of(
+            &said["forms"][0],
+            &[
+                "cut_by",
+                "uncut_by",
+                "joined_by",
+                "types",
+                "subcategory",
+                "outline",
+                "snapshot",
+                "at",
+                "path3d",
+                "pairing",
+                "source",
+                "revit_cuts",
+            ],
+        );
+        none_of(&said["forms"][0]["visibility"], &["plan_top", "plan_cut"]);
+        none_of(&said["forms"][0]["sketch"][0], &["centre", "through", "clockwise"]);
+        none_of(&said["dimensions"][0], &["sense"]);
+        none_of(&said["symbols"][0], &["view", "types", "snapshot"]);
+        none_of(&said["symbols"][0]["arc"], &["start", "end"]);
+        none_of(&said["nested_instances"][0], &["types", "type_in", "mirrored", "axes", "scale"]);
+    }
+
+    #[test]
+    fn an_arc_is_told_from_a_line_with_a_turn() {
+        use crate::curves::Curve as Drawn;
+        use sketch::{FormCurve, FormLine};
+        let read = |v: Value| serde_json::from_value::<FormLine>(v);
+        let drawn = |v: Value| {
+            let l = read(v).unwrap();
+            l.curve(&mut |e: &Expr| match e {
+                Expr::Number(x) => Ok(*x),
+                Expr::Formula(f) => Err(f.clone()),
+            })
+            .map(|s| s.curve)
+        };
+        let turn = |c: Drawn| match c {
+            Drawn::Poly { arcs, .. } => arcs.first().copied().unwrap_or(0.0),
+            other => panic!("{other:?}"),
+        };
+        let turning = json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "turn": 90.0});
+        assert!(matches!(read(turning.clone()).unwrap().curve, FormCurve::Line { turn: Some(_), .. }));
+        assert_eq!(serde_json::to_value(read(turning).unwrap()).unwrap(), json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "turn": 90.0}));
+        let about = json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [0.0, 0.0]});
+        assert!(matches!(read(about.clone()).unwrap().curve, FormCurve::Arc { through: None, clockwise: false, .. }));
+        assert_eq!(serde_json::to_value(read(about.clone()).unwrap()).unwrap(), about);
+        assert!((turn(drawn(about).unwrap()) - 90.0).abs() < 1e-9);
+        let round = json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [0.0, 0.0], "clockwise": true});
+        assert!((turn(drawn(round).unwrap()) + 270.0).abs() < 1e-9);
+        // Through a point: the circle of the three, the way round that passes it.
+        let head = json!({"start": [10.0, 0.0], "end": [-10.0, 0.0], "through": [0.0, 10.0]});
+        assert!((turn(drawn(head).unwrap()) - 180.0).abs() < 1e-9);
+        let foot = json!({"start": [10.0, 0.0], "end": [-10.0, 0.0], "through": [0.0, -10.0]});
+        assert!((turn(drawn(foot).unwrap()) + 180.0).abs() < 1e-9);
+        // Back to its own start it is a whole turn.
+        let whole = drawn(json!({"start": [10.0, 0.0], "end": [10.0, 0.0], "centre": [0.0, 0.0]})).unwrap();
+        assert_eq!(whole, Drawn::Circle { centre: P2(0.0, 0.0), radius: 10.0 });
+        // Mirrored, it goes the other way round.
+        let mut l = read(json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [1.0, 0.0]})).unwrap();
+        l.map_points(|[x, y]| [x.negated(), y.clone()], true);
+        assert_eq!(
+            serde_json::to_value(&l).unwrap(),
+            json!({"start": [-10.0, 0.0], "end": [0.0, 10.0], "centre": [-1.0, 0.0], "clockwise": true})
+        );
+        for mixed in [
+            json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [0.0, 0.0], "turn": 90.0}),
+            json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [0.0, 0.0], "radius": 10.0}),
+            json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "clockwise": true}),
+            json!({"centre": [0.0, 0.0], "radius": 10.0, "through": [1.0, 0.0]}),
+            json!({"start": [10.0, 0.0], "end": [0.0, 10.0], "centre": [0.0, 0.0], "axis": true}),
+        ] {
+            assert!(read(mixed.clone()).is_err(), "{mixed}");
+        }
+    }
+
+    #[test]
+    fn a_blend_across_the_front_typed_short_keeps_its_base() {
+        let form = |v: Value| serde_json::from_value::<Form>(v).unwrap();
+        let ring = json!([[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]);
+        let top = json!([{"start": [0.0, 0.0], "end": [50.0, 0.0]}, {"start": [50.0, 0.0], "end": [50.0, 50.0]},
+            {"start": [50.0, 50.0], "end": [0.0, 0.0]}]);
+        // The base stays at `from` and the top at `to`, each across the normal, -y.
+        let blend = form(json!({"plane": "xz", "profile": ring, "top": top, "from": 10.0, "to": "Depth"}));
+        assert_eq!(blend.host, PlaneRef::Plane(CENTER_FRONT_BACK));
+        assert_eq!((blend.from, blend.to), (Expr::Number(-10.0), Expr::Formula("-(Depth)".into())));
+        assert_eq!((blend.sketch.len(), blend.top.len()), (4, 3));
+        // An extrusion starts from its far end, and a revolve keeps its angles; what it stands off its plane turns with it.
+        let box_ = form(json!({"plane": "xz", "profile": ring, "from": 10.0, "to": 30.0}));
+        assert_eq!((box_.from, box_.to), (Expr::Number(-30.0), Expr::Number(-10.0)));
+        let turned = form(json!({"plane": "xz", "profile": ring, "axis": [[0.0, 0.0], [0.0, 1.0]], "to": 90.0, "at": 5.0}));
+        assert_eq!((turned.from, turned.to, turned.at), (Expr::Number(0.0), Expr::Number(90.0), Some(Expr::Number(-5.0))));
     }
 }

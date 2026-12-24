@@ -30,6 +30,8 @@ pub enum FormKind {
     Blend,
     Sweep,
     SweptBlend,
+    /// A sweep along a path in space ([`Path3d`](super::Path3d)): it has no sketch to draw again.
+    Sweep3d,
 }
 
 impl FormKind {
@@ -39,7 +41,7 @@ impl FormKind {
             FormKind::Extrusion => "Extrusion",
             FormKind::Revolve => "Revolve",
             FormKind::Blend => "Blend",
-            FormKind::Sweep => "Sweep",
+            FormKind::Sweep | FormKind::Sweep3d => "Sweep",
             FormKind::SweptBlend => "Swept Blend",
         }
     }
@@ -47,6 +49,11 @@ impl FormKind {
     /// Whether its `sketch` is a path a profile is swept along.
     pub fn swept(self) -> bool {
         matches!(self, FormKind::Sweep | FormKind::SweptBlend)
+    }
+
+    /// Whether it is made of lines on planes, which a sketch can draw again.
+    pub fn sketched(self) -> bool {
+        self != FormKind::Sweep3d
     }
 }
 
@@ -65,8 +72,11 @@ pub struct Swept {
 
 impl Form {
     /// What it is: an extrusion, a revolve (its sketch has an axis), a Blend (it has a `top`), a Sweep or a Swept Blend (it
-    /// has a `sweep`, a Swept Blend a second profile).
+    /// has a `sweep`, a Swept Blend a second profile); or a sweep along a path in space (it has a `path3d`).
     pub fn kind(&self) -> FormKind {
+        if self.path3d.is_some() {
+            return FormKind::Sweep3d;
+        }
         match (&self.sweep, self.top.is_empty(), self.revolves()) {
             (Some(s), _, _) if s.end.is_empty() => FormKind::Sweep,
             (Some(_), _, _) => FormKind::SweptBlend,
@@ -683,7 +693,7 @@ pub(crate) fn build<'a>(
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
 ) -> Result<Option<Built>, String> {
     let tris = match form.kind() {
-        FormKind::Extrusion | FormKind::Revolve => return Ok(None),
+        FormKind::Extrusion | FormKind::Revolve | FormKind::Sweep3d => return Ok(None),
         FormKind::Blend => {
             let base = one_loop(&form.sketch, "base", num)?;
             let top = one_loop(&form.top, "top", num)?;

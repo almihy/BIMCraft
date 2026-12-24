@@ -3,8 +3,8 @@
 //! of whichever of them a form is drawn on (`Form::host`): its profile in the frame's x and y, swept along its z.
 
 use super::*;
+use crate::geom::v3::{dot, sub};
 use crate::ids::{Guid, Id};
-use crate::view3d::{dot, sub};
 use serde_json::json;
 
 /// Ref. Level's GUID, the same in every family: the family's xy, where its base stands.
@@ -16,13 +16,14 @@ pub const CENTER_LEFT_RIGHT: Guid = Guid::from_u128(0x9e3c_0a10_1f0b_4d8c_8a5e_0
 /// The datums, in the order a family's `planes` starts with them.
 pub const DATUMS: [Guid; 3] = [REF_LEVEL, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT];
 /// Reference planes and reference lines one family may have (its datums among the planes).
-pub const MAX_PLANES: usize = 256;
+pub const MAX_PLANES: usize = 512;
 pub const MAX_LINES: usize = 256;
 /// How far a reference line's end may be off its host plane, mm, before it is said not to lie on it.
 const ON_PLANE: f64 = 1e-3;
 
 /// What a reference plane or line is to the component placed from the family (Revit's Is Reference): a dimension or an
 /// alignment may pick a reference, a strong one first; the named ones (Left through Top) are each at most one plane or line.
+/// The host's faces (`host_exterior`, `host_interior`) stand where the wall it is in puts them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reference {
@@ -39,12 +40,19 @@ pub enum Reference {
     Bottom,
     CenterElevation,
     Top,
+    HostExterior,
+    HostInterior,
 }
 
 impl Reference {
     /// Whether it names one side or middle of the family (Left through Top), which only one plane or line may.
     pub fn named(self) -> bool {
-        !matches!(self, Reference::NotAReference | Reference::Strong | Reference::Weak)
+        !matches!(self, Reference::NotAReference | Reference::Strong | Reference::Weak) && !self.host_face()
+    }
+
+    /// Whether it is a face of the wall the family stands in.
+    pub fn host_face(self) -> bool {
+        matches!(self, Reference::HostExterior | Reference::HostInterior)
     }
 }
 
@@ -84,6 +92,16 @@ pub struct RefPlane {
     /// What it turns about (F7d): a point it is pinned to, its axis its `up`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<super::Pivot>,
+    /// Where it stands along the family's own axis it is square to (+x, +y or +z, whichever way its normal looks), a number or a
+    /// formula: a window's sill, half the wall. None, where it is drawn, unless a dimension moves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Expr>,
+    /// Whether no dimension moves it from there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
+    /// Revit's own word for its Is Reference, where [`Reference`] can't say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_reference: Option<String>,
     /// Its axes where a pivot has turned it, in a flexed copy only (never in a file): what is drawn on it turns with it
     /// rigidly, where its axes worked out from its line would slide along it.
     #[serde(skip)]
@@ -260,6 +278,9 @@ pub fn datums() -> Vec<RefPlane> {
         subcategory: None,
         level,
         pivot: None,
+        place: None,
+        fixed: false,
+        is_reference: None,
         turned: None,
     };
     vec![
@@ -337,6 +358,9 @@ impl RefPlane {
         }
         if self.name.chars().count() > MAX_TEXT || self.name.contains(['\n', '\r']) {
             return Err(format!("{who}: a name is one line of up to {MAX_TEXT} characters"));
+        }
+        if self.is_reference.as_ref().is_some_and(|w| !one_line(w, MAX_TEXT)) {
+            return Err(format!("{who}: its `is_reference` is a word"));
         }
         subcategory_ok(who, &self.subcategory)
     }
@@ -566,7 +590,9 @@ impl Family {
             if !p.name.is_empty() && !names.insert(p.name.as_str()) {
                 return Err(format!("{who}: two planes are named `{}`; a name is one plane's", p.name));
             }
+            // A family whose planes are placed in order has its own Center and Bottom beside the datums'.
             if p.reference.named()
+                && !(self.planes_in_order && p.datum())
                 && let Some(other) = taken.insert(p.reference, who.clone())
             {
                 return Err(format!("{who}: {other} is {} already; each of Left through Top is one plane or line", json!(p.reference)));

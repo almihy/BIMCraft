@@ -10,13 +10,14 @@
 //! a line of its sketch too, marked `axis`: one at most.
 //!
 //! In a file and a command a line is one flat object: `{id?, guid?, start: [a, b], end: [a, b], turn?}` (an arc turning
-//! `turn` degrees counter-clockwise from its start to its end), `{id?, guid?, centre: [a, b], radius}` (a whole circle), or
-//! a straight one with `axis: true`. A form's `profile`, `circle` and `axis`, the shorthands from before sketches, are read
+//! `turn` degrees counter-clockwise from its start to its end), `{id?, guid?, start, end, centre?, through?, clockwise?}` (an arc
+//! about a point or through one, which follows its ends as they flex), `{id?, guid?, centre: [a, b], radius}` (a whole circle),
+//! or a straight one with `axis: true`. A form's `profile`, `circle` and `axis`, the shorthands from before sketches, are read
 //! as such lines ([`profile_lines`]).
 
 use serde::{Deserialize, Serialize};
 
-use super::{Circle, Expr, Form};
+use super::{Circle, Expr, Form, ONE_POINT};
 use crate::geom::{P2, Region};
 use crate::ids::{Guid, Id};
 use crate::model::TOL;
@@ -26,7 +27,7 @@ use crate::walls::Axis;
 /// Chords a whole turn of an arc is built with: a circle's, as before sketches.
 pub const SEGMENTS: usize = super::SEGMENTS;
 /// Lines one form's sketch may have.
-pub const MAX_SKETCH: usize = 1000;
+pub const MAX_SKETCH: usize = 25_000;
 
 /// A line of a form's sketch: its id and GUID, what it is, and whether it is a revolve's axis.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,7 +39,7 @@ pub struct FormLine {
     pub axis: bool,
 }
 
-/// What a sketch line is: from one end to the other, straight or turning; or a whole circle.
+/// What a sketch line is: from one end to the other, straight or turning, or about a centre or through a point; or a whole circle.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormCurve {
     /// From `start` to `end`; with a `turn`, an arc turning so many degrees counter-clockwise (clockwise when negative).
@@ -50,6 +51,18 @@ pub enum FormCurve {
     Circle {
         centre: [Expr; 2],
         radius: Expr,
+    },
+    /// From `start` to `end` about `centre`, counter-clockwise unless `clockwise` (Revit's arcs): its ends are where they are
+    /// said to be, so it follows them as they flex, and one back to its own start is a whole turn. With `through`, a point
+    /// between its ends, it is the arc of the three, its `centre` only where they stand in a line (an arched window's head,
+    /// whose centre follows its width as no sum of parameters does); given no `centre`, `through` says the way round too.
+    /// It has one of the two at least.
+    Arc {
+        start: [Expr; 2],
+        end: [Expr; 2],
+        centre: Option<[Expr; 2]>,
+        through: Option<[Expr; 2]>,
+        clockwise: bool,
     },
 }
 
@@ -71,6 +84,10 @@ struct RawFormLine {
     centre: Option<[Expr; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     radius: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    through: Option<[Expr; 2]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    clockwise: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     axis: bool,
 }
@@ -78,10 +95,20 @@ struct RawFormLine {
 impl TryFrom<RawFormLine> for FormLine {
     type Error = String;
     fn try_from(r: RawFormLine) -> Result<FormLine, String> {
+        let round = r.centre.is_some() || r.through.is_some();
         let curve = match (r.start, r.end, r.centre, r.radius) {
-            (Some(start), Some(end), None, None) => FormCurve::Line { start, end, turn: r.turn },
-            (None, None, Some(centre), Some(radius)) if r.turn.is_none() => FormCurve::Circle { centre, radius },
-            _ => return Err("a sketch line takes `start` and `end` (and a `turn` for an arc), or a circle's `centre` and `radius`".into()),
+            (Some(start), Some(end), None, None) if !round && !r.clockwise => FormCurve::Line { start, end, turn: r.turn },
+            (Some(start), Some(end), centre, None) if round && r.turn.is_none() => {
+                FormCurve::Arc { start, end, centre, through: r.through, clockwise: r.clockwise }
+            }
+            (None, None, Some(centre), Some(radius)) if r.turn.is_none() && r.through.is_none() && !r.clockwise => {
+                FormCurve::Circle { centre, radius }
+            }
+            _ => {
+                return Err("a sketch line takes `start` and `end` (and for an arc a `turn`, or a `centre` or a point it goes `through`, \
+                            and `clockwise`), or a circle's `centre` and `radius`"
+                    .into());
+            }
         };
         if r.axis && !matches!(curve, FormCurve::Line { turn: None, .. }) {
             return Err("a revolve's `axis` is a straight line: `start` and `end`".into());
@@ -96,6 +123,9 @@ impl From<FormLine> for RawFormLine {
         match l.curve {
             FormCurve::Line { start, end, turn } => (r.start, r.end, r.turn) = (Some(start), Some(end), turn),
             FormCurve::Circle { centre, radius } => (r.centre, r.radius) = (Some(centre), Some(radius)),
+            FormCurve::Arc { start, end, centre, through, clockwise } => {
+                (r.start, r.end, r.centre, r.through, r.clockwise) = (Some(start), Some(end), centre, through, clockwise);
+            }
         }
         r
     }
@@ -130,6 +160,9 @@ impl FormLine {
         match &self.curve {
             FormCurve::Line { start, end, turn } => start.iter().chain(end).chain(turn).collect(),
             FormCurve::Circle { centre, radius } => centre.iter().chain([radius]).collect(),
+            FormCurve::Arc { start, end, centre, through, .. } => {
+                start.iter().chain(end).chain(centre.iter().flatten()).chain(through.iter().flatten()).collect()
+            }
         }
     }
 
@@ -138,10 +171,13 @@ impl FormLine {
         match &mut self.curve {
             FormCurve::Line { start, end, turn } => start.iter_mut().chain(end.iter_mut()).chain(turn.iter_mut()).collect(),
             FormCurve::Circle { centre, radius } => centre.iter_mut().chain([radius]).collect(),
+            FormCurve::Arc { start, end, centre, through, .. } => {
+                start.iter_mut().chain(end.iter_mut()).chain(centre.iter_mut().flatten()).chain(through.iter_mut().flatten()).collect()
+            }
         }
     }
 
-    /// Its points (its ends, a circle's centre) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
+    /// Its points (its ends, its centre, the point it goes through) mapped by `f`; a mirroring `f` (`flip`) turns an arc the other way.
     pub fn map_points(&mut self, f: impl Fn(&[Expr; 2]) -> [Expr; 2], flip: bool) {
         match &mut self.curve {
             FormCurve::Line { start, end, turn } => {
@@ -151,6 +187,13 @@ impl FormLine {
                 }
             }
             FormCurve::Circle { centre, .. } => *centre = f(centre),
+            FormCurve::Arc { start, end, centre, through, clockwise } => {
+                (*start, *end) = (f(start), f(end));
+                for p in centre.iter_mut().chain(through.iter_mut()) {
+                    *p = f(p);
+                }
+                *clockwise ^= flip;
+            }
         }
     }
 
@@ -181,8 +224,49 @@ impl FormLine {
                 }
                 crate::curves::Curve::Circle { centre: c, radius: r }
             }
+            FormCurve::Arc { start, end, centre, through, clockwise } => {
+                let (a, b) = (pt(start, num)?, pt(end, num)?);
+                let centre = centre.as_ref().map(|c| pt(c, num)).transpose()?;
+                let through = through.as_ref().map(|p| pt(p, num)).transpose()?;
+                match arc_about(a, b, centre, through, *clockwise)? {
+                    Some((c, _)) if a.dist(b) < ONE_POINT => crate::curves::Curve::Circle { centre: c, radius: a.dist(c) },
+                    Some((c, clockwise)) => crate::curves::Curve::arc(a, b, turned(a, b, c, clockwise)),
+                    None => crate::curves::Curve::line(a, b),
+                }
+            }
         };
         Ok(SketchLine { id: self.id, guid: self.guid, ..SketchLine::from(curve) })
+    }
+}
+
+/// Where an arc of a sketch ([`FormCurve::Arc`]) from `a` to `b` has its centre, and whether it runs clockwise about it; none
+/// where it is straight (the point it goes `through` is in line with its ends, and it was given no centre).
+pub(super) fn arc_about(a: P2, b: P2, centre: Option<P2>, through: Option<P2>, clockwise: bool) -> Result<Option<(P2, bool)>, String> {
+    let of_three = through.and_then(|m| super::circumcentre(a, m, b).map(|c| (m, c)));
+    let (c, clockwise) = match (of_three, centre) {
+        (Some((_, c)), Some(_)) => (c, clockwise),
+        // From `a` round to a point between them and on to `b`: clockwise where they turn right.
+        (Some((m, c)), None) => (c, (m - a).cross(b - m) < 0.0),
+        (None, Some(c)) => (c, clockwise),
+        (None, None) if a.dist(b) < ONE_POINT => return Err("an arc back to its own start needs its `centre`".into()),
+        (None, None) => return Ok(None),
+    };
+    let r = a.dist(c);
+    if !(r.is_finite() && r > 0.0) {
+        return Err(format!("an arc's radius is {r}; it needs one above zero"));
+    }
+    Ok(Some((c, clockwise)))
+}
+
+/// Degrees the arc from `a` to `b` about `c` turns, counter-clockwise, negative where it is `clockwise`: less than a whole turn;
+/// nothing where both ends are one way from `c`.
+fn turned(a: P2, b: P2, c: P2, clockwise: bool) -> f64 {
+    let angle = |p: P2| (p.1 - c.1).atan2(p.0 - c.0).to_degrees();
+    let turn = (if clockwise { angle(a) - angle(b) } else { angle(b) - angle(a) }).rem_euclid(360.0);
+    match turn {
+        t if t >= 360.0 - 1e-9 => 0.0,
+        t if clockwise => -t,
+        t => t,
     }
 }
 
@@ -546,8 +630,8 @@ pub struct Targets {
 }
 
 /// The edges of solid `tris` as drawn: where two faces meet at more than [`CREASE`], or where a face has no neighbour.
-pub fn creases(tris: &[[crate::view3d::P3; 3]]) -> Vec<(crate::view3d::P3, crate::view3d::P3)> {
-    use crate::view3d::{P3, cross, dot};
+pub fn creases(tris: &[[crate::geom::v3::P3; 3]]) -> Vec<(crate::geom::v3::P3, crate::geom::v3::P3)> {
+    use crate::geom::v3::{P3, cross, dot};
     use std::collections::HashMap;
     let key = |p: &P3| p.map(|x| (x * 1e3).round() as i64);
     // Each edge by its ends to the micron: its ends, and the normals of the faces that share it.
@@ -593,9 +677,9 @@ impl super::Family {
         &self,
         values: &std::collections::BTreeMap<String, super::Val>,
         skip: Option<usize>,
-    ) -> Vec<(crate::view3d::P3, crate::view3d::P3)> {
+    ) -> Vec<(crate::geom::v3::P3, crate::geom::v3::P3)> {
         let mut read = std::collections::HashMap::new();
-        let mut out: Vec<(crate::view3d::P3, crate::view3d::P3)> = Vec::new();
+        let mut out: Vec<(crate::geom::v3::P3, crate::geom::v3::P3)> = Vec::new();
         for i in (0..self.forms.len()).filter(|i| Some(*i) != skip) {
             if let Ok(Some(piece)) = self.solid(i, values, &mut read) {
                 out.extend(creases(&piece.tris));
@@ -618,7 +702,7 @@ impl super::Family {
         host: &super::PlaneRef,
         skip: Option<usize>,
     ) -> Targets {
-        use crate::view3d::{cross, dot};
+        use crate::geom::v3::{cross, dot};
         let Ok(f) = self.frame(host) else { return Targets::default() };
         let mut t = Targets::default();
         for plane in &self.planes {
@@ -631,7 +715,7 @@ impl super::Family {
             // The point of both planes nearest the family's origin, and the way their crossing runs.
             let (h1, h2) = (dot(f.z, f.origin), dot(g.z, g.origin));
             let (a, b) = (cross(g.z, d), cross(d, f.z));
-            let p0: crate::view3d::P3 = std::array::from_fn(|i| (h1 * a[i] + h2 * b[i]) / dd);
+            let p0: crate::geom::v3::P3 = std::array::from_fn(|i| (h1 * a[i] + h2 * b[i]) / dd);
             let (q, _) = f.local(p0);
             let u = P2(dot(d, f.x), dot(d, f.y)).unit();
             t.traces.push((q - u * TRACE, q + u * TRACE));
@@ -647,7 +731,7 @@ impl super::Family {
 }
 
 /// Edge `(a, b)` of the family seen square on to plane `f`: its ends in the plane's axes, or why it has no line there.
-pub fn on_plane(f: &super::Frame, (a, b): (crate::view3d::P3, crate::view3d::P3)) -> Result<(P2, P2), String> {
+pub fn on_plane(f: &super::Frame, (a, b): (crate::geom::v3::P3, crate::geom::v3::P3)) -> Result<(P2, P2), String> {
     let ((p, _), (q, _)) = (f.local(a), f.local(b));
     if p.dist(q) <= TOL {
         return Err("it runs square to the work plane: it has no line on it".into());

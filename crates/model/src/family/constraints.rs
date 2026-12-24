@@ -21,7 +21,7 @@ pub use pivot::{MAX_SWING, Pivot, PivotAt, PivotFrom, PivotMark, PivotPoint, Piv
 
 /// Dimensions one family may hold, and references one dimension may measure between.
 pub const MAX_DIMENSIONS: usize = 1000;
-pub const MAX_DIM_REFS: usize = 64;
+pub const MAX_DIM_REFS: usize = 256;
 /// Unknowns one connected group of constraints may hold.
 const MAX_UNKNOWNS: usize = 512;
 /// How much arithmetic one solve, or one check of every type, may do: past it, refused.
@@ -289,6 +289,10 @@ pub struct FamilyDimension {
     /// Aligned (between parallel references), or a circle's radius or diameter (F7b): one reference, a circle of a sketch.
     #[serde(default, skip_serializing_if = "DimKind::is_aligned")]
     pub kind: DimKind,
+    /// Which way each reference is from the one before it, along the family's own axis they are square to: +1 (toward +x, +y or
+    /// +z) or -1, one for each gap; none, +1. Read where the planes are placed in order ([`Family::planes_in_order`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sense: Option<Vec<i8>>,
 }
 
 impl FamilyDimension {

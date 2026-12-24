@@ -16,11 +16,11 @@ use crate::view3d::{dot, sub};
 /// How many levels of nested families a project's family may hold under it.
 pub const MAX_NESTING: usize = 5;
 /// How many families one family may nest.
-pub const MAX_NESTED: usize = 32;
+pub const MAX_NESTED: usize = 256;
 /// How many nested instances one family may place.
 pub const MAX_NESTED_INSTANCES: usize = 256;
 /// How many nested definitions one family's tree may hold, at every depth.
-pub const MAX_NESTED_TOTAL: usize = 128;
+pub const MAX_NESTED_TOTAL: usize = 1024;
 /// How many nested instances one build of a family may build, at every depth: what a hostile tree (a thousand instances of a
 /// thousand instances) is stopped by.
 pub const MAX_NESTED_BUILDS: usize = 2048;
@@ -66,12 +66,38 @@ pub struct NestedInstance {
     /// Its Visibility Settings (F8), over those of each of its family's forms and symbols.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<super::Visibility>,
+    /// The types of its host it is in; none, every one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub types: Vec<String>,
+    /// The type of its family each of its host's types chooses, where they choose others than `type`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub type_in: BTreeMap<String, String>,
+    /// Whether it is mirrored across its own x.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mirrored: bool,
+    /// Its own x, y and z axes in its host's (a face-based part on a wall's face), in place of `host`'s and `angle`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axes: Option<[[f64; 3]; 3]>,
+    /// How much it is scaled about its insertion point (a number or a formula over its host's parameters; none, as it is):
+    /// Revit's planting symbol is its base family drawn at its host's `Height` over the base's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<Expr>,
 }
 
 impl NestedInstance {
-    /// Every formula of its own place: `at`, `offset`, `angle` and `visible` (its parameters' are [`Family::instance_exprs`]').
+    /// Every formula of its own place: `at`, `offset`, `angle`, `visible` and `scale` (its parameters' are [`Family::instance_exprs`]').
     pub fn place_exprs(&self) -> impl Iterator<Item = &Expr> {
-        self.at.iter().chain([&self.offset, &self.angle]).chain(&self.visible)
+        self.at.iter().chain([&self.offset, &self.angle]).chain(&self.visible).chain(&self.scale)
+    }
+
+    /// Whether it is in type `type_name` of its host: one it names, or any when it names none.
+    pub fn of_type(&self, type_name: &str) -> bool {
+        self.types.is_empty() || self.types.iter().any(|t| t == type_name)
+    }
+
+    /// The type of its family that its host's type `host` places.
+    pub fn type_for(&self, host: &str) -> &str {
+        self.type_in.get(host).map_or(self.type_name.as_str(), String::as_str)
     }
 }
 
