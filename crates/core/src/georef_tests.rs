@@ -142,8 +142,12 @@ fn the_georeference_command_says_sets_and_clears_it_and_refuses_what_it_cannot_b
     assert_eq!(s.model.georeference.as_ref().map(|g| g.height), Some(760_000.0));
     run(&mut s, "undo", json!({}));
     assert_eq!(s.model.georeference.as_ref().map(|g| g.height), Some(0.0));
-    assert_eq!(run(&mut s, "georeference", json!({"clear": true})), json!({"georeference": null}));
-    assert!(s.model.georeference.is_none());
+    // The map system goes; its numbers are the shared coordinates, and stay.
+    assert_eq!(
+        run(&mut s, "georeference", json!({"clear": true}))["georeference"],
+        json!({"eastings": 333_780_500.0, "northings": 7_394_820_250.0, "height": 0.0, "rotation": 30.0, "scale": 1.0})
+    );
+    assert!(s.model.georeference.as_ref().is_some_and(|g| g.crs.is_empty()));
 }
 
 #[test]

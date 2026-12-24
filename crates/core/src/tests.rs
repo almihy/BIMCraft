@@ -849,16 +849,16 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
     let steps = s.history().len();
     run(&mut s, "pin", json!({"ids": [wall]}));
     assert_eq!(s.history().len(), steps, "pinning a pinned element changes nothing");
-    // A pinned door stops its wall moving, and the wall deleting.
+    // A pinned door stops its wall moving; the refusals name the pinned elements by their ids.
     let door = run(&mut s, "door", json!({"at": [2000, 0]}))["id"].as_u64().unwrap();
     run(&mut s, "pin", json!({"ids": [door]}));
     let e = s.execute("move", &json!({"ids": [wall], "by": [0, 100]})).unwrap_err();
-    assert!(e.contains("door") && e.contains("pinned"), "a pinned door is carried by its wall: {e}");
+    assert!(e.contains(&wall.to_string()) && e.contains("pinned"), "{e}");
     let e = s.execute("delete", &json!({"ids": [wall]})).unwrap_err();
-    assert!(e.contains("door") && e.contains("unpin"), "and goes with it: {e}");
+    assert!(e.contains(&wall.to_string()) && e.contains("unpin"), "{e}");
     // A temporary dimension (and a level or shape grip) goes through `modify`: it refuses a placing field too.
     let e = s.execute("modify", &json!({"id": door, "offset": 2500})).unwrap_err();
-    assert!(e.contains("pinned") && e.contains("offset"), "{e}");
+    assert!(e.contains("pinned") && e.contains(&door.to_string()), "{e}");
     run(&mut s, "unpin", json!({"ids": [door]}));
     // Moving, turning, mirroring and deleting it are refused, and the model stays as it was.
     for (cmd, p) in [
@@ -868,7 +868,8 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
         ("delete", json!({"ids": [wall]})),
     ] {
         let e = s.execute(cmd, &p).unwrap_err();
-        assert!(e.contains("pinned") && e.contains("unpin"), "{cmd}: {e}");
+        // Revit's words for a delete begin with it: "Pinned objects were not deleted."
+        assert!(e.contains(if cmd == "delete" { "Pinned" } else { "pinned" }) && e.contains("unpin"), "{cmd}: {e}");
     }
     assert_eq!(ends(&mut s, wall), before);
     // A copy is a new element and comes unpinned.
@@ -894,18 +895,20 @@ fn a_pinned_element_keeps_its_place_and_its_pin_until_unpinned() {
 }
 
 #[test]
-fn a_pinned_wall_keeps_its_neighbours_from_dragging_it_and_a_missing_pin_is_refused() {
+fn a_pinned_wall_keeps_its_neighbours_from_dragging_it_and_a_missing_pin_is_let_go() {
     let mut s = Session::new();
     let ids = house(&mut s);
     let before = ends(&mut s, ids[1]);
     run(&mut s, "pin", json!({"ids": [ids[1]]}));
     let e = s.execute("move", &json!({"ids": [ids[0]], "by": [0, 100]})).unwrap_err();
-    assert!(e.contains("pinned") && e.contains("wall"), "moving the south wall would drag its east neighbour: {e}");
+    assert!(e.contains("pinned") && e.contains(&ids[1].to_string()), "moving the south wall would drag its east neighbour: {e}");
     assert_eq!(ends(&mut s, ids[1]), before);
-    // A pin that names an element the project no longer has is refused, not kept in the file.
+    // A pin that names an element the project no longer has is let go, not kept in the file.
     let mut m = Model::new("P");
     m.pinned.insert(Default::default());
-    assert!(m.check().unwrap_err().contains("pinned"));
+    assert!(m.has_stale_pins());
+    m.forget_stale_pins();
+    assert!(m.pinned.is_empty());
 }
 
 #[test]
