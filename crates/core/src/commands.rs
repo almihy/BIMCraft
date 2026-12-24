@@ -19098,9 +19098,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
-    // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
+    // A stair type's `profile` is its risers' (straight or slanted) and a mullion type's `radius` a round one's, not a steel section's.
+    let its_own = |key: &str| matches!((cat.as_str(), key), ("stair", "profile") | ("mullion", "radius"));
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile"))
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !its_own(key))
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -19109,6 +19110,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     // Its identity data: what the type holds, over which `p` gives under the keys of `crate::type_data::FIELDS`.
     let mut identity = m.identity_of(&cat, &name).cloned().unwrap_or_default();
     identity.read(p).map_err(|e| bad(c, e))?;
+    if matches!(cat.as_str(), "room" | "stair") && !identity.is_empty() {
+        return Err(bad(c, format!("a {cat} type has no identity data (`type_mark`, `description`, `cost` and the like)")));
+    }
     let t = match cat.as_str() {
         // A curtain wall type (`curtain` given, or the type is one and it isn't taken away): no layers, and as deep as what
         // it names.
@@ -20340,12 +20344,14 @@ fn modify(s: &mut Session, p: &Value) -> R {
 
 /// The fields of an element that say where it is in plan (or, for a level, how high): `modify`ing one of a pinned element's
 /// moves it, which a pinned element refuses. A vertical offset (a floor's, a run's, a component's) or a link's file `path` is
-/// no place; an element turned (`angle`), re-sketched (`sketch`, `boundary`) or put in another host (`host`) has moved.
+/// no place; an element turned (`angle`), re-sketched (`sketch`, `boundary`) or put in another host (`host`) has moved. A
+/// stair's `offset` is one in plan, from the `line` it is drawn by; a link stands `by` its coordinates or by hand.
 fn location_fields(e: &Element) -> &'static [&'static str] {
     use Element as E;
     match e {
         E::Level(_) => &["elevation"],
-        E::Grid(_) | E::RoomSeparator(_) | E::Section(_) | E::Elevation(_) => &["start", "end"],
+        E::Grid(_) | E::RoomSeparator(_) => &["start", "end"],
+        E::Section(_) | E::Elevation(_) => &["start", "end", "mark", "reference"],
         E::Wall(_) => &["start", "end", "arc"],
         E::Floor(_) | E::Toposolid(_) => &["boundary", "sketch", "pattern_origin"],
         E::Ceiling(_) | E::Shaft(_) | E::Mass(_) => &["boundary", "sketch"],
@@ -20362,8 +20368,9 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         E::Dimension(_) | E::Dimension3D(_) => &["at", "refs"],
         E::Tag(_) => &["host", "offset"],
         E::Viewport(_) => &["at"],
-        E::Column(_) | E::StructuralColumn(_) | E::Footing(_) | E::Component(_) | E::Text(_) | E::PointCloud(_) => &["at", "angle"],
-        E::Link(_) => &["at", "angle"],
+        E::Column(_) | E::StructuralColumn(_) | E::Footing(_) | E::Text(_) | E::PointCloud(_) => &["at", "angle"],
+        E::Component(_) => &["at", "angle", "host", "adaptive"],
+        E::Link(_) => &["at", "angle", "by", "location"],
         E::CadImport(_) => &["at", "origin", "angle"],
         E::Image(_) => &["at", "angle", "mirrored"],
         E::DetailGroup(_) => &["at", "angle"],
@@ -20380,9 +20387,9 @@ fn location_fields(e: &Element) -> &'static [&'static str] {
         | E::RepeatingDetail(_) => &["start", "end"],
         E::Rebar(_) => &["path", "host"],
         E::Railing(_) => &["path", "host"],
-        E::Stair(_) => &["start", "angle"],
+        E::Stair(_) => &["start", "angle", "path", "sketch", "line", "offset"],
         E::Ramp(_) => &["start", "angle", "path"],
-        E::Spot(_) => &["at", "host"],
+        E::Spot(_) => &["at", "host", "end"],
         E::DetailLine(_) => &["curve"],
         E::FilledRegion(_) => &["sketch", "pattern_origin"],
         E::Site(_) => &["outline", "layout"],
@@ -20562,8 +20569,9 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         let category = s.model.elements.get(id).map_or("element", Element::category);
         return Err(bad(c, format!("{category} {id} is where its curtain wall's grid puts it; move the wall, or a grid line")));
     }
+    let held = if c == "rotate" { pin::Held::Rotate } else { pin::Held::Move };
     // A pinned element is held where it is, as in Revit. (A curtain wall's panels and mullions go where their wall goes.)
-    pin::refuse_pinned(c, &s.model, &pin::held_alone(&s.model, ids), if c == "rotate" { pin::Held::Rotate } else { pin::Held::Move })?;
+    pin::refuse_pinned(c, &s.model, &pin::held_alone(&s.model, ids), held)?;
     let m = &s.model;
     // The walls, and what points at each: found among those, not every element.
     let lookup = m.lookup();
@@ -20589,7 +20597,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     if end != Some(false) {
         blocked.extend(hosted_openings(m, &moving_guids));
     }
-    pin::refuse_pinned(c, m, &pin::held_alone(m, &blocked), pin::Held::Move)?;
+    pin::refuse_pinned(c, m, &pin::held_alone(m, &blocked), held)?;
     let heads = tag_heads(m, ids, mo);
     // Doors and windows of walls taken whole ride along.
     let carried = |host: Guid| moving_guids.contains(&host) && end.is_none();
@@ -20818,7 +20826,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         }
         if n != *w {
             if m.is_pinned(id) {
-                return pin::refuse_pinned(c, m, &[id], pin::Held::Move);
+                return pin::refuse_pinned(c, m, &[id], held);
             }
             walls.insert(id, n);
         }
@@ -20848,7 +20856,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             None => crate::glue::mapped(&before, f),
         };
         if m.is_pinned(fid) && before != after {
-            return pin::refuse_pinned(c, m, &[fid], pin::Held::Move);
+            return pin::refuse_pinned(c, m, &[fid], held);
         }
         taken.insert(fid, (before.clone(), after.clone()));
         glued.push((fid, before, after));
@@ -20952,7 +20960,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
             if n != *r {
                 if m.is_pinned(id) {
-                    return pin::refuse_pinned(c, m, &[id], pin::Held::Move);
+                    return pin::refuse_pinned(c, m, &[id], held);
                 }
                 if let Some(moved_run) = Element::of_run(category, n) {
                     others.push((id, moved_run));
