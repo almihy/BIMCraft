@@ -1,5 +1,5 @@
 //! How far a long command has got, and whether whoever waits for it has given up: what a front end shows while it opens a big
-//! project on a thread of its own, and its Cancel. A session holds one ([`crate::engine::Session::progress`]); a command that
+//! project on a thread of its own, and its Cancel. The core's session holds one (`Session::progress`); a command that
 //! reads a file passes it to the read's [`crate::memory::Budget`], so every place a read checks its memory is a place it stops
 //! when cancelled, with nothing changed.
 
