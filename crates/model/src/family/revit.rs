@@ -2,10 +2,13 @@
 //! `docs/superpowers/specs/2026-11-13-revit-families-design.md`, "The definition's JSON, exactly") translated into a BIMCraft
 //! family's references, dimensions, parametric forms, symbols, nested parts and type catalog. The input is hostile: it is read
 //! as JSON values, each thing that can't be translated is left out and said in plain words (`untranslated`), and what is
-//! made is tried in every type before it is kept, so the family always loads and the check decides what is drawn.
+//! made is tried in every type before it is kept, so a part that doesn't work out is left out and the family loads, and the check
+//! decides what is drawn.
 //!
 //! It is written and tried in the shape and by the builder a family had up to format 33 (`convert::before`), then brought to today's as
-//! a family of a file of then is ([`from_ours`](crate::convert::family::from_ours)): what a definition comes to is said once.
+//! a family of a file of then is ([`from_ours`](crate::convert::family::from_ours)): what a definition comes to is said once. A
+//! form that only today's builder refused would not be found here: its type is drawn as Revit made it, and a type Revit's result
+//! says nothing of is refused with the family.
 //!
 //! Lengths are mm in the family document's axes; [`Map`] takes them into the family's own (a door's or a window's: the
 //! opening's): `x_sign × x + x_offset`, `y_sign × y + y_offset`, `z - z_minus`. A bound number (B) is a number, `{ref, offset}` (a reference
@@ -1019,21 +1022,6 @@ fn as_it_was(f: &super::Family) -> Family {
 /// What a definition came to, `was`, brought to today's shape and put in family `f`, beside Revit's result and the families it
 /// holds.
 fn keep(f: &mut super::Family, mut was: Family) {
-    // A window's Sill Height worked out by a formula is all that a definition changes of the parameters and the types.
-    for p in was.parameters.iter().filter(|p| p.formula.is_some()) {
-        match f.parameters.iter_mut().find(|q| q.name == p.name) {
-            Some(q) if q.formula.is_none() => q.formula.clone_from(&p.formula),
-            Some(_) => {}
-            None => f.parameters.push(super::Parameter {
-                name: p.name.clone(),
-                kind: super::Kind::Length,
-                value: p.value.clone(),
-                formula: p.formula.clone(),
-                ..super::Parameter::default()
-            }),
-        }
-    }
-    f.types.clone_from(&was.types);
     let mut untranslated = was.editable.take().map(|e| e.untranslated).unwrap_or_default();
     // Revit's result is in the family already.
     was.forms.retain(|x| !x.snapshot);
@@ -1044,6 +1032,21 @@ fn keep(f: &mut super::Family, mut was: Family) {
     crate::convert::family::from_ours(&mut made, crate::convert::seed_of(crate::ids::Guid::new()));
     match serde_json::from_value::<super::Family>(made) {
         Ok(mut made) => {
+            // A window's Sill Height worked out by a formula is all that a definition changes of the parameters and the types.
+            for p in was.parameters.iter().filter(|p| p.formula.is_some()) {
+                match f.parameters.iter_mut().find(|q| q.name == p.name) {
+                    Some(q) if q.formula.is_none() => q.formula.clone_from(&p.formula),
+                    Some(_) => {}
+                    None => f.parameters.push(super::Parameter {
+                        name: p.name.clone(),
+                        kind: super::Kind::Length,
+                        value: p.value.clone(),
+                        formula: p.formula.clone(),
+                        ..super::Parameter::default()
+                    }),
+                }
+            }
+            f.types.clone_from(&was.types);
             // Words are never handed down by a definition: the nested family keeps its own.
             for n in &mut made.nested_instances {
                 if let Some(of) = f.nested_family(&n.family) {

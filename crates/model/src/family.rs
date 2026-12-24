@@ -5312,12 +5312,13 @@ mod tests {
         .unwrap();
     }
 
-    /// A translation of `def` into a family with one type `A`: it must load (its own check takes it) and say what it left out.
+    /// A translation of `def` into a family with one type `A`: it must load (its own check takes it, as a load
+    /// asks it: a nested part may be of a family the project has yet to load) and say what it left out.
     fn translated(def: Value) -> (Family, String) {
         let mut f: Family =
             serde_json::from_value(json!({"types": {"A": {}}, "parameters": [{"name": "W", "kind": "length", "value": 10}]})).unwrap();
         revit::translate(&mut f, &def, &|_| true);
-        f.check(&|_| true).unwrap_or_else(|e| panic!("the translation isn't a family its own check takes: {e}"));
+        f.check_held(&|_| true).unwrap_or_else(|e| panic!("the translation isn't a family its own check takes: {e}"));
         let said = f.editable.as_ref().map(|e| e.untranslated.join("; ")).unwrap_or_default();
         (f, said)
     }
