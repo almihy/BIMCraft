@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cad::{Cad, Colors};
 use crate::cloud::Cloud;
-use crate::family::{Family, Piece};
+use crate::family::{Family, Piece, Val};
 pub use crate::fills::FilledRegion;
 use crate::fills::{self, FillPattern, FilledRegionType};
 use crate::geom::{self, P2, Region};
