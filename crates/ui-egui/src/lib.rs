@@ -525,7 +525,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-const SHORTCUTS: [(&str, &str); 75] = [
+const SHORTCUTS: [(&str, &str); 73] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -594,7 +594,6 @@ const SHORTCUTS: [(&str, &str); 75] = [
     ("KS", "Keyboard Shortcuts"),
     // Revit has none for Manage > Location; BIMCraft's window of it.
     ("LO", msg!("Location")),
-    ("CW", msg!("Co-Work")),
     ("BX", "Section Box"),
     ("GD", "Graphic Display Options"),
     // Revit has none for its title blocks; no command or tool takes TB.
@@ -602,11 +601,9 @@ const SHORTCUTS: [(&str, &str); 75] = [
     // Revit has no building codes, and none of these for its stairs; letters it doesn't use.
     ("BC", "Building Codes"),
     ("CK", "Code Check"),
-    ("TS", "Convert to Sketch"),
     ("SY", "Separate Storeys"),
 ];
 
-/// Every two-letter shortcut and what it does: the desktop's own, then the commands' aliases.
 /// How long a letter typed with Ctrl held waits for a second one before it does its own job as a Ctrl key (S saves, Z
 /// undoes): a second letter in time makes the two a shortcut (Ctrl held, S then A: Select All Instances). Letting Ctrl go
 /// ends the wait at once.
@@ -633,6 +630,7 @@ pub(crate) fn ctrl_letters(ctx: &Context) -> Vec<char> {
     })
 }
 
+/// Every two-letter shortcut and what it does: the desktop's own, then the commands' aliases.
 fn shortcuts() -> Vec<(&'static str, &'static str)> {
     let aliases = engine::commands().iter().flat_map(|c| c.aliases.iter().map(move |a| (*a, c.label)));
     SHORTCUTS
@@ -1440,7 +1438,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     let (label, tip) = if translate { (t(label).to_string(), t(tip)) } else { (label.to_string(), t(tip)) };
     // A panel too narrow for its large buttons draws them as small icons, two high.
     if ribbon::small() {
-        return small_icon(ui, icon, &label, active, tip, name);
+        return small_icon(ui, icon, &label, active, tip, name, own);
     }
     let font = FontId::proportional(12.0);
     let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), pal().text).size().x;
@@ -1508,11 +1506,12 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     if let Some(r) = ribbon::handed_over(ui, true) {
         return r;
     }
-    small_icon(ui, icon, t(label), active, t(tip), name)
+    small_icon(ui, icon, t(label), active, t(tip), name, None)
 }
 
-/// A small ribbon button's look: `label` and `tip` as they are said (translated), `name` the tool's English name.
-fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, name: &str) -> Response {
+/// A small ribbon button's look: `label` and `tip` as they are said (translated), `name` the tool's English name, `own` the
+/// ink of a button that has its own ([`inked_button`]).
+fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, name: &str, own: Option<Color32>) -> Response {
     // In a panel's two rows of small icons the tool has its place; else the layout gives it one.
     let (rect, r) = match ribbon::slot() {
         Some((place, rect)) => (rect, ui.interact(rect, ui.id().with(("small-tool", name, place)), Sense::click())),
@@ -1527,6 +1526,7 @@ fn small_icon(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, nam
     };
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
     ui.painter().rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
+    let ink = own.filter(|_| enabled).unwrap_or(ink);
     icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(19.0, 19.0)), ink);
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
@@ -1548,8 +1548,8 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, tr
     let (label, tip) = if translate { (t(label).to_string(), t(tip)) } else { (label.to_string(), t(tip)) };
     // A panel's list is as wide as its widest row: an icon, its name and room around them.
     let font = FontId::proportional(13.0);
-    let own = ui.painter().layout_no_wrap(label.clone(), font, pal().text).size().x + 38.0 + 14.0;
-    let (rect, r) = ribbon::list_cell(ui, own);
+    let wide = ui.painter().layout_no_wrap(label.clone(), font, pal().text).size().x + 38.0 + 14.0;
+    let (rect, r) = ribbon::list_cell(ui, wide);
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, active, &label));
     let fill = match (active, r.hovered() && enabled) {
@@ -1619,7 +1619,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
     }
     let (label, tip) = (t(label), t(tip));
     if ribbon::small() {
-        return small_icon(ui, icon, label, active, tip, name);
+        return small_icon(ui, icon, label, active, tip, name, None);
     }
     let font = FontId::proportional(12.0);
     let width = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size().x + 28.0;
