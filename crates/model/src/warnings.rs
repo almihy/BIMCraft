@@ -966,7 +966,7 @@ impl Mover<'_> {
     fn bounds(&self, m: &Model, level: Guid, z: f64) -> bool {
         match self.e {
             Element::Wall(w) => self.model.spans(w, z),
-            Element::Column(c) | Element::StructuralColumn(c) => self.model.column_spans(e, z),
+            e @ (Element::Column(_) | Element::StructuralColumn(_)) => self.model.column_spans(e, z),
             Element::RoomSeparator(s) => m.same(s.level, level),
             Element::Room(r) => m.same(r.level, level),
             _ => false,
