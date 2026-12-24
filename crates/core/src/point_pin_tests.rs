@@ -111,6 +111,17 @@ fn a_property_line_is_sketched_and_named() {
 }
 
 #[test]
+fn graded_region_says_when_no_file_of_that_name_was_given() {
+    let mut s = Session::new();
+    let e = s.execute("graded_region", &json!({"source": "Ground.bimcraft"})).unwrap_err();
+    assert!(e.contains("no file of that name was given"), "{e}");
+    // A project's text is read as one, white space before it or not.
+    let text = format!("\n {}", s.model.to_json().unwrap());
+    let e = s.execute("graded_region", &json!({"source": text})).unwrap_err();
+    assert!(e.contains("there is no toposolid there to grade"), "{e}");
+}
+
+#[test]
 fn a_type_renamed_or_deleted_by_the_command_is_followed_in_forms() {
     let mut s = Session::new();
     let square = json!([[0, 0], [100, 0], [100, 100], [0, 100]]);

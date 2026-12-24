@@ -601,8 +601,10 @@ pub(super) fn graded_region(s: &mut Session, p: &Value) -> R {
         let text = if s.files.given.has(given) {
             let bytes = s.files.given.read(given).map_err(|e| not_one(e.to_string()))?;
             crate::bimc::unpack(bytes, super::MAX_FILE).map_err(not_one)?
-        } else {
+        } else if text.trim_start().starts_with('{') {
             text
+        } else {
+            return Err(bad(c, "`source` is a project's text, or the name of a file given to the session: no file of that name was given"));
         };
         let other = Model::read(&text).map(|(m, _)| m).map_err(not_one)?;
         let tid = pick(&other, p.get("toposolid"))?;
