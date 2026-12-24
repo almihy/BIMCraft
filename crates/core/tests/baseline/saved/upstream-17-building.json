@@ -1,0 +1,304 @@
+{
+ "format": 17,
+ "made_by": {
+  "upstream": "IPedrax/BIMCraft",
+  "version": "release 0.11.0"
+ },
+ "refused": [
+  "type: type: `layers`: unknown field `wraps`, expected one of `id`, `guid`, `function`, `material`, `thickness`, `variable`",
+  "wall_join: unknown command `wall_join`; list_commands shows them",
+  "wall_join: unknown command `wall_join`; list_commands shows them",
+  "wall_join: unknown command `wall_join`; list_commands shows them",
+  "modify: modify: element 100017: unknown field `join`, expected one of `type`, `level`, `start`, `end`, `top_level`, `height`, `base_offset`,",
+  "modify: modify: element 100017: unknown field `join_end`, expected one of `type`, `level`, `start`, `end`, `top_level`, `height`, `base_offs",
+  "flip_from_to_room: unknown command `flip_from_to_room`; list_commands shows them",
+  "wo = wall_opening: unknown command `wall_opening`; list_commands shows them",
+  "parameter: parameter: `wallopening` isn't a category it can be for; there are wall, floor, ceiling, roof, door, window, room, column, compon",
+  "modify: no $wo",
+  "st2 = stair: stair: `start` [x, y] is required",
+  "ra2 = ramp: ramp: `start` [x, y] is required",
+  "type: type: `curtainpanel` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pi",
+  "type: type: `mullion` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pipe, c",
+  "type: type: `mullion` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pipe, c",
+  "type: type: a new wall type needs `thickness`",
+  "type: type: `curtainpanel` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pi",
+  "cw = wall: wall 100056: type `Fixture curtain` doesn't exist (there are: Exterior - 300mm, Fixture ext, Fixture int, Generic - 200mm, Interi",
+  "modify: no $cw",
+  "cg = curtain_grid: no $cw",
+  "add_remove_segments: no $cw",
+  "cp = find: no $cw",
+  "unpin: no $cp",
+  "modify: no $cp",
+  "cm = find: no $cw",
+  "unpin: no $cm",
+  "modify: no $cm",
+  "cm2 = find: no $cw",
+  "unpin: no $cm2",
+  "delete: no $cm2",
+  "mullion: no $cw",
+  "cd = curtain_door: no $cw",
+  "sf = wall: wall 100056: type `Storefront` doesn't exist (there are: Exterior - 300mm, Fixture ext, Fixture int, Generic - 200mm, Interior - ",
+  "sfd = curtain_door: no $sf",
+  "ew = wall: wall 100056: type `Exterior Glazing` doesn't exist (there are: Exterior - 300mm, Fixture ext, Fixture int, Generic - 200mm, Inter",
+  "type: type: a new wall type needs `thickness`",
+  "emb = wall: wall 100057: type `Fixture embed` doesn't exist (there are: Exterior - 300mm, Fixture ext, Fixture int, Generic - 200mm, Interio",
+  "array: unknown command `array`; list_commands shows them",
+  "pin: unknown command `pin`; list_commands shows them",
+  "temporary_dimension_settings: unknown command `temporary_dimension_settings`; list_commands shows them",
+  "dimension: dimension: {\"face\":\"corecentre\",\"id\":100008} is not a reference {id, face?} or a point [x, y]: unknown variant `corecentre`, expe"
+ ],
+ "left_out_by_its_own": [],
+ "counts": {
+  "ceiling": 2,
+  "column": 3,
+  "door": 3,
+  "floor": 9,
+  "grid": 3,
+  "level": 3,
+  "mass": 3,
+  "railing": 5,
+  "ramp": 2,
+  "roof": 7,
+  "room": 4,
+  "roomseparator": 1,
+  "shaft": 1,
+  "stair": 1,
+  "tag": 6,
+  "wall": 25,
+  "window": 4
+ },
+ "library": {
+  "design-option": 2,
+  "dimension-type": 2,
+  "distribution-system": 4,
+  "family": 35,
+  "family-parameter": 129,
+  "family-type": 83,
+  "fill-pattern": 12,
+  "filled-region-type": 6,
+  "line-pattern": 6,
+  "line-style": 7,
+  "material": 20,
+  "option-set": 1,
+  "parameter": 4,
+  "phase": 3,
+  "phase-filter": 6,
+  "picture": 1,
+  "text-type": 3,
+  "type:beam": 3,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 3,
+  "type:column": 4,
+  "type:conduit": 4,
+  "type:door": 3,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 3,
+  "type:footing": 2,
+  "type:groundconductor": 2,
+  "type:pipe": 4,
+  "type:railing": 2,
+  "type:roof": 2,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 3,
+  "type:wall": 5,
+  "type:window": 3,
+  "type:wire": 3,
+  "view-template": 3,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "ceiling": {
+   "area_m2": 37.71
+  },
+  "floor": {
+   "area_m2": 435.02,
+   "volume_m3": 89.06
+  },
+  "mass": {
+   "area_m2": 120,
+   "gross_floor_area_m2": 241.16,
+   "volume_m3": 766.53
+  },
+  "ramp": {
+   "length": 11100
+  },
+  "roof": {
+   "area_m2": 331.79
+  },
+  "room": {
+   "area_m2": 82.53,
+   "volume_m3": 233.21
+  },
+  "roomseparator": {
+   "length": 7000
+  },
+  "shaft": {
+   "area_m2": 1
+  },
+  "stair": {
+   "length": 4320
+  },
+  "wall": {
+   "length": 161738.416
+  }
+ },
+ "mesh": {
+  "wall": {
+   "elements": 24,
+   "area": 3280.531,
+   "lo": [
+    -0.198,
+    0,
+    -20.198
+   ],
+   "hi": [
+    75,
+    8.029,
+    0.198
+   ]
+  },
+  "door": {
+   "elements": 3,
+   "area": 16.496,
+   "lo": [
+    1.9,
+    0,
+    -5.015
+   ],
+   "hi": [
+    9.975,
+    2.15,
+    0.025
+   ]
+  },
+  "window": {
+   "elements": 4,
+   "area": 16.013,
+   "lo": [
+    -0.025,
+    0.7,
+    -9.045
+   ],
+   "hi": [
+    34.55,
+    8.456,
+    -0.675
+   ]
+  },
+  "floor": {
+   "elements": 9,
+   "area": 2053.835,
+   "lo": [
+    0,
+    -0.21,
+    -9
+   ],
+   "hi": [
+    68,
+    6.2,
+    0
+   ]
+  },
+  "ceiling": {
+   "elements": 2,
+   "area": 76.396,
+   "lo": [
+    0.198,
+    2.55,
+    -8
+   ],
+   "hi": [
+    11,
+    2.62,
+    -0.198
+   ]
+  },
+  "roof": {
+   "elements": 7,
+   "area": 1328.786,
+   "lo": [
+    0,
+    3.04,
+    -13
+   ],
+   "hi": [
+    68,
+    8.762,
+    0
+   ]
+  },
+  "stair": {
+   "elements": 1,
+   "area": 76.891,
+   "lo": [
+    8.75,
+    0,
+    -8.99
+   ],
+   "hi": [
+    10.55,
+    2.928,
+    -5.66
+   ]
+  },
+  "railing": {
+   "elements": 5,
+   "area": 32.486,
+   "lo": [
+    -7.925,
+    0,
+    -8.965
+   ],
+   "hi": [
+    16.025,
+    4.1,
+    4
+   ]
+  },
+  "ramp": {
+   "elements": 2,
+   "area": 44.786,
+   "lo": [
+    -7.95,
+    0,
+    -15.6
+   ],
+   "hi": [
+    -5.35,
+    0.6,
+    0
+   ]
+  },
+  "column": {
+   "elements": 3,
+   "area": 16.744,
+   "lo": [
+    2.8,
+    -0.1,
+    -7.7
+   ],
+   "hi": [
+    8.35,
+    6.2,
+    -6.323
+   ]
+  },
+  "mass": {
+   "elements": 3,
+   "area": 716.515,
+   "lo": [
+    40,
+    0,
+    -6.5
+   ],
+   "hi": [
+    68,
+    9,
+    0
+   ]
+  }
+ }
+}

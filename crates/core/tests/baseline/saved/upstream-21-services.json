@@ -1,0 +1,380 @@
+{
+ "format": 21,
+ "made_by": {
+  "upstream": "IPedrax/BIMCraft",
+  "version": "release 1.0.0-pre.1"
+ },
+ "refused": [
+  "family: family: `forms`: unknown field `show`, expected one of `id`, `guid`, `host`, `plane`, `sketch`, `profile`, `circle`, `from`, `to`, `",
+  "modify_probe = component: component: family `Fixture forms` doesn't exist (there are: Air Terminal, Ballast for discharge lamp, Base Cabinet",
+  "fl = component: component: family `Fixture forms` doesn't exist (there are: Air Terminal, Ballast for discharge lamp, Base Cabinet, Bathtub,",
+  "family: family: `dimensions`: invalid type: string \"Left\", expected struct RawDimRef",
+  "family: family: `nested`: unknown field `at`, expected one of `id`, `guid`, `name`, `family`",
+  "cn1 = component: component: family `Fixture nest` doesn't exist (there are: Air Terminal, Ballast for discharge lamp, Base Cabinet, Bathtub,",
+  "family: family: `parameters`: unknown field `unit`, expected one of `name`, `kind`, `instance`, `value`, `formula`, `group`, `shared`, `repo",
+  "dd = door: door: there's no door family `Sample Two-Type Flush Door` (there are: Double Door, Single Door, Sliding Door)",
+  "object_styles: object_styles: the built-in standard `NBR` owns the object style of `beam`: change it in your own copy of the standard"
+ ],
+ "left_out_by_its_own": [],
+ "counts": {
+  "beam": 2,
+  "cable": 1,
+  "cabletray": 1,
+  "component": 7,
+  "conduit": 1,
+  "downconductor": 1,
+  "duct": 3,
+  "floor": 1,
+  "footing": 2,
+  "groundconductor": 3,
+  "level": 2,
+  "pipe": 4,
+  "rebar": 148,
+  "stripfooting": 1,
+  "structuralcolumn": 3,
+  "wall": 2,
+  "wire": 1
+ },
+ "library": {
+  "coordinate-point": 3,
+  "dimension-type": 2,
+  "distribution-system": 5,
+  "elevation-type": 1,
+  "family": 112,
+  "family-parameter": 130,
+  "family-type": 160,
+  "fill-pattern": 10,
+  "filled-region-type": 6,
+  "grid-type": 6,
+  "level-type": 2,
+  "line-pattern": 11,
+  "line-style": 7,
+  "location": 1,
+  "material": 29,
+  "phase": 2,
+  "phase-filter": 5,
+  "picture": 10,
+  "reinforcement-preset": 1,
+  "section-type": 1,
+  "spot-coordinate-type": 2,
+  "spot-elevation-type": 2,
+  "text-type": 3,
+  "type:beam": 5,
+  "type:cable": 4,
+  "type:cabletray": 4,
+  "type:ceiling": 2,
+  "type:column": 2,
+  "type:conduit": 5,
+  "type:cornermullion": 2,
+  "type:curtainpanel": 2,
+  "type:door": 2,
+  "type:downconductor": 4,
+  "type:duct": 5,
+  "type:floor": 1,
+  "type:footing": 3,
+  "type:framing": 3,
+  "type:groundconductor": 3,
+  "type:mullion": 1,
+  "type:pipe": 6,
+  "type:railing": 3,
+  "type:ramp": 2,
+  "type:roof": 1,
+  "type:room": 1,
+  "type:stair": 5,
+  "type:stripfooting": 2,
+  "type:structuralcolumn": 5,
+  "type:wall": 7,
+  "type:window": 2,
+  "type:wire": 4,
+  "view-template": 3,
+  "voltage": 9,
+  "wire-type": 5
+ },
+ "figures": {
+  "beam": {
+   "formwork_m2": 10.29,
+   "length": 11015.97,
+   "volume_m3": 0.773
+  },
+  "cable": {
+   "length": 5000
+  },
+  "cabletray": {
+   "length": 6000
+  },
+  "conduit": {
+   "length": 4000
+  },
+  "downconductor": {
+   "length": 3000
+  },
+  "duct": {
+   "length": 13000
+  },
+  "floor": {
+   "area_m2": 29,
+   "formwork_m2": 34.2,
+   "openings_area_m2": 1,
+   "plan_area_m2": 29,
+   "volume_m3": 5.8
+  },
+  "footing": {
+   "formwork_m2": 4.35,
+   "volume_m3": 1.386
+  },
+  "groundconductor": {
+   "length": 34142.14
+  },
+  "pipe": {
+   "length": 10900.62
+  },
+  "rebar": {
+   "length": 247433.12,
+   "weight_kg": 176.498
+  },
+  "stripfooting": {
+   "formwork_m2": 4.8,
+   "length": 8000,
+   "volume_m3": 1.44
+  },
+  "structuralcolumn": {
+   "formwork_m2": 13.52,
+   "volume_m3": 1.405
+  },
+  "wall": {
+   "area_m2": 42,
+   "length": 14000,
+   "openings_area_m2": 0,
+   "volume_m3": 8.4
+  },
+  "wire": {
+   "length": 4000
+  }
+ },
+ "mesh": {
+  "structuralcolumn": {
+   "elements": 3,
+   "area": 14.464,
+   "lo": [
+    -0.245,
+    -0.2,
+    -5.2
+   ],
+   "hi": [
+    6.225,
+    3,
+    0.245
+   ]
+  },
+  "footing": {
+   "elements": 2,
+   "area": 10.83,
+   "lo": [
+    -0.75,
+    -0.75,
+    -0.6
+   ],
+   "hi": [
+    6.6,
+    0,
+    0.6
+   ]
+  },
+  "beam": {
+   "elements": 2,
+   "area": 13.205,
+   "lo": [
+    -0.075,
+    2.5,
+    -5
+   ],
+   "hi": [
+    6,
+    3.45,
+    0.1
+   ]
+  },
+  "wall": {
+   "elements": 2,
+   "area": 92,
+   "lo": [
+    0,
+    0,
+    -8.1
+   ],
+   "hi": [
+    18,
+    3,
+    -7.9
+   ]
+  },
+  "stripfooting": {
+   "elements": 1,
+   "area": 14.76,
+   "lo": [
+    0,
+    -0.5,
+    -8.3
+   ],
+   "hi": [
+    8,
+    -0.2,
+    -7.7
+   ]
+  },
+  "floor": {
+   "elements": 1,
+   "area": 74.371,
+   "lo": [
+    0,
+    -0.2,
+    -5
+   ],
+   "hi": [
+    6,
+    0,
+    0
+   ]
+  },
+  "pipe": {
+   "elements": 4,
+   "area": 5.205,
+   "lo": [
+    1,
+    -0.455,
+    -4.055
+   ],
+   "hi": [
+    4.055,
+    2.5,
+    -0.945
+   ]
+  },
+  "duct": {
+   "elements": 3,
+   "area": 15.971,
+   "lo": [
+    0,
+    2.475,
+    -13.158
+   ],
+   "hi": [
+    5.2,
+    2.858,
+    -8.8
+   ]
+  },
+  "conduit": {
+   "elements": 1,
+   "area": 0.251,
+   "lo": [
+    0.49,
+    2.69,
+    -4.5
+   ],
+   "hi": [
+    0.51,
+    2.71,
+    -0.5
+   ]
+  },
+  "cabletray": {
+   "elements": 1,
+   "area": 3.144,
+   "lo": [
+    6.9,
+    2.47,
+    -6
+   ],
+   "hi": [
+    7.1,
+    2.53,
+    0
+   ]
+  },
+  "wire": {
+   "elements": 1,
+   "area": 0.043,
+   "lo": [
+    0.498,
+    2.698,
+    -4.5
+   ],
+   "hi": [
+    0.502,
+    2.702,
+    -0.5
+   ]
+  },
+  "downconductor": {
+   "elements": 1,
+   "area": 0.198,
+   "lo": [
+    7.985,
+    0,
+    -8.002
+   ],
+   "hi": [
+    8.015,
+    3,
+    -7.998
+   ]
+  },
+  "groundconductor": {
+   "elements": 3,
+   "area": 1.495,
+   "lo": [
+    -1.003,
+    -0.504,
+    -9.003
+   ],
+   "hi": [
+    9.005,
+    -0.495,
+    1.005
+   ]
+  },
+  "cable": {
+   "elements": 1,
+   "area": 0.094,
+   "lo": [
+    6.997,
+    2.557,
+    -5.5
+   ],
+   "hi": [
+    7.003,
+    2.563,
+    -0.5
+   ]
+  },
+  "rebar": {
+   "elements": 148,
+   "area": 7.794,
+   "lo": [
+    -0.706,
+    -0.7,
+    -0.556
+   ],
+   "hi": [
+    5.983,
+    3.5,
+    0.556
+   ]
+  },
+  "component": {
+   "elements": 6,
+   "area": 18.099,
+   "lo": [
+    1,
+    -0.455,
+    -8.025
+   ],
+   "hi": [
+    7.3,
+    2,
+    -0.805
+   ]
+  }
+ }
+}

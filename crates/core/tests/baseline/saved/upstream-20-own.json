@@ -1,0 +1,291 @@
+{
+ "format": 20,
+ "made_by": {
+  "upstream": "IPedrax/BIMCraft",
+  "version": "release 0.12.0"
+ },
+ "refused": [
+  "sb = scope_box: unknown command `scope_box`; list_commands shows them",
+  "grid_type: unknown command `grid_type`; list_commands shows them",
+  "modify: modify: element 100004: unknown field `type`, expected one of `name`, `start`, `end`",
+  "type: type: `curtainpanel` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pi",
+  "type: type: `mullion` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pipe, c",
+  "type: type: a new wall type needs `thickness`",
+  "type: type: a new wall type needs `thickness`",
+  "cw = wall: wall 100005: type `Fixture curtain` doesn't exist (there are: Exterior - 300mm, Generic - 200mm, Interior - 100mm)",
+  "curtain_part: no $cw",
+  "curtain_part: no $cw",
+  "curtain_segment: no $cw",
+  "cpw = curtain_panel_wall: no $cw",
+  "cg = curtain_grid: no $cw",
+  "cd = door: no $cw",
+  "modify: modify: element 100006: unknown field `profile`, expected one of `type`, `level`, `start`, `end`, `top_level`, `height`, `base_offse",
+  "join_geometry: unknown command `join_geometry`; list_commands shows them",
+  "sweep = wall_sweep: unknown command `wall_sweep`; list_commands shows them",
+  "type: type: `stair` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, strip footing, pipe, con",
+  "s1 = stair: stair: `landings`: unknown field `winders`, expected `at` or `turn`",
+  "stair_sketch: unknown command `stair_sketch`; list_commands shows them",
+  "ts = toposolid: unknown command `toposolid`; list_commands shows them",
+  "sd = subdivide: no $ts",
+  "gr = create_group: create_group: wall 100010 can't be in a detail group: it holds detail lines, filled regions and text notes",
+  "mg = model_group: unknown command `model_group`; list_commands shows them",
+  "im = image: unknown command `image`; list_commands shows them",
+  "im2 = image: unknown command `image`; list_commands shows them",
+  "dv = detail_view: unknown command `detail_view`; list_commands shows them",
+  "na = north_arrow: unknown command `north_arrow`; list_commands shows them",
+  "tb = table: unknown command `table`; list_commands shows them",
+  "lg = legend: unknown command `legend`; list_commands shows them",
+  "tk = takeoff: unknown command `takeoff`; list_commands shows them",
+  "type: floor type `Fixture joists` layer 1: material `Pine` isn't in the library; add it with `material`",
+  "modify: floor 100012: type `Fixture joists` doesn't exist (there are: Generic - 200mm)",
+  "frame: unknown command `frame`; list_commands shows them",
+  "fs = framing_system: unknown command `framing_system`; list_commands shows them"
+ ],
+ "left_out_by_its_own": [],
+ "counts": {
+  "beam": 1,
+  "cadimport": 1,
+  "circuit": 1,
+  "component": 5,
+  "door": 1,
+  "floor": 2,
+  "grid": 1,
+  "level": 2,
+  "panelschedule": 1,
+  "project": 1,
+  "propertyline": 1,
+  "railing": 1,
+  "ramp": 1,
+  "refplane": 1,
+  "roof": 1,
+  "room": 1,
+  "section": 1,
+  "sheet": 1,
+  "spot": 1,
+  "stair": 2,
+  "structuralcolumn": 1,
+  "viewport": 1,
+  "wall": 6
+ },
+ "library": {
+  "cad": 1,
+  "coordinate-point": 3,
+  "dimension-type": 2,
+  "distribution-system": 4,
+  "family": 37,
+  "family-parameter": 133,
+  "family-type": 86,
+  "fill-pattern": 10,
+  "filled-region-type": 6,
+  "line-pattern": 6,
+  "line-style": 7,
+  "location": 1,
+  "material": 17,
+  "phase": 2,
+  "phase-filter": 5,
+  "spot-coordinate-type": 2,
+  "text-type": 3,
+  "title-block": 1,
+  "type:beam": 4,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 2,
+  "type:column": 2,
+  "type:conduit": 4,
+  "type:door": 2,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 1,
+  "type:footing": 2,
+  "type:groundconductor": 2,
+  "type:pipe": 4,
+  "type:railing": 1,
+  "type:roof": 1,
+  "type:room": 2,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 4,
+  "type:wall": 3,
+  "type:window": 2,
+  "type:wire": 3,
+  "view-template": 3,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "beam": {
+   "length": 5000,
+   "weight_kg": 211.21
+  },
+  "floor": {
+   "area_m2": 92.58,
+   "volume_m3": 18.516
+  },
+  "propertyline": {
+   "area_m2": 1000
+  },
+  "ramp": {
+   "length": 36000
+  },
+  "roof": {
+   "area_m2": 83.64
+  },
+  "room": {
+   "area_m2": 31.5,
+   "volume_m3": 85.05
+  },
+  "section": {
+   "length": 11000
+  },
+  "stair": {
+   "length": 8960
+  },
+  "structuralcolumn": {
+   "weight_kg": 183.88
+  },
+  "wall": {
+   "length": 44000
+  }
+ },
+ "mesh": {
+  "wall": {
+   "elements": 6,
+   "area": 285.688,
+   "lo": [
+    -0.1,
+    0,
+    -7.1
+   ],
+   "hi": [
+    12.1,
+    3,
+    0.1
+   ]
+  },
+  "door": {
+   "elements": 1,
+   "area": 4.08,
+   "lo": [
+    1.55,
+    0,
+    -0.025
+   ],
+   "hi": [
+    2.45,
+    2.1,
+    0.025
+   ]
+  },
+  "floor": {
+   "elements": 2,
+   "area": 196.02,
+   "lo": [
+    0,
+    -0.2,
+    -7
+   ],
+   "hi": [
+    9,
+    0,
+    0
+   ]
+  },
+  "roof": {
+   "elements": 1,
+   "area": 223.36,
+   "lo": [
+    -0.6,
+    2.711,
+    -7.6
+   ],
+   "hi": [
+    9.6,
+    5.425,
+    0.6
+   ]
+  },
+  "stair": {
+   "elements": 2,
+   "area": 140.8,
+   "lo": [
+    25.5,
+    0,
+    -4.48
+   ],
+   "hi": [
+    32.5,
+    2.824,
+    0
+   ]
+  },
+  "ramp": {
+   "elements": 1,
+   "area": 220.687,
+   "lo": [
+    40,
+    0,
+    -0.75
+   ],
+   "hi": [
+    76,
+    3,
+    0.75
+   ]
+  },
+  "railing": {
+   "elements": 1,
+   "area": 5.122,
+   "lo": [
+    -0.01,
+    0,
+    5.975
+   ],
+   "hi": [
+    6.01,
+    1,
+    6.025
+   ]
+  },
+  "component": {
+   "elements": 5,
+   "area": 10.293,
+   "lo": [
+    59.5,
+    -0.04,
+    -3
+   ],
+   "hi": [
+    73.05,
+    2.15,
+    0.45
+   ]
+  },
+  "structuralcolumn": {
+   "elements": 1,
+   "area": 3.467,
+   "lo": [
+    69.9,
+    0,
+    -0.1
+   ],
+   "hi": [
+    70.1,
+    3,
+    0.1
+   ]
+  },
+  "beam": {
+   "elements": 1,
+   "area": 8.145,
+   "lo": [
+    70,
+    2.7,
+    -0.075
+   ],
+   "hi": [
+    75,
+    3,
+    0.075
+   ]
+  }
+ }
+}

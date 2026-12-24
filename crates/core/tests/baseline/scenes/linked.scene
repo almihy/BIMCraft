@@ -1,0 +1,4 @@
+# The project the documents scene links.
+new {"name": "Fixture linked"}
+wall {"points": [[0, 0], [0, 3000], [4000, 3000], [4000, 0]], "closed": true}
+floor {}

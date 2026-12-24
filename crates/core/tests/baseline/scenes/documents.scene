@@ -1,0 +1,134 @@
+# A small house with everything drawn on it: views, templates, filters, sheets, title blocks, images, CAD, detail, dimensions, links.
+new {"name": "Fixture documents"}
+# Lettering the program carries, so that a picture is the same on every computer.
+text_type {"name": "2.5mm", "font": "IBM Plex Sans"}
+dimension_type {"name": "Diagonal - 2.5mm Arial", "font": "IBM Plex Sans"}
+dimension_type {"name": "Arrow - 2.5mm Arial", "font": "IBM Plex Sans"}
+w = wall {"points": [[0, 0], [0, 6000], [9000, 6000], [9000, 0]], "closed": true, "type": "Exterior - 300mm"}
+i = wall {"points": [[5000, 0], [5000, 6000]], "type": "Interior - 100mm"}
+g1 = grid {"start": [0, -1500], "end": [0, 7500]}
+g2 = grid {"start": [9000, -1500], "end": [9000, 7500]}
+f = floor {"slope": 2, "arrow": [[0, 3000], [9000, 3000]]}
+d = door {"at": [2000, 0], "family": "Single Door"}
+wn = window {"at": [7000, 6000]}
+type {"category": "column", "name": "Round 300", "width": 300, "round": true}
+co = column {"at": [2500, 3000], "type": "Round 300"}
+ce = ceiling {"point": [2500, 2500]}
+r1 = room {"point": [2500, 1500], "name": "Studio"}
+r2 = room {"point": [7000, 2000], "name": "Archive"}
+rf = roof {}
+arc = wall {"points": [[12000, 0], [12000, 4000]], "arc": 90}
+# Scans, drawings, pages, pictures, a link.
+pc = point_cloud {"path": "fixture/scan.pts", "level": "Level 1", "at": [4000, 3000], "offset": 500, "angle": 10, "spacing": 50, "name": "Fixture scan"}
+c1 = import_cad {"path": "fixture/plan.dxf", "at": [20000, 0], "position": "origin", "layers": "all", "name": "Fixture plan"}
+c2 = import_cad {"cad": "Fixture plan", "view": "Level 2", "scale": 0.5, "angle": 30, "colors": "black", "layers": ["WALLS"]}
+c3 = import_cad {"path": "fixture/plan.dwg", "at": [35000, 0], "position": "origin", "name": "Fixture drawing", "colors": "invert"}
+wcad = wall {"cad": {"id": "$c1", "layers": ["WALLS"], "box": [[24500, -500], [25500, 6500]]}, "type": "Interior - 100mm"}
+pg = import_pdf {"path": "fixture/plan.pdf", "page": 1, "level": "Level 1", "at": [50000, 0], "scale": 50, "name": "Fixture page"}
+pg2 = import_pdf {"path": "fixture/plan.pdf", "page": 2, "view": "Level 2", "at": [50000, 0], "width": 5000, "angle": 15, "layer": "foreground"}
+im = import_image {"path": "fixture/photo.png", "level": "Level 1", "at": [60000, 0], "width": 9000, "name": "Fixture photo"}
+im2 = import_image {"image": "Fixture photo", "level": "Level 1", "at": [64000, 2000], "width": 3000, "angle": 20}
+modify {"id": "$im", "lock": false, "snaps": false}
+arrange {"ids": ["$im2"], "to": "back"}
+cad_layers {"id": "$pg", "hide": ["Fills"], "view": "Level 1"}
+cad_layers {"id": "$c1", "hide": ["NOTES"]}
+cad_layers {"id": "$c1", "hide": ["FURN"], "view": "Level 1"}
+lk = link {"path": "fixture/linked.bimcraft", "name": "Fixture link", "at": [0, 30000], "angle": 30}
+# Views.
+s1 = section {"start": [-1000, 2000], "end": [10000, 2000], "depth": 5000, "name": "Section A"}
+el = elevation {"facing": "south", "name": "South side"}
+el2 = elevation {"start": [12000, -3000], "end": [-2000, -3000], "depth": 20000, "name": "Free elevation"}
+crop {"view": "Section A", "region": [[0, -500], [9500, 6000]]}
+v1 = duplicate_view {"view": "Level 1", "mode": "duplicate", "name": "Furniture plan"}
+v2 = duplicate_view {"view": "Level 1", "mode": "dependent", "name": "Part plan"}
+crop {"view": "Part plan", "region": [[0, 0], [5000, 6000]]}
+scale {"view": "Furniture plan", "scale": 50}
+detail {"view": "Furniture plan", "detail": "medium", "wall_joins": "same-type"}
+modify {"id": "$v1", "view_range": {"top": 2400, "cut": 1100, "bottom": 0, "depth": -300}}
+filter {"name": "Thick walls", "categories": ["walls"], "rules": [{"field": "Thickness", "op": "greater", "value": 200}]}
+template {"name": "Fixture plan", "from": "Furniture plan", "scale": 75, "hide": ["grids"], "filters": [{"filter": "Thick walls", "halftone": true, "cut": {"color": "#ff0000", "weight": 6, "dash": "dashed"}}], "view_range": {"cut": 1300}, "background_grid": {"visible": true, "spacing": [1000, 1000], "divisions": [2, 2], "rotation": 15}, "controls": ["categories", "filters", "range", "scale"]}
+graphics {"view": "Section A", "categories": {"walls": {"projection": {"weight": 2}}}}
+graphics {"view": "Furniture plan", "categories": {"door": {"projection": {"color": [0, 0, 255], "weight": 3}, "cut": {"fill": [200, 220, 255]}, "transparency": 20}}, "elements": {"$i": {"hidden": false, "halftone": true}}}
+graphics {"view": "Furniture plan", "template": "Fixture plan"}
+graphics {"view": "Level 1", "hide": ["columns"], "hide_elements": ["$wn"], "categories": {"walls": {"cut": {"foreground": {"pattern": "Diagonal Up", "color": [200, 0, 0]}, "background": {"pattern": null}}}}, "phase": "New Construction", "phase_filter": "Show All", "imports": {"Fixture plan": {"all": {"halftone": true}, "layers": {"WALLS": {"projection": {"color": [0, 128, 0], "weight": 2}}}}}, "pdf_imports": {"Fixture page": {"all": {"halftone": true}}}, "background_grid": {"visible": true, "spacing": [600, 600], "main": {"color": [220, 220, 220]}}}
+graphics {"view": "Level 2", "layers": {"Fixture plan": ["NOTES"]}}
+v3 = camera {"eye": [15000, -9000, 6000], "target": [4000, 3000, 1500], "name": "Fixture camera", "lens": 28, "film_preset": "APS-C (Canon)", "zoom": 1.1, "f_number": 5.6, "depth_of_field": true, "focus": 4000, "iso": 200, "shutter": 0.01, "shift": [5, -3], "auto_tilt": true, "clip": true, "near": 100, "far": 90000, "output_preset": "A4 landscape", "aspect_locked": true}
+section_box {"view": "{3D}", "min": [-500, -500, -300], "max": [9500, 6500, 5000]}
+perspective {"view": "{3D}", "lens": 50}
+perspective {"view": "{3D}", "on": false}
+graphic_display_options {"view": "{3D}", "edges": false, "silhouette": 3, "ambient_shadows": true}
+visual_style {"view": "{3D}", "style": "hidden_line"}
+view_orientation {"view": "{3D}", "azimuth": 210, "elevation": 35, "target": [4500, 3000, 1500], "across": 15000}
+work_plane {"view": "{3D}", "points": [[0, 0, 0], [1000, 0, 500], [0, 1000, 0]], "offset": 100}
+modify {"id": "$v2", "section_box": true}
+# Dimensions of each kind, one locked, one equal, texts moved; spots, tags, notes.
+text_type {"name": "Fixture note", "font": "IBM Plex Sans", "size": 3, "bold": true, "italic": true, "underline": true, "width_factor": 0.9, "color": "#336699", "border": true, "border_offset": 1.5, "border_pen": 3}
+dimension_type {"name": "Fixture dims", "font": "IBM Plex Sans", "string": "baseline", "tick": "dot", "color": [10, 20, 30], "witness": "fixed", "witness_length": 4, "text_size": 3, "background": "transparent", "read": "up_then_right", "units": "cm", "decimals": 1, "equality_text": "SAME"}
+dim1 = dimension {"refs": [{"id": "$w.0"}, {"id": "$i"}, {"id": "$w.2"}], "at": [4500, -1200]}
+modify {"id": "$dim1", "type": "Fixture dims"}
+dimension_text {"id": "$dim1", "segment": 0, "prefix": "ca. ", "suffix": " mm", "above": "over", "below": "under"}
+dimension_text {"id": "$dim1", "segment": 1, "replace": "varies"}
+dimension_text_move {"id": "$dim1", "segment": 1, "along": 300, "across": 200}
+dimension_constraint {"id": "$dim1", "locked": [0]}
+g3 = grid {"start": [3000, 9000], "end": [3000, 11000], "name": "X1"}
+g4 = grid {"start": [5000, 9000], "end": [5000, 11000], "name": "X2"}
+g5 = grid {"start": [7000, 9000], "end": [7000, 11000], "name": "X3"}
+dim2 = dimension {"refs": [{"id": "$g3"}, {"id": "$g4"}, {"id": "$g5"}], "at": [5000, 10000], "kind": "linear", "orient": "horizontal"}
+dimension_constraint {"id": "$dim2", "equal": true}
+g6 = grid {"start": [9500, 9000], "end": [11500, 11000], "name": "X4"}
+dim3 = dimension {"refs": [{"id": "$g5"}, {"id": "$g6"}], "at": [8500, 11500], "kind": "angular"}
+dim4 = dimension {"refs": [{"id": "$co"}], "at": [3500, 3600], "kind": "radial"}
+dim5 = dimension {"refs": [{"id": "$co"}], "at": [3600, 2400], "kind": "diameter"}
+dim6 = dimension {"refs": [{"id": "$arc"}], "at": [14000, 2000], "kind": "arc_length"}
+dim7 = dimension_3d {"refs": [{"at": [0, 0, 0]}, {"at": [9000, 0, 0]}], "at": [4500, -1500, 0]}
+dim8 = dimension_3d {"refs": [{"at": [0, 0, 0]}, {"at": [0, 6000, 3000], "edge": [[0, 0, 3000], [0, 6000, 3000]]}], "at": [-1500, 0, 1500], "view": "{3D}", "type": "Fixture dims"}
+al = wall {"points": [[2000, 14000], [6000, 14000]]}
+al2 = wall {"points": [[7000, 14500], [9000, 14500]]}
+align {"id": "$al2", "reference": [[2000, 14000], [6000, 14000]], "line": [[7000, 14500], [9000, 14500]], "lock": true, "to": "$al"}
+sp = spot {"at": [3000, 3000]}
+sp2 = spot {"at": [2000, 1000], "view": "Section A"}
+sp3 = spot_slope {"at": [6000, 4000]}
+tag {}
+tg = tag {"ids": ["$i"], "label": "Type", "offset": [600, 600], "leader": true}
+tg2 = tag {"ids": ["$r1"], "label": "Area"}
+tx = text {"text": "Made-up note\nof two lines", "at": [1000, 5000], "type": "Fixture note", "angle": 10, "leader": [500, 4000], "override_format": true, "runs": [{"from": 0, "to": 4, "bold": false, "italic": true}]}
+tx2 = text {"text": "On the section", "at": [1000, 4000], "view": "Section A"}
+# Detail.
+line_pattern {"name": "Fixture wave", "segments": [{"dash": 4}, {"space": 2}, "dot", {"space": 1}, {"wave": {"length": 8, "frequency": 1, "amplitude": 1}}, {"text": {"length": 10, "size": 2, "text": "GAS"}}]}
+line_style {"name": "Fixture line", "pen": 5, "color": [120, 0, 120], "pattern": "Fixture wave"}
+fill_pattern {"name": "Fixture hatch", "target": "drafting", "lines": [{"angle": 30, "spacing": 3}, {"angle": 120, "spacing": 4, "dashes": [2, -1]}]}
+filled_region_type {"name": "Fixture region", "foreground": "Fixture hatch", "foreground_color": [200, 0, 0], "background": "Solid fill", "background_color": [240, 240, 200], "masking": true}
+dl1 = detail_line {"points": [[0, 20000], [1000, 20000], [1000, 21000]], "arcs": [0, 90], "style": "Fixture line"}
+dl2 = detail_line {"centre": [3000, 20500], "radius": 400, "centre_mark": true}
+dl3 = detail_line {"centre": [5000, 20500], "radii": [600, 300], "angle": 20, "span": [0, 200]}
+dl4 = detail_line {"control": [[6000, 20000], [6500, 21000], [7500, 19500], [8000, 20500]]}
+dl5 = detail_line {"fit": [[9000, 20000], [9500, 20800], [10500, 20100]], "start_tangent": [1, 1]}
+dl6 = detail_line {"start": [0, 22000], "end": [3000, 22000], "insulation": 100}
+dl7 = detail_line {"points": [[4000, 22000], [6000, 22000], [6000, 23000]], "closed": true, "cloud": 300, "revision": "A"}
+dl8 = detail_line {"start": [500, 3500], "end": [2500, 3500], "view": "Section A", "style": "Hidden Lines"}
+fr = filled_region {"sketch": [[[0, 24000], [2000, 24000]], [[2000, 24000], [2000, 25000]], [[2000, 25000], [0, 25000]], [[0, 25000], [0, 24000]], [[500, 24300], [900, 24300]], [[900, 24300], [900, 24700]], [[900, 24700], [500, 24700]], [[500, 24700], [500, 24300]]], "type": "Fixture region", "line_style": "Fixture line"}
+modify {"id": "$fr", "pattern_origin": [100, 24100], "pattern_angle": 15}
+ga = detail_line {"start": [0, 26000], "end": [200, 26000]}
+gb = detail_line {"start": [0, 26000], "end": [0, 26100]}
+gr = create_group {"ids": ["$ga", "$gb"], "name": "Fixture batt"}
+gr2 = detail_group {"type": "Fixture batt", "at": [3000, 26000], "angle": 45, "mirrored": true}
+rd = repeating_detail {"type": "Fixture batt", "start": [4000, 26000], "end": [8000, 26000], "spacing": 400}
+linework {"id": "$w.0", "at": [0, 3000], "style": "Fixture line"}
+linework {"id": "$i", "at": [5000, 3000], "invisible": true}
+# Schedules, title blocks and sheets.
+sc = schedule {"name": "Fixture doors", "category": "doors", "fields": ["Mark", {"name": "Width", "heading": "B"}, "Level", {"name": "Cost each", "formula": "Width * 2", "kind": "number", "total": true}], "filters": [{"field": "Width", "op": "greater", "value": 100}], "sort": [{"field": "Mark", "descending": true}], "grouped": false}
+sc2 = schedule {"name": "Fixture several", "category": "multicategory", "categories": ["walls", "doors"], "fields": ["Category", "Type", "Count", "Area"], "sort": ["Type"], "grouped": true}
+title_block {"name": "Fixture title", "width": 180, "height": 60, "font": "IBM Plex Sans", "lines": [{"points": [[0, 0], [180, 0], [180, 60], [0, 60]], "closed": true, "pen": 5}, {"points": [[0, 30], [180, 30]]}], "fills": [{"rings": [[[2, 2], [12, 2], [12, 12], [2, 12]]]}], "texts": [{"at": [20, 40], "text": "{PROJECT}", "size": 5}, {"at": [20, 10], "text": "{DRAWN} {CLIENT}", "align": "left", "color": [80, 0, 0], "width_factor": 0.8, "angle": 0}, {"at": [170, 10], "text": "{SHEET_NUMBER}", "align": "right"}], "fields": [{"key": "DRAWN", "label": "Drawn by", "scope": "sheet", "default": "-"}, {"key": "CLIENT", "scope": "project"}]}
+title_values {"values": {"CLIENT": "Nobody", "DATE": "2026-01-01"}}
+sh1 = sheet {"name": "Fixture sheet", "number": "F-01", "size": "A2", "title_block": "Fixture title", "fields": {"DRAWN": "XY"}}
+sh2 = sheet {"name": "Built in", "size": "A3"}
+sh3 = sheet {"name": "Bare", "size": "500 x 400", "title_block": "none"}
+vp1 = place {"sheet": "F-01", "view": "Level 1", "at": [180, 250], "scale": 75}
+vp2 = place {"sheet": "F-01", "view": "Section A", "at": [430, 300]}
+vp3 = place {"sheet": "F-01", "view": "Fixture doors", "at": [450, 150]}
+vp4 = place {"sheet": "$sh2", "view": "{3D}", "scale": 100, "azimuth": 200, "elevation": 40}
+vp5 = place {"sheet": "$sh2", "view": "South side", "at": [100, 200]}
+im3 = import_image {"image": "Fixture photo", "view": "F-01", "at": [60, 60], "width": 40}
+tx3 = text {"text": "On the sheet", "at": [40, 100], "view": "F-01"}
+line_weights {"annotation": [0.1, 0.13, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.4, 2]}
+pin {"ids": ["$c1", "$pg"]}

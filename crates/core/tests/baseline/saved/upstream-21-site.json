@@ -1,0 +1,202 @@
+{
+ "format": 21,
+ "made_by": {
+  "upstream": "IPedrax/BIMCraft",
+  "version": "release 1.0.0-pre.1"
+ },
+ "refused": [
+  "pl = property_line: property_line: `edges` isn't one of its parameters: points, sketch, name, level",
+  "pt = property_line: property_line: `start` isn't one of its parameters: points, sketch, name, level",
+  "parameter: parameter: `propertyline` isn't a category it can be for; there are wall, floor, ceiling, roof, toposolid, door, window, room, co",
+  "modify: no $pl",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "gr = toposolid: toposolid: `contours` isn't one of its parameters: type, boundary, sketch, points, level, offset, interval, name",
+  "modify: no $gr",
+  "excavate: no $gr",
+  "sd1 = sub_division: no $gr",
+  "sd2 = sub_division: unknown command `sub_division`; list_commands shows them",
+  "modify: no $sd1",
+  "rd1 = road: unknown command `road`; list_commands shows them",
+  "rd2 = road: unknown command `road`; list_commands shows them",
+  "rd3 = road: unknown command `road`; list_commands shows them",
+  "gd = graded_region: no $gr",
+  "add_point: no $gd",
+  "pr = planting: unknown command `planting`; list_commands shows them",
+  "sh = planting: unknown command `planting`; list_commands shows them",
+  "be = site_component: unknown command `site_component`; list_commands shows them",
+  "pk = parking_component: unknown command `parking_component`; list_commands shows them",
+  "array: no $pr",
+  "rp = ramp: ramp: `path` is [{to: [x,y], landing?, arc?, slope?}, …]: invalid type: integer `-14000`, expected tuple struct P2",
+  "cp = car_park: unknown command `car_park`; list_commands shows them",
+  "by = find: found 0",
+  "move: no $by",
+  "car_park_run: no $cp",
+  "site_figures: unknown command `site_figures`; list_commands shows them",
+  "~ s1 = site: unknown command `site`; list_commands shows them",
+  "~ s2 = site: unknown command `site`; list_commands shows them",
+  "~ s3 = site: unknown command `site`; list_commands shows them",
+  "~ s4 = site: unknown command `site`; list_commands shows them",
+  "~ s5 = site: unknown command `site`; list_commands shows them",
+  "~ s6 = site: unknown command `site`; list_commands shows them",
+  "~ s7 = site: unknown command `site`; list_commands shows them",
+  "~ s8 = site: unknown command `site`; list_commands shows them",
+  "~ s9 = site: unknown command `site`; list_commands shows them",
+  "~ s10 = site: unknown command `site`; list_commands shows them",
+  "s11 = site: unknown command `site`; list_commands shows them",
+  "~ s12 = site: unknown command `site`; list_commands shows them",
+  "~ s13 = site: unknown command `site`; list_commands shows them",
+  "~ s14 = site: unknown command `site`; list_commands shows them",
+  "~ s15 = site: unknown command `site`; list_commands shows them",
+  "~ s16 = site: unknown command `site`; list_commands shows them",
+  "~ s17 = site: unknown command `site`; list_commands shows them"
+ ],
+ "left_out_by_its_own": [],
+ "counts": {
+  "floor": 2,
+  "level": 3,
+  "mass": 1,
+  "section": 1,
+  "structuralcolumn": 1,
+  "wall": 4
+ },
+ "library": {
+  "coordinate-point": 3,
+  "dimension-type": 2,
+  "distribution-system": 4,
+  "elevation-type": 1,
+  "family": 35,
+  "family-parameter": 129,
+  "family-type": 83,
+  "fill-pattern": 10,
+  "filled-region-type": 6,
+  "grid-type": 6,
+  "level-type": 1,
+  "line-pattern": 11,
+  "line-style": 7,
+  "location": 1,
+  "material": 29,
+  "phase": 2,
+  "phase-filter": 5,
+  "picture": 10,
+  "section-type": 1,
+  "spot-coordinate-type": 2,
+  "spot-elevation-type": 1,
+  "text-type": 3,
+  "type:beam": 3,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 2,
+  "type:column": 2,
+  "type:conduit": 4,
+  "type:cornermullion": 2,
+  "type:curtainpanel": 2,
+  "type:door": 2,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 2,
+  "type:footing": 2,
+  "type:framing": 3,
+  "type:groundconductor": 2,
+  "type:mullion": 1,
+  "type:pipe": 4,
+  "type:railing": 3,
+  "type:ramp": 2,
+  "type:roof": 1,
+  "type:room": 1,
+  "type:stair": 5,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 3,
+  "type:wall": 7,
+  "type:window": 2,
+  "type:wire": 3,
+  "view-template": 3,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "floor": {
+   "area_m2": 920,
+   "openings_area_m2": 0,
+   "plan_area_m2": 920,
+   "volume_m3": 184
+  },
+  "mass": {
+   "area_m2": 54,
+   "gross_floor_area_m2": 162,
+   "volume_m3": 486
+  },
+  "section": {
+   "length": 89000
+  },
+  "structuralcolumn": {
+   "formwork_m2": 3.6,
+   "volume_m3": 0.27
+  },
+  "wall": {
+   "area_m2": 360,
+   "length": 120000,
+   "openings_area_m2": 0,
+   "volume_m3": 108
+  }
+ },
+ "mesh": {
+  "floor": {
+   "elements": 2,
+   "area": 1872.8,
+   "lo": [
+    0,
+    -4,
+    -80
+   ],
+   "hi": [
+    40,
+    -3,
+    -24
+   ]
+  },
+  "wall": {
+   "elements": 4,
+   "area": 2957.863,
+   "lo": [
+    -0.15,
+    -3,
+    -80.15
+   ],
+   "hi": [
+    40.15,
+    0,
+    -59.85
+   ]
+  },
+  "structuralcolumn": {
+   "elements": 1,
+   "area": 3.78,
+   "lo": [
+    15.85,
+    -3,
+    -70.15
+   ],
+   "hi": [
+    16.15,
+    0,
+    -69.85
+   ]
+  },
+  "mass": {
+   "elements": 1,
+   "area": 486,
+   "lo": [
+    34,
+    -3,
+    -27
+   ],
+   "hi": [
+    52,
+    6,
+    -24
+   ]
+  }
+ }
+}

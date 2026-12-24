@@ -1,0 +1,59 @@
+# A made-up plot: the ground with contours, dug out, graded, its surfaces, roads, a car park, planting and the masterplan's elements.
+new {"name": "Fixture site"}
+units {"length": "m"}
+base = level {"elevation": -3000, "name": "Basement"}
+pl = property_line {"points": [[0, 0], [60000, 0, 0.2], [60000, 40000], [0, 40000]], "edges": [{"setback": 3000, "kind": "street", "street": "Made-up Street", "street_width": 12000}, {"setback": 2000, "kind": "side"}, {"setback": 4000, "kind": "rear"}, {"kind": "corner", "setback": 1500}], "name": "Plot 1"}
+pt = property_line {"start": [80000, 0], "table": [{"distance": 30000, "bearing": "N 0°00'00\" E"}, {"distance": 20000, "bearing": "N 90°00'00\" E", "type": "arc", "radius": 15000, "side": "R"}, {"distance": 30000, "bearing": "S 0°00'00\" E"}], "name": "Plot 2"}
+parameter {"name": "Owner", "kind": "text", "categories": ["propertyline", "toposolid", "subdivision", "surveypoint", "projectbasepoint"]}
+modify {"id": "$pl", "params": {"Owner": "Nobody"}}
+base_point {"which": "survey", "at": [-5000, -5000], "elevation": 0, "clipped": false}
+base_point {"which": "survey", "east": 500000000, "north": 5400000000, "height": 120000}
+base_point {"which": "project", "at": [1000, 1000], "angle": 15}
+material {"name": "Fixture turf", "color": [90, 140, 60], "surface": "solid"}
+type {"category": "floor", "name": "Fixture ground", "layers": [{"function": "finish", "material": "Fixture turf", "thickness": 200}, {"function": "structure", "material": "Concrete", "thickness": 1300}]}
+type {"category": "floor", "name": "Fixture ground", "thickness": 1500}
+gr = toposolid {"boundary": [[-10000, -10000], [75000, -10000], [75000, 50000], [-10000, 50000]], "points": [[0, 0, 200], [60000, 0, 900], [60000, 40000, 1500], [0, 40000, 400], [30000, 20000, 1100]], "contours": 250, "type": "Fixture ground", "offset": 0}
+modify {"id": "$gr", "params": {"Owner": "Nobody"}}
+pad = floor {"boundary": [[8000, 24000], [20000, 24000], [20000, 34000], [8000, 34000]], "offset": -800}
+excavate {"toposolid": "$gr", "by": ["$pad"]}
+sd1 = sub_division {"boundary": [[3000, 3000], [15000, 3000], [15000, 9000], [3000, 9000]], "openings": [[[6000, 5000], [8000, 5000], [8000, 7000], [6000, 7000]]], "type": "Grass", "name": "Lawn", "role": "landscape/lawn", "host": "$gr"}
+sd2 = sub_division {"boundary": [[18000, 3000], [24000, 3000], [24000, 8000], [18000, 8000]], "type": "Water", "offset": -300, "role": "water/pond"}
+modify {"id": "$sd1", "params": {"Owner": "Nobody"}}
+rd1 = road {"path": [[-8000, 15000], [30000, 15000, 0.1], [70000, 18000]], "use": "road", "lanes": 2, "lane_width": 3000, "median": 1000, "kerb": 150, "oneway": false, "name": "Made-up Street"}
+rd2 = road {"path": [[30000, 15000], [30000, 45000]], "use": "lane", "width": 5000, "heads": {"end": {"shape": "hammerhead", "arm": 6000}}, "corner_radius": 4000}
+rd3 = road {"path": [[2000, 38000], [25000, 38000]], "use": "footpath", "width": 2000, "markings": false}
+gd = graded_region {"toposolid": "$gr"}
+add_point {"id": "$gd", "at": [45000, 5000], "z": 700}
+pr = planting {"at": [10000, 12000], "angle": 20}
+sh = planting {"at": [12000, 12000], "family": "Shrub"}
+be = site_component {"at": [14000, 11000], "family": "Bench", "angle": 90}
+pk = parking_component {"at": [50000, 30000], "type": "Accessible", "angle": 90, "mark": "P-1"}
+wc1 = wall {"points": [[0, 60000], [0, 80000], [40000, 80000], [40000, 60000]], "closed": true, "level": "Basement", "type": "Exterior - 300mm"}
+floor {"boundary": [[0, 60000], [40000, 60000], [40000, 80000], [0, 80000]], "level": "Basement"}
+array {"ids": ["$pr"], "by": [0, 3000], "count": 2}
+cc = structural_column {"at": [16000, 70000], "level": "Basement"}
+rp = ramp {"path": [[-14000, 70000], [1500, 70000]], "level": "Basement", "top_level": "Level 1", "width": 5500, "slope": 18}
+cp = car_park {"control": [[1000, 61000], [39000, 61000], [39000, 79000], [1000, 79000]], "level": "Basement", "name": "Car park", "angle": 90, "access": [{"at": [1000, 70000], "kind": "both"}], "ev_share": 0.1}
+by = find {"category": "component", "family": "Parking Space", "nth": 5}
+move {"ids": ["$by"], "by": [0, 150]}
+car_park_run {"id": "$cp"}
+site_figures {"values": {"lane.width": 4200, "tree.crown": 5200, "building.floor_height": 3300}}
+~ s1 = site {"kind": "lane", "use": "road", "name": "Old lane", "phase": "existing", "source": "osm", "ref": "way/1", "props": {"path": [[0, 100000], [20000, 100000, 0.3], [30000, 110000]], "width": 6000}}
+~ s2 = site {"kind": "lane", "use": "footpath", "props": {"path": [[10000, 100000], [10000, 120000]], "width": 1800}}
+~ s3 = site {"kind": "landscape", "use": "meadow", "props": {"control": [[0, 122000], [12000, 122000], [12000, 130000], [0, 130000]], "smooth": 2}}
+~ s4 = site {"kind": "tree", "props": {"at": [20000, 125000], "crown": 6000}}
+~ s5 = site {"kind": "pitch", "props": {"at": [50000, 125000], "angle": 15}}
+~ s6 = site {"kind": "bike_rack", "props": {"at": [35000, 125000]}}
+~ s7 = site {"kind": "water", "props": {"control": [[60000, 100000], [70000, 100000], [68000, 108000]]}}
+~ s8 = site {"kind": "hedge", "phase": "demolished", "props": {"path": [[40000, 100000], [55000, 100000]], "width": 900}}
+~ s9 = site {"kind": "parking_band", "props": {"path": [[40000, 105000], [55000, 105000]], "width": 5000}}
+~ s10 = site {"kind": "paving", "phase": "planned", "props": {"control": [[40000, 110000], [48000, 110000], [48000, 116000], [40000, 116000]]}}
+s11 = site {"kind": "car_park", "props": {"control": [[80000, 100000], [115000, 100000], [115000, 125000], [80000, 125000]]}}
+~ s12 = site {"kind": "parking_stall", "props": {"at": [76000, 100000]}}
+~ s13 = site {"kind": "terrace", "props": {"control": [[0, 140000], [8000, 140000], [8000, 146000], [0, 146000]]}}
+~ s14 = site {"kind": "stream", "props": {"path": [[20000, 140000], [40000, 143000], [60000, 140000]], "width": 2000}}
+~ s15 = site {"kind": "playground", "props": {"control": [[70000, 140000], [80000, 140000], [80000, 148000], [70000, 148000]]}}
+~ s16 = site {"kind": "play_area", "props": {"control": [[85000, 140000], [92000, 140000], [92000, 146000], [85000, 146000]]}}
+~ s17 = site {"kind": "ramp", "props": {"path": [[100000, 140000], [112000, 140000]], "width": 4000}}
+bl = mass {"boundary": [[34000, 24000], [52000, 24000], [52000, 27000], [34000, 27000]], "height": 9000, "name": "Block A", "site": {"use": "housing", "phase": "planned", "source": "site", "ref": "b1", "props": {"storeys": 3, "attic": true, "roof": "hip", "pitch": 30, "label": "A"}}}
+section {"start": [-12000, 20000], "end": [77000, 20000], "name": "Ground section"}

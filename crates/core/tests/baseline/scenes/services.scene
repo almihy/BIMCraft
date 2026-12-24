@@ -1,0 +1,75 @@
+# Structure, services, reinforcement and families of every form.
+new {"name": "Fixture services", "language": "en"}
+language {"code": "de"}
+standard {"set": "nbr"}
+material {"name": "Fixture steel", "color": "#667788"}
+type {"category": "structuralcolumn", "name": "SC 400", "width": 400, "depth": 400, "material": "Concrete"}
+type {"category": "structuralcolumn", "name": "SC round", "width": 450, "round": true}
+type {"category": "footing", "name": "F 1500", "width": 1500, "depth": 1200, "material": "Concrete"}
+type {"category": "beam", "name": "B 200x500", "width": 200, "depth": 500, "material": "Concrete"}
+type {"category": "beam", "name": "B steel", "width": 150, "depth": 300, "material": "Fixture steel"}
+type {"category": "stripfooting", "name": "SF 600", "width": 600, "depth": 300}
+type {"category": "pipe", "name": "DN 100", "width": 110, "round": true}
+type {"category": "pipe", "name": "DN 25", "width": 25, "round": true}
+type {"category": "duct", "name": "D 400x250", "width": 400, "depth": 250}
+type {"category": "duct", "name": "D round", "width": 315, "round": true}
+type {"category": "conduit", "name": "C 20", "width": 20, "round": true}
+type {"category": "cabletray", "name": "T 200", "width": 200, "depth": 60}
+type {"category": "wire", "name": "W 2.5", "width": 3.4, "round": true}
+type {"category": "downconductor", "name": "DC strip", "width": 30, "depth": 3}
+type {"category": "groundconductor", "name": "GC 50", "width": 9, "round": true}
+type {"category": "cable", "name": "Cat 6", "width": 6, "round": true}
+sc1 = structural_column {"at": [0, 0], "type": "SC 400", "angle": 15}
+sc2 = structural_column {"at": [6000, 0], "type": "SC round"}
+sc3 = structural_column {"at": [0, 5000], "type": "SC 400", "height": 2800, "base_offset": -200}
+fo1 = footing {"at": [0, 0], "type": "F 1500", "thickness": 450, "offset": -300}
+fo2 = footing {"at": [6000, 0]}
+bm = beam {"points": [[0, 0], [6000, 0]], "type": "B 200x500", "level": 100001, "system": "Frame"}
+bm2 = beam {"points": [[0, 0], [0, 5000]], "type": "B steel", "level": 100001, "offset": -100, "end_offset": 300, "justify": "centre"}
+wl = wall {"points": [[0, 8000], [8000, 8000]]}
+sf = strip_footing {"points": [[0, 8000], [8000, 8000]], "type": "SF 600", "offset": -200}
+sl = floor {"boundary": [[0, 0], [6000, 0], [6000, 5000], [0, 5000]], "structural": true, "openings": [[[2000, 2000], [3000, 2000], [3000, 3000], [2000, 3000]]]}
+p1 = pipe {"points": [[1000, 1000], [4000, 1000], [4000, 4000]], "type": "DN 100", "offset": -400, "system": "Esgoto"}
+p2 = pipe {"points": [[4000, 4000], [4000, 4000]], "type": "DN 100", "offset": -400, "end_offset": 2500, "system": "Esgoto"}
+p3 = pipe {"points": [[1000, 1500], [3000, 1500]], "type": "DN 25", "offset": 500, "end_offset": 450, "justify": "bottom", "system": "Cold"}
+modify {"id": "$p3", "join": false}
+du = duct {"points": [[0, 9000], [5000, 9000], [5000, 12000]], "type": "D 400x250", "offset": 2600, "system": "Supply air"}
+du2 = duct {"points": [[0, 13000], [5000, 13000]], "type": "D round", "offset": 2700}
+cn = conduit {"points": [[500, 500], [500, 4500]], "type": "C 20", "offset": 2700, "system": "C1"}
+ct = cable_tray {"points": [[7000, 0], [7000, 6000]], "type": "T 200", "offset": 2500}
+wi = wire {"points": [[500, 500], [500, 4500]], "type": "W 2.5", "offset": 2700, "system": "C1"}
+dc = down_conductor {"points": [[8000, 8000], [8000, 8000]], "type": "DC strip", "offset": 0, "end_offset": 3000, "system": "SPDA"}
+gc = ground_conductor {"points": [[-1000, -1000], [9000, -1000], [9000, 9000]], "closed": true, "type": "GC 50", "offset": -500}
+cb = cabling {"points": [[7000, 500], [7000, 5500]], "type": "Cat 6", "offset": 2560, "system": "LAN"}
+rb = rebar {"points": [[100, 100, 50], [5900, 100, 50], [5900, 100, 300]], "diameter": 12.5, "host": "$sl", "grade": "CA-60", "layer": "hand", "count": 4, "step": [0, 150, 0]}
+rb2 = rebar {"points": [[0, 0, 0], [300, 0, 0], [300, 300, 0], [0, 300, 0]], "diameter": 8, "closed": true}
+rf1 = reinforce {"host": "$bm", "cover": {"top": 25, "bottom": 30, "sides": 25}, "bottom": {"count": 4, "diameter": 16, "hook": 150, "bent": {"count": 2}}, "top": {"count": 2, "diameter": 10}, "stirrup": {"diameter": 6.3, "spacing": 200, "ends": {"length": 1000, "spacing": 100}, "hook": 60}, "skin": {"diameter": 6.3, "spacing": 200}}
+rf2 = reinforce {"host": "$sc1", "cover": 30, "bars": {"diameter": 16, "x": 3, "y": 3}, "stirrup": {"diameter": 6.3, "spacing": 150}, "ties": {"diameter": 6.3, "hook": 60}, "anchor": {"above": 500}}
+reinforcement_preset {"name": "Fixture pad", "kind": "footing", "params": {"cover": 50, "mesh": {"x": {"diameter": 12.5, "spacing": 150}, "y": {"diameter": 12.5, "spacing": 150}, "hook": 200}}}
+rf3 = reinforce {"host": "$fo1", "preset": "Fixture pad"}
+voltage {"name": "Fixture 110", "nominal": 110, "min": 100, "max": 120}
+voltage {"name": "Fixture 190", "nominal": 190, "min": 180, "max": 200}
+distribution_system {"name": "Fixture system", "phases": 3, "wires": 4, "l_l": "Fixture 190", "l_n": "Fixture 110", "l_g": "Fixture 110", "ground": "TN-C-S"}
+wire_type {"name": "Fixture wire", "material": "aluminium", "temperature": 75, "insulation": "THWN", "note": "made up", "sizes": [{"section": 13.3, "ampacity": 50, "label": "6 AWG"}, {"section": 21.1, "ampacity": 65, "label": "4 AWG"}]}
+# Devices, fixtures and fittings.
+c1 = component {"family": "Bathtub", "at": [1000, 3000], "type": "1500 x 700", "angle": 90}
+c2 = component {"family": "Three-Phase Outlet", "at": [3000, 7850]}
+c3 = component {"family": "Switch", "at": [3500, 7850], "offset": 100}
+c4 = component {"family": "Elbow 90", "type": "110", "at": [4000, 1000], "offset": -400, "angle": 90}
+c5 = component {"family": "Distribution Board", "at": [5000, 7850]}
+symbol_set {"set": "arei", "names": "en"}
+c6 = component {"family": "Rack", "at": [7000, 7000], "mirrored": true}
+# A family made here: every form by hand, voids, types, formulas, visibility, connectors, symbols, sources.
+family {"name": "Fixture forms", "category": "generic", "host": "level", "parameters": [{"name": "Width", "kind": "length", "value": 800, "group": "Dimensions"}, {"name": "Depth", "kind": "length", "value": 500}, {"name": "Height", "kind": "length", "formula": "Width / 2 + 300"}, {"name": "Tilt", "kind": "angle", "value": 90}, {"name": "Holes", "kind": "yesno", "value": true}, {"name": "Body", "kind": "material", "value": "Fixture steel"}, {"name": "Shift", "kind": "length", "value": 0, "instance": true}, {"name": "Count", "kind": "number", "value": 3}, {"name": "Words", "kind": "text", "value": "made up"}], "types": {"Small": {}, "Large": {"Width": 1400, "Holes": false}}, "subcategories": [{"name": "Trim", "color": [200, 30, 30], "material": "Fixture steel"}], "forms": [{"plane": "xy", "profile": [["-Width / 2", "-Depth / 2"], ["Width / 2", "-Depth / 2"], ["Width / 2", "Depth / 2"], ["-Width / 2", "Depth / 2"]], "from": 0, "to": "Height", "material": "Body"}, {"plane": "xz", "circle": {"centre": ["Shift", "Height / 2"], "radius": 120}, "from": -1000, "to": 1000, "void": true, "visible": "Holes"}, {"plane": "xz", "profile": [[100, 0], [200, 0], [200, 300], [100, 300]], "axis": [[0, 0], [0, 100]], "from": 0, "to": 270, "material": "Fixture steel", "subcategory": "Trim", "show": {"coarse": false, "plan": false}, "types": ["Large"]}, {"plane": "yz", "profile": [[-50, 900], [50, 900], [0, 1000]], "from": "-Width / 2", "to": "Width / 2", "show": {"fine": true, "medium": false, "front": false}}, {"plane": "xy", "profile": [[-300, 400], [300, 400], [300, 700], [-300, 700]], "holes": [[[-100, 500], [100, 500], [100, 600], [-100, 600]]], "from": 0, "to": 100}, {"plane": "xy", "profile": [[-300, 800], [300, 800], [300, 1100], [-300, 1100]], "top": [[-100, 900], [100, 900], [100, 1000], [-100, 1000]], "from": 0, "to": 400}, {"path": [[0, 1500, 0], [1000, 1500, 0], [1000, 2500, 0]], "section": [[0, 1475, -25], [0, 1525, -25], [0, 1525, 25], [0, 1475, 25]], "to": 0}], "symbols": [{"line": [[-400, -250], [400, 250]], "visible": "Holes"}, {"arc": {"centre": [0, 0], "radius": 100, "from": 0, "to": 180}, "show": {"coarse": true}}, {"text": {"at": [0, 0], "height": 80, "value": "{Width}", "align": "center"}}, {"dot": {"centre": [100, 100], "radius": 20}, "types": ["Small"]}, {"line": [[-400, 0], [400, 700]], "view": "front", "subcategory": "Trim"}], "connectors": [{"kind": "power", "name": "Supply", "system": "power-balanced", "poles": 2, "voltage": 220, "load_va": "Width * 2", "power_factor": 0.92, "classification": "other", "at": [0, 0, 100], "direction": [0, -1, 0]}, {"kind": "pipe", "domain": "cold", "flow": "in", "at": ["Width / 2", 0, 200], "direction": [1, 0, 0], "size": 25}, {"kind": "data", "at": [0, 0, 300]}], "source": {"library": "Fixture", "version": 1, "app": "none", "category": "Generic Models", "file": "none"}, "ifc": {"class": "IFCPLATE", "predefined": "CURTAIN_PANEL"}, "identity": {"Small": {"type_mark": "G1", "manufacturer": "Nobody", "cost": 12.5, "keynote": "10"}}, "catalog": {"columns": [{"name": "Width", "kind": "length", "unit": "mm"}], "rows": {"Small": {"Width": 800}, "Large": {"Width": 1400}}}}
+modify_probe = component {"family": "Fixture forms", "type": "Small", "at": [12000, 0], "params": {"Shift": 100}}
+fl = component {"family": "Fixture forms", "type": "Large", "at": [15000, 0], "angle": 30, "offset": 200, "mirrored": true}
+family {"name": "Fixture forms", "references": [{"name": "Left", "axis": "x", "at": -400, "is_reference": "left"}, {"name": "Centre", "axis": "x", "at": 0, "origin": true}, {"name": "Right", "axis": "x", "at": 400, "is_reference": "right"}], "dimensions": [{"refs": ["Left", "Right"], "label": "Width"}, {"refs": ["Left", "Centre", "Right"], "eq": true}]}
+family {"name": "Fixture nest", "category": "furniture", "parameters": [{"name": "W", "kind": "length", "value": 900}], "types": {"A": {}}, "forms": [{"plane": "xy", "profile": [[-450, -450], [450, -450], [450, 450], [-450, 450]], "from": 0, "to": 50}], "nested": [{"family": "Chair", "type": "450 x 450", "at": [0, 700, 0], "rotation": 180, "params": {}}], "cut_in_views": true}
+cn1 = component {"family": "Fixture nest", "at": [18000, 0]}
+family {"name": "Fixture blends", "category": "generic", "parameters": [{"name": "Width", "kind": "length", "value": 400}], "types": {"A": {}}, "revit": {"forms": [{"id": "f1", "kind": "extrusion", "normal": [0, 0, 1], "start": 0, "end": 800, "loops": [[{"line": [[-400, -300, 0], [400, -300, 0]]}, {"line": [[400, -300, 0], [400, 300, 0]]}, {"line": [[400, 300, 0], [-400, 300, 0]]}, {"line": [[-400, 300, 0], [-400, -300, 0]]}]]}, {"id": "v1", "kind": "extrusion", "void": true, "cuts": ["f1"], "normal": [0, 0, 1], "start": 200, "end": 900, "loops": [[{"line": [[-100, -100, 0], [100, -100, 0]]}, {"line": [[100, -100, 0], [100, 100, 0]]}, {"line": [[100, 100, 0], [-100, 100, 0]]}, {"line": [[-100, 100, 0], [-100, -100, 0]]}]]}, {"kind": "blend", "normal": [0, 0, 1], "start": 1000, "end": 1300, "bottom": [[{"line": [[-200, -200, 1000], [200, -200, 1000]]}, {"line": [[200, -200, 1000], [200, 200, 1000]]}, {"line": [[200, 200, 1000], [-200, 200, 1000]]}, {"line": [[-200, 200, 1000], [-200, -200, 1000]]}]], "top": [[{"line": [[-100, -100, 1300], [100, -100, 1300]]}, {"line": [[100, -100, 1300], [100, 100, 1300]]}, {"line": [[100, 100, 1300], [-100, 100, 1300]]}, {"line": [[-100, 100, 1300], [-100, -100, 1300]]}]]}, {"kind": "sweep", "path": [{"arc": {"center": [5000, 0, 0], "radius": 500, "start": [5500, 0, 0], "end": [5000, 500, 0], "normal": [0, 0, 1]}}], "profile": [[{"line": [[5475, 0, -25], [5525, 0, -25]]}, {"line": [[5525, 0, -25], [5525, 0, 25]]}, {"line": [[5525, 0, 25], [5475, 0, 25]]}, {"line": [[5475, 0, 25], [5475, 0, -25]]}]]}, {"kind": "swept_blend", "path": [{"line": [[0, 0, 0], [0, 0, 1000]]}], "profile": [[{"line": [[-25, -25, 0], [25, -25, 0]]}, {"line": [[25, -25, 0], [25, 25, 0]]}, {"line": [[25, 25, 0], [-25, 25, 0]]}, {"line": [[-25, 25, 0], [-25, -25, 0]]}]], "profile_end": [[{"line": [[-50, -50, 1000], [50, -50, 1000]]}, {"line": [[50, -50, 1000], [50, 50, 1000]]}, {"line": [[50, 50, 1000], [-50, 50, 1000]]}, {"line": [[-50, 50, 1000], [-50, -50, 1000]]}]]}, {"kind": "revolution", "loops": [[{"line": [[100, 0, 2000], [200, 0, 2000]]}, {"line": [[200, 0, 2000], [200, 0, 2300]]}, {"line": [[200, 0, 2300], [100, 0, 2300]]}, {"line": [[100, 0, 2300], [100, 0, 2000]]}]], "axis": [[0, 0, 0], [0, 0, 1000]], "start_angle": 0, "end_angle": 360}]}}
+cb1 = component {"family": "Fixture blends", "at": [22000, 0]}
+family {"path": "fixture/door.json"}
+wd = wall {"points": [[12000, 8000], [18000, 8000]]}
+dd = door {"at": [15000, 8000], "family": "Sample Two-Type Flush Door"}
+object_styles {"subcategories": {"generic/Trim": {"projection": 3, "cut": 5, "color": [10, 20, 30], "pattern": "Dash", "material": "Fixture steel"}}}
+object_styles {"categories": {"beam": {"projection": 5, "cut": 12}}}

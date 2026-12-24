@@ -1,0 +1,199 @@
+{
+ "format": 19,
+ "made_by": {
+  "fork": "almihy/BIMCraft",
+  "commit": "ce5521de9db952d940e8e573ea3d8bae37886417",
+  "reads_up_to": 24
+ },
+ "refused": [
+  "pl = property_line: property_line: unknown parameter `edges`; it takes: points, level, name, cad",
+  "pt = property_line: property_line: unknown parameter `start`; it takes: points, level, name, cad",
+  "parameter: parameter: `propertyline` isn't a category it can be for; there are wall, floor, ceiling, roof, door, window, room, column, compo",
+  "modify: no $pl",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "base_point: unknown command `base_point`; list_commands shows them",
+  "modify: toposolid 100003: `Owner` isn't a parameter of toposolids; add it with `parameter`",
+  "excavate: unknown command `excavate`; list_commands shows them",
+  "sd1 = sub_division: unknown command `sub_division`; list_commands shows them",
+  "sd2 = sub_division: unknown command `sub_division`; list_commands shows them",
+  "modify: no $sd1",
+  "rd1 = road: unknown command `road`; list_commands shows them",
+  "rd2 = road: unknown command `road`; list_commands shows them",
+  "rd3 = road: unknown command `road`; list_commands shows them",
+  "gd = graded_region: unknown command `graded_region`; list_commands shows them",
+  "add_point: no $gd",
+  "pr = planting: unknown command `planting`; list_commands shows them",
+  "sh = planting: unknown command `planting`; list_commands shows them",
+  "be = site_component: unknown command `site_component`; list_commands shows them",
+  "pk = parking_component: unknown command `parking_component`; list_commands shows them",
+  "array: no $pr",
+  "rp = ramp: ramp: `start` [x, y] is required",
+  "cp = car_park: unknown command `car_park`; list_commands shows them",
+  "by = find: found 0",
+  "move: no $by",
+  "car_park_run: no $cp",
+  "~ s9 = site: site: `width` isn't a prop of a parking band; it takes: accessible, aisle, angle, bay_depth, bay_width, built, fetched, label, "
+ ],
+ "left_out_by_its_own": [],
+ "counts": {
+  "floor": 2,
+  "level": 3,
+  "mass": 1,
+  "section": 1,
+  "site": 16,
+  "structuralcolumn": 1,
+  "toposolid": 1,
+  "wall": 4
+ },
+ "library": {
+  "dimension-type": 2,
+  "distribution-system": 4,
+  "family": 35,
+  "family-parameter": 129,
+  "family-type": 83,
+  "fill-pattern": 10,
+  "filled-region-type": 6,
+  "line-pattern": 6,
+  "line-style": 7,
+  "material": 18,
+  "phase": 2,
+  "phase-filter": 5,
+  "text-type": 3,
+  "type:beam": 3,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 2,
+  "type:column": 2,
+  "type:conduit": 4,
+  "type:door": 2,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 2,
+  "type:footing": 2,
+  "type:groundconductor": 2,
+  "type:pipe": 4,
+  "type:railing": 1,
+  "type:roof": 1,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 3,
+  "type:wall": 3,
+  "type:window": 2,
+  "type:wire": 3,
+  "view-template": 3,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "floor": {
+   "area_m2": 920,
+   "volume_m3": 184
+  },
+  "mass": {
+   "area_m2": 54,
+   "gross_floor_area_m2": 162,
+   "volume_m3": 534.6
+  },
+  "section": {
+   "length": 89000
+  },
+  "site": {
+   "area_m2": 2491.13
+  },
+  "toposolid": {
+   "area_m2": 5110.22,
+   "volume_m3": 7650
+  },
+  "wall": {
+   "area_m2": 360,
+   "length": 120000,
+   "volume_m3": 108
+  }
+ },
+ "mesh": {
+  "toposolid": {
+   "elements": 1,
+   "area": 22835.4,
+   "lo": [
+    -10,
+    -4.5,
+    -50
+   ],
+   "hi": [
+    75,
+    -1.5,
+    10
+   ]
+  },
+  "floor": {
+   "elements": 2,
+   "area": 1872.8,
+   "lo": [
+    0,
+    -4,
+    -80
+   ],
+   "hi": [
+    40,
+    -3,
+    -24
+   ]
+  },
+  "wall": {
+   "elements": 4,
+   "area": 2957.863,
+   "lo": [
+    -0.15,
+    -3,
+    -80.15
+   ],
+   "hi": [
+    40.15,
+    0,
+    -59.85
+   ]
+  },
+  "structuralcolumn": {
+   "elements": 1,
+   "area": 3.78,
+   "lo": [
+    15.85,
+    -3,
+    -70.15
+   ],
+   "hi": [
+    16.15,
+    0,
+    -69.85
+   ]
+  },
+  "site": {
+   "elements": 16,
+   "area": 6666.874,
+   "lo": [
+    0,
+    -3.32,
+    -148
+   ],
+   "hi": [
+    113.95,
+    5,
+    -97
+   ]
+  },
+  "mass": {
+   "elements": 1,
+   "area": 523.8,
+   "lo": [
+    34,
+    -3,
+    -27
+   ],
+   "hi": [
+    52,
+    6.9,
+    -24
+   ]
+  }
+ }
+}

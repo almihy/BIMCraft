@@ -1,0 +1,82 @@
+# What the original project's own commands make where its shapes differ from ours: run by its releases, never by our engine.
+new {"name": "Fixture original"}
+project_info {"number": "0001", "client": "Nobody", "address": "Nowhere 1\nNoplace", "status": "Made up", "issue_date": "2026-01-01", "author": "XY", "organization": "None", "building": "A"}
+location {"name": "Internal", "east": 1000000, "north": 2000000, "elevation": 50000, "angle": 12}
+sb = scope_box {"min": [-2000, -2000], "max": [14000, 12000], "rotation": 5, "name": "Fixture scope"}
+rp = reference_plane {"start": [0, -4000], "end": [9000, -4000], "name": "Fixture plane"}
+grid_type {"name": "Fixture grid", "symbol": "bubble"}
+g1 = grid {"start": [0, -1500], "end": [0, 9000]}
+modify {"id": "$g1", "type": "Fixture grid"}
+type {"category": "curtainpanel", "name": "Fixture pane", "thickness": 30, "material": "Glass"}
+type {"category": "mullion", "name": "Fixture mullion", "width": 60, "depth": 140, "offset_x": 5}
+type {"category": "wall", "name": "Fixture curtain", "curtain": {"columns": {"segments": [1000, 1500], "fit": "evenly"}, "rows": {"segments": [900, 2100]}, "panels": [["Fixture pane", "Spandrel"], ["Spandrel", "Fixture pane"]], "borders": {}, "angle": 0}}
+type {"category": "wall", "name": "Fixture curtain", "curtain": {"columns": {"segments": [1000, 1500]}, "rows": {"segments": [900, 2100]}}}
+cw = wall {"points": [[0, 14000], [9000, 14000]], "type": "Fixture curtain", "height": 4200}
+curtain_part {"wall": "$cw", "part": "panel", "column": 1, "row": 0, "type": "Fixture pane"}
+curtain_part {"wall": "$cw", "part": "vertical", "column": 1, "row": 0, "type": null}
+curtain_segment {"wall": "$cw", "part": "vertical", "column": 3, "row": 1}
+cpw = curtain_panel_wall {"wall": "$cw", "column": 0, "row": 1}
+cg = curtain_grid {"wall": "$cw", "way": "vertical", "at": 500}
+w = wall {"points": [[0, 0], [0, 7000], [9000, 7000], [9000, 0]], "closed": true}
+ws = wall {"points": [[12000, 0], [12000, 5000]], "slant": 10}
+modify {"id": "$w.1", "profile": [[[0, 0], [9000, 0], [9000, 3500], [4500, 4200], [0, 3500]]]}
+i = wall {"points": [[4500, 0], [4500, 7000]], "type": "Interior - 100mm"}
+d = door {"at": [2000, 0]}
+f = floor {}
+rf = roof {}
+join_geometry {"first": "$w.0", "second": "$f"}
+type {"category": "room", "name": "Wet room", "floor": "Generic - 200mm", "colour": [90, 160, 220]}
+r = room {"point": [2000, 3000], "name": "Bath", "type": "Wet room"}
+type {"category": "stair", "name": "Fixture stair", "tread_thickness": 40, "riser_thickness": 15, "nosing": 25, "stringer_width": 50, "stringer_depth": 280, "numbers": true}
+s1 = stair {"start": [20000, 0], "end": [20000, 3000], "type": "Fixture stair", "landings": [{"at": 6, "turn": 90, "winders": 3}], "railings": true}
+s2 = stair {"start": [26000, 0], "end": [26000, 3000], "spiral": {"radius": 1200}}
+s3 = stair {"start": [32000, 0], "end": [32000, 5000]}
+stair_sketch {"id": "$s3"}
+ra = ramp {"start": [40000, 0], "path": [{"to": [46000, 0], "slope": 8}, {"to": [48000, 0], "landing": true}, {"to": [50000, 2000], "arc": 90}], "width": 1500}
+rl = railing {"path": [[0, -6000], [6000, -6000]]}
+
+ts = toposolid {"boundary": [[-20000, -40000], [20000, -40000], [20000, -15000], [-20000, -15000]], "points": [[0, -30000, 800], [10000, -20000, 1500]], "interval": 500, "name": "Fixture ground"}
+sd = subdivide {"id": "$ts", "boundary": [[-5000, -30000], [5000, -30000], [5000, -25000], [-5000, -25000]]}
+pl = property_line {"points": [[-20000, -40000], [20000, -40000], [20000, -15000], [-20000, -15000]], "name": "Fixture plot"}
+gr = create_group {"ids": ["$i"], "name": "Fixture group"}
+mg = model_group {"type": "Fixture group", "at": [16000, 3500], "angle": 90}
+title_block {"name": "Fixture title", "width": 180, "height": 60, "lines": [{"points": [[0, 0], [180, 0], [180, 60], [0, 60]], "closed": true, "pen": 5}], "texts": [{"at": [20, 40], "text": "{PROJECT}", "size": 5}], "fields": [{"key": "BLOCK", "scope": "project"}]}
+im = image {"path": "fixture/photo.png", "at": [30000, 20000], "width": 6000}
+im2 = image {"path": "fixture/plan.pdf", "page": 1, "at": [40000, 20000], "width": 8000}
+c1 = import_cad {"path": "fixture/plan.dxf", "at": [50000, 20000]}
+sc = section {"start": [-1000, 3000], "end": [10000, 3000], "name": "Section A"}
+dv = detail_view {"parent": "Section A", "region": [[0, 0], [2000, 2000]], "scale": 10}
+sp = spot_coordinate {"at": [0, 0]}
+na = north_arrow {"at": [-3000, 9000]}
+family {"name": "Fixture forms", "category": "generic", "parameters": [{"name": "W", "kind": "length", "value": 1000, "group": "dimensions"}, {"name": "L", "kind": "length", "value": 2000}, {"name": "Area", "kind": "area", "formula": "W * L"}], "types": {"A": {}, "B": {"W": 600}}, "forms": [{"plane": "xy", "sketch": [{"start": ["-W / 2", -200], "end": ["W / 2", -200]}, {"start": ["W / 2", -200], "end": ["W / 2", 200]}, {"start": ["W / 2", 200], "end": ["-W / 2", 200], "turn": 60}, {"start": ["-W / 2", 200], "end": ["-W / 2", -200]}], "from": 0, "to": 500, "visibility": {"plan": false}}, {"plane": "xy", "sketch": [{"start": [-200, 600], "end": [200, 600]}, {"start": [200, 600], "end": [200, 1000]}, {"start": [200, 1000], "end": [-200, 1000]}, {"start": [-200, 1000], "end": [-200, 600]}], "top": [{"start": [-100, 700], "end": [100, 700]}, {"start": [100, 700], "end": [100, 900]}, {"start": [100, 900], "end": [-100, 900]}, {"start": [-100, 900], "end": [-100, 700]}], "from": 0, "to": 600}, {"plane": "xy", "sketch": [{"start": [0, 2000], "end": [1000, 2000]}, {"start": [1000, 2000], "end": [1000, 3000]}], "sweep": {"profile": [{"centre": [0, 0], "radius": 40}]}, "from": 0, "to": 0}, {"plane": "xz", "circle": {"centre": [0, 250], "radius": 100}, "from": -400, "to": 400, "void": true}], "symbols": [{"line": [[-500, 0], [500, 0]]}]}
+fc = component {"family": "Fixture forms", "at": [60000, 0]}
+fcb = component {"family": "Fixture forms", "type": "B", "at": [63000, 0], "angle": 45}
+family {"name": "Fixture nest", "category": "furniture", "parameters": [{"name": "W", "kind": "length", "value": 900}], "types": {"A": {}}, "forms": [{"plane": "xy", "profile": [[-450, -450], [450, -450], [450, 450], [-450, 450]], "from": 0, "to": 50}], "nest": {"name": "Box", "definition": {"category": "generic", "types": {"A": {}}, "forms": [{"plane": "xy", "profile": [[-50, -50], [50, -50], [50, 50], [-50, 50]], "from": 0, "to": 300}]}}}
+family {"name": "Fixture nest", "nested_instances": [{"family": "Box", "type": "A", "at": [0, 700]}]}
+fn = component {"family": "Fixture nest", "at": [66000, 0]}
+sh = sheet {"name": "Fixture sheet", "size": "A2"}
+place {"sheet": "$sh", "view": "Level 1", "at": [200, 200]}
+tb = table {"sheet": "$sh", "at": [300, 300], "columns": [{"heading": "A", "width": 30}, {"heading": "B"}], "rows": [["1", "2"], ["3", "4"]], "title": "Made up"}
+lg = legend {"sheet": "$sh", "at": [100, 300], "category": "wall"}
+tk = takeoff {"name": "Fixture takeoff", "by": "material", "waste": 5}
+sc1 = structural_column {"at": [70000, 0], "type": "HEB 200"}
+bm = beam {"points": [[70000, 0], [75000, 0]], "type": "IPE 300", "level": 100001}
+db = component {"family": "Distribution Board", "at": [72000, 3000]}
+o1 = component {"family": "Outlet", "at": [73000, 3000]}
+panel {"id": "$db", "distribution": "127/220 V", "slots": 12}
+ci = circuit {"devices": ["$o1"], "panel": "$db"}
+ps = panel_schedule {"panel": "$db"}
+type {"category": "floor", "name": "Fixture joists", "layers": [{"function": "structure", "material": "Pine", "thickness": 200}]}
+modify {"id": "$f", "type": "Fixture joists"}
+frame {"ids": ["$f"]}
+fs = framing_system {"name": "Fixture framing", "kind": "manual", "at": [80000, 0]}
+pin {"ids": ["$g1"]}
+wo = wall {"points": [[0, 24000], [6000, 24000]]}
+sw = wall_sweep {"walls": ["$wo"], "profile": "Skirting", "type": "100 x 20", "height": 0}
+dg = floor {"boundary": [[-15000, -38000], [-10000, -38000], [-10000, -34000], [-15000, -34000]], "offset": -500}
+excavate {"id": "$ts", "by": ["$dg"]}
+graded_region {"id": "$ts"}
+pa = path {"host": "$ts", "centreline": [[-18000, -20000], [15000, -18000]], "width": 2500, "cross_slope": 2}
+cu = curb {"points": [[0, -10000], [8000, -10000]]}
+tp = toposurface {"points": [[90000, 0, 0], [99000, 0, 500], [99000, 9000, 900], [90000, 9000, 200]], "name": "Fixture terrain"}
+rw = retaining_wall {"line": [[-19000, -35000], [-19000, -25000]], "host": "$ts"}

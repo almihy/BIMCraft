@@ -1,0 +1,159 @@
+# A made-up two-storey building: walls and their joins, curtain walls edited by hand, doors, windows, floors, roofs, stairs,
+# ramps, railings, rooms, masses, phases and options. `name = command {json}`; "$name" is the id it made, "$name.2" its third.
+new {"name": "Fixture building"}
+# Lettering the program carries, so that a picture is the same on every computer.
+text_type {"name": "2.5mm", "font": "IBM Plex Sans"}
+dimension_type {"name": "Diagonal - 2.5mm Arial", "font": "IBM Plex Sans"}
+dimension_type {"name": "Arrow - 2.5mm Arial", "font": "IBM Plex Sans"}
+units {"length": "cm"}
+standard {"set": "iso", "adapt_line_weights": true, "adapt_object_styles": true}
+georeference {"crs": "EPSG:32632", "eastings": 500000000, "northings": 5400000000, "height": 120000, "rotation": 12.5, "scale": 0.9996, "description": "Made up", "geodetic_datum": "WGS84", "vertical_datum": "Local", "map_projection": "UTM", "map_zone": "32N"}
+l3 = level {"elevation": 6200, "name": "Roof", "extent": [[-3000, -3000], [30000, 20000]]}
+modify {"id": 100001, "elevation": 3100}
+modify {"id": 100000, "computation_height": 1200}
+g1 = grid {"start": [0, -2000], "end": [0, 14000]}
+g2 = grid {"start": [12000, -2000], "end": [12000, 14000]}
+ga = grid {"start": [-2000, 0], "end": [26000, 0], "name": "A"}
+parameter {"name": "Acoustic", "kind": "number", "categories": ["wall", "floor", "door", "room", "stair", "ramp", "railing", "ceiling", "roof", "window", "mass", "column", "component"]}
+parameter {"name": "Remark", "kind": "text", "categories": ["wall", "floor", "door", "room"]}
+parameter {"name": "Clear", "kind": "length", "categories": ["door", "window"]}
+parameter {"name": "Rated", "kind": "yesno", "categories": ["wall", "door"]}
+import_fill_patterns {"text": "*FX-ZIG, zig\n45, 0,0, 0,3, 2,-1\n-45, 0,0, 0,3\n"}
+fill_pattern {"name": "Fixture tile", "target": "model", "lines": [{"angle": 0, "spacing": 200}, {"angle": 90, "spacing": 300, "origin": [10, 10], "shift": 100, "dashes": [200, -200]}]}
+material {"name": "Fixture brick", "color": "#a04030", "cut": "diagonal", "surface": "Fixture tile", "surface_color": "#806050", "texture": {"kind": "brick", "size": [900, 600], "angle": 15, "offset": [10, 20]}}
+material {"name": "Fixture picture", "color": [10, 120, 200], "transparency": 35, "texture": {"kind": "image", "path": "fixture/tile.png", "size": [400, 300]}}
+material {"name": "Aluminium", "color": [180, 185, 190]}
+type {"category": "wall", "name": "Fixture ext", "layers": [{"function": "finish", "material": "Fixture brick", "thickness": 100, "wraps": true}, {"function": "thermal", "material": "Insulation", "thickness": 80}, {"function": "membrane", "thickness": 0}, {"function": "structure", "material": "Concrete", "thickness": 200, "structural": true, "priority": 1}, {"function": "finish2", "material": "Plaster", "thickness": 15, "wraps": true, "priority": 5}], "core": {"exterior": 3, "interior": 1}, "wrap_inserts": "both", "wrap_ends": "exterior", "function": "exterior", "coarse_fill": "Diagonal Up", "coarse_color": [90, 90, 90], "type_mark": "W1", "description": "Made-up cavity wall", "manufacturer": "Nobody", "model": "M-1", "fire_rating": "REI 90", "cost": 125.5, "keynote": "04", "assembly_code": "B2010", "url": "https://example.invalid/w1", "type_comments": "fixture"}
+type {"category": "wall", "name": "Fixture ext", "layers": [{"function": "finish", "material": "Fixture brick", "thickness": 100}, {"function": "thermal", "material": "Insulation", "thickness": 80}, {"function": "membrane", "thickness": 0}, {"function": "structure", "material": "Concrete", "thickness": 200}, {"function": "finish", "material": "Plaster", "thickness": 15}]}
+type {"category": "wall", "name": "Fixture int", "thickness": 120}
+type {"category": "floor", "name": "Fixture slab", "layers": [{"function": "finish", "material": "Fixture picture", "thickness": 20}, {"function": "structure", "material": "Concrete", "thickness": 180}, {"function": "finish", "material": "Plaster", "thickness": 10}]}
+type {"category": "floor", "name": "Fixture falls", "layers": [{"function": "finish", "material": "Concrete", "thickness": 60, "variable": true}, {"function": "structure", "material": "Concrete", "thickness": 150}]}
+type {"category": "ceiling", "name": "Fixture ceiling", "thickness": 15, "grid": 600}
+type {"category": "roof", "name": "Fixture roof", "layers": [{"function": "finish", "material": "Fixture brick", "thickness": 40}, {"function": "structure", "material": "Timber", "thickness": 200}]}
+type {"category": "railing", "name": "Fixture rail", "height": 1050, "spacing": 110}
+type {"category": "door", "name": "Fixture door", "width": 950, "height": 2150, "thickness": 45, "operation": "double-swing", "type_mark": "D1"}
+type {"category": "window", "name": "Fixture window", "width": 1100, "height": 1300, "sill": 850}
+type {"category": "column", "name": "Fixture pier", "width": 350, "depth": 250, "material": "Concrete"}
+type {"category": "column", "name": "Fixture round", "width": 300, "round": true}
+# Outer walls, clockwise; a bay with an arc; walls that end on others, and three at a point.
+w = wall {"points": [[0, 0], [0, 9000], [12000, 9000], [12000, 0]], "closed": true, "type": "Fixture ext", "top_level": "Level 2", "top_offset": 0}
+arc = wall {"points": [[12000, 2000], [12000, 6000]], "arc": 120, "type": "Fixture int", "height": 2600, "base_offset": 100}
+i1 = wall {"points": [[5000, 0], [5000, 9000]], "type": "Fixture int"}
+i2 = wall {"points": [[0, 5000], [5000, 5000]], "type": "Fixture int", "location": "exterior-finish"}
+i3 = wall {"points": [[5000, 4000], [12000, 4000]], "type": "Fixture int", "room_bounding": false, "height": 1100}
+modify {"id": "$i1", "params": {"Acoustic": 48.5, "Remark": "made-up", "Rated": true}}
+modify {"id": "$i2", "location": "centre"}
+wall_join {"walls": ["$w.0", "$w.1"], "kind": "mitre"}
+wall_join {"walls": ["$w.1", "$w.2"], "kind": "square-off", "through": "$w.2", "display": "dont-clean"}
+n1 = wall {"points": [[16000, 9000], [16000, 12000]], "type": "Fixture int"}
+n2 = wall {"points": [[16000, 9000], [18500, 7500]], "type": "Fixture ext"}
+n3 = wall {"points": [[16000, 9000], [13500, 7500]], "type": "Fixture int"}
+wall_join {"walls": ["$n1", "$n2", "$n3"], "order": ["$n2", "$n3", "$n1"], "display": "clean"}
+free = wall {"points": [[14000, 12500], [18000, 12500]], "type": "Fixture ext", "height": 2400}
+modify {"id": "$free", "join": false}
+modify {"id": "$free", "join_start": false, "join_end": true}
+up = wall {"points": [[0, 0], [0, 9000], [12000, 9000], [12000, 0]], "closed": true, "type": "Fixture ext", "level": "Level 2", "top_level": "Roof"}
+paint {"id": "$w.0", "face": "interior", "material": "Fixture picture"}
+d1 = door {"wall": "$w.3", "offset": 2500, "type": "Fixture door", "flip_facing": true, "mark": "D-01"}
+d2 = door {"at": [5000, 2500], "family": "Single Door", "type": "900 x 2100", "toward": [6000, 2500], "flip_hand": true}
+d3 = door {"at": [2500, 5000], "family": "Double Door"}
+flip_from_to_room {"ids": ["$d2"]}
+modify {"id": "$d1", "params": {"Clear": 900, "Remark": "made-up", "Rated": false}}
+wi1 = window {"wall": "$w.0", "offset": 2500, "type": "Fixture window"}
+wi2 = window {"at": [3000, 9000], "family": "Casement Window", "type": "1200 x 1500", "sill": 700, "mark": "W-07"}
+wi3 = window {"wall": "$w.1", "offset": 9000, "family": "Fixed Window", "flip_facing": true}
+paint {"id": "$d1", "face": "all", "material": "Fixture brick"}
+wo = wall_opening {"wall": "$i1", "offset": 7000, "width": 1200, "height": 1500, "base_offset": 400}
+parameter {"name": "Opening note", "kind": "text", "categories": ["wallopening"]}
+modify {"id": "$wo", "params": {"Opening note": "duct"}}
+f1 = floor {"boundary": [[0, 0], [12000, 0], [12000, 9000], [0, 9000]], "openings": [[[9000, 6000], [11500, 6000], [11500, 8500], [9000, 8500]]], "type": "Fixture slab", "level": "Level 2", "offset": -20}
+modify {"id": "$f1", "pattern_origin": [150, 75], "pattern_angle": 30, "params": {"Acoustic": 55}}
+f0 = floor {"type": "Fixture slab", "structural": true}
+fs = floor {"boundary": [[20000, 0], [24000, 0], [24000, 3000], [20000, 3000]], "slope": 4, "arrow": [[20000, 1500], [24000, 1500]]}
+ff = floor {"boundary": [[20000, 4000], [25000, 4000], [25000, 8000], [20000, 8000]], "type": "Fixture falls"}
+add_point {"id": "$ff", "at": [22500, 6000], "z": -40}
+add_split_line {"id": "$ff", "a": [22500, 6000], "b": [20000, 4000]}
+paint {"id": "$f0", "face": "top", "material": "Fixture picture"}
+c1 = ceiling {"point": [2500, 2500], "type": "Fixture ceiling", "offset": 2550}
+c2 = ceiling {"boundary": [[5500, 5000], [11000, 5000], [11000, 8000], [5500, 8000]], "openings": [[[7000, 6000], [8000, 6000], [8000, 7000], [7000, 7000]]]}
+sh = shaft {"boundary": [[1000, 7000], [2000, 7000], [2000, 8000], [1000, 8000]], "level": "Level 1", "top_level": "Roof", "base_offset": -300}
+r1 = roof {"level": "Roof", "boundary": [[0, 0], [12000, 0], [12000, 9000], [0, 9000]], "courtyards": [[[7000, 3500], [9000, 3500], [9000, 5500], [7000, 5500]]], "slope": 25, "slopes": [25, 30, 25, 0, 20, 20, 20, 20], "overhang": 400, "gables": [1], "offset": 150, "type": "Fixture roof"}
+r1b = roof {"level": "Roof", "boundary": [[0, 0], [12000, 0], [12000, 9000], [0, 9000]], "slope": 25, "slopes": [25, 0, 30, 0], "overhang": 400, "gables": [1], "offset": 150, "type": "Fixture roof", "openings": [[[2000, 2000], [2800, 2000], [2800, 2800], [2000, 2800]]]}
+modify {"ids": ["$up.0", "$up.1"], "attach_top": "$r1b"}
+r2 = roof {"level": "Level 2", "slope": 0, "boundary": [[20000, 4000], [25000, 4000], [25000, 8000], [20000, 8000]]}
+edit_shape {"id": "$r2", "points": [{"at": [22500, 6000], "z": -60}], "lines": [{"a": [22500, 6000], "b": [25000, 8000]}]}
+r3 = roof {"level": "Level 2", "extrusion": {"line": [[20000, 10000], [24000, 10000]], "profile": [[0, 0], [2000, 900], [4000, 0]], "from": 0, "to": 3000}}
+r4 = roof {"level": "Roof", "boundary": [[30000, 0], [38000, 0], [38000, 6000], [30000, 6000]], "slope": 35, "gable": true}
+dm = dormer {"host": "$r4", "at": [34000, 700], "width": 1500, "height": 900, "slope": 20, "window": "Fixture window"}
+st1 = stair {"start": [9200, 6200], "end": [9200, 8400], "level": "Level 1", "width": 900, "riser": 175, "tread": 270, "landings": [{"at": 8, "turn": -180}], "railings": true}
+modify {"id": "$st1", "params": {"Acoustic": 1}}
+st2 = stair {"runs": [{"start": [30000, 10000], "end": [32240, 10000], "risers": 9, "width": 1000}, {"start": [32240, 11300], "end": [30000, 11300], "risers": 9}], "landings": [{"outline": [[32240, 9500], [33340, 9500], [33340, 11800], [32240, 11800]]}], "level": "Level 1", "top_level": "Level 2", "tread": 280, "width": 1000}
+ra1 = ramp {"start": [-6000, 0], "angle": 90, "height": 600, "width": 1300, "slope": 8, "landings": [{"at": 300, "turn": 180}], "railings": true}
+ra2 = ramp {"path": [[-20000, 0], [-14000, 0, 0.4142], [-11000, 3000], [-11000, 9000]], "height": 1500, "width": 3500, "slopes": [10, 0, 12]}
+ra3 = ramp {"start": [-6000, 12000], "end": [-6000, 13000], "height": 300, "slopes": [9]}
+rl = railing {"path": [[13000, -2000], [16000, -2000], [16000, -4000]], "base_offset": 50, "type": "Fixture rail"}
+co1 = column {"at": [7000, 6500], "type": "Fixture pier", "angle": 20, "base_offset": -100}
+co2 = column {"at": [8200, 7500], "type": "Fixture round", "height": 2500}
+co3 = column {"at": [3000, 7500], "top_level": "Roof"}
+# A curtain wall of a type of its own, edited by hand: lines, a segment out, mullions, panels, a door in it.
+type {"category": "curtainpanel", "name": "Fixture pane", "thickness": 30, "offset": 10, "material": "Glass"}
+type {"category": "mullion", "name": "Fixture mullion", "thickness": 120, "side1": 20, "side2": 35, "offset": 5, "material": "Aluminium"}
+type {"category": "mullion", "name": "Fixture tube", "round": true, "radius": 30}
+type {"category": "wall", "name": "Fixture curtain", "curtain": {"panel": "Fixture pane", "join_condition": "border-and-horizontal-grid-continuous", "vertical": {"layout": "fixed-number", "adjust_for_mullion": true}, "horizontal": {"layout": "maximum-spacing", "spacing": 1400}, "vertical_mullions": {"interior": "Fixture mullion", "border1": "Fixture mullion", "border2": "Fixture tube"}, "horizontal_mullions": {"interior": "Fixture mullion", "border1": "Fixture mullion"}}}
+type {"category": "curtainpanel", "name": "Empty", "empty": true}
+cw = wall {"points": [[0, 16000], [9000, 16000]], "type": "Fixture curtain", "height": 4000}
+modify {"id": "$cw", "curtain": {"vertical": {"number": 4, "justification": "center", "offset": 100}, "horizontal": {"justification": "end", "offset": 50}}}
+cg = curtain_grid {"wall": "$cw", "lines": [{"vertical": true, "at": 700}, {"vertical": false, "at": 600}]}
+add_remove_segments {"wall": "$cw", "at": [700, 300]}
+cp = find {"category": "curtainpanel", "host": "$cw", "nth": 6}
+unpin {"ids": ["$cp"]}
+modify {"id": "$cp", "type": "Empty"}
+cm = find {"category": "mullion", "host": "$cw", "nth": 3}
+unpin {"ids": ["$cm"]}
+modify {"id": "$cm", "type": "Fixture tube"}
+cm2 = find {"category": "mullion", "host": "$cw", "nth": 9}
+unpin {"ids": ["$cm2"]}
+delete {"ids": ["$cm2"]}
+mullion {"wall": "$cw", "type": "Fixture tube", "on": "segment", "at": [700, 1500], "vertical": true}
+cd = curtain_door {"wall": "$cw", "at": [4500, 900], "flip_facing": true, "mark": "CD-1"}
+sf = wall {"points": [[12000, 16000], [18000, 16000]], "type": "Storefront"}
+sfd = curtain_door {"wall": "$sf", "at": [3000, 200], "family": "Single Door"}
+ew = wall {"points": [[20000, 16000], [27000, 16000]], "type": "Exterior Glazing", "height": 3000}
+type {"category": "wall", "name": "Fixture embed", "curtain": {"vertical": {"layout": "fixed-distance", "spacing": 900}, "horizontal": {"layout": "minimum-spacing", "spacing": 1000}, "embed": true}}
+host = wall {"points": [[0, 20000], [10000, 20000]], "type": "Fixture ext"}
+emb = wall {"points": [[3000, 20000], [6000, 20000]], "type": "Fixture embed", "height": 2200, "base_offset": 200}
+# Rooms.
+rs = room_separator {"points": [[5000, 6500], [12000, 6500]]}
+ro1 = room {"point": [2000, 2000], "name": "Lobby", "number": "01", "occupancy": "lobby"}
+ro2 = room {"point": [2000, 6000], "name": "Store", "frozen": true}
+ro3 = room {"point": [8000, 2000], "top_level": "Level 2", "limit_offset": -200, "base_offset": 50}
+ro4 = room {"point": [60000, 60000], "name": "Nowhere"}
+modify {"id": "$ro1", "params": {"Acoustic": 30, "Remark": "made-up"}}
+room_area {"at": "finish"}
+# Masses and what is made from them.
+m1 = mass {"boundary": [[40000, 0], [48000, 0], [48000, 6000], [40000, 6000]], "height": 9000, "lean": [1000, 500], "name": "Tower", "site": {"use": "mixed", "props": {"storeys": 3, "floor_height": 3000}}}
+m2 = mass {"boundary": [[52000, 0], [58000, 0], [58000, 6000], [52000, 6000]], "top": [[53000, 1000], [57000, 1000], [57000, 5000], [53000, 5000]], "level": "Level 1", "top_level": "Roof", "base_offset": 100}
+m3 = mass {"boundary": [[62000, 0], [68000, 0], [68000, 6000], [62000, 6000]], "height": 5000}
+mass_floors {"mass": "$m1"}
+wall_by_face {"mass": "$m3", "faces": [0, 1], "type": "Fixture int"}
+floor_by_face {"mass": "$m3"}
+roof_by_face {"mass": "$m3", "slope": 10, "overhang": 200}
+# Phases and options.
+phase {"name": "Later", "after": "New Construction"}
+phase_filter {"name": "Fixture phases", "new": "by-category", "existing": "overridden", "demolished": "not-displayed", "temporary": "overridden"}
+phase {"overrides": {"existing": {"halftone": true, "projection": {"color": [120, 120, 120], "weight": 2}}}}
+modify {"id": "$n1", "params": {"Phase Created": "Existing", "Phase Demolished": "Later"}}
+modify {"id": "$free", "params": {"Phase Created": "Later"}}
+option {"set": "Entrance", "options": ["Straight", "Curved"], "primary": "Curved"}
+opt = wall {"points": [[14000, 0], [14000, 3000]], "type": "Fixture int"}
+modify {"id": "$opt", "params": {"Design Option": "Entrance: Straight"}}
+# Copies, a mirrored wall, one kept on the line it was drawn on, pins.
+mirror {"ids": ["$fs"], "axis": [[19000, 0], [19000, 1000]], "copy": true}
+array {"ids": ["$co2"], "by": [600, 0], "count": 3}
+drawn = wall {"points": [[70000, 0], [70000, 5000], [75000, 5000]], "type": "Fixture ext"}
+modify {"id": "$drawn.0", "location": "exterior-finish"}
+pin {"ids": ["$g1", "$g2", "$l3", "$co1"]}
+temporary_dimension_settings {"walls": "core-faces", "openings": "openings"}
+dimension {"refs": [{"id": "$w.0"}, {"id": "$i1", "face": "left"}, {"id": "$w.2", "face": "corecentre"}], "at": [6000, -1200]}
+tag {"level": "Level 1"}
+room_area {}

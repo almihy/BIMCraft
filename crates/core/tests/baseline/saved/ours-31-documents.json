@@ -1,0 +1,225 @@
+{
+ "format": 29,
+ "made_by": {
+  "fork": "almihy/BIMCraft",
+  "commit": "4c90f4f1a7efc0034a3776fcc7ebe7ef726a9cc6",
+  "reads_up_to": 31
+ },
+ "refused": [],
+ "left_out_by_its_own": [],
+ "counts": {
+  "cadimport": 3,
+  "ceiling": 1,
+  "column": 1,
+  "detailgroup": 2,
+  "dimension": 7,
+  "dimension3d": 2,
+  "door": 1,
+  "elevation": 2,
+  "floor": 1,
+  "grid": 6,
+  "image": 5,
+  "level": 2,
+  "line": 8,
+  "link": 1,
+  "planview": 2,
+  "pointcloud": 1,
+  "region": 1,
+  "repeatingdetail": 1,
+  "roof": 1,
+  "room": 2,
+  "schedule": 2,
+  "section": 1,
+  "sheet": 3,
+  "spot": 3,
+  "tag": 3,
+  "text": 3,
+  "view3d": 2,
+  "viewport": 5,
+  "wall": 9,
+  "window": 1
+ },
+ "library": {
+  "cad": 2,
+  "cloud": 1,
+  "detail-group": 1,
+  "dimension-type": 3,
+  "distribution-system": 4,
+  "family": 35,
+  "family-parameter": 129,
+  "family-type": 83,
+  "fill-pattern": 11,
+  "filled-region-type": 7,
+  "image": 3,
+  "line-pattern": 7,
+  "line-style": 8,
+  "material": 17,
+  "phase": 2,
+  "phase-filter": 5,
+  "text-type": 4,
+  "title-block": 1,
+  "type:beam": 3,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 2,
+  "type:column": 2,
+  "type:conduit": 4,
+  "type:door": 2,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 1,
+  "type:footing": 2,
+  "type:groundconductor": 2,
+  "type:pipe": 4,
+  "type:railing": 1,
+  "type:roof": 1,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 3,
+  "type:wall": 3,
+  "type:window": 2,
+  "type:wire": 3,
+  "view-filter": 1,
+  "view-template": 4,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "ceiling": {
+   "area_m2": 27.36,
+   "volume_m3": 0.547
+  },
+  "dimension3d": {
+   "length": 12000
+  },
+  "elevation": {
+   "length": 41200
+  },
+  "floor": {
+   "area_m2": 54.03,
+   "volume_m3": 10.807
+  },
+  "line": {
+   "length": 21001.14
+  },
+  "region": {
+   "area_m2": 1.84
+  },
+  "roof": {
+   "area_m2": 75.19,
+   "surface_area_m2": 86.82,
+   "volume_m3": 26.047
+  },
+  "room": {
+   "area_m2": 53.93,
+   "volume_m3": 145.61
+  },
+  "section": {
+   "length": 9500
+  },
+  "wall": {
+   "area_m2": 152.57,
+   "length": 52442.883,
+   "volume_m3": 35.606
+  }
+ },
+ "mesh": {
+  "wall": {
+   "elements": 9,
+   "area": 1513.147,
+   "lo": [
+    -0.15,
+    0,
+    -14.1
+   ],
+   "hi": [
+    25.05,
+    3,
+    0.15
+   ]
+  },
+  "floor": {
+   "elements": 1,
+   "area": 114.069,
+   "lo": [
+    0,
+    -0.2,
+    -6
+   ],
+   "hi": [
+    9,
+    0.314,
+    0
+   ]
+  },
+  "door": {
+   "elements": 1,
+   "area": 7.62,
+   "lo": [
+    1.5,
+    0,
+    -0.15
+   ],
+   "hi": [
+    2.5,
+    2.1,
+    0.15
+   ]
+  },
+  "window": {
+   "elements": 1,
+   "area": 3.87,
+   "lo": [
+    6.4,
+    0.9,
+    -6.025
+   ],
+   "hi": [
+    7.6,
+    2.4,
+    -5.975
+   ]
+  },
+  "column": {
+   "elements": 1,
+   "area": 2.959,
+   "lo": [
+    2.35,
+    0,
+    -3.15
+   ],
+   "hi": [
+    2.65,
+    3,
+    -2.85
+   ]
+  },
+  "ceiling": {
+   "elements": 1,
+   "area": 55.14,
+   "lo": [
+    0.15,
+    2.6,
+    -5.85
+   ],
+   "hi": [
+    4.95,
+    2.62,
+    -0.15
+   ]
+  },
+  "roof": {
+   "elements": 1,
+   "area": 202.221,
+   "lo": [
+    -0.65,
+    2.711,
+    -6.65
+   ],
+   "hi": [
+    9.65,
+    5.165,
+    0.65
+   ]
+  }
+ }
+}

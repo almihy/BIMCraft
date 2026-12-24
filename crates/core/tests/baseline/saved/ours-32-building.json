@@ -1,0 +1,316 @@
+{
+ "format": 32,
+ "made_by": {
+  "fork": "almihy/BIMCraft",
+  "commit": "f29fd694ffb484791f7e0c1d51d3cfd7860ce3ac",
+  "reads_up_to": 32
+ },
+ "refused": [],
+ "left_out_by_its_own": [],
+ "counts": {
+  "ceiling": 2,
+  "column": 5,
+  "curtaingrid": 2,
+  "curtainpanel": 42,
+  "dimension": 1,
+  "door": 5,
+  "floor": 9,
+  "grid": 3,
+  "level": 3,
+  "mass": 3,
+  "mullion": 72,
+  "projectbasepoint": 1,
+  "railing": 5,
+  "ramp": 3,
+  "roof": 7,
+  "room": 4,
+  "roomseparator": 1,
+  "shaft": 1,
+  "stair": 2,
+  "surveypoint": 1,
+  "tag": 8,
+  "wall": 29,
+  "wallopening": 1,
+  "window": 4
+ },
+ "library": {
+  "design-option": 2,
+  "dimension-type": 2,
+  "distribution-system": 4,
+  "family": 35,
+  "family-parameter": 129,
+  "family-type": 83,
+  "fill-pattern": 12,
+  "filled-region-type": 6,
+  "line-pattern": 6,
+  "line-style": 7,
+  "material": 20,
+  "option-set": 1,
+  "parameter": 5,
+  "phase": 3,
+  "phase-filter": 6,
+  "picture": 1,
+  "text-type": 3,
+  "type:beam": 3,
+  "type:cable": 3,
+  "type:cabletray": 3,
+  "type:ceiling": 3,
+  "type:column": 4,
+  "type:conduit": 4,
+  "type:curtainpanel": 4,
+  "type:door": 3,
+  "type:downconductor": 3,
+  "type:duct": 3,
+  "type:floor": 3,
+  "type:footing": 2,
+  "type:groundconductor": 2,
+  "type:mullion": 6,
+  "type:pipe": 4,
+  "type:railing": 2,
+  "type:roof": 2,
+  "type:stripfooting": 1,
+  "type:structuralcolumn": 3,
+  "type:wall": 9,
+  "type:window": 3,
+  "type:wire": 3,
+  "view-template": 3,
+  "voltage": 7,
+  "wire-type": 4
+ },
+ "figures": {
+  "ceiling": {
+   "area_m2": 37.71,
+   "volume_m3": 0.643
+  },
+  "curtainpanel": {
+   "area_m2": 77.26,
+   "volume_m3": 2.067
+  },
+  "floor": {
+   "area_m2": 435.08,
+   "volume_m3": 89.059
+  },
+  "mass": {
+   "area_m2": 120,
+   "gross_floor_area_m2": 241.16,
+   "volume_m3": 766.53
+  },
+  "mullion": {
+   "length": 96030,
+   "volume_m3": 0.646
+  },
+  "ramp": {
+   "length": 27535.81
+  },
+  "roof": {
+   "area_m2": 328.95,
+   "surface_area_m2": 363.14,
+   "volume_m3": 94.933
+  },
+  "room": {
+   "area_m2": 82.53,
+   "volume_m3": 233.21
+  },
+  "roomseparator": {
+   "length": 7000
+  },
+  "shaft": {
+   "area_m2": 1
+  },
+  "stair": {
+   "length": 8800
+  },
+  "wall": {
+   "area_m2": 552.68,
+   "length": 186738.416,
+   "volume_m3": 146.596
+  },
+  "wallopening": {
+   "area_m2": 1.8
+  }
+ },
+ "mesh": {
+  "wall": {
+   "elements": 24,
+   "area": 4160.788,
+   "lo": [
+    -0.198,
+    0,
+    -20.198
+   ],
+   "hi": [
+    75,
+    8.029,
+    0.198
+   ]
+  },
+  "door": {
+   "elements": 5,
+   "area": 25.384,
+   "lo": [
+    1.9,
+    0,
+    -16.075
+   ],
+   "hi": [
+    16.25,
+    2.15,
+    0.023
+   ]
+  },
+  "window": {
+   "elements": 4,
+   "area": 16.013,
+   "lo": [
+    -0.025,
+    0.7,
+    -9.045
+   ],
+   "hi": [
+    34.55,
+    8.456,
+    -0.675
+   ]
+  },
+  "floor": {
+   "elements": 9,
+   "area": 2065.037,
+   "lo": [
+    0,
+    -0.21,
+    -9
+   ],
+   "hi": [
+    68,
+    6.2,
+    0
+   ]
+  },
+  "ceiling": {
+   "elements": 2,
+   "area": 76.973,
+   "lo": [
+    0.198,
+    2.55,
+    -8
+   ],
+   "hi": [
+    11,
+    2.62,
+    -0.198
+   ]
+  },
+  "roof": {
+   "elements": 7,
+   "area": 1354.894,
+   "lo": [
+    0,
+    3.04,
+    -13
+   ],
+   "hi": [
+    68,
+    8.762,
+    0
+   ]
+  },
+  "stair": {
+   "elements": 2,
+   "area": 164.939,
+   "lo": [
+    8.75,
+    0,
+    -11.8
+   ],
+   "hi": [
+    33.34,
+    2.928,
+    -5.66
+   ]
+  },
+  "railing": {
+   "elements": 5,
+   "area": 32.486,
+   "lo": [
+    -7.925,
+    0,
+    -8.965
+   ],
+   "hi": [
+    16.025,
+    4.1,
+    4
+   ]
+  },
+  "ramp": {
+   "elements": 3,
+   "area": 228.536,
+   "lo": [
+    -20,
+    0,
+    -15.333
+   ],
+   "hi": [
+    -5.35,
+    1.5,
+    1.75
+   ]
+  },
+  "column": {
+   "elements": 5,
+   "area": 21.723,
+   "lo": [
+    2.8,
+    -0.1,
+    -7.7
+   ],
+   "hi": [
+    9.55,
+    6.2,
+    -6.323
+   ]
+  },
+  "curtainpanel": {
+   "elements": 41,
+   "area": 156.048,
+   "lo": [
+    0,
+    0,
+    -20.025
+   ],
+   "hi": [
+    27,
+    4,
+    -15.988
+   ]
+  },
+  "mullion": {
+   "elements": 72,
+   "area": 35.477,
+   "lo": [
+    0,
+    0,
+    -16.075
+   ],
+   "hi": [
+    18,
+    4,
+    -15.925
+   ]
+  },
+  "mass": {
+   "elements": 3,
+   "area": 716.515,
+   "lo": [
+    40,
+    0,
+    -6.5
+   ],
+   "hi": [
+    68,
+    9,
+    0
+   ]
+  }
+ }
+}
