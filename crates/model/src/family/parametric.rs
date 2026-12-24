@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::constraints::MAX_DIM_REFS;
-use super::{DATUMS, DimRef, Expr, Family, FamilyDimension, Kind, MAX_COORD, MAX_TEXT, RefPlane, Unsat, Val, names, number, one_line};
+use super::{
+    DATUMS, DimRef, Expr, Family, FamilyDimension, Kind, MAX_COORD, MAX_TEXT, RefPlane, Unsat, Val, nameable, names, number, one_line,
+};
 use crate::ids::Guid;
 
 /// The most references all of a family's dimensions between planes measure between together, where they place its planes.
@@ -388,14 +390,21 @@ impl Family {
         self.category.hosted() && d.label.as_deref() == Some(super::WALL) && self.places_planes(d)
     }
 
-    /// Whether what it keeps of Revit's is sound: the dimensions that place its planes in order between planes it has, labelled
-    /// with number parameters; its nested parts' types and axes; its catalog and its types' checks, within the limits.
+    /// Whether what it keeps of Revit's is sound: its planes that are placed in order named as a formula can say them (`ref(Name)`);
+    /// the dimensions that place them between planes it has, labelled with number parameters; its nested parts' types and axes; its
+    /// catalog and its types' checks, within the limits.
     pub(crate) fn check_parametric(&self) -> Result<(), String> {
         let placing = |d: &&FamilyDimension| self.planes_in_order && d.kind.is_aligned() && d.refs.iter().all(is_plane);
         // Each is a row of the solver for every gap it measures: all of them together are bounded, as the solver's work is, at every
         // draw.
         if self.dimensions.iter().filter(placing).map(|d| d.refs.len()).sum::<usize>() > MAX_DIMENSION_REFERENCES {
             return Err(format!("its dimensions measure between more than {MAX_DIMENSION_REFERENCES} references in all"));
+        }
+        if self.planes_in_order
+            && let Some(p) = self.planes.iter().find(|p| !p.datum() && !p.name.is_empty() && !nameable(&p.name))
+        {
+            let shown: String = p.name.chars().take(40).collect();
+            return Err(format!("plane `{shown}`: a name starts with a letter and holds letters, digits, `_` and spaces"));
         }
         for (i, d) in self.dimensions.iter().enumerate() {
             let who = format!("dimension {}", i + 1);
@@ -589,6 +598,7 @@ mod tests {
     use super::*;
     use crate::convert::before::family as before;
     use crate::family::constraints::Edit;
+    use crate::family::sketch::FormCurve;
 
     fn row(a: &[f64], b: f64) -> Equation {
         Equation { of: a.to_vec(), to: b, who: "d".into(), dim: Some(0) }
@@ -733,6 +743,38 @@ mod tests {
     }
 
     #[test]
+    fn an_arc_about_a_centre_moved_is_a_line_with_its_turn_and_a_whole_one_a_circle() {
+        let n = |x: f64, y: f64| [Expr::Number(x), Expr::Number(y)];
+        let mut f = block();
+        // The block's front is half a circle, which starts where the side locked to `Left` ends.
+        let front =
+            FormCurve::Arc { start: n(-450.0, 0.0), end: n(450.0, 0.0), centre: Some(n(0.0, 0.0)), through: None, clockwise: false };
+        f.forms[0].sketch[0].curve = front.clone();
+        let drawn = f.flexed(&f.values("A", &BTreeMap::new()).unwrap()).unwrap().into_owned();
+        assert_eq!(drawn.forms[0].sketch[0].curve, front);
+        let values = f.values("Wide", &BTreeMap::new()).unwrap();
+        let wide = f.flexed(&values).unwrap().into_owned();
+        let FormCurve::Line { start, end, turn: Some(Expr::Number(turn)) } = &wide.forms[0].sketch[0].curve else {
+            panic!("{:?}", wide.forms[0].sketch[0].curve)
+        };
+        assert_eq!((start, end), (&n(-750.0, 0.0), &n(450.0, 0.0)));
+        assert!((turn - 180.0).abs() < 1e-9, "{turn}");
+        let front = f.pieces(&values).unwrap()[0].outline.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        assert!((front + 600.0).abs() < 10.0, "{front}");
+
+        // One back to its own start, its radius labelled.
+        let round: Family = serde_json::from_value(json!({
+            "parameters": [{"name": "R", "value": 70}],
+            "types": {"A": {}},
+            "forms": [{"guid": guid(9), "sketch": [{"guid": guid(10), "start": [80, 20], "end": [80, 20], "centre": [30, 20]}], "to": 10}],
+            "dimensions": [{"guid": guid(4), "kind": "radial", "refs": [{"form": guid(9), "line": guid(10)}], "at": [0, 0, 0], "label": "R"}]
+        }))
+        .unwrap();
+        let now = round.flexed(&round.values("A", &BTreeMap::new()).unwrap()).unwrap().into_owned();
+        assert_eq!(now.forms[0].sketch[0].curve, FormCurve::Circle { centre: n(30.0, 20.0), radius: Expr::Number(70.0) });
+    }
+
+    #[test]
     fn a_placed_plane_dragged_changes_the_parameter_between_or_takes_the_others_along() {
         let f = block();
         let values = f.values("Wide", &BTreeMap::new()).unwrap();
@@ -771,6 +813,12 @@ mod tests {
         let e = f.plane_unread(guid(2)).unwrap_err();
         assert!(e.contains("`Left`") && e.contains("form 1") && e.contains("`ref(Left) - ref(Right)`"), "{e}");
         assert_eq!(f.plane_unread(guid(3)), Ok(()));
+        // Nor may it have a name no formula can say; it may have none.
+        f.planes[5].name = "Left/Right".into();
+        let e = f.check_held(&|_| true).unwrap_err();
+        assert!(e.starts_with("plane `Left/Right`: a name starts with a letter"), "{e}");
+        f.planes[5].name.clear();
+        assert_eq!(f.check_held(&|_| true), Ok(()));
     }
 
     #[test]

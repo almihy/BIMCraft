@@ -220,3 +220,24 @@ impl Family {
         Ok(Some([number(x, values, &mut read)?, number(y, values, &mut read)?, number(z, values, &mut read)?]))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::family::Category;
+
+    #[test]
+    fn a_family_says_whether_it_is_cut_only_where_revit_lets_it() {
+        for (category, unsaid, on) in [
+            (Category::Casework, true, true),
+            (Category::Furniture, false, true),
+            (Category::Drain, false, true),
+            (Category::Outlet, false, false),
+            (Category::PipeFitting, false, false),
+            (Category::Planting, false, false),
+        ] {
+            let cut = |said| Family { category, cut_in_views: said, ..Family::default() }.cuts_in_views();
+            assert_eq!([cut(None), cut(Some(true)), cut(Some(false))], [unsaid, on, false], "{category:?}");
+        }
+    }
+}
