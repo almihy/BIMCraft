@@ -2456,6 +2456,7 @@ mod tests {
     fn a_plane_moved_by_its_parameter_keeps_its_place() {
         use bimcraft_core::family::constraints::Edit;
         let mut ed = FamilyEditor::of("Held", &held());
+        ed.dimensions.clear();
         let side = ed.planes.iter().position(|p| p.name == "Side").unwrap();
         let (guid, way) = (ed.planes[side].guid, ed.planes[side].frame().z[0]);
         ed.apply_edits(vec![Edit::Plane(guid, 550.0 * way), Edit::Parameter("Width".into(), 1100.0)]);

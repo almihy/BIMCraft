@@ -734,22 +734,30 @@ impl FamilyEditor {
     pub(crate) fn apply_edits(&mut self, mut edits: Vec<Edit>) {
         // The parameters first: where a plane is told to stand is read with the values it will have.
         edits.sort_by_key(|e| !matches!(e, Edit::Parameter(..)));
+        let mut values = None;
         for e in edits {
             match e {
                 Edit::Plane(g, at) => {
                     let Some(i) = self.planes.iter().position(|p| p.guid == g) else { continue };
-                    let values = if self.planes[i].place.is_some() { self.values() } else { BTreeMap::new() };
+                    // A place that reads another plane's (`ref(Name)`) is read once more, that plane moved by now.
+                    if let Some(place) = &self.planes[i].place
+                        && (values.is_none() || matches!(place, Expr::Formula(s) if s.contains("ref(")))
+                    {
+                        values = Some(self.values());
+                    }
                     let p = &mut self.planes[i];
                     let z = p.frame().z;
                     let way: f64 = z.iter().sum();
-                    // Its place changes by what it is off by, which is nothing where the parameters alone moved it.
-                    if let Some(place) = &mut p.place
-                        && let Some(off) = crate::adaptive_editor::worth(place, &values).map(|x| at * way - x)
-                        && off.abs() > 1e-6
-                    {
-                        plus(place, off);
-                    }
                     let by = at - (p.start[0] * z[0] + p.start[1] * z[1] + p.start[2] * z[2]);
+                    // Its place changes by what it is off by, which is nothing where the parameters alone moved it; by as much as
+                    // the plane does where it can't be worked out.
+                    if let Some(place) = &mut p.place {
+                        let stands = values.as_ref().and_then(|v| crate::adaptive_editor::worth(place, v));
+                        let off = stands.map_or(by * way, |x| at * way - x);
+                        if off.abs() > 1e-6 {
+                            plus(place, off);
+                        }
+                    }
                     for (k, n) in z.iter().enumerate() {
                         p.start[k] += n * by;
                         p.end[k] += n * by;
