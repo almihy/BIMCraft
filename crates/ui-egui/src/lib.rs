@@ -5643,7 +5643,7 @@ impl BimApp {
     /// category's tool, as Revit's: a door's with Door, a window's with Window, any other with Component. A family the
     /// project has, or a shared one it nests that the project has otherwise, asks first, as Revit's "Family Already Exists".
     fn load_family(&mut self, ctx: &egui::Context) {
-        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), &files::FAMILIES).set_title(t("Load Family"));
+        let dialog = crate::dialog::Ask::new().add_filter(t("BIMCraft family"), &["json"]).set_title(t("Load Family"));
         self.ask_file(ctx, dialog, false, |app, path| app.load_picked_family(path));
     }
 
