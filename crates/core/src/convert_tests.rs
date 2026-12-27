@@ -563,6 +563,15 @@ fn a_family_our_check_took_opens_after_conversion() {
     for (name, says) in FAULTS {
         assert!(warned[name].iter().any(|w| w.contains(says)), "{name}: nothing says `{says}`: {:?}", warned[name]);
     }
+    // Its entries open with them too, and warn of the same.
+    let kept = std::fs::read(format!("{BASELINE}/saved/today-families-odd-kept.entries.gz")).unwrap();
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(kept.as_slice()).read_to_string(&mut text).unwrap();
+    let (of_entries, said) = crate::sync::open_text(&text).unwrap();
+    assert_eq!((said.refused, said.left_out), (Vec::new(), Vec::new()));
+    let faults =
+        |m: &Model| -> BTreeSet<String> { m.review().into_iter().filter(|w| w.rule == "family_fault").map(|w| w.message).collect() };
+    assert_eq!(faults(&of_entries), faults(&m));
     let names = FAULTS.map(|(name, _)| name);
     let wrong = compare("a component", &only(&was, &names), &drawn(&m, &names), true);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -14,6 +14,11 @@ How copies of one project (two people's pages, the server's copy for the agent) 
 - **Settings** travel entry by entry. A map of entries (types, materials, families, text types, view templates, phases…) sends
   `<map>/<guid>` for an entry's body (`{"entry": …, "subs"?: […]}`) and `<map>/<guid>/name` for its name. A fixed vocabulary
   (`phase_overrides`, `object_styles`, `site_figures`, `title_values`) sends `<map>/<key>`. Everything else is one key.
+- **The coordinates** are one key, always sent, `{"entry": …, "subs": […]}`: `subs` are the library's entries of the sites and of the
+  three points, whose GUIDs a copy opened again would else make anew.
+- **A shared family nested in another** is told by its name alone (`{"name": "Lever"}`) while it is the project's, as every shared
+  copy is: a change of the handle does not send the door, nor write over what another person does to it. Who hears it puts the
+  project's in its place; one taken out of the project meanwhile stays in the door as it was there.
 - `sync::FORMAT` says which of these a copy speaks. A page and a room on different numbers do not edit together.
 
 ## Library GUIDs are the project's
@@ -109,8 +114,30 @@ told of from its own order, so whoever tells a change of a phase tells every pha
 Old whole maps (`materials: {…}`, a page on format 1): only a complete load takes one, the entries told by key overruling it.
 Rename notes, `expand` and `follow(notes)` are gone; a page of another format is refused by Arqiflow's ticket.
 
+## A stored model opened
+
+What a room held, kept outside it, is opened by `sync::open` (`crates/model/src/merge/open.rs`; `Engine.open_entries` and
+`WebApp.open_entries` for a page), never by a merge into an empty project. It puts the entries together as the project a file would
+hold and reads it by the road a file takes (`Model::read`, `convert/`), so a model kept before the conversion is brought to today's
+shapes by the same code.
+
+- **Whose it is.** Entries with no `lineage` are ours from before, of the last format: their `format` is the number the room was made
+  with, not that of what is in it. So no step runs by number; what goes back further is found by its shape (a car park's `layout`, a
+  building pad).
+- **It always gives a model**, but for a text that is no stored model and a format this version does not read. What cannot be taken in
+  is out of it and named in `refused`, with why and its text; a field this version does not know in `left_out`; what bringing it up
+  to date did in `notes`. An element that stood on a refused one is refused too, with a row of its own.
+- **How the wrong one is found.** An element is read alone. A setting the reader stops at is found by reading each entry alone, then
+  the rest together by halves. Where the whole does not pass `Model::check`, the settings are asked first, then each element on its
+  own account (`Model::faults`), and last the elements in the order of what points at what.
+
+A live change is never converted: an element of a shape that went (`buildingpad`, `surveypoint`, `projectbasepoint`) is refused, "from
+before the conversion".
+
 ## Tests
 
+`merge/open_tests.rs` opens what the last engine before the conversion kept of six projects, and entries made of every project our engines
+saved (`sync_settings::stored`), and holds each to what its file gives.
 `sync_settings_tests.rs` has the cases that matter: rename with a concurrent edit, rename with a wall of the old name placed
 meanwhile, a copy offline across a rename, two copies making one name, an old file read twice, the undo history across a rename.
 `sync_room_tests.rs` puts a room between the copies (the last write of a key stands; each copy keeps what it last sent and heard,

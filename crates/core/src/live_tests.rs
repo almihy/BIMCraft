@@ -66,7 +66,7 @@ const WHOLE: [(&str, &str); 19] = [
     ("pinned", "a set of elements' GUIDs"),
     ("wall_joins", "a list by elements' GUIDs"),
     ("temporary_dimensions", "one set of choices"),
-    ("coordinates", "two points and the sites, each site by its name: the GUIDs of their entries in the library are each copy's"),
+    ("coordinates", "two points and the sites, with the entries of the library that are theirs"),
 ];
 
 /// How the entries of a kind of the library travel.
@@ -78,8 +78,8 @@ enum Travels {
     Types,
     /// With the entry that owns it, which tells its GUID.
     Owned,
-    /// With a setting told whole.
-    Whole,
+    /// With the coordinates, which are told whole.
+    WithCoordinates,
 }
 
 /// Every kind of the library with how it travels. Its match names each and has no arm for the rest, so a kind added is a compile
@@ -132,7 +132,7 @@ fn every_map_of_the_model_travels_by_guid() {
         DesignOption => Owned, FamilyType => Owned, FamilyParameter => Owned, LinePattern => ByGuid, LineStyle => ByGuid,
         FillPattern => ByGuid, FilledRegionType => ByGuid, DetailGroup => ByGuid, TextType => ByGuid, ReinforcementPreset => ByGuid,
         DimensionType => ByGuid, SpotCoordinateType => ByGuid, Voltage => ByGuid, DistributionSystem => ByGuid, WireType => ByGuid,
-        TitleBlock => ByGuid, Dictionary => ByGuid, Location => Whole, CoordinatePoint => Whole, PrintSet => ByGuid, PublishSet => ByGuid,
+        TitleBlock => ByGuid, Dictionary => ByGuid, Location => WithCoordinates, CoordinatePoint => WithCoordinates, PrintSet => ByGuid, PublishSet => ByGuid,
     };
     for (kind, how) in &kinds {
         let at = named.values().filter(|k| *k == kind).count();
@@ -283,9 +283,12 @@ fn a_copy_keeps_the_numbers_of_its_own_file() {
 }
 
 #[test]
-fn the_active_site_is_told_by_its_name() {
+fn the_sites_and_the_points_are_the_same_ones_in_every_copy() {
     let (mut a, mut b) = two();
-    assert!(!sync::entries(&a.model).unwrap().project.contains_key("coordinates"), "nobody set a site");
+    let known = |m: &Model| -> BTreeMap<String, Guid> {
+        let theirs = |k: &Kind| matches!(k, Kind::Location | Kind::CoordinatePoint);
+        m.library.entries().filter(|(_, e)| theirs(&e.kind)).map(|(_, e)| (e.name.clone(), e.guid)).collect()
+    };
     // A site added and made the active one, then renamed.
     for (p, name) in [
         (json!({"name": "Lot B", "east": 5_000.0, "north": 7_000.0, "activate": true}), "Lot B"),
@@ -297,6 +300,8 @@ fn the_active_site_is_told_by_its_name() {
         told(&sent(&before, &a.model), &mut b);
         assert_eq!(b.model.coordinates, a.model.coordinates);
         assert_eq!(b.model.georeference, a.model.georeference);
+        assert_eq!(known(&b.model), known(&a.model));
+        assert_eq!(known(&a.model).len(), 5, "three points, the site there was and the new one");
     }
     // A whole room, into a copy that has none of its GUIDs and into the one that told it.
     let all = sync::entries(&a.model).unwrap();
@@ -304,8 +309,11 @@ fn the_active_site_is_told_by_its_name() {
     let mut late = Session::new();
     told(&all, &mut late);
     told(&all, &mut a);
+    let (opened, _) = sync::open(&all).unwrap();
+    assert_eq!((&opened.coordinates, known(&opened)), (&want, known(&a.model)));
     for s in [&a, &late] {
         assert_eq!(s.model.coordinates, want);
+        assert_eq!(known(&s.model), known(&a.model));
         assert_eq!(sync::entries(&s.model).unwrap().project.get("coordinates"), all.project.get("coordinates"), "told again the same");
     }
 }

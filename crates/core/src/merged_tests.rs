@@ -142,6 +142,7 @@ fn wall_join_display_is_kept() {
     let all = entries(&s.model).unwrap();
     let other = copy_of(&all);
     shows_joins(&other.model);
+    shows_joins(&crate::sync::open(&all).unwrap().0);
     let said = entries(&other.model).unwrap();
     for (k, v) in all.project.iter().filter(|(k, _)| k.starts_with("view_templates/") || k.starts_with("wall_joins")) {
         assert_eq!(said.project.get(k), Some(v), "{k}");
@@ -204,7 +205,14 @@ fn stored_entries_of_30_to_33_read_with_the_same_ids_guids_and_text() {
         assert!(types.len() > 10, "{version}: {:?}", types.keys());
         let copy = copy_of(&c);
         copy.model.check().unwrap();
-        for said in [entries(&m).unwrap(), entries(&copy.model).unwrap()] {
+        // The whole room opened, too, by the numbers it says and as one from before.
+        let room = crate::sync::open(&c).unwrap();
+        let mut old = c.clone();
+        old.project.retain(|k, _| !["lineage", "upstream", "coordinates"].contains(&k.as_str()));
+        let before = crate::sync::open(&old).unwrap();
+        assert_eq!((&room.1.refused, room.1.converted), (&Vec::new(), false), "{version}");
+        assert_eq!((&before.1.refused, before.1.converted), (&Vec::new(), true), "{version}");
+        for said in [&m, &copy.model, &room.0, &before.0].map(|m| entries(m).unwrap()) {
             for (guid, (id, e)) in &stored {
                 assert_eq!(said.ids.get(guid), Some(id), "{version}: {guid}");
                 assert_eq!(json_in(said.elements[guid].as_deref().unwrap()), *e, "{version}: {guid}");
@@ -238,7 +246,9 @@ fn a_stored_curtain_wall_says_the_same_text() {
     c.ids.extend(elements.iter().map(|(g, (id, _))| (*g, *id)));
     c.project.extend(project.iter().map(|(k, v)| (k.clone(), Some(v.clone()))));
     let copy = copy_of(&c);
-    for said in [entries(&m).unwrap(), entries(&copy.model).unwrap()] {
+    let (room, opened) = crate::sync::open_text(&kept.to_string()).unwrap();
+    assert_eq!(opened.refused, Vec::new());
+    for said in [&m, &copy.model, &room].map(|m| entries(m).unwrap()) {
         for (g, (id, text)) in &elements {
             assert_eq!((said.ids.get(g), said.elements[g].as_ref()), (Some(id), Some(text)), "{g}");
         }

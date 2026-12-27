@@ -89,7 +89,6 @@ fn every_family_builds_what_it_built() {
 }
 
 #[test]
-#[ignore = "until 0.6: entries of before are not converted yet"]
 fn every_family_of_entries_builds_what_it_built() {
     built_as_recorded(&[("as entries", |p| saved(p, "-kept.entries.gz"))]);
 }

@@ -10,6 +10,12 @@ use crate::library::Kind;
 use crate::model::{Element, Model};
 use crate::sync_settings;
 
+mod open;
+#[cfg(test)]
+mod open_tests;
+
+pub use open::{LeftOut, Opened, Refused, open, open_text};
+
 /// The keys of a project's file that are not settings to send: its elements, the id the next one takes, and the library's
 /// ids (its entries' GUIDs travel with the entries), each copy's.
 pub const NOT_SETTINGS: [&str; 3] = ["elements", "next_id", "library"];

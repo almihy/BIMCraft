@@ -4,10 +4,9 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use bimcraft_core::engine::Session;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::Model;
-use bimcraft_core::sync::{Changes, entries};
+use bimcraft_core::sync::{entries, open_text};
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde_json::{Map, Value, json};
 
@@ -31,23 +30,16 @@ pub fn text_of(path: &Path) -> String {
 }
 
 /// A model and what was left out of it: a project's text, or a model as merge entries (`{"elements": {guid: json}, "project":
-/// {key: json}, "ids": {guid: id}}`), taken in as Arqiflow's server opens one it keeps: the settings, then the elements.
+/// {key: json}, "ids": {guid: id}}`), opened whole as Arqiflow's server opens one it keeps.
 pub fn opened(text: &str) -> Result<(Model, Vec<String>), String> {
     let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if v.get("format").is_some() {
         return Model::read(text);
     }
-    let (mut s, mut left) = (Session::new(), Vec::new());
-    for part in [
-        json!({"elements": {}, "project": v["project"], "complete": true}),
-        json!({"elements": v["elements"], "project": {}, "ids": v["ids"]}),
-    ] {
-        let m = s.merge(&Changes::read(&part.to_string())?, &BTreeSet::new())?;
-        left.extend(m.refused.iter().map(|(what, why)| format!("{what}: {why}")));
-        left.extend(m.waiting.iter().map(|g| format!("{g} waits for an entry it names")));
-        left.extend(m.waiting_project.keys().map(|k| format!("{k} waits for an entry it names")));
-    }
-    Ok(((*s.model).clone(), left))
+    let (m, said) = open_text(text)?;
+    let mut left: Vec<String> = said.refused.iter().map(|r| format!("{}: {}", r.what, r.error)).collect();
+    left.extend(said.left_out.iter().map(|l| format!("{}{}", l.what, l.at)));
+    Ok((m, left))
 }
 
 /// The GUIDs of the elements a file holds, read with no engine.
@@ -62,7 +54,8 @@ pub fn as_entries(path: &Path) -> bool {
     path.to_str().is_some_and(|p| p.ends_with(".entries.gz"))
 }
 
-/// Checks the project at `path` against its sidecar; `name` is what a failure calls it. What is wrong, a line each.
+/// Checks the project at `path` against its sidecar; `name` is what a failure calls it. What is wrong, a line each. What every
+/// project gains by design ([`OTHERWISE`]) is no difference where the sidecar, one of before it, says nothing of it.
 pub fn check(path: &Path, sidecar: &Path, name: &str) -> Vec<String> {
     let text = text_of(path);
     let mut side: Value = serde_json::from_str(&std::fs::read_to_string(sidecar).unwrap()).unwrap();
@@ -75,7 +68,9 @@ pub fn check(path: &Path, sidecar: &Path, name: &str) -> Vec<String> {
         }
         Ok((m, left)) => {
             let now = of(&m);
+            let said = &side["on_opening"]["changed"];
             let changed: Map<String, Value> = (was.keys().chain(now.keys()).collect::<BTreeSet<_>>().into_iter())
+                .filter(|k| said.get(k.as_str()).is_some() || !(k.starts_with("library/") && OTHERWISE.contains(&k.as_str())))
                 .filter(|k| !(was.contains_key(*k) && now.contains_key(*k) && same(k, was[*k], now[*k])))
                 .map(|k| (k.clone(), json!([was.get(k), now.get(k).map(|x| (x * 1000.0).round() / 1000.0)])))
                 .collect();
@@ -235,7 +230,6 @@ fn projects_saved_by_every_version_open_whole_and_save_the_same() {
 }
 
 #[test]
-#[ignore = "until 0.6: entries of before are not converted yet"]
 fn projects_kept_as_entries_open_whole_and_are_told_the_same() {
     let all = projects(&dir().join("saved"));
     let kept: Vec<(PathBuf, PathBuf)> = all.iter().filter(|(p, _)| as_entries(p)).cloned().collect();

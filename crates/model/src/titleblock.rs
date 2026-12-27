@@ -965,6 +965,15 @@ mod tests {
         }
         let again = Model::from_json(&text).unwrap();
         assert_eq!(serde_json::to_string(&m).unwrap(), serde_json::to_string(&again).unwrap());
+        // From entries of before, the same, each time.
+        let kept = crate::sync_settings::stored(&v).to_string();
+        let [m, again] = [0, 1].map(|_| crate::merge::open_text(&kept).unwrap());
+        assert_eq!(m.1.refused, Vec::new());
+        for (id, number, drawn) in [(100_074, "2024-07", "XY"), (id, "2024-08", "-")] {
+            let of = values(&m.0, id, "");
+            assert_eq!([&of["CLIENT"], &of["PROJECT_NUMBER"], &of["DRAWN"]], ["Nobody", number, drawn]);
+        }
+        assert_eq!(m.0.to_json(), again.0.to_json());
 
         // A client longer than the information's field holds: it opens, and the sheets letter all of it.
         let long = "x".repeat(300);

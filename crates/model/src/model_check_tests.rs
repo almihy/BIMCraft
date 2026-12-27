@@ -28,7 +28,12 @@ fn opens(what: &str, v: &Value, rule: &str) -> usize {
     let (m, left_out) = Model::read(&v.to_string()).unwrap_or_else(|e| panic!("{what}: {e}"));
     assert!(left_out.is_empty(), "{what}: {left_out:?}");
     assert_eq!(m.check(), Ok(()), "{what}");
-    m.review().iter().filter(|w| w.rule == rule).count()
+    let warned = |m: &Model| m.review().iter().filter(|w| w.rule == rule).count();
+    // The same of the entries our last engine kept of it.
+    let (kept, said) = crate::merge::open_text(&crate::sync_settings::stored(v).to_string()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(said.refused.is_empty() && said.left_out.is_empty(), "{what}, as entries: {said:?}");
+    assert_eq!((kept.check(), warned(&kept)), (Ok(()), warned(&m)), "{what}, as entries");
+    warned(&m)
 }
 
 /// Element `id` of project `v`.
@@ -106,6 +111,12 @@ fn what_ours_saved_is_never_refused_on_opening() {
         let mut v = whole.clone();
         edit(&mut v);
         let said = opens(what, &v, rule.unwrap_or_default());
+        // And told live to a copy that has the project without it.
+        let [had, has] = [whole, &v].map(|v| Model::read(&v.to_string()).unwrap().0);
+        let c = crate::merge::changes(&had, &has).unwrap();
+        let (m, told) = had.merged(&c, &Default::default(), &c.ids).unwrap();
+        assert!(told.refused.is_empty() && told.waiting.is_empty() && told.waiting_project.is_empty(), "{what}, live: {told:?}");
+        assert_eq!(m.check(), Ok(()), "{what}, live");
         if let Some(rule) = rule {
             let before = opens(kind, whole, rule);
             assert!(said > before, "{what}: no warning of `{rule}` ({said}, {before} before)");

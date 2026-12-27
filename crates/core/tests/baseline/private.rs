@@ -26,7 +26,6 @@ fn private_models_open_whole_and_save_the_same() {
 }
 
 #[test]
-#[ignore = "until 0.6: entries of before are not converted yet"]
 fn private_models_kept_as_entries_open_whole_and_are_told_the_same() {
     let mut found = wrong(as_entries, check);
     found.extend(wrong(|_| true, |p, _, name| check_entries(p, name)));
