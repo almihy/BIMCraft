@@ -147,16 +147,18 @@ impl Engine {
     /// View `view` as a sheet's viewport shows it, as SVG `width` px across: a plan view, a section or an elevation by its
     /// guid, or a level's own plan by the level's name (or a view by its name), the lowest level's plan when empty; fitted
     /// to its crop at its scale (`render::viewport`), a section's or elevation's picture inside the SVG. `height` 0 makes
-    /// the picture the view's own shape. Replies `{"svg", "view": {"scale", "cx", "cy", "width", "height"}}`: the view it
-    /// is drawn through, `scale` pixels to the model's millimetre and (`cx`, `cy`) the model point at its centre (a plan's
-    /// mm east and north; a section's along its line from its start, and up), which places anything drawn over it.
+    /// the picture the view's own shape. Replies `{"svg", "view": {"scale", "cx", "cy", "width", "height", "angle"}}`: the view it
+    /// is drawn through, `scale` pixels to the model's millimetre, (`cx`, `cy`) the model point at its centre (a plan's
+    /// mm east and north; a section's along its line from its start, and up) and `angle` how far the plan is turned about it,
+    /// degrees counter-clockwise (one oriented to true north; 0 for any other and for a section), which places anything drawn
+    /// over it.
     pub fn view_svg(&self, view: &str, width: u32, height: u32) -> Result<String, JsError> {
         let m = link::seen(&self.s.model);
         let id = plan_of(&m, view)?;
         let (d, v) = render::viewport(&m, id, width.max(1), height);
         Ok(serde_json::json!({
             "svg": render::svg(&d),
-            "view": {"scale": v.scale, "cx": v.cx, "cy": v.cy, "width": v.width, "height": v.height},
+            "view": {"scale": v.scale, "cx": v.cx, "cy": v.cy, "width": v.width, "height": v.height, "angle": v.angle},
         })
         .to_string())
     }
@@ -411,5 +413,23 @@ mod tests {
         let got: Value = serde_json::from_str(&e.view_svg(cut["guid"].as_str().unwrap(), 1000, 0).unwrap()).unwrap();
         assert!(got["svg"].as_str().unwrap().contains("<image"), "its picture");
         assert_eq!(got["view"]["width"], 1000);
+        assert_eq!(got["view"]["angle"], 0.0);
+    }
+
+    /// A plan oriented to true north says how far it is turned: what is placed over it by its view lands where it is drawn.
+    #[test]
+    fn a_plan_turned_to_true_north_says_its_angle() {
+        let mut e = Engine::new();
+        e.execute("wall", r#"{"points": [[0, 0], [8000, 0]]}"#).unwrap();
+        e.execute("location", r#"{"name": "Internal", "angle": 30}"#).unwrap();
+        let view =
+            |e: &Engine| -> Value { serde_json::from_str::<Value>(&e.view_svg("Level 1", 1000, 0).unwrap()).unwrap()["view"].clone() };
+        let flat = view(&e);
+        assert_eq!(flat["angle"], 0.0);
+        e.execute("graphics", r#"{"view": "Level 1", "orientation": "true_north"}"#).unwrap();
+        let turned = view(&e);
+        assert_eq!(turned["angle"], 30.0);
+        // The wall rises 30° on screen, so the picture is a taller one.
+        assert!(turned["height"].as_u64() > flat["height"].as_u64(), "{flat} {turned}");
     }
 }
