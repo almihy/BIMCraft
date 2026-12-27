@@ -36,7 +36,7 @@ fn lettering_turns_its_corners_round_while_a_pens_lines_turn_them_square() {
 fn painted(d: &Drawing) -> Vec<u8> {
     let mut pm = tiny_skia::Pixmap::new(d.view.width, d.view.height).unwrap();
     pm.fill(tiny_skia::Color::from_rgba8(PAPER.0, PAPER.1, PAPER.2, 255));
-    paint(&mut pm, d);
+    paint(&mut pm, d, Transform::identity(), None);
     pm.data().to_vec()
 }
 

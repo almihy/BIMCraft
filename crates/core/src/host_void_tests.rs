@@ -181,7 +181,7 @@ fn a_plan_cuts_the_wall_where_the_void_is_at_its_cut_plane() {
         .zip(&d.owners)
         .filter(|(p, o)| {
             **o == Some(window)
-                && matches!(p, Prim::Fill { rings, color } if *color == render::PAPER
+                && matches!(p, Prim::Fill { rings, color, .. } if *color == render::PAPER
                     && rings.iter().flatten().any(|q| view.mm(*q).1.abs() > 260.0))
         })
         .count();

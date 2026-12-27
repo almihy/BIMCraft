@@ -474,6 +474,8 @@ fn every_grid_line_of_a_curtain_wall_is_given_in_the_model_and_a_hand_made_one_i
         end: P2(7000.0, -1000.0),
         depth: None,
         crop: None,
+        reference: None,
+        mark: None,
         graphics: Default::default(),
     };
     let look = bimcraft_core::graphics::Look::of_3d(&m);
