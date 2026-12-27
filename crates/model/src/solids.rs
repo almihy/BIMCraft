@@ -251,10 +251,10 @@ fn plan(face: &[P3]) -> Vec<P2> {
     face.iter().map(|p| P2(p[0], p[1])).collect()
 }
 
-/// Whether `ring` is a circle as the engine draws one, a round column's: sixteen equal sides or more, their corners as far from
-/// the middle. The sides built on it are one curved surface.
+/// Whether `ring` is a circle as the engine draws one, a round column's: 24 equal sides or more, their corners as far from the
+/// middle. The sides built on it are one curved surface. A polygon somebody drew with fewer keeps its edges.
 fn round(ring: &[P2]) -> bool {
-    let Some(first) = ring.first().filter(|_| ring.len() >= 16) else { return false };
+    let Some(first) = ring.first().filter(|_| ring.len() >= 24) else { return false };
     let n = ring.len() as f64;
     let middle = ring.iter().fold(P2(0.0, 0.0), |a, p| a + *p) * (1.0 / n);
     let r = first.dist(middle);

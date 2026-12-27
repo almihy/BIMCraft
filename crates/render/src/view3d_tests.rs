@@ -160,5 +160,13 @@ fn a_round_columns_side_is_one_face_with_no_line_down_it() {
         scene.edges().iter().filter(|(_, [a, b])| (a[2] - b[2]).abs() > 1.0).count()
     };
     assert_eq!((upright(slab(&ring)), upright(prism(&ring))), (0, 0));
+    // A polygon somebody drew: each of its corners is an edge.
+    let drawn: Vec<P2> = (0..16)
+        .map(|i| {
+            let (y, x) = (f64::from(i) * 22.5).to_radians().sin_cos();
+            P2(3000.0 * x, 3000.0 * y)
+        })
+        .collect();
+    assert_eq!((upright(slab(&drawn)), upright(prism(&drawn))), (16, 16));
     assert_eq!((upright(slab(&square)), upright(prism(&square))), (4, 4));
 }
