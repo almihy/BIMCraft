@@ -420,7 +420,7 @@ fn a_door_moved_with_disjoin_lands_in_the_wall_that_stands_where_it_goes() {
     let door = run(&mut s, "door", json!({"at": [800, 0]}))["id"].as_u64().unwrap();
     let hosted = |s: &Session| match s.model.elements.get(door) {
         Some(crate::model::Element::Door(o)) => (s.model.elements.id(o.host).unwrap(), o.offset),
-        _ => unreachable!(),
+        _ => panic!("not there"),
     };
     assert_eq!(hosted(&s).0, south);
     // Moved as ever, it slides along its own wall: what of the move is across the wall is lost.
@@ -456,7 +456,7 @@ fn a_component_set_to_move_with_nearby_elements_goes_with_the_wall_nearest_it() 
     }
     let at = |s: &Session, id: u64| match s.model.elements.get(id) {
         Some(crate::model::Element::Component(c)) => c.at,
-        _ => unreachable!(),
+        _ => panic!("not there"),
     };
     // The south wall moved 400 out: the desk set so goes with it; the one not set stays, and so does the one whose
     // nearest wall is another.
@@ -766,7 +766,7 @@ fn a_curved_wall_joins_a_straight_one_by_its_layers_at_a_corner_and_ending_on_it
     let stem = run(&mut s, "wall", json!({"points": [[3000, 0], [5000, -2000]], "arc": 90, "type": "Ext"}))["ids"][0].as_u64().unwrap();
     let g = walls::layer_geometry(&s.model, south, None);
     let pieces: Vec<usize> = (0..4).map(|k| g.bands(k).len()).collect();
-    assert!(pieces.iter().any(|n| *n == 2), "the wall run into is broken where the curved wall's layers pass: {pieces:?}");
+    assert!(pieces.contains(&2), "the wall run into is broken where the curved wall's layers pass: {pieces:?}");
     let mut twice = 0;
     for i in 0..80 {
         for j in 0..40 {

@@ -102,9 +102,12 @@ fn made_otherwise(l: &str) -> bool {
         || l.contains(": Odd nested type: A: solids: new: ")
 }
 
+/// A project, the way its families came, and the record of them, or why there is none.
+type Found<'a> = (&'a str, &'a str, Result<Map<String, Value>, String>);
+
 /// Compares the record of each project with its families come by each of `ways`.
 fn built_as_recorded(ways: &[(&'static str, Way)]) {
-    let found: Vec<(&str, &str, Result<Map<String, Value>, String>)> = std::thread::scope(|t| {
+    let found: Vec<Found> = std::thread::scope(|t| {
         let jobs: Vec<_> = PROJECTS.iter().flat_map(|p| ways.iter().map(|(way, get)| (*p, *way, *get))).collect();
         let running: Vec<_> = jobs.into_iter().map(|(p, way, get)| (p, way, t.spawn(move || get(p)))).collect();
         running.into_iter().map(|(p, way, j)| (p, way, j.join().unwrap_or_else(|_| Err("panicked".into())))).collect()

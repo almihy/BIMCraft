@@ -100,7 +100,7 @@ fn an_upstream_corner_keeps_the_wall_that_ran_through() {
         first: Some(Guid::from_u128(LOW)),
         display: JoinDisplay::ViewSetting,
     };
-    assert_eq!(m.wall_joins, [join.clone()]);
+    assert_eq!(m.wall_joins, std::slice::from_ref(&join));
     assert_eq!((outline(&m, h), outline(&m, v)), was);
     // Again: the one join, as it was.
     keep_upstream_order(&mut m);

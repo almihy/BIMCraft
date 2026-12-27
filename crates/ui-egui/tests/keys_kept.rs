@@ -370,11 +370,11 @@ fn keys_of_their_own() {
     h.run();
     key(&mut h, Key::Enter);
     assert_eq!(tool(&h), "Move(None)", "Enter starts");
-    // Arrows nudge.
+    // Arrows nudge: across its line, as along it the walls it is joined to keep it where it is.
     reset(&mut h, vec![wall]);
     let start = walls(&h)[0].1;
-    key(&mut h, Key::ArrowRight);
-    assert!(walls(&h)[0].1.0 > start.0, "nudged");
+    key(&mut h, Key::ArrowUp);
+    assert!(walls(&h)[0].1.1 > start.1, "nudged: {:?}", h.state().status);
     // Space flips, and steps a dimension's lay, and places a rotation's centre.
     reset(&mut h, vec![wall]);
     let (_, start, end) = walls(&h)[0];

@@ -1517,7 +1517,7 @@ fn the_end_two_selected_walls_share_is_one_grip_that_drags_both_and_one_walls_en
     let east = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(8000.0, 0.0)));
     let ends = |h: &Harness<BimApp>, id: Id| match h.state().session.model.elements.get(id) {
         Some(Element::Wall(w)) => (w.start, w.end),
-        _ => unreachable!(),
+        _ => panic!("no wall"),
     };
     // One wall selected: its end at the corner, dragged, goes alone, as Revit's Drag Wall End; the east wall stays.
     h.state_mut().selection = vec![south];

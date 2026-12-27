@@ -895,9 +895,12 @@ fn compare_layout(l: &Layout, want: &Value) -> Vec<String> {
     out
 }
 
-/// Each of Arqiflow's cases laid out here: the bays it reached, Arqiflow's, and the differences (none when it is laid out as
-/// Arqiflow's solver laid it).
-fn against_arqiflow() -> Vec<(String, f64, f64, Vec<String>, Vec<String>)> {
+/// One of Arqiflow's cases laid out here: its name, the bays reached, Arqiflow's, the differences (none when it is laid out as
+/// Arqiflow's solver laid it), and its faults.
+type Case = (String, f64, f64, Vec<String>, Vec<String>);
+
+/// Each of Arqiflow's cases laid out here.
+fn against_arqiflow() -> Vec<Case> {
     let mut out = Vec::new();
     for (name, case) in fixtures() {
         // Below ground with no ramp drawn, Arqiflow's solver made one up; ours never does (the owner, 16 November):

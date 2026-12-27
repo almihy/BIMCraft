@@ -92,7 +92,7 @@ fn mesh(glb: &[u8], out: &mut Figures) {
             }
             let points = read(&p["attributes"]["POSITION"]);
             let corners = if p["indices"].is_number() { read(&p["indices"]) } else { (0..points.len() / 3).map(|i| i as f64).collect() };
-            for t in corners.chunks_exact(3) {
+            for t in corners.as_chunks::<3>().0 {
                 let [a, b, c] = [0, 1, 2].map(|q| [0, 1, 2].map(|k| points[3 * t[q] as usize + k] + moved(k)));
                 let (u, w) = ([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
                 let across = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];

@@ -694,10 +694,10 @@ fn an_svg_puts_each_elements_primitives_in_a_group_carrying_its_id_in_painting_o
     let mut runs: Vec<Id> = Vec::new();
     let mut last = None;
     for o in &d.owners {
-        if let Some(id) = o {
-            if last != Some(*id) {
-                runs.push(*id);
-            }
+        if let Some(id) = o
+            && last != Some(*id)
+        {
+            runs.push(*id);
         }
         last = *o;
     }

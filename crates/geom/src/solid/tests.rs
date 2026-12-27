@@ -276,7 +276,7 @@ fn case3_slab_with_shaft_and_sleeves() {
     assert!((want - 73405752220.392).abs() < 1.0);
     // The harness: 0.05 % where round sleeves are tessellated.
     check_volume("case 3", cut.volume(), want, 0.0005);
-    all_closed(&[cut.clone()]);
+    all_closed(std::slice::from_ref(&cut));
     assert_eq!(cut.bounds().unwrap(), Bounds3 { min: [0.0, 0.0, 0.0], max: [20000.0, 15000.0, 250.0] });
 
     // The plan: the slab's outline, the shaft's hole, three round holes each two exact arcs.
@@ -286,7 +286,7 @@ fn case3_slab_with_shaft_and_sleeves() {
     let arcs: Vec<&Seg> = loops.iter().flat_map(|l| &l.segs).filter(|g| matches!(g, Seg::Arc { .. })).collect();
     assert_eq!(arcs.len(), 6);
     for a in &arcs {
-        let Seg::Arc { centre, radius, start, end, ccw, origin } = a else { unreachable!() };
+        let Seg::Arc { centre, radius, start, end, ccw, origin } = a else { panic!("an arc: {a:?}") };
         assert!((radius - 200.0).abs() < 1e-9 && !ccw, "a hole's arcs run clockwise");
         assert!(start.dist(*centre) - 200.0 < 1e-6 && end.dist(*centre) - 200.0 < 1e-6);
         assert!((3..=5).contains(&origin.element), "the sleeve's: {origin:?}");
@@ -326,7 +326,7 @@ fn case4_layered_joins_are_one_closed_solid_each() {
     // Every triangle is one of the walls' layers.
     for (j, s) in joins.iter().enumerate() {
         let ids: std::collections::BTreeSet<(u64, u16)> = s.triangles().iter().map(|t| (t.origin.element, t.origin.layer)).collect();
-        assert!(ids.iter().all(|(e, _)| *e >= 2 * j as u64 + 1 && *e <= 2 * j as u64 + 2), "{ids:?}");
+        assert!(ids.iter().all(|(e, _)| *e > 2 * j as u64 && *e <= 2 * j as u64 + 2), "{ids:?}");
         assert!(ids.contains(&(2 * j as u64 + 1, 0)) && ids.contains(&(2 * j as u64 + 1, 1)), "both layers show: {ids:?}");
     }
     // The L's plan: one outline of straight edges, each the layer it came from, the corner square.
