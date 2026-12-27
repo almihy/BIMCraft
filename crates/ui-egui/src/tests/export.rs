@@ -169,7 +169,8 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
     let spooler = Arc::new(crate::export::print::Fake { names: vec!["Office".into(), "Plotter".into()], ..Default::default() });
     h.state_mut().spooler = spooler.clone();
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
-    h.run();
+    // Not to rest: the preview is made beside it, however long that takes.
+    h.run_steps(4);
     until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.printers_found() && d.preview_ready()));
     // The printers are listed under the file.
     h.get_all_by_role(Role::ComboBox).find(|n| n.value().as_deref() == Some("File")).expect("the destination").click_accesskit();
@@ -198,7 +199,8 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
 fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
     let mut h = app(SAMPLE);
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
-    h.run();
+    // Not to rest: the preview is made beside it, however long that takes.
+    h.run_steps(4);
     until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));
     // One page: cut marks are for a drawing across several.
     assert!(h.get_by_label("Draw cut marks").accesskit_node().is_disabled());

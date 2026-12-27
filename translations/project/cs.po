@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: cs\nLast-Translator: Smatli\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/model/src/titleblock.rs:772
+#: crates/model/src/titleblock.rs:781
 msgid "AS INDICATED"
 msgstr ""
 
@@ -141,8 +141,8 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: crates/render/src/render.rs:6129
-#: crates/render/src/render.rs:6504
+#: crates/render/src/render.rs:6131
+#: crates/render/src/render.rs:6506
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -163,7 +163,7 @@ msgstr "Datová zásuvka"
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:14886
+#: crates/core/src/commands.rs:14885
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -248,9 +248,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:14633
-#: crates/core/src/commands.rs:14648
-#: crates/core/src/commands.rs:21525
+#: crates/core/src/commands.rs:14632
+#: crates/core/src/commands.rs:14647
+#: crates/core/src/commands.rs:21542
 msgid "Elevation"
 msgstr "Pohled"
 
@@ -328,8 +328,8 @@ msgid "Gate Valve"
 msgstr "Šoupátko"
 
 #: crates/model/src/family.rs:4758
-#: crates/model/src/solids.rs:1253
-#: crates/model/src/solids.rs:1447
+#: crates/model/src/solids.rs:1276
+#: crates/model/src/solids.rs:1470
 msgid "Glass"
 msgstr "Sklo"
 
@@ -403,7 +403,7 @@ msgstr "Šířka nohy"
 msgid "Length"
 msgstr "Délka"
 
-#: crates/core/src/commands.rs:9018
+#: crates/core/src/commands.rs:9017
 #: crates/model/src/model.rs:5566
 msgid "Level"
 msgstr "Podlaží"
@@ -448,7 +448,7 @@ msgstr ""
 msgid "Masking"
 msgstr "Maskovací"
 
-#: crates/core/src/commands.rs:11971
+#: crates/core/src/commands.rs:11970
 msgid "Mass"
 msgstr "Objem"
 
@@ -465,11 +465,11 @@ msgstr "Střední čáry"
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
 
-#: crates/core/src/commands.rs:19885
+#: crates/core/src/commands.rs:19902
 #: crates/model/src/curtain.rs:1265
 #: crates/model/src/family.rs:4758
 #: crates/model/src/json.rs:354
-#: crates/model/src/model.rs:7298
+#: crates/model/src/model.rs:7306
 msgid "Metal"
 msgstr "Kov"
 
@@ -627,7 +627,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
-#: crates/core/src/commands.rs:12204
+#: crates/core/src/commands.rs:12203
 msgid "Room"
 msgstr "Místnost"
 
@@ -663,8 +663,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:14568
-#: crates/core/src/commands.rs:21524
+#: crates/core/src/commands.rs:14567
+#: crates/core/src/commands.rs:21541
 msgid "Section"
 msgstr "Řez"
 
@@ -854,8 +854,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/render/src/render.rs:6129
-#: crates/render/src/render.rs:6504
+#: crates/render/src/render.rs:6131
+#: crates/render/src/render.rs:6506
 msgid "UP"
 msgstr "NAHORU"
 
@@ -867,7 +867,7 @@ msgstr "Neohraničená výška"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:15121
+#: crates/core/src/commands.rs:15120
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 

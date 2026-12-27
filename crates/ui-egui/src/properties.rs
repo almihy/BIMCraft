@@ -290,6 +290,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "computation_height", msg!("Computation Height"), Length),
             ("Identity Data", "name", "Name", Text),
         ],
+        "refplane" => &[("Identity Data", "name", "Name", Text)],
         "grid" => &[("Identity Data", "name", "Name", Text), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)],
         "dimension" => &[
             ("Dimensions", "values", "Value", Values),
@@ -690,6 +691,7 @@ fn icon(category: &str) -> Icon {
         "room" => Icon::Room,
         "level" => Icon::Level,
         "grid" => Icon::Grid,
+        "refplane" => Icon::RefPlane,
         "dimension" => Icon::Dimension,
         "section" => Icon::Section,
         "sheet" => Icon::Sheet,

@@ -261,7 +261,8 @@ pub fn category(category: &str, several: bool) -> String {
         "room" => (msg!("category", "Room"), msg!("category-plural", "Rooms")),
         "level" => (msg!("category", "Level"), msg!("category-plural", "Levels")),
         "grid" => (msg!("category", "Grid"), msg!("category-plural", "Grids")),
-        "dimension" => (msg!("category", "Dimension"), msg!("category-plural", "Dimensions")),
+        "refplane" => (msg!("category", "Reference Plane"), msg!("category-plural", "Reference Planes")),
+        "dimension" | "dimension3d" => (msg!("category", "Dimension"), msg!("category-plural", "Dimensions")),
         "tag" => (msg!("category", "Tag"), msg!("category-plural", "Tags")),
         "section" => (msg!("category", "Section"), msg!("category-plural", "Sections")),
         "elevation" => (msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
@@ -324,6 +325,11 @@ pub fn category(category: &str, several: bool) -> String {
         "downconductor" => (msg!("category", "Down Conductor"), msg!("category-plural", "Down Conductors")),
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
+        "detailgroup" => (msg!("category", "Detail Group"), msg!("category-plural", "Detail Groups")),
+        "repeatingdetail" => (msg!("category", "Repeating Detail"), msg!("category-plural", "Repeating Details")),
+        "rebar" => (msg!("category", "Rebar"), msg!("category-plural", "Rebar")),
+        "wallopening" => (msg!("category", "Wall Opening"), msg!("category-plural", "Wall Openings")),
+        "panelschedule" => (msg!("category", "Panel Schedule"), msg!("category-plural", "Panel Schedules")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
@@ -369,6 +375,10 @@ mod tests {
             ("Zestawienie ścian", "Architektura", "Ściany".to_string(), "Poziom".to_string())
         );
         set(Lang::English);
+        // None shows the word the file keeps it by.
+        for c in ["refplane", "dimension3d", "detailgroup", "repeatingdetail", "rebar", "wallopening", "panelschedule"] {
+            assert!(category(c, false) != c && category(c, true) != c, "{c}");
+        }
     }
 
     #[test]

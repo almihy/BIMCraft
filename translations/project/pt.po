@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/model/src/titleblock.rs:772
+#: crates/model/src/titleblock.rs:781
 msgid "AS INDICATED"
 msgstr "INDICADA"
 
@@ -141,8 +141,8 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: crates/render/src/render.rs:6129
-#: crates/render/src/render.rs:6504
+#: crates/render/src/render.rs:6131
+#: crates/render/src/render.rs:6506
 msgid "DN"
 msgstr "DESCE"
 
@@ -163,7 +163,7 @@ msgstr "Ponto de dados"
 msgid "Demand Factor"
 msgstr "Fator de demanda"
 
-#: crates/core/src/commands.rs:14886
+#: crates/core/src/commands.rs:14885
 msgid "Dependent"
 msgstr "Dependente"
 
@@ -248,9 +248,9 @@ msgstr "Elétrica - Iluminação"
 msgid "Electrical Power"
 msgstr "Elétrica - Força"
 
-#: crates/core/src/commands.rs:14633
-#: crates/core/src/commands.rs:14648
-#: crates/core/src/commands.rs:21525
+#: crates/core/src/commands.rs:14632
+#: crates/core/src/commands.rs:14647
+#: crates/core/src/commands.rs:21542
 msgid "Elevation"
 msgstr "Elevação"
 
@@ -328,8 +328,8 @@ msgid "Gate Valve"
 msgstr "Registro de gaveta"
 
 #: crates/model/src/family.rs:4758
-#: crates/model/src/solids.rs:1253
-#: crates/model/src/solids.rs:1447
+#: crates/model/src/solids.rs:1276
+#: crates/model/src/solids.rs:1470
 msgid "Glass"
 msgstr "Vidro"
 
@@ -403,7 +403,7 @@ msgstr "Largura da perna"
 msgid "Length"
 msgstr "Comprimento"
 
-#: crates/core/src/commands.rs:9018
+#: crates/core/src/commands.rs:9017
 #: crates/model/src/model.rs:5566
 msgid "Level"
 msgstr "Nível"
@@ -448,7 +448,7 @@ msgstr ""
 msgid "Masking"
 msgstr "Máscara"
 
-#: crates/core/src/commands.rs:11971
+#: crates/core/src/commands.rs:11970
 msgid "Mass"
 msgstr "Massa"
 
@@ -465,11 +465,11 @@ msgstr "Linhas médias"
 msgid "Membrane"
 msgstr "Manta impermeável"
 
-#: crates/core/src/commands.rs:19885
+#: crates/core/src/commands.rs:19902
 #: crates/model/src/curtain.rs:1265
 #: crates/model/src/family.rs:4758
 #: crates/model/src/json.rs:354
-#: crates/model/src/model.rs:7298
+#: crates/model/src/model.rs:7306
 msgid "Metal"
 msgstr "Metal"
 
@@ -627,7 +627,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Telhas"
 
-#: crates/core/src/commands.rs:12204
+#: crates/core/src/commands.rs:12203
 msgid "Room"
 msgstr "Ambiente"
 
@@ -663,8 +663,8 @@ msgstr "Contrapiso"
 msgid "Seat Height"
 msgstr "Altura do assento"
 
-#: crates/core/src/commands.rs:14568
-#: crates/core/src/commands.rs:21524
+#: crates/core/src/commands.rs:14567
+#: crates/core/src/commands.rs:21541
 msgid "Section"
 msgstr "Corte"
 
@@ -854,8 +854,8 @@ msgstr ""
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/render/src/render.rs:6129
-#: crates/render/src/render.rs:6504
+#: crates/render/src/render.rs:6131
+#: crates/render/src/render.rs:6506
 msgid "UP"
 msgstr "SOBE"
 
@@ -867,7 +867,7 @@ msgstr "Altura não delimitada"
 msgid "Unclassified"
 msgstr "Sem classificação"
 
-#: crates/core/src/commands.rs:15121
+#: crates/core/src/commands.rs:15120
 msgid "Unnamed"
 msgstr "Sem nome"
 
