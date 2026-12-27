@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(plot["segments"][2]["azimuth"], 270.0);
         assert_eq!(plot["segments"][3]["azimuth"], 180.0);
         let schedule = run(&mut s, "schedule", json!({"category":"property lines"}));
-        assert_eq!(schedule["rows"][0], json!(["Synthetic Plot", "Level 1", 24.0, 20000.0]));
+        assert_eq!(schedule["rows"][0], json!([id as f64, "Synthetic Plot", "Level 1", 24.0]), "{schedule}");
         let level = s.model.level_of(s.model.elements.get(id).unwrap()).unwrap();
         let view = render::View { angle: 0.0, cx: 3000.0, cy: 2000.0, scale: 0.05, width: 400, height: 300 };
         let drawing = render::draw(&s.model, level, view);
@@ -180,11 +180,12 @@ mod tests {
     #[test]
     fn survey_bearings_cover_quadrants_and_carry_rounded_seconds() {
         let mut s = Session::new();
-        run(&mut s, "property_line", json!({"points":[[0,2000],[2000,0],[0,-2000],[-2000,0]]}));
+        // Counter-clockwise, as a property line is kept.
+        run(&mut s, "property_line", json!({"points":[[0,2000],[-2000,0],[0,-2000],[2000,0]]}));
         let rows = run(&mut s, "elements", json!({"category":"propertyline"}));
         let segments = rows["elements"][0]["segments"].as_array().unwrap();
         for (segment, (az, bearing)) in
-            segments.iter().zip([(135.0, "S 45°00'00\" E"), (225.0, "S 45°00'00\" W"), (315.0, "N 45°00'00\" W"), (45.0, "N 45°00'00\" E")])
+            segments.iter().zip([(225.0, "S 45°00'00\" W"), (135.0, "S 45°00'00\" E"), (45.0, "N 45°00'00\" E"), (315.0, "N 45°00'00\" W")])
         {
             assert_eq!(segment["azimuth"], az);
             assert_eq!(segment["bearing"], bearing);

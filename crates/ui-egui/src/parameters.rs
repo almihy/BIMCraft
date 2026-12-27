@@ -1901,7 +1901,7 @@ mod tests {
         let shared = folder.path().join("shared.bimparams").to_string_lossy().into_owned();
         let mut session = bimcraft_core::engine::Session::new();
         session.execute("parameter", &json!({"name": "Code", "kind": "text", "categories": ["component"]})).unwrap();
-        let desk = json!({"name": "Desk", "category": "furniture", "parameters": [{"name": "Width", "value": 900}],
+        let desk = json!({"name": "Bench", "category": "furniture", "parameters": [{"name": "Width", "value": 900}], "types": {"A": {}},
             "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]});
         session.execute("family", &desk).unwrap();
         session.execute("dictionary", &json!({"path": shared, "add": [{"name": "Mark", "kind": "text"}]})).unwrap();

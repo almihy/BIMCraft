@@ -94,6 +94,13 @@ fn every_family_of_entries_builds_what_it_built() {
     built_as_recorded(&[("as entries", |p| saved(p, "-kept.entries.gz"))]);
 }
 
+/// Whether line `l` of what differs in a family made by commands is so by design: the starter doors' and windows' opening lines
+/// are of the subcategory Opening now, which Object Styles has; and a type renamed after a family placed it is placed still.
+fn made_otherwise(l: &str) -> bool {
+    let starter = ["Single Door", "Double Door", "Sliding Door", "Sliding Window"].iter().any(|n| l.contains(&format!(": {n}: ")));
+    (starter && l.contains(": plan at ") && l.ends_with(": subcategory null then, \"Opening\" now")) || l.contains(": Odd nested type: A: solids: new: ")
+}
+
 /// Compares the record of each project with its families come by each of `ways`.
 fn built_as_recorded(ways: &[(&'static str, Way)]) {
     let found: Vec<(&str, &str, Result<Map<String, Value>, String>)> = std::thread::scope(|t| {
@@ -115,7 +122,10 @@ fn built_as_recorded(ways: &[(&'static str, Way)]) {
         for (_, way, r) in found.iter().filter(|(q, _, _)| *q == p) {
             let at = format!("{p}, {way}");
             match r {
-                Ok(now) => wrong.extend(compare(&at, &was, now, *way != "from their files")),
+                Ok(now) => {
+                    let lines = compare(&at, &was, now, *way != "from their files");
+                    wrong.extend(lines.into_iter().filter(|l| *way != "by commands" || !made_otherwise(l)));
+                }
                 Err(e) => wrong.push(format!("{at}: {e}")),
             }
         }

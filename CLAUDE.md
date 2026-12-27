@@ -120,7 +120,7 @@ One line per module: what it owns. Read its file and, for the areas it names, th
 
 `crates/render` (`bimcraft-render`, above the model, beside IFC; its map: [crates/render/CLAUDE.md](crates/render/CLAUDE.md)): plans, sections and elevations (`render.rs`), the 3D view (`view3d.rs`, `view3d/gpu.rs`), 3D dimensions, the triad, snapping, sheets and their PDF, DXF and glTF out, Select by ID, a family's views (`family_views.rs`), section box caps (`view3d/caps.rs`), PDF through krilla. Area: [views and graphics](docs/areas/views-and-graphics.md).
 
-`crates/ifc` (`bimcraft-ifc`, above the model; [notes](crates/ifc/CLAUDE.md)): IFC export (`ifc.rs`) and import (`import.rs`, `import/shapes.rs`; [IFC import](docs/areas/ifc-import.md)).
+`crates/ifc` (`bimcraft-ifc`, above the model; [notes](crates/ifc/CLAUDE.md)): IFC export (`ifc.rs`) and import (`import.rs`, `import/shapes.rs`; [IFC import](docs/areas/ifc-import.md), [grids](docs/areas/ifc-exchange.md)).
 
 `crates/site` (`bimcraft-site`, under the model; [notes](crates/site/CLAUDE.md)): the site's geometry (`site/`).
 
@@ -142,7 +142,9 @@ model's dependencies, so switching cargo commands doesn't rebuild the model.
 
 `crates/update` (the updater, the only code that phones home; notes: [crates/update/CLAUDE.md](crates/update/CLAUDE.md); area: [updates](docs/areas/updates.md)): `updater.rs` the state the banner draws; `net.rs` HTTPS to GitHub; `detect.rs` which install this is; `install.rs` Windows, `appimage.rs` Linux, `macos.rs` macOS; `exec.rs`, `prefs.rs`, `testing.rs`.
 
-`crates/assistant`, `crates/cowork`: an AI chat and live sharing, kept in the tree and not built (`exclude` in `Cargo.toml`).
+`crates/assistant` ([notes](crates/assistant/CLAUDE.md)), `crates/cowork` ([notes](crates/cowork/CLAUDE.md)): an AI chat and live sharing, kept in the tree and not built (`exclude` in `Cargo.toml`).
+
+`crates/icons` (`bimcraft-icons`; [notes](crates/icons/CLAUDE.md)): the interface's icons as data.
 
 `crates/rvt` (the Revit file reader, Apache-2.0 only; notes: [crates/rvt/CLAUDE.md](crates/rvt/CLAUDE.md); area: [Revit files](docs/areas/revit-import.md)): one module for each part of a file (`container`, `gzip`, `records`, `schema`, `inventory`) and for each element kind it imports (`walls`, `floors`, `roofs`, `columns`, `openings`, `rooms`, `pipes`, `ducts`, `framing`, `generic`), joined by `import.rs`.
 

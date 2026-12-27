@@ -145,6 +145,10 @@ fn a_click_on_a_dimensions_padlock_eq_or_grip_does_that_and_keeps_the_selection(
     tap(&mut h, at);
     assert_eq!(field(&h, dim, "locked").as_array().map(Vec::len), Some(1), "{}", h.state().status.text);
     assert_eq!(h.state().selection, [dim]);
+    // Unlocked again: a locked length and equal segments cannot both hold.
+    let at = spot(&h, "Lock segment 2");
+    tap(&mut h, at);
+    assert!(field(&h, dim, "locked").as_array().is_none_or(Vec::is_empty), "{}", h.state().status.text);
     let at = spot(&h, "Equal");
     tap(&mut h, at);
     assert_eq!(field(&h, dim, "equal"), json!(true), "{}", h.state().status.text);

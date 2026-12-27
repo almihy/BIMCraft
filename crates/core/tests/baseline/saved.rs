@@ -245,14 +245,33 @@ fn projects_kept_as_entries_open_whole_and_are_told_the_same() {
 }
 
 /// What every project has otherwise than at the baseline, by design: its survey and its base point are its own and no elements,
-/// and its library has an entry for each point, the site, the spot coordinates' types and the room types.
-const OTHERWISE: [&str; 6] = [
+/// and its library has an entry for each point, the site, the spot coordinates' types the room types and
+/// the stair types.
+const OTHERWISE: [&str; 7] = [
     "counts/surveypoint",
     "counts/projectbasepoint",
     "library/coordinate-point",
     "library/location",
     "library/spot-coordinate-type",
     "library/type:room",
+    "library/type:stair",
+];
+
+/// What the building's commands make otherwise, by design, and what it comes to: a roof given its walls' line and an overhang has
+/// its eaves that far beyond the line, where the line itself was its eaves (a saved one stays as it was), and two walls are attached
+/// to one of them.
+const EAVES: [(&str, f64); 11] = [
+    ("figures/roof/area_m2", 371.35),
+    ("figures/roof/surface_area_m2", 409.57),
+    ("figures/roof/volume_m3", 106.38),
+    ("figures/wall/area_m2", 556.21),
+    ("figures/wall/volume_m3", 147.986),
+    ("mesh/roof/area", 1536.589),
+    ("mesh/roof/hi/0", 68.2),
+    ("mesh/roof/hi/1", 8.969),
+    ("mesh/roof/hi/2", 0.4),
+    ("mesh/roof/lo/0", -0.4),
+    ("mesh/wall/area", 4053.340),
 ];
 
 /// The scenes run through today's commands hold what the saved project of today's engine holds.
@@ -263,6 +282,9 @@ fn the_scenes_still_make_what_they_made() {
         let side: Value = serde_json::from_str(&std::fs::read_to_string(dir().join(format!("saved/today-{name}.json"))).unwrap()).unwrap();
         let mut was = Figures::new();
         ["counts", "library", "figures", "mesh"].iter().for_each(|k| flat(k, &side[*k], &mut was));
+        if name == "building" {
+            was.extend(EAVES.iter().map(|(k, x)| (k.to_string(), *x)));
+        }
         let differ: Vec<String> = (was.keys().chain(now.keys()).collect::<BTreeSet<_>>().into_iter())
             .filter(|k| !OTHERWISE.contains(&k.as_str()))
             .filter(|k| !(was.contains_key(*k) && now.contains_key(*k) && same(k, was[*k], now[*k])))

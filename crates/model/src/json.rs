@@ -865,8 +865,11 @@ pub fn top_range(m: &Model, f: &Floor) -> Value {
 
 /// A family's parameters' values, worked out, as JSON.
 pub fn values_json(v: BTreeMap<String, crate::family::Val>) -> Value {
+    // The type's name and the planes' places are among them for the formulas; no parameter is called so.
+    let own = |k: &str| k != crate::family::TYPE_KEY && !k.starts_with("ref(");
     Value::Object(
         v.into_iter()
+            .filter(|(k, _)| own(k))
             .map(|(k, v)| match v {
                 crate::family::Val::Number(x) => (k, json!(x)),
                 crate::family::Val::Text(t) => (k, json!(t)),

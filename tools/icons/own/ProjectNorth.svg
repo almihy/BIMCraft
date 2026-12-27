@@ -2,5 +2,5 @@
   <!-- Arqiflow's own drawing for BIMCraft's ProjectNorth icon, in lucide's style. -->
   <path d="m12 5 4 11-4-2-4 2z"/>
   <path d="M5 5a9.9 9.9 0 1 0 14 0"/>
-  <path d="M5 9.5V5H.8"/>
+  <path d="M5 8.5V5H1.5"/>
 </svg>

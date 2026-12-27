@@ -1093,6 +1093,10 @@ fn comparable(was: &Family, now: &Family) -> Family {
 pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
     let any = |_: &str| true;
     let was = comparable(was, now);
+    // The dimensions that can't hold are told one set at a time: with those that could not before made to hold nothing, the next.
+    if let Some((was, now)) = without_old_unheld(&was, now) {
+        return new_faults(&was, &now);
+    }
     let mut old = was.faults(&any);
     let mut new: Vec<String> = now
         .faults(&any)
@@ -1111,6 +1115,29 @@ pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
         new.push(e);
     }
     new
+}
+
+/// `was` and `now` with the first dimensions a type of `now` can't hold, and could not in `was` either, holding nothing; none
+/// where there are none.
+fn without_old_unheld(was: &Family, now: &Family) -> Option<(Family, Family)> {
+    let none = BTreeMap::new();
+    let e = now.types.keys().find_map(|t| {
+        let e = now.solve(&now.values(t, &none).ok()?).err()?;
+        (!e.dims.is_empty() && unheld_before(was, now, t, &none, &e)).then_some(e)
+    })?;
+    let gone: Vec<_> = e.dims.iter().filter_map(|i| now.dimensions.get(*i)).map(|d| d.guid).filter(|g| !g.is_nil()).collect();
+    if gone.is_empty() {
+        return None;
+    }
+    let freed = |f: &Family| {
+        let mut f = f.clone();
+        for d in f.dimensions.iter_mut().filter(|d| gone.contains(&d.guid)) {
+            (d.label, d.equal, d.alignment) = (None, false, false);
+            d.locked.clear();
+        }
+        f
+    };
+    Some((freed(was), freed(now)))
 }
 
 /// Whether type `name` of `was` could not hold the dimensions `e` says `now` can't: the same ones, or more, so it is no worse now.
@@ -2718,24 +2745,25 @@ mod tests {
             dimensions::new_dimension(f, &values, &st, Which::Plan, &refs, bimcraft_core::geom::P2(0.0, 0.0), DimKind::Aligned)
         };
         // Left and Right, Front and Back, picked in either order: -1 where the second is toward -x or -y of the first.
-        for (a, b, k) in [(0, 1, 0), (1, 0, 0), (2, 3, 1), (3, 2, 1)] {
+        // The three datums every family has come before its own.
+        for (a, b, k) in [(3, 4, 0), (4, 3, 0), (5, 6, 1), (6, 5, 1)] {
             let d = made(&f, a, b);
             let at: Vec<f64> = d.refs.iter().map(|r| f.planes.iter().find(|p| *r == DimRef::Plane(p.guid)).unwrap().start[k]).collect();
             assert_eq!(d.sense, (at[1] < at[0]).then(|| vec![-1]), "{a} {b}: {at:?}");
         }
         // Back's normal is toward -y, so it is measured from; labelled, the two keep their sides.
-        let d = made(&f, 2, 3);
-        assert_eq!((d.refs[0], &d.sense), (DimRef::Plane(f.planes[3].guid), &Some(vec![-1])));
+        let d = made(&f, 5, 6);
+        assert_eq!((d.refs[0], &d.sense), (DimRef::Plane(f.planes[6].guid), &Some(vec![-1])));
         let mut ed = FamilyEditor::of("Block", &f);
         let g = d.guid;
         ed.dimensions.push(d);
         ed.set_label(g, Some("Width".into())).unwrap();
         let labelled = ed.family().unwrap();
         let flexed = labelled.flexed(&ed.values()).unwrap();
-        assert!((flexed.planes[3].start[1] - flexed.planes[2].start[1] - 900.0).abs() < 1e-6, "{:?}", flexed.planes);
+        assert!((flexed.planes[6].start[1] - flexed.planes[5].start[1] - 900.0).abs() < 1e-6, "{:?}", flexed.planes);
         // A family of the other kind reads none, and is given none.
         f.planes_in_order = false;
-        assert_eq!(made(&f, 2, 3).sense, None);
+        assert_eq!(made(&f, 5, 6).sense, None);
     }
 
     #[test]
@@ -2743,11 +2771,11 @@ mod tests {
         use bimcraft_core::family::DimRef;
         let mut f = contradictory();
         f.dimensions.truncate(1);
-        let mut far = f.planes[1].clone();
+        let mut far = f.planes[4].clone();
         far.guid = bimcraft_core::ids::Guid::new();
         far.name = "Far".into();
         (far.start[0], far.end[0]) = (600.0, 600.0);
-        let [left, right, gone] = [f.planes[0].guid, f.planes[1].guid, far.guid];
+        let [left, right, gone] = [f.planes[3].guid, f.planes[4].guid, far.guid];
         f.planes.push(far);
         let d = &mut f.dimensions[0];
         (d.refs, d.label, d.sense) = ([right, gone, left].map(DimRef::Plane).to_vec(), None, Some(vec![1, -1]));

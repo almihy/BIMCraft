@@ -100,8 +100,10 @@ mod tests {
         let (mut s, door) = gate("sectional");
         let original = s.model.elements[&door].clone();
         let before = (*s.model).clone();
-        let error = s.execute("type", &json!({"category":"door","name":"Gate","width":13000,"operation":"roller"})).unwrap_err();
-        assert!(error.contains("wall"), "{error}");
+        // Wider than its wall it is made, and warned of.
+        let wide = s.execute("type", &json!({"category":"door","name":"Gate","width":13000,"operation":"roller"})).unwrap();
+        assert_eq!(wide["new_warnings"][0]["rule"], "opening_past_wall", "{wide}");
+        s.execute("undo", &json!({})).unwrap();
         assert_eq!(*s.model, before);
         s.execute("type", &json!({"category":"door","name":"Gate","operation":"roller"})).unwrap();
         assert_eq!(s.model.elements[&door], original);

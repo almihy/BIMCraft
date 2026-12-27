@@ -58,7 +58,7 @@ fn new_rename_and_delete_type_and_the_last_type_stays() {
     type_into(&mut h, "Name:", "C");
     ok_over(&mut h);
     assert_eq!(value(&h, "Type Name").as_deref(), Some("C"), "the new type is the one shown");
-    assert_eq!(draft(&h).types["C"]["Width"], json!(600.0), "a copy of B's values");
+    assert_eq!(draft(&h).types["C"]["Width"].as_f64(), Some(600.0), "a copy of B's values");
     assert_eq!(value(&h, "Parameter Value Width").as_deref(), Some("600"));
     // A name taken is refused, in the Name dialog.
     press(&mut h, "Rename Type");
@@ -198,7 +198,7 @@ fn new_edit_and_delete_parameter_and_a_parameter_in_use_is_not_deleted() {
     assert!(names(&f).contains(&"Breadth") && !names(&f).contains(&"Width"));
     assert_eq!(f.parameters.iter().find(|p| p.name == "Height").unwrap().formula.as_deref(), Some("Breadth / 2"));
     assert_eq!(f.forms[0].corners().unwrap()[1][0], Expr::Formula("Breadth".into()));
-    assert_eq!(f.types["B"]["Breadth"], json!(600.0));
+    assert_eq!(f.types["B"]["Breadth"].as_f64(), Some(600.0));
     // Delete Parameter: Note goes; Breadth, which the form and Height use, is refused, saying why.
     press(&mut h, "Note (default)");
     press(&mut h, "Delete Parameter");
@@ -226,7 +226,7 @@ fn a_parameter_renamed_in_edit_parameter_loads_into_the_project_renamed() {
     }
     let f = &h.state().session.model.families["Cabinet"];
     assert_eq!(names(f), ["Breadth", "Height", "Depth", "Show Top", "Note"]);
-    assert_eq!(f.types["B"].get("Breadth"), Some(&json!(600.0)));
+    assert_eq!(f.types["B"].get("Breadth").and_then(Value::as_f64), Some(600.0));
     assert!(!f.types["B"].contains_key("Width"));
 }
 

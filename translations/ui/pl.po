@@ -12229,7 +12229,7 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5444
 msgid "Presentation"
-msgstr ""
+msgstr "Prezentacja"
 
 #: crates/ui-egui/src/cad.rs:21
 msgid "Preserve"
@@ -13064,15 +13064,15 @@ msgstr ""
 
 #: crates/ui-egui/src/lib.rs:5447
 msgid "Render"
-msgstr ""
+msgstr "Renderuj"
 
 #: crates/ui-egui/src/lib.rs:5445
 msgid "Render: a picture of this 3D view or camera, made by the renderer of the page the model is kept in"
-msgstr ""
+msgstr "Renderuj: obraz tego widoku 3D lub kamery, wykonany przez renderer strony, na której przechowywany jest model"
 
 #: crates/ui-egui/src/browser.rs:642
 msgid "Render…"
-msgstr ""
+msgstr "Renderuj…"
 
 #: crates/ui-egui/src/phasing.rs:189
 msgid "Renovation"

@@ -104,6 +104,31 @@ fn its_fields_are_filled_in_from_the_project_the_sheet_and_the_automatic_ones() 
     assert_eq!(crate::titleblock::sheet_values(&s.model, sheet_id(&s, "A101"))["CLIENTE"], "");
 }
 
+/// A definition from before the project's information was lettered by itself, as Arqiflow gives a firm's: its field goes, and what
+/// it said is said still.
+#[test]
+fn a_field_of_the_projects_information_given_to_a_title_block_is_the_informations() {
+    let mut s = Session::new();
+    let fields = json!([{"key": "client", "label": "Client", "scope": "project", "default": "ACME"},
+                        {"key": "AUTHOR", "scope": "sheet", "default": "A.B."}, {"key": "CHECKED", "scope": "sheet", "default": "-"}]);
+    let texts = json!([{"at": [10, 10], "text": "{CLIENT} {AUTHOR} {CHECKED}"}]);
+    let given = json!({"name": "Firm", "width": 180, "height": 60, "texts": texts, "fields": fields});
+    let r = run(&mut s, "title_block", given.clone());
+    assert_eq!(r["title_block"]["fields"].as_array().unwrap().len(), 1, "{r}");
+    assert!(r["notes"][0].as_str().unwrap().contains("CLIENT, AUTHOR"), "{r}");
+    assert!(r.get("undefined").is_none(), "{r}");
+    run(&mut s, "sheet", json!({"number": "A101", "title_block": "Firm"}));
+    let id = sheet_id(&s, "A101");
+    let said = |s: &Session, k: &str| crate::titleblock::sheet_values(&s.model, id)[k].clone();
+    assert_eq!((said(&s, "CLIENT"), said(&s, "CHECKED")), ("ACME".to_string(), "-".to_string()));
+    // Given again with the sheet drawn, as a firm's title block taken anew: its sheets letter its defaults.
+    run(&mut s, "title_block", given);
+    assert_eq!(said(&s, "AUTHOR"), "A.B.");
+    run(&mut s, "title_values", json!({"values": {"CLIENT": "Nobody"}}));
+    assert_eq!(said(&s, "CLIENT"), "Nobody");
+    s.model.check().unwrap();
+}
+
 #[test]
 fn the_revision_is_the_latest_of_the_clouds_on_the_sheet_and_its_views() {
     let mut s = Session::new();

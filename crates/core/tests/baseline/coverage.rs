@@ -107,7 +107,7 @@ fn todays_projects_hold_every_kind_and_every_field() {
         entries.extend(m.library.entries().map(|(_, e)| entry_kind(&e.kind)));
         types.extend(m.library.entries().filter(|(_, e)| matches!(e.kind, Kind::Type(_))).map(|(_, e)| e.kind.to_string()));
     }
-    assert_eq!(types.len(), 23, "the categories of types: {types:?}");
+    assert_eq!(types.len(), 24, "the categories of types: {types:?}");
 
     let mut unfilled: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (name, all, held) in [("the elements", ELEMENTS, &elements), ("the library's entries", ENTRIES, &entries)] {

@@ -64,7 +64,7 @@ fn session_of(m: Model) -> Session {
 // ---- Projects ----
 
 /// What a project opened now has otherwise than when its figures were taken, by design: the survey and the base point are the
-/// project's and no elements, and the library has an entry for each point, the site, the spot coordinates' types and room types.
+/// project's and no elements, and the library has an entry for each point, the site, the spot coordinates' types, room types and stair types.
 fn otherwise(key: &str) -> bool {
     [
         "counts/surveypoint",
@@ -73,6 +73,7 @@ fn otherwise(key: &str) -> bool {
         "library/location",
         "library/spot-coordinate-type",
         "library/type:room",
+        "library/type:stair",
     ]
     .contains(&key)
 }

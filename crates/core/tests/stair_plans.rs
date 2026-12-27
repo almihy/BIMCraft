@@ -105,7 +105,9 @@ mod tests {
         // How high what the section draws of the stair reaches.
         let top = |s: &Session| {
             let d = render::section(&s.model, section, render::section_fit(&s.model, section, 800, 600));
-            lines(&d, stair).iter().flat_map(|l| [l[1], l[3]]).fold(f64::NEG_INFINITY, f64::max)
+            let mine = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(stair));
+            let points = mine.flat_map(|(p, _)| if let Prim::Line { pts, .. } = p { pts.clone() } else { Vec::new() });
+            points.map(|p| d.view.mm(p).1).fold(f64::NEG_INFINITY, f64::max)
         };
         let hidden = top(&s);
         assert!(hidden.is_finite(), "the stair is cut");

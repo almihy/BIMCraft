@@ -15317,6 +15317,16 @@ fn title_block(s: &mut Session, p: &Value) -> R {
         }
         _ => name,
     };
+    // A field of the project's information is every title block's: one defined is taken as a file's from before it was, its
+    // default said by the information or by the sheets.
+    let theirs: Vec<String> =
+        t.fields.iter().filter(|f| crate::project_info::field_of_key(&f.key).is_some()).map(|f| f.key.clone()).collect();
+    if !theirs.is_empty() {
+        m.title_blocks.insert(name.clone(), t.clone());
+        m.information_from_title_blocks();
+        t = m.title_blocks.get(&name).cloned().unwrap_or(t);
+        notes.push(format!("{}: from the project's information (`project_info`), which every title block letters", theirs.join(", ")));
+    }
     t.check(&name).map_err(|e| bad(c, e))?;
     let undefined = t.undefined();
     if m.title_blocks.get(&name) != Some(&t) {

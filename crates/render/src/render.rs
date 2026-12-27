@@ -547,7 +547,8 @@ impl Drawing {
         let part = std::mem::replace(&mut self.part, Part::Text);
         let turned = |(a, b): (f32, f32)| (a * across, b);
         let placed = |(a, b): (f32, f32)| (x + a * c - b * s, y + a * s + b * c);
-        if let Some(label) = font::label(text) {
+        // One no font has a letter of is the lettering's question marks, as below.
+        if let Some(label) = font::label(text).filter(|l| !l.fill.is_empty()) {
             // What the lettering has no letter for (Arabic, joined and read from the right): letters of a font, filled.
             let at = |&(a, b): &(f32, f32)| placed(turned((a * height - w / 2.0, b * height + height / 2.0)));
             for (line, wide) in &label.strokes {

@@ -670,7 +670,7 @@ impl Model {
     /// information, with a project field's default where nothing was said; the fields go. A sheet that lettered something else
     /// than the information says now (a sheet field's default, a second title block's) holds it as its own value, so each sheet
     /// letters what it did. It runs on a file as it is read, whose sheets still name their title blocks by GUID.
-    pub(crate) fn information_from_title_blocks(&mut self) {
+    pub fn information_from_title_blocks(&mut self) {
         use crate::project_info::field_of_key;
         let keys: Vec<String> = self.title_values.keys().filter(|k| field_of_key(k).is_some()).cloned().collect();
         let mut said: BTreeMap<String, String> = BTreeMap::new();

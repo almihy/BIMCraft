@@ -346,6 +346,12 @@ fn walls(h: &Harness<BimApp>) -> Vec<(P2, P2)> {
 }
 
 /// Element `id`'s `key`, as its JSON has it; what it points at, as the id of that element.
+/// Whether `a` is where `b` was clicked: a place on the screen says a point to a few thousandths of a millimetre, by where the
+/// drawing stands in the window.
+fn same(a: P2, b: P2) -> bool {
+    a.dist(b) < 0.01
+}
+
 fn field(h: &Harness<BimApp>, id: Id, key: &str) -> serde_json::Value {
     let m = &h.state().session.model;
     let v = element_json(m, id)[key].clone();
@@ -728,13 +734,8 @@ fn property_boundary_can_be_selected_edited_in_properties_and_undone() {
     assert_eq!(field(&h, plot, "name"), json!("Synthetic Plot"));
     press(&mut h, "Redo");
     assert_eq!(field(&h, plot, "name"), json!("Renamed Plot"));
-    type_into(&mut h, "Boundary", "0, 0; 6000, 0; 0, 4000");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, plot, "area_m2"), json!(12.0));
-    type_into(&mut h, "Boundary", "0, 0; 1, 1");
-    key(&mut h, Key::Enter);
-    assert!(h.state().status.error);
-    assert_eq!(field(&h, plot, "area_m2"), json!(12.0), "invalid boundary edits must leave the plot unchanged");
+    // Its corners are its sketch's to change (typed as corners its arcs would be lost), not a row of Properties.
+    assert!(h.query_by_label("Boundary").is_none());
 }
 
 #[test]
@@ -2356,8 +2357,8 @@ fn the_elevation_tool_looks_at_the_wall_clicked_and_turns_round_when_dragged_pas
     let made = ids(&h, "elevation");
     assert_eq!(made.len(), 1);
     assert_eq!((field(&h, made[0], "name"), field(&h, made[0], "looking")), (json!("Elevation 1"), json!([0.0, -1.0])));
-    // The wall's centre line, as far as its mitred corners reach.
-    assert_eq!(field(&h, made[0], "reference"), json!([[8100.0, 6000.0], [-100.0, 6000.0]]));
+    // The wall's centre line, as far as its corners reach: butted into the east wall, and through past the west one.
+    assert_eq!(field(&h, made[0], "reference"), json!([[8000.0, 6000.0], [-100.0, 6000.0]]));
     let mid = |h: &Harness<'static, BimApp>| {
         let v = h.state().session.model.section(made[0]).unwrap().clone();
         (v.start + v.end) * 0.5
@@ -2406,7 +2407,8 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
     assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(9000.0, 3000.0), Some(2500.0)));
     // The grip at its end, along the line only.
     drag(&mut h, P2(9000.0, 3000.0), P2(8500.0, 3400.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3000.0), P2(8500.0, 3000.0), Some(2500.0)));
+    let (start, end, depth) = line(&h);
+    assert!(same(start, P2(-1000.0, 3000.0)) && same(end, P2(8500.0, 3000.0)) && depth == Some(2500.0), "{start:?} {end:?} {depth:?}");
     // Uncropped it has no grips at its ends: a drag there moves it whole.
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
@@ -2468,7 +2470,7 @@ fn the_camera_tool_makes_a_perspective_3d_view_from_an_eye_and_a_target() {
     // Orbiting writes the camera's eye and target back, so leaving and returning stands it where it was left.
     let before = field(&h, made[0], "camera");
     let mid = h.state().orbit.rect.center();
-    orbit_screen(&mut h, mid, mid + vec2(90.0, 0.0));
+    drag_screen(&mut h, mid, mid + vec2(90.0, 0.0), PointerButton::Primary);
     h.run();
     let after = field(&h, made[0], "camera");
     assert_ne!(after, before, "the orbit moved the camera's eye and target");
@@ -4028,7 +4030,9 @@ fn floors_go_under_the_walls_and_a_slope_arrow_slopes_them() {
     type_into(&mut h, "Slope:", "3");
     click(&mut h, P2(1000.0, 3000.0));
     click(&mut h, P2(7000.0, 3000.0));
-    assert_eq!((field(&h, floor[0], "slope"), field(&h, floor[0], "arrow")), (json!(3.0), json!([[1000.0, 3000.0], [7000.0, 3000.0]])));
+    let arrow: [P2; 2] = serde_json::from_value(field(&h, floor[0], "arrow")).unwrap();
+    assert!(same(arrow[0], P2(1000.0, 3000.0)) && same(arrow[1], P2(7000.0, 3000.0)), "{arrow:?}");
+    assert_eq!(field(&h, floor[0], "slope"), json!(3.0));
     assert_eq!((h.state().selection.as_slice(), &h.state().tool), (floor.as_slice(), &Tool::Modify), "the floor stays selected");
 }
 
@@ -4645,7 +4649,8 @@ fn a_wall_is_drawn_to_a_columns_edge_and_not_only_to_its_centre() {
     click(&mut h, P2(1000.0, 3000.0));
     click(&mut h, P2(3790.0, 3020.0));
     key(&mut h, Key::Enter);
-    assert_eq!(walls(&h).last(), Some(&(P2(1000.0, 3000.0), P2(3800.0, 3000.0))));
+    let made = *walls(&h).last().unwrap();
+    assert!(same(made.0, P2(1000.0, 3000.0)) && made.1 == P2(3800.0, 3000.0), "{made:?}");
 }
 
 #[test]
@@ -4680,6 +4685,8 @@ fn walls_drawn_near_an_angle_guide_snap_onto_it_and_turn_exact_corners() {
 fn the_cursor_snaps_to_ends_middles_and_perpendicular_feet_and_the_pick_says_which() {
     use bimcraft_core::snap::Kind;
     let mut h = app(BOX);
+    // The snaps alone: a guide would take a free point 20 mm beside the line of the walls' middles onto it.
+    h.state_mut().snaps.alignment_guides = false;
     tool(&mut h, "Wall");
     let kind = |h: &mut Harness<BimApp>, p: P2| hover(h, p).map(|f| (f.kind, f.at));
     assert_eq!(kind(&mut h, P2(8030.0, 20.0)), Some((Kind::Endpoint, P2(8000.0, 0.0))));

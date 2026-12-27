@@ -341,9 +341,8 @@ fn otherwise(was: &Value, l: &str) -> bool {
         let category = at.strip_suffix("/id").and_then(|row| was.pointer(&format!("/{row}/category")));
         category.is_some_and(|c| c == "surveypoint" || c == "projectbasepoint")
     };
-    l.split_once(": ").is_some_and(|(at, what)| {
-        point(at) || (what == "new" && (at.starts_with("ifc_guids/") || (at.starts_with("rows/") && at.ends_with("/segments"))))
-    })
+    let more = |at: &str| at.starts_with("rows/") && at.ends_with("/segments");
+    l.split_once(": ").is_some_and(|(at, what)| point(at) || (what == "new" && (at.starts_with("ifc_guids/") || more(at))))
 }
 
 fn file() -> std::path::PathBuf {

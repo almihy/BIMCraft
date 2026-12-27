@@ -7111,7 +7111,7 @@ mod tests {
         let m = Arc::clone(&h.state().session.model);
         let made: Vec<&Section> =
             m.elements.iter().filter_map(|(_, e)| if let Element::Elevation(v) = e { Some(v) } else { None }).collect();
-        let [beside, wall, inside] = made.as_slice() else { panic!("a mark for each click: {made:?}") };
+        let [beside, wall, inside] = made.as_slice() else { panic!("a mark for each click: {made:?} {}", h.state().status.text) };
         let middle = |v: &Section| (v.start + v.end) * 0.5;
         let looks = |v: &Section, way: P2| v.looking().dist(way) < 1e-6;
         assert!(beside.name == "North" && beside.reference.is_none() && looks(beside, P2(0.0, -1.0)), "{beside:?}");

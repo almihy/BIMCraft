@@ -1089,6 +1089,8 @@ room {"point": [4000, 3000], "type": "Finished"}"#);
 
         // Adaptive: the family made adaptive, whose Properties are the adaptive family's.
         let mut h = app("");
+        // A view as wide as this window is more than the harness's textures are.
+        h.input_mut().max_texture_side = Some(4096);
         h.state_mut().new_family(Category::Generic);
         h.run();
         press(&mut h, "Manage");
