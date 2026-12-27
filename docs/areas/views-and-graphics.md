@@ -904,7 +904,9 @@ information (`project_info`, Manage > Project Information): CLIENT, PROJECT_NUMB
 ORGANIZATION, ORGANIZATION_DESCRIPTION and BUILDING, which `title_values` sets there too) need no
 definition, and a value given to one (DATE, to issue on) is said instead. A key no value fills stays as written, so a missing field
 shows on the sheet. `titleblock::values` works them out, `sheet::title_values` with the sheet's scale, and `elements` gives a sheet's
-as `title_values`, with the keys that are its own to give as `sheet_fields`.
+as `title_values`, with the keys that are its own to give as `sheet_fields`. A file of ours from before the merge held the client,
+the number and the address on its sheets; the conversion puts what they all say on the project's information
+(`Model::information_from_sheets`), but where a sheet would letter it that said nothing.
 
 A definition may set `drawing_area: [[left,bottom],[right,top]]` in millimetres from the paper's bottom left. Each sheet using it
 must contain the rectangle, and views placed by default go inside it, the first in its middle. A view whose frame and title are

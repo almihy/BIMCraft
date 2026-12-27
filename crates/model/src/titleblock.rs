@@ -731,6 +731,52 @@ impl Model {
         }
     }
 
+    /// What the sheets of a file of ours each held of the project (its client, its number, `project_info::TITLE_KEYS`), when a
+    /// title block had no other place for it, put on the project's information and taken off the sheets, so that who corrects it
+    /// there corrects every sheet: a value that every sheet with one says alike, where the information says nothing or the same.
+    /// A drawing never gets new words from the conversion, so where a sheet that said nothing would letter it now, each keeps its own.
+    pub(crate) fn information_from_sheets(&mut self) {
+        for (field, key) in crate::project_info::TITLE_KEYS {
+            let mut info = self.project_info().map(|(_, i)| i.clone()).unwrap_or_default();
+            let sheets = || self.elements.values().filter_map(|e| if let Element::Sheet(s) = e { Some(s) } else { None });
+            let said: BTreeSet<String> =
+                sheets().filter_map(|s| s.fields.get(key).map(|v| v.trim().to_string())).filter(|v| !v.is_empty()).collect();
+            let mut said = said.into_iter();
+            let (Some(value), None) = (said.next(), said.next()) else { continue };
+            let Some(now) = info.get_mut(field) else { continue };
+            if now.trim().is_empty() {
+                now.clone_from(&value);
+                if info.check("the project's information").is_err() || sheets().any(|s| self.letters_information(s, key)) {
+                    continue;
+                }
+                self.set_info(field, value);
+            } else if now.trim() != value {
+                continue;
+            }
+            for e in self.elements.values_mut() {
+                // Spaces alone are a blank that was meant, and stay.
+                if let Element::Sheet(s) = e
+                    && s.fields.get(key).is_some_and(|v| v.is_empty() || !v.trim().is_empty())
+                {
+                    s.fields.remove(key);
+                }
+            }
+        }
+    }
+
+    /// Whether `sheet` letters what the project's information says under `key`, and not a value of its own.
+    fn letters_information(&self, sheet: &crate::model::Sheet, key: &str) -> bool {
+        // What the built-in title box says of the information, whatever the sheet holds (`render`'s `sheet.rs`).
+        const BOX: [&str; 4] = ["CLIENT", "PROJECT_NUMBER", "PROJECT_STATUS", "ISSUE_DATE"];
+        match self.title_blocks.get(&sheet.title_block) {
+            _ if sheet.has_no_title_block() => false,
+            Some(tb) => {
+                sheet.fields.get(key).is_none_or(String::is_empty) && tb.texts.iter().any(|t| keys_in(&t.text).iter().any(|k| k == key))
+            }
+            None => BOX.contains(&key),
+        }
+    }
+
     /// Field `f` of a title block, one of the project's information whose value is the project's, given to an open project: its
     /// default is what the information says where it says nothing yet. No sheet is touched, as each letters the information.
     pub fn inform_by_default(&mut self, f: &Field) {
@@ -984,6 +1030,126 @@ mod tests {
         for id in [100_074, id] {
             assert_eq!(values(&m, id, "").get("CLIENT"), Some(&long));
         }
+    }
+
+    /// A project of `sheets`, each its title block and its fields, whose title block `One` letters the client and the number, and
+    /// whose information says `client`; converted, with what each sheet says of [`crate::project_info::TITLE_KEYS`] unchanged.
+    fn from_sheets(sheets: &[(&str, &[(&str, &str)])], client: &str) -> (Model, Vec<crate::model::Id>) {
+        let mut m = Model::new("P");
+        let text = |t: &str| serde_json::from_value::<Text>(json!({"at": [5, 5], "text": t, "size": 3})).unwrap();
+        let one = TitleBlock { texts: vec![text("For {client}"), text("{PROJECT_NUMBER}")], ..TitleBlock::default() };
+        m.title_blocks = BTreeMap::from([("One".to_string(), one), ("Bare".to_string(), TitleBlock::default())]);
+        if !client.is_empty() {
+            m.set_info("client", client.into());
+        }
+        let ids: Vec<_> = (1..).zip(sheets).map(|(n, (of, fields))| sheet(&mut m, &format!("A{n}"), of, fields)).collect();
+        let letters = |m: &Model| -> Vec<Vec<String>> {
+            let of = |id: &crate::model::Id| {
+                let s = m.sheet(*id).unwrap();
+                let info = m.project_info().map(|(_, i)| i.clone()).unwrap_or_default();
+                match m.title_blocks.get(&s.title_block) {
+                    Some(tb) => tb.texts.iter().map(|t| fill(&t.text, &values(m, *id, "")).trim().to_string()).collect(),
+                    None if s.has_no_title_block() => Vec::new(),
+                    None => vec![info.client, info.number, info.status, info.issue_date],
+                }
+            };
+            ids.iter().map(of).collect()
+        };
+        let before = letters(&m);
+        m.information_from_sheets();
+        assert_eq!(letters(&m), before);
+        let once = m.clone();
+        m.information_from_sheets();
+        assert!(m == once, "a second time changes nothing");
+        (m, ids)
+    }
+
+    #[test]
+    fn what_every_sheet_says_of_the_project_is_the_informations() {
+        let client = |m: &Model| m.project_info().map(|(_, i)| i.client.clone()).unwrap_or_default();
+        let own = |m: &Model, id| m.sheet(id).unwrap().fields.get("CLIENT").cloned();
+        // One sheet: corrected in the information, it is corrected on the sheet.
+        let (mut m, ids) = from_sheets(&[("One", &[("CLIENT", "ACME"), ("PHASE", "2")])], "");
+        assert_eq!(client(&m), "ACME");
+        assert_eq!(m.sheet(ids[0]).unwrap().fields, BTreeMap::from([("PHASE".to_string(), "2".to_string())]));
+        m.set_info("client", "Other".into());
+        assert_eq!(values(&m, ids[0], "")["CLIENT"], "Other");
+        // Two that agree, one that letters no client, and one with no title block at all.
+        let (m, ids) =
+            from_sheets(&[("One", &[("CLIENT", "ACME")]), ("One", &[("CLIENT", "ACME ")]), ("Bare", &[("CLIENT", "")]), (NONE, &[])], "");
+        assert_eq!(client(&m), "ACME");
+        assert!(ids.iter().all(|id| own(&m, *id).is_none()));
+        // The information says the same.
+        let (m, ids) = from_sheets(&[("One", &[("CLIENT", "ACME")]), ("One", &[])], "ACME");
+        assert_eq!((client(&m), own(&m, ids[0])), ("ACME".to_string(), None));
+    }
+
+    #[test]
+    fn sheets_that_differ_keep_their_own() {
+        let info = |m: &Model| m.project_info().map(|(_, i)| (i.client.clone(), i.number.clone())).unwrap_or_default();
+        let kept = |sheets: &[(&str, &[(&str, &str)])], client: &str| {
+            let (m, ids) = from_sheets(sheets, client);
+            assert_eq!(info(&m), (client.to_string(), String::new()), "{sheets:?}");
+            for (id, (_, fields)) in ids.iter().zip(sheets) {
+                let own = &m.sheet(*id).unwrap().fields;
+                assert!(fields.iter().all(|(k, v)| own.get(*k).is_some_and(|o| o == v)), "{sheets:?}: {own:?}");
+            }
+        };
+        kept(&[("One", &[("CLIENT", "ACME")]), ("One", &[("CLIENT", "Other")])], "");
+        // The information says another.
+        kept(&[("One", &[("CLIENT", "ACME")]), ("One", &[("CLIENT", "ACME")])], "Other");
+        // One that says none letters it, and would say it now: by its title block, or in the built-in title box.
+        kept(&[("One", &[("CLIENT", "ACME")]), ("One", &[])], "");
+        kept(&[("One", &[("CLIENT", "ACME")]), ("", &[("CLIENT", "ACME")])], "");
+        // More than the information holds, or lines where it has one.
+        let long = "x".repeat(crate::model::MAX_TEXT + 1);
+        kept(&[("One", &[("CLIENT", &long)])], "");
+        kept(&[("One", &[("CLIENT", "ACME\nLtd")])], "");
+        // Each key by itself.
+        let (m, ids) = from_sheets(
+            &[("One", &[("CLIENT", "ACME"), ("PROJECT_NUMBER", "7")]), ("One", &[("CLIENT", "Other"), ("PROJECT_NUMBER", "7")])],
+            "",
+        );
+        assert_eq!(info(&m), (String::new(), "7".to_string()));
+        assert_eq!(m.sheet(ids[1]).unwrap().fields, BTreeMap::from([("CLIENT".to_string(), "Other".to_string())]));
+    }
+
+    /// The project's file and its stored entries give the same, each once and for all.
+    #[test]
+    fn the_client_on_the_sheets_of_a_file_or_of_entries_goes_to_the_information() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/baseline/saved/ours-33-documents.bimcraft.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(file).unwrap()).read_to_string(&mut text).unwrap();
+        let mut v: Value = serde_json::from_str(&text).unwrap();
+        v["title_values"] = json!({});
+        v["title_blocks"]["Fixture title"]["fields"] = json!([{"key": "CLIENT", "scope": "sheet"}]);
+        let mut held = 0;
+        for e in v["elements"].as_object_mut().unwrap().values_mut().filter(|e| e["category"] == "sheet") {
+            if e["title_block"].as_str().is_some_and(|t| !t.is_empty()) {
+                e["fields"] = json!({"CLIENT": "ACME"});
+                held += 1;
+            } else {
+                e["title_block"] = json!(NONE);
+            }
+        }
+        assert!(held > 0);
+        let from_file = Model::from_json(&v.to_string()).unwrap();
+        let (from_entries, said) = crate::merge::open_text(&crate::sync_settings::stored(&v).to_string()).unwrap();
+        assert_eq!(said.refused, Vec::new());
+        let guid = |m: &Model| m.project_info().map(|(id, i)| (m.guid(id), i.client.clone()));
+        assert_eq!(guid(&from_file).unwrap().1, "ACME");
+        assert_eq!(guid(&from_file), guid(&from_entries));
+        for m in [&from_file, &from_entries] {
+            assert!(m.elements.values().all(|e| !matches!(e, Element::Sheet(s) if s.fields.contains_key("CLIENT"))));
+        }
+        // Given to a sheet since, it is the sheet's own, and stays so.
+        let mut m = from_file;
+        let id = *m.elements.iter().find(|(_, e)| matches!(e, Element::Sheet(s) if s.title_block == "Fixture title")).unwrap().0;
+        if let Some(Element::Sheet(s)) = m.elements.get_mut(id) {
+            s.fields.insert("CLIENT".into(), "ACME".into());
+        }
+        let again = Model::from_json(&m.to_json().unwrap()).unwrap();
+        assert_eq!(again.sheet(id).unwrap().fields.get("CLIENT").map(String::as_str), Some("ACME"));
     }
 
     #[test]

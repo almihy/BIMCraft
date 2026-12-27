@@ -140,6 +140,7 @@ pub fn settle(m: &mut Model, o: &Origin, said: Said) -> Vec<String> {
         Line::Merged => {}
         Line::Upstream => crate::walls::keep_upstream_order(m),
         Line::Shared | Line::Ours => {
+            m.information_from_sheets();
             own_scales(m);
             eaves_on_tops(m);
             ground::heights_from_internal(m);
