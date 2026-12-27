@@ -4004,7 +4004,9 @@ impl FamilyDialog {
         {
             let exact = self.exact.get(i).copied().flatten().filter(|_| self.fields_were.get(i) == Some(typed));
             let v = match kind {
-                Holds::Length | Holds::Number | Holds::Angle if exact.is_some() => json!(exact),
+                Holds::Length | Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume if exact.is_some() => {
+                    json!(exact)
+                }
                 Holds::Length => json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?),
                 Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
                     json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)

@@ -115,7 +115,7 @@ component {"family": "Shelf", "type": "Short", "at": [2000, 2000]}"#;
 /// A length shown rounded (12.5 mm is 0.01 in a project in metres) is not what a copy gets, nor what OK leaves a type with.
 #[test]
 fn a_type_copied_or_closed_with_ok_keeps_its_exact_lengths_whatever_the_projects_units_show() {
-    let shelf = r#"family {"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "kind": "length", "value": 312.5}], "types": {"Short": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 300], [0, 300]], "to": 900}]}
+    let shelf = r#"family {"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "kind": "length", "value": 312.5}, {"name": "Face", "kind": "area", "value": 0.123456789012}], "types": {"Short": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 300], [0, 300]], "to": 900}]}
 component {"family": "Shelf", "type": "Short", "at": [2000, 2000]}
 wall {"points": [[0,9000],[6000,9000]], "type": "Storefront"}
 type {"category": "wall", "name": "Lined", "layers": [{"function": "structure", "material": "", "thickness": 112.5}, {"function": "finish", "material": "", "thickness": 12.7}]}
@@ -173,6 +173,7 @@ type {"category": "wall", "name": "Storefront", "curtain": {"vertical": {"spacin
         press(&mut h, "Create");
         let values = h.state().session.model.families["Shelf"].values("Short Oak", &Default::default()).unwrap();
         assert_eq!(values["Depth"], bimcraft_core::family::Val::Number(312.5), "{units}: a family's type copied");
+        assert_eq!(values["Face"], bimcraft_core::family::Val::Number(0.123456789012), "{units}: its area");
         // What is typed over goes as typed.
         type_into(&mut h, "Depth", if units == "m" { "0.3" } else { "1'" });
         press(&mut h, "OK");
