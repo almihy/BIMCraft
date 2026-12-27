@@ -244,6 +244,17 @@ fn projects_kept_as_entries_open_whole_and_are_told_the_same() {
     each(&all, |p, _, name| check_entries(p, name));
 }
 
+/// What every project has otherwise than at the baseline, by design: its survey and its base point are its own and no elements,
+/// and its library has an entry for each point, the site, the spot coordinates' types and the room types.
+const OTHERWISE: [&str; 6] = [
+    "counts/surveypoint",
+    "counts/projectbasepoint",
+    "library/coordinate-point",
+    "library/location",
+    "library/spot-coordinate-type",
+    "library/type:room",
+];
+
 /// The scenes run through today's commands hold what the saved project of today's engine holds.
 #[test]
 fn the_scenes_still_make_what_they_made() {
@@ -253,6 +264,7 @@ fn the_scenes_still_make_what_they_made() {
         let mut was = Figures::new();
         ["counts", "library", "figures", "mesh"].iter().for_each(|k| flat(k, &side[*k], &mut was));
         let differ: Vec<String> = (was.keys().chain(now.keys()).collect::<BTreeSet<_>>().into_iter())
+            .filter(|k| !OTHERWISE.contains(&k.as_str()))
             .filter(|k| !(was.contains_key(*k) && now.contains_key(*k) && same(k, was[*k], now[*k])))
             .map(|k| format!("{name} {k}: {:?} then, {:?} now", was.get(k), now.get(k)))
             .collect();

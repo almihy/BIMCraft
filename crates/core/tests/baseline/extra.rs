@@ -334,6 +334,18 @@ fn differ(at: &str, a: &Value, b: &Value, by: f64, out: &mut Vec<String>) {
     }
 }
 
+/// Whether line `l` of [`differ`] is so by design: the ids of the survey and the base point, which are the library's now; a
+/// property line's `segments`, which its row says too; and IFC GUIDs of what the export had not (none may be gone).
+fn otherwise(was: &Value, l: &str) -> bool {
+    let point = |at: &str| {
+        let category = at.strip_suffix("/id").and_then(|row| was.pointer(&format!("/{row}/category")));
+        category.is_some_and(|c| c == "surveypoint" || c == "projectbasepoint")
+    };
+    l.split_once(": ").is_some_and(|(at, what)| {
+        point(at) || (what == "new" && (at.starts_with("ifc_guids/") || (at.starts_with("rows/") && at.ends_with("/segments"))))
+    })
+}
+
 fn file() -> std::path::PathBuf {
     dir().join("figures-extra.json")
 }
@@ -343,7 +355,9 @@ fn stairs_rows_heights_ifc_guids_and_wall_outlines_are_what_they_were() {
     let was: Value = serde_json::from_str(&std::fs::read_to_string(file()).unwrap()).unwrap();
     let mut wrong = Vec::new();
     for (section, now) in found(&was) {
-        differ(&section, &was[&section], &now, room(&section), &mut wrong);
+        let mut lines = Vec::new();
+        differ(&section, &was[&section], &now, room(&section), &mut lines);
+        wrong.extend(lines.into_iter().filter(|l| !otherwise(&was, l)));
     }
     assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.iter().take(200).cloned().collect::<Vec<_>>().join("\n"));
 }
