@@ -95,6 +95,18 @@ pub(super) fn told(v: &Value) -> Result<Origin, String> {
     }
 }
 
+/// Whose the stored model is whose settings say `says` of their `format`, `lineage` and `upstream`. One that says no lineage is
+/// ours of the last format, whatever number it says: that is the number its room was made with, and what our engines put in it
+/// since has the shapes of their last. What it may hold from before is found by shape ([`super::raw`]).
+pub fn origin_of_entries(says: &Value) -> Result<Origin, String> {
+    match says.get("lineage") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(l)) if l.is_empty() => {}
+        Some(_) => return told(says),
+    }
+    Ok(Origin { line: Line::Ours, format: OURS_LAST, ours_from: OURS_LAST, up_from: SHARED_LAST })
+}
+
 fn newer(format: u64, upto: u32) -> String {
     format!("it was saved by a newer BIMCraft (file format {format}; this one reads up to {upto}): update BIMCraft to open it")
 }

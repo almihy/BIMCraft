@@ -19,13 +19,29 @@ pub mod family;
 pub mod ground;
 pub mod lineage;
 
-pub use lineage::{LINEAGE, Line, MERGED_FORMAT, MERGED_FROM, Origin, holds, origin, refuse};
+pub use lineage::{LINEAGE, Line, MERGED_FORMAT, MERGED_FROM, Origin, holds, origin, origin_of_entries, refuse};
 
 /// What a conversion says of itself, and what its raw stage leaves for the later ones.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Said {
     pub notes: Vec<String>,
     pub parked: Parked,
+}
+
+/// What reading a project says of it, beside the model.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Read {
+    /// What this version doesn't know of it, left out: where it was, as a JSON pointer into the file, and its JSON.
+    pub left_out: Vec<(String, String)>,
+    /// What bringing it up to date did that a person may want to know, in words.
+    pub notes: Vec<String>,
+}
+
+impl Read {
+    /// Where each thing left out was.
+    pub fn pointers(self) -> Vec<String> {
+        self.left_out.into_iter().map(|(at, _)| at).collect()
+    }
 }
 
 /// What only the text shows, for [`steps`].
@@ -644,8 +660,10 @@ mod tests {
                 s.spawn(move || {
                     for file in of {
                         let text = text(file);
-                        let copy = || Model::read(&text).unwrap().0.to_json().unwrap();
+                        // Both held at once: a drawing's file is packed once for all who hold it, whichever project packed it.
+                        let copy = || Model::read(&text).unwrap().0;
                         let (one, other) = (copy(), copy());
+                        let (one, other) = (one.to_json().unwrap(), other.to_json().unwrap());
                         let at = one.bytes().zip(other.bytes()).position(|(a, b)| a != b).unwrap_or(one.len().min(other.len()));
                         let near = |s: &str| {
                             let part = &s.as_bytes()[at.saturating_sub(200)..(at + 100).min(s.len())];

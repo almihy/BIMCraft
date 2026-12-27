@@ -70,13 +70,33 @@ pub fn element(kind: &str, v: &Value) -> Vec<String> {
     }
 }
 
-/// Takes out of `v` the key a pointer from [`unknown`] names.
-pub fn remove(v: &mut Value, pointer: &str) {
-    let Some((parent, key)) = pointer.rsplit_once('/') else { return };
+/// Takes out of `v` the key a pointer from [`unknown`] names: what it held.
+pub fn remove(v: &mut Value, pointer: &str) -> Option<Value> {
+    let (parent, key) = pointer.rsplit_once('/')?;
     let key = key.replace("~1", "/").replace("~0", "~");
-    if let Some(Value::Object(o)) = v.pointer_mut(parent) {
-        o.remove(&key);
+    v.pointer_mut(parent)?.as_object_mut()?.remove(&key)
+}
+
+/// Element `v` (its `guid` and `category` in it or not) without the keys its category's struct doesn't have: each as a JSON
+/// pointer into the element, with the JSON it held.
+pub fn trimmed(v: &mut Value) -> Vec<(String, String)> {
+    let mut bare = v.clone();
+    let category = bare.as_object_mut().and_then(|o| {
+        o.remove("guid");
+        o.remove("category")
+    });
+    let found = element(category.as_ref().and_then(Value::as_str).unwrap_or(""), &bare);
+    taken(v, found)
+}
+
+/// What each of `pointers` names, taken out of `v`, with the JSON it held.
+pub fn taken(v: &mut Value, pointers: Vec<String>) -> Vec<(String, String)> {
+    let mut out = Vec::with_capacity(pointers.len());
+    for p in pointers {
+        let was = remove(v, &p).map(|x| x.to_string()).unwrap_or_default();
+        out.push((p, was));
     }
+    out
 }
 
 fn step(at: &str, key: &str) -> String {

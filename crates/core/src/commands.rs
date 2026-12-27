@@ -140,7 +140,8 @@ other_files(
         "Open",
         "{path} a .bimc project (a .bimt file too, and the .bimcraft of earlier versions), or an .ifc read into a new one, as large as the memory the \
          machine has free allows (8 times a project's size, 14 times an IFC's; without the apps' meter, under 256 and 512 MiB) (its `elements` by \
-         category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was left out and why)",
+         category, `generic` the components of IFC classes BIMCraft has no element for, `skipped` what was left out and why). A project \
+         says what this version doesn't know of it (`left_out`) and what bringing it up to date did (`notes`), and so do its links (`links`)",
         open,
         Files::Read,
     ),
@@ -203,7 +204,7 @@ other_files(
          written into its file. Or `text`, a .bimcraft project's own \
          text, for a front end that keeps its projects with no files (Arqiflow's site): it is read once and kept by no file, \
          `reload` and `open` can't read it again, and linked again under the same `name` it takes the place of that link from \
-         text (`replaced`). Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
+         text (`replaced`). Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`; `left_out` and `notes` as `open`",
         link_model,
         Files::Read,
     )
@@ -4543,11 +4544,15 @@ fn open(s: &mut Session, p: &Value) -> R {
     Ok(with_links(s, reply))
 }
 
-/// `reply` of an open, with the links that couldn't be read once the project is read.
+/// `reply` of an open, with the links that couldn't be read once the project is read (`links_not_loaded`), and what reading the
+/// others said (`links`).
 fn with_links(s: &mut Session, mut reply: Value) -> Value {
-    let failed = relink(s);
+    let (failed, said) = relink(s);
     if !failed.is_empty() {
         reply["links_not_loaded"] = json!(failed);
+    }
+    if !said.is_empty() {
+        reply["links"] = json!(said);
     }
     let failed = relink_cads(s);
     if !failed.is_empty() {
@@ -4625,7 +4630,7 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     let most = budget.left().unwrap_or(MAX_FILE);
     stage(ui_msg!("Unpacking the project"));
     let text = crate::bimc::unpack(bytes, most).map_err(|e| bad(c, format!("{} is not a BIMCraft project: {e}", path.display())))?;
-    let (mut m, left_out) = Model::read_within(&text, &budget).map_err(|e| match budget.check() {
+    let (mut m, said) = Model::read_said(&text, &budget).map_err(|e| match budget.check() {
         Ok(()) => bad(c, format!("{} is not a BIMCraft project: {e}", path.display())),
         Err(_) => bad(c, format!("{}: {e}", path.display())),
     })?;
@@ -4667,12 +4672,33 @@ fn open_file(s: &mut Session, p: &Value) -> R {
     if !renamed.is_empty() {
         reply["renamed"] = json!(renamed);
     }
-    if !left_out.is_empty() {
-        // A hostile file may name a million keys: the reply lists the first few and counts them all.
-        reply["left_out"] = json!(left_out.iter().take(MAX_LEFT_OUT).collect::<Vec<_>>());
-        reply["left_out_count"] = json!(left_out.len());
-    }
+    say_read(&mut reply, said);
     Ok(reply)
+}
+
+/// What reading a project said put in `reply`, where it said anything: `left_out`, the fields this version doesn't know, and
+/// `notes`, what bringing it up to date did. A hostile file may name a million keys: the reply lists the first few of each and
+/// counts them all.
+pub(crate) fn say_read(reply: &mut Value, said: crate::convert::Read) {
+    let notes = said.notes.clone();
+    for (key, all) in [("left_out", said.pointers()), ("notes", notes)] {
+        if !all.is_empty() {
+            reply[key] = json!(all.iter().take(MAX_LEFT_OUT).collect::<Vec<_>>());
+            reply[format!("{key}_count")] = json!(all.len());
+        }
+    }
+}
+
+/// What the reply `from` of [`open_file`] says of the project's reading, put in `reply`; whether it says anything.
+fn say_opened(reply: &mut Value, from: &Value) -> bool {
+    let mut any = false;
+    for key in ["left_out", "left_out_count", "notes", "notes_count", "warnings", "renamed"] {
+        if let Some(v) = from.get(key) {
+            reply[key] = v.clone();
+            any = true;
+        }
+    }
+    any
 }
 
 fn select_by_id(s: &mut Session, p: &Value) -> R {
@@ -4784,7 +4810,7 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     // Read as `open` reads it, in a session of its own.
     let mut other = Session::new();
     other.files.given = s.files.given.clone();
-    open_file(&mut other, &json!({"path": path})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
+    let said = open_file(&mut other, &json!({"path": path})).map_err(|e| bad(c, e.trim_start_matches("open: ")))?;
     let ids: Vec<Id> = match p.get("ids") {
         v if absent(v) => Vec::new(),
         Some(_) => ids_param(c, &other.model, p)?,
@@ -4826,11 +4852,18 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     }
     made.copies.retain(|id| m.elements.contains_key(id));
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
-    Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
+    let mut reply =
+        json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters});
+    // What reading the file itself left out and did, apart from what didn't come of it.
+    let mut file = json!({});
+    if say_opened(&mut file, &said) {
+        reply["file"] = file;
+    }
+    Ok(reply)
 }
 
 /// The project a link's `path` names, read as `open` reads it: its own links are not followed.
-fn read_link(s: &Session, path: &str) -> Result<Arc<Model>, String> {
+fn read_link(s: &Session, path: &str) -> Result<(Arc<Model>, Value), String> {
     if let Some(name) = path.strip_prefix(LINK_TEXT) {
         return Err(format!(
             "`{name}` was linked from a project's text, which no file keeps: link it again with `link {{text, name: \"{name}\"}}`"
@@ -4839,12 +4872,13 @@ fn read_link(s: &Session, path: &str) -> Result<Arc<Model>, String> {
     let full = beside(s, path);
     let mut other = Session::new();
     other.files.given = s.files.given.clone();
-    open_file(&mut other, &json!({"path": full})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
-    Ok(other.model)
+    let said = open_file(&mut other, &json!({"path": full})).map_err(|e| e.trim_start_matches("open: ").to_string())?;
+    Ok((other.model, said))
 }
 
-/// What every link of the project reads, again; the links that couldn't be read, as `{name, error}`.
-fn relink(s: &mut Session) -> Vec<Value> {
+/// What every link of the project reads, again; the links that couldn't be read, as `{name, error}`, and what reading the others
+/// said, as `{name, left_out?, notes?}`.
+fn relink(s: &mut Session) -> (Vec<Value>, Vec<Value>) {
     let links: Vec<(Id, String, String)> = s
         .model
         .elements
@@ -4854,11 +4888,15 @@ fn relink(s: &mut Session) -> Vec<Value> {
             _ => None,
         })
         .collect();
-    let mut failed = Vec::new();
+    let (mut failed, mut said) = (Vec::new(), Vec::new());
     for (_, name, path) in links {
         match read_link(s, &path) {
-            Ok(m) => {
+            Ok((m, reply)) => {
                 Arc::make_mut(&mut s.model).loaded.insert(path, m);
+                let mut of = json!({"name": name});
+                if say_opened(&mut of, &reply) {
+                    said.push(of);
+                }
             }
             Err(error) => {
                 Arc::make_mut(&mut s.model).loaded.remove(&path);
@@ -4866,7 +4904,7 @@ fn relink(s: &mut Session) -> Vec<Value> {
             }
         }
     }
-    failed
+    (failed, said)
 }
 
 /// The `path` a link made from a project's text is kept under: `text:` and its name. No file is read for it; a front end
@@ -4874,7 +4912,7 @@ fn relink(s: &mut Session) -> Vec<Value> {
 const LINK_TEXT: &str = crate::link::FROM_TEXT;
 
 /// A project's text, read as `open` reads a file: its own links are not followed.
-fn read_link_text(text: &str) -> Result<Arc<Model>, String> {
+fn read_link_text(text: &str) -> Result<(Arc<Model>, crate::convert::Read), String> {
     // Held to the memory there is, or to the fixed size, as `open` holds a file.
     let budget = match memory::Budget::start(text.len() as u64, memory::PROJECT).map_err(|e| format!("`text`: {e}"))? {
         Some(budget) => budget,
@@ -4883,14 +4921,14 @@ fn read_link_text(text: &str) -> Result<Arc<Model>, String> {
         }
         None => memory::Budget::none(),
     };
-    let (mut m, _) = Model::read_within(text, &budget).map_err(|e| match budget.check() {
+    let (mut m, said) = Model::read_said(text, &budget).map_err(|e| match budget.check() {
         Ok(()) => format!("`text` is not a BIMCraft project: {e}"),
         Err(_) => format!("`text`: {e}"),
     })?;
     m.adopt_materials();
     m.sync_library();
     m.check().map_err(|e| format!("`text`: {e}"))?;
-    Ok(Arc::new(m))
+    Ok((Arc::new(m), said))
 }
 
 /// How `p` asks the link of project `other` to stand: `by`, and by shared coordinates which of its locations it stands at.
@@ -4912,7 +4950,7 @@ fn link_by(c: &str, p: &Value, other: &Model) -> Result<(crate::link::By, Option
 /// already has, it takes that link's place: the newer text, and where it stands.
 fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
     let c = "link";
-    let other = read_link_text(text).map_err(|e| bad(c, e))?;
+    let (other, said) = read_link_text(text).map_err(|e| bad(c, e))?;
     let name = string(c, p, "name")?.unwrap_or_else(|| "Link".into());
     let path = format!("{LINK_TEXT}{name}");
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
@@ -4934,7 +4972,9 @@ fn link_text(s: &mut Session, p: &Value, text: &str) -> R {
         None => m.insert(link),
     };
     m.loaded.insert(path, other);
-    Ok(json!({"id": id, "name": name, "elements": elements, "replaced": there.is_some()}))
+    let mut reply = json!({"id": id, "name": name, "elements": elements, "replaced": there.is_some()});
+    say_read(&mut reply, said);
+    Ok(reply)
 }
 
 fn link_model(s: &mut Session, p: &Value) -> R {
@@ -4953,7 +4993,7 @@ fn link_model(s: &mut Session, p: &Value) -> R {
     if path.starts_with(LINK_TEXT) {
         return Err(bad(c, format!("a path can't start with `{LINK_TEXT}`: that is how a link from text is kept")));
     }
-    let other = read_link(s, &path).map_err(|e| bad(c, e))?;
+    let (other, said) = read_link(s, &path).map_err(|e| bad(c, e))?;
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => Path::new(&path).file_stem().map_or_else(|| "Link".into(), |f| f.to_string_lossy().into_owned()),
@@ -4977,6 +5017,7 @@ fn link_model(s: &mut Session, p: &Value) -> R {
     let id = m.insert(Element::Link(link));
     m.loaded.insert(path, other);
     reply["id"] = json!(id);
+    say_opened(&mut reply, &said);
     Ok(reply)
 }
 
@@ -4998,17 +5039,25 @@ fn reload(s: &mut Session, p: &Value) -> R {
             _ => None,
         })
         .collect();
-    let (mut reloaded, mut failed) = (Vec::new(), Vec::new());
+    let (mut reloaded, mut failed, mut said) = (Vec::new(), Vec::new(), Vec::new());
     for (name, path) in want {
         match read_link(s, &path) {
-            Ok(m) => {
+            Ok((m, reply)) => {
                 Arc::make_mut(&mut s.model).loaded.insert(path, m);
+                let mut of = json!({"name": name});
+                if say_opened(&mut of, &reply) {
+                    said.push(of);
+                }
                 reloaded.push(name);
             }
             Err(error) => failed.push(json!({"name": name, "error": error})),
         }
     }
-    Ok(json!({"reloaded": reloaded, "failed": failed}))
+    let mut reply = json!({"reloaded": reloaded, "failed": failed});
+    if !said.is_empty() {
+        reply["links"] = json!(said);
+    }
+    Ok(reply)
 }
 
 fn save(s: &mut Session, p: &Value) -> R {

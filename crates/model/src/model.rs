@@ -5904,24 +5904,41 @@ impl Model {
                 return Err(format!("{} `{}`: a name isn't a GUID; name it otherwise", e.kind.label(), e.name));
             }
         }
-        for (id, e) in elements {
-            if id < FIRST_ID {
-                return Err(format!("element {id}: ids start at {FIRST_ID}"));
-            }
-            for g in e.refs() {
-                match g.pending() {
-                    Some(n) if self.elements.contains_key(n) => {
-                        return Err(format!("{} {id} points at element {n} by its id, not its GUID", e.category()));
-                    }
-                    Some(n) => return Err(format!("{} {id} points at element {n}, which the project hasn't", e.category())),
-                    None if !self.elements.contains_key(g) => {
-                        return Err(format!("{} {id} points at {g}, which no element of the project is", e.category()));
-                    }
-                    None => {}
+        elements.into_iter().try_for_each(|(id, e)| self.check_refs(id, e))
+    }
+
+    /// Whether element `e`, of id `id`, points only at elements of the project, each by its GUID.
+    fn check_refs(&self, id: Id, e: &Element) -> Result<(), String> {
+        if id < FIRST_ID {
+            return Err(format!("element {id}: ids start at {FIRST_ID}"));
+        }
+        for g in e.refs() {
+            match g.pending() {
+                Some(n) if self.elements.contains_key(n) => {
+                    return Err(format!("{} {id} points at element {n} by its id, not its GUID", e.category()));
                 }
+                Some(n) => return Err(format!("{} {id} points at element {n}, which the project hasn't", e.category())),
+                None if !self.elements.contains_key(g) => {
+                    return Err(format!("{} {id} points at {g}, which no element of the project is", e.category()));
+                }
+                None => {}
             }
         }
         Ok(())
+    }
+
+    /// Every element [`Model::check`] would stop at on its own account, with why, where `check` says the first alone: what a
+    /// stored model is opened without ([`crate::merge::open`]). One wrong only beside others the project shares a rule with (two
+    /// circuits in one slot) is not among them.
+    pub(crate) fn faults(&self) -> Vec<(Id, String)> {
+        let mut t = Tally::default();
+        let mut out = Vec::new();
+        for (&id, e) in &self.elements {
+            if let Err(why) = self.check_element(id, e, &mut t).and_then(|()| self.check_refs(id, e)) {
+                out.push((id, why));
+            }
+        }
+        out
     }
 
     /// A project read from a file: from an older format, brought up to this one; from a newer, refused, saying so.
@@ -5939,19 +5956,34 @@ impl Model {
     /// [`Model::read`], stopped with an error, before it takes more, when the process has allocated past `budget`
     /// (`memory.rs`): the values, then each element, are checked as they are read.
     pub fn read_within(text: &str, budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
-        if let Some(read) = Model::read_on_every_core(text, budget)? {
+        Model::read_said(text, budget).map(|(m, said)| (m, said.pointers()))
+    }
+
+    /// [`Model::read_within`], with all that reading it says: what was left out, each with its JSON, and what bringing it up to
+    /// date did ([`crate::convert::Read`]).
+    pub fn read_said(text: &str, budget: &crate::memory::Budget) -> Result<(Model, crate::convert::Read), String> {
+        if let Some(read) = Model::said_on_every_core(text, budget)? {
             return Ok(read);
         }
-        Model::read_whole(text, budget)
+        Model::said_whole(text, budget)
+    }
+
+    #[doc(hidden)]
+    pub fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+        Ok(Model::said_on_every_core(text, budget)?.map(|(m, said)| (m, said.pointers())))
+    }
+
+    #[doc(hidden)]
+    pub fn read_whole(text: &str, budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+        Model::said_whole(text, budget).map(|(m, said)| (m, said.pointers()))
     }
 
     /// [`Model::read_within`] with the elements read on every core: each one strictly, and only one that fails that looked into
-    /// for what this version doesn't know, as [`Model::read_whole`] looks into all of them. None where the file is one the
+    /// for what this version doesn't know, as [`Model::said_whole`] looks into all of them. None where the file is one the
     /// whole read must take (one to convert, which takes the whole text at once, of a newer format, not an object, or with an
     /// element that fails even so), so its error, and what it leaves out, are what they always were. The other way is the
     /// oracle (`a_file_read_on_every_core_..`).
-    #[doc(hidden)]
-    pub fn read_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, Vec<String>)>, String> {
+    fn said_on_every_core(text: &str, budget: &crate::memory::Budget) -> Result<Option<(Model, crate::convert::Read)>, String> {
         use crate::convert::{self, Line, Said};
         use crate::lenient;
         use rayon::prelude::*;
@@ -5974,7 +6006,7 @@ impl Model {
         let Some(raw) = elements else { return Ok(None) };
         let raw: Vec<(String, &RawValue)> = raw.into_iter().collect();
         /// An element as a file holds it: its id, its GUID if it has one, it, and the fields of it left out.
-        type Read = (Id, Option<Guid>, Element, Vec<String>);
+        type Read = (Id, Option<Guid>, Element, Vec<(String, String)>);
         let one = |(key, raw): &(String, &RawValue)| -> Option<Read> {
             let id: Id = key.parse().ok()?;
             let mut v: Value = serde_json::from_str(raw.get()).ok()?;
@@ -5986,13 +6018,7 @@ impl Model {
                 return Some((id, guid, e, Vec::new()));
             }
             // What this version doesn't know of it, left out, as the whole read does.
-            let mut bare = v.clone();
-            let category = bare.as_object_mut().and_then(|o| o.remove("category"));
-            let mut left = Vec::new();
-            for p in lenient::element(category.as_ref().and_then(Value::as_str).unwrap_or(""), &bare) {
-                lenient::remove(&mut v, &p);
-                left.push(format!("/elements/{key}{p}"));
-            }
+            let left = lenient::trimmed(&mut v).into_iter().map(|(p, was)| (format!("/elements/{key}{p}"), was)).collect();
             Some((id, guid, Element::deserialize(v).ok()?, left))
         };
         let mut items = Vec::with_capacity(raw.len());
@@ -6041,8 +6067,7 @@ impl Model {
 
     /// [`Model::read_within`] the way it always was: the whole file as JSON values, every element looked into. One of an older
     /// shape is converted on the way ([`crate::convert`]): in its text, before anything is left out of it, and as a model after.
-    #[doc(hidden)]
-    pub fn read_whole(text: &str, budget: &crate::memory::Budget) -> Result<(Model, Vec<String>), String> {
+    fn said_whole(text: &str, budget: &crate::memory::Budget) -> Result<(Model, crate::convert::Read), String> {
         use crate::convert::{self, Converting, Line};
         use crate::lenient;
         use serde_json::Value;
@@ -6063,15 +6088,7 @@ impl Model {
         if let Value::Object(es) = &mut elements {
             for (id, e) in es.iter_mut() {
                 budget.check()?;
-                let mut bare = e.clone();
-                let category = bare.as_object_mut().and_then(|o| {
-                    o.remove("guid");
-                    o.remove("category")
-                });
-                for p in lenient::element(category.as_ref().and_then(Value::as_str).unwrap_or(""), &bare) {
-                    lenient::remove(e, &p);
-                    left_out.push(format!("/elements/{id}{p}"));
-                }
+                left_out.extend(lenient::trimmed(e).into_iter().map(|(p, was)| (format!("/elements/{id}{p}"), was)));
             }
         }
         // Put back where it was (a file that isn't an object has none, and is refused below for what it is).
@@ -6085,13 +6102,13 @@ impl Model {
     /// A model of what file `v` holds but its elements, kept as they are (the whole read's, or none, the elements being read on
     /// their own), with what is left out added to `left_out`. A file of BIMCraft's own that something would be left out of, or
     /// that `holds` what this build can't keep, is refused, naming it all.
-    fn read_rest(
+    pub(crate) fn read_rest(
         v: &mut serde_json::Value,
         origin: &crate::convert::Origin,
         mut holds: Vec<String>,
-        mut left_out: Vec<String>,
+        mut left_out: Vec<(String, String)>,
         budget: &crate::memory::Budget,
-    ) -> Result<(Model, Vec<String>), String> {
+    ) -> Result<(Model, Vec<(String, String)>), String> {
         use crate::convert::{self, Line};
         use crate::lenient;
         use serde_json::Value;
@@ -6101,12 +6118,8 @@ impl Model {
                 let Some(Value::Array(members)) = group.get_mut("members") else { continue };
                 for (i, member) in members.iter_mut().enumerate() {
                     let Some(e) = member.get_mut("element") else { continue };
-                    let mut bare = e.clone();
-                    let category = bare.as_object_mut().and_then(|o| o.remove("category"));
-                    for p in lenient::element(category.as_ref().and_then(Value::as_str).unwrap_or(""), &bare) {
-                        lenient::remove(e, &p);
-                        left_out.push(format!("/detail_groups/{}/members/{i}/element{p}", lenient::escaped(name)));
-                    }
+                    let at = format!("/detail_groups/{}/members/{i}/element", lenient::escaped(name));
+                    left_out.extend(lenient::trimmed(e).into_iter().map(|(p, was)| (format!("{at}{p}"), was)));
                 }
             }
         }
@@ -6114,14 +6127,11 @@ impl Model {
             let elements = v.get_mut("elements").map_or(Value::Null, Value::take);
             v["elements"] = Value::Object(serde_json::Map::new());
             let found = lenient::unknown::<Model>(v);
-            for p in found {
-                lenient::remove(v, &p);
-                left_out.push(p);
-            }
+            left_out.extend(lenient::taken(v, found));
             v["elements"] = elements;
         }
         if origin.line == Line::Upstream {
-            holds.extend(left_out.iter().cloned());
+            holds.extend(left_out.iter().map(|(at, _)| at.clone()));
             convert::refuse(&holds)?;
         }
         budget.check()?;
@@ -6131,14 +6141,16 @@ impl Model {
     }
 
     /// A model just read of a file of `origin`, whose raw stage said `said`, brought up to this version, with what can't stand
-    /// in it left out. What makes something for an old file runs while [`crate::convert::Converting`] is held, so that two
+    /// in it left out, and what that did said. What makes something for an old file runs while [`crate::convert::Converting`] is held, so that two
     /// copies of it read apart agree.
-    fn after_read(
-        (mut m, mut left_out): (Model, Vec<String>),
+    pub(crate) fn after_read(
+        (mut m, mut left_out): (Model, Vec<(String, String)>),
         origin: &crate::convert::Origin,
         said: crate::convert::Said,
-    ) -> (Model, Vec<String>) {
+    ) -> (Model, crate::convert::Read) {
         use crate::convert::{self, Converting, Line};
+        let mut notes = Vec::new();
+        let json = |x: serde_json::Result<String>| x.unwrap_or_default();
         let old = origin.line != Line::Merged;
         let ours = matches!(origin.line, Line::Ours | Line::Shared);
         let held = (old && origin.format >= 1).then(Converting::new);
@@ -6161,8 +6173,7 @@ impl Model {
         }
         m.refresh_shared();
         if old {
-            // What it has to say (a second survey point let go, a family not kept as it was) has no place in a reply yet.
-            let _notes = convert::settle(&mut m, origin, said);
+            notes = convert::settle(&mut m, origin, said);
             m.sync_library_stable();
         }
         // A family's dimension measuring to something it hasn't is left out, as what this version can't read is: a file is
@@ -6170,18 +6181,20 @@ impl Model {
         for (name, f) in m.families.iter_mut() {
             let gone = f.dangling_dimensions();
             for i in gone.iter().rev() {
-                f.dimensions.remove(*i);
-                left_out.push(format!("/families/{}/dimensions/{i}", crate::lenient::escaped(name)));
+                let was = f.dimensions.remove(*i);
+                left_out.push((format!("/families/{}/dimensions/{i}", crate::lenient::escaped(name)), json(serde_json::to_string(&was))));
             }
             // A pivot pinned to, or measured from, what the family hasn't: left out too (F7d).
             for g in f.dangling_pivots() {
                 if let Some(i) = f.lines.iter().position(|l| l.guid == g) {
-                    f.lines[i].pivot = None;
-                    left_out.push(format!("/families/{}/lines/{i}/pivot", crate::lenient::escaped(name)));
+                    let was = f.lines[i].pivot.take();
+                    let at = format!("/families/{}/lines/{i}/pivot", crate::lenient::escaped(name));
+                    left_out.push((at, json(serde_json::to_string(&was))));
                 }
                 if let Some(i) = f.planes.iter().position(|p| p.guid == g) {
-                    f.planes[i].pivot = None;
-                    left_out.push(format!("/families/{}/planes/{i}/pivot", crate::lenient::escaped(name)));
+                    let was = f.planes[i].pivot.take();
+                    let at = format!("/families/{}/planes/{i}/pivot", crate::lenient::escaped(name));
+                    left_out.push((at, json(serde_json::to_string(&was))));
                 }
             }
         }
@@ -6192,12 +6205,12 @@ impl Model {
         if ours && origin.ours_from < PDF_FORMAT {
             m.implied_imports();
         }
-        m.renamed_clashing_parameters();
-        m.renamed_clashing_calculated_fields();
-        m.renamed_clashing_schedules();
+        notes.extend(m.renamed_clashing_parameters());
+        notes.extend(m.renamed_clashing_calculated_fields());
+        notes.extend(m.renamed_clashing_schedules());
         m.sync_library_stable();
         (m.format, m.lineage, m.upstream) = (convert::MERGED_FORMAT, convert::LINEAGE.into(), FORMAT);
-        (m, left_out)
+        (m, convert::Read { left_out, notes })
     }
 
     /// Takes `from`'s materials, with the pictures and the fill patterns they name beside its own: a project made aside, to draw or
@@ -6362,7 +6375,7 @@ impl Model {
     /// names it: the schedules' fields, filters, sorts and calculated fields' formulas, the view filters' rules, the tags'
     /// labels. [`Model::check`] refuses the clash, so a file from before the field reads as
     /// it was. A multi-category schedule is left as it is: its fields are the ones its categories share, never a project's.
-    fn renamed_clashing_parameters(&mut self) {
+    fn renamed_clashing_parameters(&mut self) -> Vec<String> {
         let clashing: Vec<String> = self
             .parameters
             .iter()
@@ -6372,6 +6385,7 @@ impl Model {
             .filter(|(n, p)| p.categories.iter().any(|c| crate::schedule::own_field(c, n)))
             .map(|(n, _)| n.clone())
             .collect();
+        let mut notes = Vec::new();
         for name in clashing {
             let Some(param) = self.parameters.remove(&name) else { continue };
             let taken =
@@ -6439,8 +6453,14 @@ impl Model {
                     params.insert(to.clone(), v);
                 }
             }
+            let of: Vec<&str> = param.categories.iter().map(String::as_str).filter(|c| crate::schedule::own_field(c, &name)).collect();
+            notes.push(format!(
+                "parameter `{name}` is `{to}` now, with its values: its old name is a field of its category's own ({})",
+                of.join(", ")
+            ));
             self.parameters.insert(to, param);
         }
+        notes
     }
 
     /// A calculated field of a schedule named as a field its category has of its own since (Area, Volume or Perimeter of walls,
@@ -6448,7 +6468,8 @@ impl Model {
     /// is ([`Model::renamed_clashing_parameters`]): [`schedule::check`] refuses a calculated field named after one of its
     /// category's own, so a file from before the field reads as it was. The other fields' formulas, the filters and the sorts
     /// read it by its new name, and its column keeps the heading it had.
-    fn renamed_clashing_calculated_fields(&mut self) {
+    fn renamed_clashing_calculated_fields(&mut self) -> Vec<String> {
+        let mut notes = Vec::new();
         let categories: BTreeSet<String> = self
             .elements
             .values()
@@ -6473,6 +6494,10 @@ impl Model {
                 renames.push((f.name.clone(), to));
             }
             for (from, to) in renames {
+                notes.push(format!(
+                    "calculated field `{from}` of schedule `{}` is `{to}` now: its category has a field of that name",
+                    sc.name
+                ));
                 for f in sc.fields.iter_mut() {
                     if f.formula.is_some() && f.name == from {
                         f.heading.get_or_insert_with(|| from.clone());
@@ -6486,6 +6511,7 @@ impl Model {
                 sc.sort.iter_mut().filter(|s| s.field == from).for_each(|s| s.field.clone_from(&to));
             }
         }
+        notes
     }
 
     /// The room type that is as type `like` and fills its rooms in `colour` on plans: one the project has, or one made,

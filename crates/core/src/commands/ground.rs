@@ -594,6 +594,7 @@ pub(super) fn graded_region(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "give `link` (a linked model) or `source` (a project's text), not both"));
     }
     let replace = if absent(p.get("replace")) { None } else { Some(toposolid_param(c, &s.model, p, "replace")?) };
+    let mut read = crate::convert::Read::default();
     let (new, from, demolish): (Floor, GradedFrom, Option<Id>) = if let Some(text) = text_source {
         let not_one = |e: String| bad(c, format!("`source` isn't a project: {e}"));
         // The project's text, or the name of a file given to the session.
@@ -606,7 +607,8 @@ pub(super) fn graded_region(s: &mut Session, p: &Value) -> R {
         } else {
             return Err(bad(c, "`source` is a project's text, or the name of a file given to the session: no file of that name was given"));
         };
-        let other = Model::read(&text).map(|(m, _)| m).map_err(not_one)?;
+        let (other, said) = Model::read_said(&text, &crate::memory::Budget::none()).map_err(not_one)?;
+        read = said;
         let tid = pick(&other, p.get("toposolid"))?;
         let Some(Element::Toposolid(f)) = other.elements.get(tid) else { return Err(bad(c, "no toposolid")) };
         let cut = other.toposolid_cut(f);
@@ -670,7 +672,9 @@ pub(super) fn graded_region(s: &mut Session, p: &Value) -> R {
         }
     };
     let e = element_json(&s.model, id);
-    Ok(json!({"id": id, "cut_m3": e["cut_m3"], "fill_m3": e["fill_m3"], "net_m3": e["net_m3"], "element": e}))
+    let mut reply = json!({"id": id, "cut_m3": e["cut_m3"], "fill_m3": e["fill_m3"], "net_m3": e["net_m3"], "element": e});
+    super::say_read(&mut reply, read);
+    Ok(reply)
 }
 
 pub(super) fn remove_point(s: &mut Session, p: &Value) -> R {

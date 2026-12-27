@@ -164,7 +164,7 @@ impl Model {
     /// A schedule named as one every project has now (`Sheet List`, in any language) but of another category is `Custom <name>`
     /// (`Custom <name> 2` and on, where a view has that): [`check`] refuses the name, so a file from before that schedule reads as
     /// it was. What points at a schedule does so by its GUID.
-    pub(crate) fn renamed_clashing_schedules(&mut self) {
+    pub(crate) fn renamed_clashing_schedules(&mut self) -> Vec<String> {
         let clashing: Vec<(Id, String)> = self
             .elements
             .iter()
@@ -175,12 +175,15 @@ impl Model {
                 _ => None,
             })
             .collect();
+        let mut notes = Vec::new();
         for (id, base) in clashing {
             let name = self.free_view_name(&base, false);
             if let Some(Element::Schedule(sc)) = self.elements.get_mut(id) {
+                notes.push(format!("schedule `{}` is `{name}` now: its name is the schedule of another category's", sc.name));
                 sc.name = name;
             }
         }
+        notes
     }
 }
 

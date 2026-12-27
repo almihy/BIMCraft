@@ -4372,6 +4372,10 @@ impl BimApp {
             let text =
                 tf("{} opened without {} fields this version doesn't know; saving it leaves them out.", &[&name, &count.to_string()]);
             self.status = Status { text, error: false };
+        } else if let Some(notes) = reply["notes"].as_array() {
+            // What bringing an older file up to date did, in the core's words.
+            let said: Vec<&str> = notes.iter().filter_map(Value::as_str).take(3).collect();
+            self.status = Status { text: format!("{name}: {}", said.join("; ")), error: false };
         }
     }
 

@@ -98,3 +98,33 @@ fn a_zipped_project_is_kept_and_opened_as_its_text() {
     assert!(read.to_string().contains("\"wall\""), "{read}");
     assert_eq!(elements(zipped), read);
 }
+
+/// What reading a project left out and did is in the reply of whatever read it.
+#[test]
+fn what_reading_a_project_says_is_in_every_reply() {
+    let mut v: Value = serde_json::from_str(&saved("ours-33-site")).unwrap();
+    // A field no version has, and a parameter named as a field that components have of their own since.
+    let ground = v["elements"].as_object().unwrap().iter().find(|(_, e)| e["category"] == "toposolid").unwrap().0.clone();
+    v["elements"][&ground]["sparkle"] = json!(3);
+    v["parameters"]["Host"] = json!({"kind": "text", "categories": ["component"]});
+    let text = v.to_string();
+    let says = |r: &Value| {
+        assert_eq!(r["left_out"], json!([format!("/elements/{ground}/sparkle")]), "{r}");
+        assert!(r["notes"].as_array().is_some_and(|n| n.iter().any(|n| n.as_str().unwrap().contains("`Custom Host`"))), "{r}");
+    };
+    let mut s = Session::new();
+    s.files.give("files/site.bimcraft", text.clone().into_bytes());
+    says(&run(&mut s, "link", json!({"path": "files/site.bimcraft"})));
+    let r = run(&mut s, "reload", json!({}));
+    assert_eq!(r["links"][0]["name"], "site");
+    says(&r["links"][0]);
+    let host = s.model.to_json().unwrap();
+    says(&run(&mut s, "link", json!({"text": text, "name": "Site"})));
+    says(&run(&mut s, "graded_region", json!({"source": text})));
+    says(&run(&mut s, "insert", json!({"path": "files/site.bimcraft"}))["file"]);
+    s.files.give("files/host.bimcraft", host.into_bytes());
+    let r = run(&mut s, "open", json!({"path": "files/host.bimcraft"}));
+    assert_eq!((r.get("left_out"), r.get("notes")), (None, None), "nothing of its own");
+    says(&r["links"][0]);
+    says(&run(&mut s, "open", json!({"path": "files/site.bimcraft"})));
+}
