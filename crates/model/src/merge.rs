@@ -509,6 +509,7 @@ impl Model {
         }
         let mut map = sync_settings::settings(self)?;
         let done = sync_settings::apply(self, &mut map, &c.project, c.complete)?;
+        sync_settings::nested_filled(&mut map, &|| sync_settings::settings(self).ok()?.remove("families"));
         map.insert("elements".into(), Value::Object(Map::new()));
         map.insert("next_id".into(), serde_json::json!(self.next_id));
         map.insert("format".into(), serde_json::json!(self.format));

@@ -22,9 +22,13 @@
 //!   `parameter_map/<a file's word for a category>`: maps of a fixed
 //!   vocabulary, not of names a person gives: no GUID, the key is the entry's, its value the entry's JSON (the text `null` is a
 //!   value too, a word matched to no category; an entry taken out has no text);
-//! - every other setting (units, language, line weights, standard, georeference, coordinates, building codes…) stays one key,
-//!   replaced whole. The file's own numbers (`format`, `lineage`, `upstream`) are told, so that what is kept of a room says what
+//! - `coordinates`: one key, and always told: `{"entry": <its JSON>, "subs": [...]}`, whose `subs` are the library's entries of
+//!   its sites and its points, with their GUIDs: two copies, and a copy opened again, know each by one;
+//! - every other setting (units, language, line weights, standard, georeference, building codes…) stays one key, replaced whole. The file's own numbers (`format`, `lineage`, `upstream`) are told, so that what is kept of a room says what
 //!   shapes it holds, and never taken: a copy keeps its own.
+//!
+//! A family's body tells a family nested in it by its name alone (`{"name": "Lever"}`) where that is a copy of the project's shared
+//! family of the name, as every copy is: the door does not change with its handle. A copy told so puts the project's in its place.
 //!
 //! What a body holds that points at another entry (a layer's material, a view's template) holds its GUID, as a file does, and
 //! so does an element's JSON ([`crate::model::Model::element_to_file`]): renaming an entry changes no body and no element, only
@@ -54,6 +58,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
+use crate::family::Family;
 use crate::ids::{Guid, Id};
 use crate::library::{Entry, Kind, Library};
 use crate::model::Model;
@@ -104,6 +109,8 @@ pub const FIXED: [&str; 7] =
 const TYPES: &str = "types";
 const RUNS: &str = "runs";
 const PHASES: &str = "phases";
+const COORDINATES: &str = "coordinates";
+const FAMILIES: &str = "families";
 /// The last part of the key of an entry's name.
 const NAME: &str = "name";
 /// The categories whose types are fields of `types` of their own, by their key in the file and their kind in the library.
@@ -275,13 +282,11 @@ pub(crate) fn without_elements(m: &Model) -> Model {
 }
 
 /// The project's settings as the file has them, by key: everything but what each copy has of its own, and what points at a
-/// library entry holding its GUID, but for the active site, which is named: `coordinates` is told whole and its library entries
-/// are not, so another copy has other GUIDs for them. A map of entries the file leaves out when it is empty or the default is
-/// there all the same (as the entries it has).
+/// library entry holding its GUID. A map of entries the file leaves out when it is empty or the default is there all the same
+/// (as the entries it has), and so are the coordinates.
 pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     let mut bare = without_elements(m);
     bare.refs_to_file();
-    bare.coordinates.active.clone_from(&m.coordinates.active);
     let Value::Object(mut out) = serde_json::to_value(&bare).map_err(|e| e.to_string())? else {
         return Err("a project is not an object".into());
     };
@@ -295,6 +300,16 @@ pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     ] {
         out.insert(k.into(), v.map_err(|e| e.to_string())?);
     }
+    out.entry(COORDINATES).or_insert_with(|| Value::Object(Map::new()));
+    // A shared family nested in another is told by its name alone while it is the project's: a change of a handle does not send the
+    // doors it is on, nor write over what another person does to one.
+    if let Some(Value::Object(families)) = out.get_mut(FAMILIES) {
+        for (name, f) in &m.families {
+            if let Some(v) = families.get_mut(name) {
+                named_alone(v, f, &m.families);
+            }
+        }
+    }
     // The shapes are this version's, whatever the model was made from.
     out.insert("format".into(), Value::from(crate::convert::MERGED_FORMAT));
     out.insert("lineage".into(), Value::from(crate::convert::LINEAGE));
@@ -302,11 +317,110 @@ pub fn settings(m: &Model) -> Result<Map<String, Value>, String> {
     Ok(out)
 }
 
+/// Each family nested in `f`, whose JSON is `v`, that is a copy of the project's shared one of its name, without its definition.
+fn named_alone(v: &mut Value, f: &Family, families: &BTreeMap<String, Family>) {
+    let Some(Value::Array(nested)) = v.get_mut("nested") else { return };
+    for (v, n) in nested.iter_mut().zip(&f.nested) {
+        if n.family.shared && families.get(&n.name).is_some_and(|own| own.shared && n.family.same_as(own)) {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("family");
+            }
+        } else if let Some(v) = v.get_mut("family") {
+            named_alone(v, &n.family, families);
+        }
+    }
+}
+
+/// The families of settings `map` whole again: each nested one told by its name alone given the definition of the project's of that
+/// name, or where the project has none (it was taken out while another person changed what it is nested in), one of that name among
+/// `held`, the families as they were here, asked for only then. One that is nowhere is left out of the family it is nested in,
+/// and said.
+pub(crate) fn nested_filled(map: &mut Map<String, Value>, held: &dyn Fn() -> Option<Value>) -> Vec<String> {
+    let mut notes = Vec::new();
+    let Some(Value::Object(families)) = map.get(FAMILIES) else { return notes };
+    if !families.values().any(names_alone) {
+        return notes;
+    }
+    let whole = families.clone();
+    let mut lacking = BTreeSet::new();
+    whole.values().for_each(|f| told_alone(f, &mut lacking));
+    lacking.retain(|n| !whole.contains_key(n));
+    let held = if lacking.is_empty() { None } else { held() };
+    let of = |name: &str| whole.get(name).or_else(|| definition(held.as_ref()?.as_object()?, name));
+    let Some(Value::Object(families)) = map.get_mut(FAMILIES) else { return notes };
+    for (name, f) in families.iter_mut() {
+        let mut room = crate::family::nested::MAX_NESTED_TOTAL;
+        let mut gone = BTreeSet::new();
+        fill(f, &mut vec![name.clone()], &of, &mut room, &mut gone);
+        notes.extend(gone.into_iter().map(|n| format!("family `{name}`: the family `{n}` nested in it is not in the project")));
+    }
+    notes
+}
+
+/// Whether a family nested in `f`, at any depth, is told by its name alone.
+fn names_alone(f: &Value) -> bool {
+    let nested = f.get("nested").and_then(Value::as_array).into_iter().flatten();
+    nested.into_iter().any(|n| n.get("family").is_none_or(names_alone))
+}
+
+/// The names of the families nested in `f`, at any depth, that are told by them alone.
+fn told_alone(f: &Value, out: &mut BTreeSet<String>) {
+    for n in f.get("nested").and_then(Value::as_array).into_iter().flatten() {
+        match n.get("family") {
+            Some(f) => told_alone(f, out),
+            None => out.extend(n.get("name").and_then(Value::as_str).map(String::from)),
+        }
+    }
+}
+
+/// The family `name` of `families`, or else one nested in them.
+fn definition<'a>(families: &'a Map<String, Value>, name: &str) -> Option<&'a Value> {
+    fn within<'a>(f: &'a Value, name: &str) -> Option<&'a Value> {
+        let nested = f.get("nested").and_then(Value::as_array).into_iter().flatten();
+        nested.into_iter().find_map(|n| {
+            let f = n.get("family")?;
+            if n.get("name").and_then(Value::as_str) == Some(name) { Some(f) } else { within(f, name) }
+        })
+    }
+    families.get(name).or_else(|| families.values().find_map(|f| within(f, name)))
+}
+
+/// [`nested_filled`] of one family, within those of `chain`: none goes into itself, and `room` more go in at most.
+fn fill<'a>(f: &mut Value, chain: &mut Vec<String>, of: &dyn Fn(&str) -> Option<&'a Value>, room: &mut usize, gone: &mut BTreeSet<String>) {
+    let Some(Value::Array(nested)) = f.get_mut("nested") else { return };
+    nested.retain_mut(|n| {
+        let name = n.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
+        if n.get("family").is_none()
+            && let Some(o) = n.as_object_mut()
+        {
+            let own = of(&name).filter(|_| *room > 0 && !chain.contains(&name));
+            let Some(mut own) = own.cloned().filter(Value::is_object) else {
+                gone.insert(name);
+                return false;
+            };
+            *room -= 1;
+            own["shared"] = Value::Bool(true);
+            o.insert("family".into(), own);
+        }
+        if let Some(f) = n.get_mut("family") {
+            chain.push(name);
+            fill(f, chain, of, room, gone);
+            chain.pop();
+        }
+        true
+    });
+}
+
 /// The settings as they are sent, by key: each entry of a map on its own, as a body and a name (see the module), the rest whole.
 pub fn flat(m: &Model) -> Result<BTreeMap<String, Value>, String> {
     let m = &*in_step(m);
     let mut out = BTreeMap::new();
     for (k, v) in settings(m)? {
+        if k == COORDINATES {
+            let subs = subs_where(m, is_coordinate, "");
+            out.insert(k, serde_json::json!({"entry": v, "subs": subs.iter().map(Sub::to_json).collect::<Vec<_>>()}));
+            continue;
+        }
         let entries = entry_parts(&k, &v)?;
         if entries.is_empty() {
             out.insert(k.clone(), v);
@@ -333,7 +447,7 @@ pub fn flat(m: &Model) -> Result<BTreeMap<String, Value>, String> {
     Ok(out)
 }
 
-/// An entry an entry owns: a family's type or parameter, a design option set's option.
+/// An entry an entry owns: a family's type or parameter, a design option set's option; or one of the coordinates' own.
 #[derive(Clone, Debug, PartialEq)]
 struct Sub {
     kind: Kind,
@@ -347,13 +461,14 @@ impl Sub {
         serde_json::json!({"kind": self.kind.to_string(), "name": self.name, "guid": self.guid.to_string()})
     }
 
-    fn read(v: &Value, owner: &Kind) -> Result<Sub, String> {
+    /// One of an entry's that has those of a kind it `owns`, and of `owner` ("a family has") says so of any other.
+    fn read(v: &Value, owner: &str, owns: &dyn Fn(&Kind) -> bool) -> Result<Sub, String> {
         let bad = || "a sub entry is {kind, name, guid}".to_string();
         let kind = v.get("kind").and_then(Value::as_str).and_then(Kind::parse).ok_or_else(bad)?;
         let name = v.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).ok_or_else(bad)?.to_string();
         let guid = v.get("guid").and_then(Value::as_str).and_then(Guid::parse).filter(|g| g.pending().is_none() && !g.is_nil());
-        if !owns(owner, &kind) {
-            return Err(format!("a {} has no {}", owner.label(), kind.label()));
+        if !owns(&kind) {
+            return Err(format!("{owner} no {}", kind.label()));
         }
         Ok(Sub { kind, name, guid: guid.ok_or_else(bad)? })
     }
@@ -362,6 +477,11 @@ impl Sub {
 /// Whether an entry of `owner` owns entries of `kind`: a family its types and parameters, a design option set its options.
 fn owns(owner: &Kind, kind: &Kind) -> bool {
     matches!((owner, kind), (Kind::Family, Kind::FamilyType | Kind::FamilyParameter) | (Kind::OptionSet, Kind::DesignOption))
+}
+
+/// Whether an entry of `kind` is one of the coordinates' own: a site, or one of the three points.
+fn is_coordinate(kind: &Kind) -> bool {
+    matches!(kind, Kind::Location | Kind::CoordinatePoint)
 }
 
 /// Whether entries of `kind` own entries.
@@ -376,12 +496,16 @@ fn is_owned(kind: &Kind) -> bool {
 
 /// The entries the entry `name` of `kind` owns in `m`'s library, as they are told.
 fn subs_of(m: &Model, kind: &Kind, name: &str) -> Vec<Sub> {
-    let prefix = format!("{name}: ");
+    subs_where(m, |k| owns(kind, k), &format!("{name}: "))
+}
+
+/// The entries of `m`'s library of the kinds `of` whose names start with `prefix`, told by the rest of it.
+fn subs_where(m: &Model, of: impl Fn(&Kind) -> bool, prefix: &str) -> Vec<Sub> {
     let mut out: Vec<Sub> = m
         .library
         .entries()
-        .filter(|(_, e)| owns(kind, &e.kind))
-        .filter_map(|(_, e)| Some(Sub { kind: e.kind.clone(), name: e.name.strip_prefix(&prefix)?.to_string(), guid: e.guid }))
+        .filter(|(_, e)| of(&e.kind))
+        .filter_map(|(_, e)| Some(Sub { kind: e.kind.clone(), name: e.name.strip_prefix(prefix)?.to_string(), guid: e.guid }))
         .collect();
     out.sort_by(|a, b| (a.kind.to_string(), &a.name).cmp(&(b.kind.to_string(), &b.name)));
     out
@@ -391,6 +515,8 @@ fn subs_of(m: &Model, kind: &Kind, name: &str) -> Vec<Sub> {
 enum Told {
     /// A setting that is one key (units, language…), or a map of entries told whole.
     Setting(String),
+    /// The coordinates, with the library's entries of them.
+    Coordinates,
     /// An entry of a fixed-vocabulary map, by its key.
     Fixed(String, String),
     /// An entry of the library, by its GUID: where its map is, what it is, and whether the key is its name.
@@ -401,7 +527,7 @@ fn read_key(k: &str) -> Result<Told, String> {
     let p = parts(k);
     let setting = p[0].as_str();
     if p.len() == 1 {
-        return Ok(Told::Setting(p[0].clone()));
+        return Ok(if setting == COORDINATES { Told::Coordinates } else { Told::Setting(p[0].clone()) });
     }
     if FIXED.contains(&setting) {
         return match p.as_slice() {
@@ -451,12 +577,14 @@ struct Body {
     subs: Vec<Sub>,
 }
 
-fn read_body(text: &str, kind: &Kind, k: &str) -> Result<Body, String> {
+fn read_body(text: &str, owner: &str, owns: &dyn Fn(&Kind) -> bool, k: &str) -> Result<Body, String> {
     let v = serde_json::from_str::<Value>(text).map_err(|e| format!("`{k}`: {e}"))?;
     let entry = v.get("entry").cloned().ok_or_else(|| format!("`{k}` is {{\"entry\": …}}"))?;
     let subs = match v.get("subs") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(a)) => a.iter().map(|s| Sub::read(s, kind)).collect::<Result<_, _>>().map_err(|e| format!("`{k}`: {e}"))?,
+        Some(Value::Array(a)) => {
+            a.iter().map(|s| Sub::read(s, owner, owns)).collect::<Result<_, _>>().map_err(|e| format!("`{k}`: {e}"))?
+        }
         Some(_) => return Err(format!("`{k}`: `subs` is a list")),
     };
     Ok(Body { value: entry, subs })
@@ -510,6 +638,7 @@ pub(crate) fn apply(
     let mut whole_keys: Vec<(String, Option<Value>)> = Vec::new();
     let mut fixed: Vec<(String, String, Option<Value>)> = Vec::new();
     let mut said: BTreeMap<(Vec<String>, Guid), Say> = BTreeMap::new();
+    let mut coordinates: Option<Option<Body>> = None;
     for (k, text) in project {
         if let Some(t) = text
             && t.len() >= crate::merge::MAX_ENTRY
@@ -524,6 +653,10 @@ pub(crate) fn apply(
             Told::Setting(s) => {
                 named.insert(s.clone());
                 whole_keys.push((s, value(text)?));
+            }
+            Told::Coordinates => {
+                named.insert(COORDINATES.into());
+                coordinates = Some(text.as_deref().map(|t| read_body(t, "the coordinates have", &is_coordinate, k)).transpose()?);
             }
             Told::Fixed(s, fk) => {
                 named.insert(s.clone());
@@ -542,7 +675,8 @@ pub(crate) fn apply(
                         }
                     }
                 } else {
-                    say.body = Some(text.as_deref().map(|t| read_body(t, &kind, k)).transpose()?);
+                    let mine = |sub: &Kind| owns(&kind, sub);
+                    say.body = Some(text.as_deref().map(|t| read_body(t, &format!("a {} has", kind.label()), &mine, k)).transpose()?);
                 }
             }
         }
@@ -783,10 +917,31 @@ pub(crate) fn apply(
             entries.push((id, Entry { kind: s.kind, name: format!("{}: {}", finals[i], s.name), guid: s.guid }));
         }
     }
+    // The coordinates, and the entries of their sites and points: those told, where they are.
+    let points_told = coordinates.is_some();
+    if let Some(told) = coordinates {
+        match told {
+            Some(body) => {
+                map.insert(COORDINATES.into(), body.value);
+                for s in body.subs {
+                    if m.elements.contains_key(s.guid) {
+                        return Err(format!("{} is an element's GUID", s.guid));
+                    }
+                    let id = m.library.by_guid(s.guid).filter(|(_, x)| x.kind == s.kind).map(|(id, _)| id);
+                    guids.insert(s.guid);
+                    entries.push((id, Entry { kind: s.kind, name: s.name, guid: s.guid }));
+                }
+            }
+            None => {
+                map.remove(COORDINATES);
+            }
+        }
+    }
     // What the library has that no setting is of (nothing the settings tell of) stays as it is.
     if !complete {
         for (id, e) in m.library.entries() {
-            if path_of(&e.kind).is_none() && !is_owned(&e.kind) && !guids.contains(&e.guid) {
+            let told = is_owned(&e.kind) || points_told && is_coordinate(&e.kind);
+            if path_of(&e.kind).is_none() && !told && !guids.contains(&e.guid) {
                 entries.push((Some(id), e.clone()));
             }
         }
@@ -866,6 +1021,37 @@ pub(crate) fn groups(project: &BTreeMap<String, Option<String>>) -> Vec<Vec<Stri
     }
     out.extend(by_entry.into_values());
     out
+}
+
+/// The key that tells what the JSON pointer `at` points at in a project's file, whose library is `library`, and where that is
+/// in it: `/families/Shelf/forms/0` is `/forms/0` in `families/<guid>`.
+pub(crate) fn told_by(library: &Library, at: &str) -> (String, String) {
+    let steps: Vec<String> = at.split('/').skip(1).map(|s| s.replace("~1", "/").replace("~0", "~")).collect();
+    let Some(setting) = steps.first() else { return (String::new(), String::new()) };
+    let depth = match setting.as_str() {
+        TYPES if steps.get(1).map(String::as_str) == Some(RUNS) => 4,
+        TYPES => 3,
+        s if MAPS.contains(&s) => 2,
+        _ => 1,
+    }
+    .min(steps.len());
+    let rest = at.split('/').skip(1 + depth).map(|s| format!("/{s}")).collect();
+    let path = &steps[..depth];
+    let by_guid = match path {
+        [groups @ .., name] if depth > 1 && !FIXED.contains(&setting.as_str()) => {
+            kind_of(path).and_then(|k| library.guid(&k, name)).map(|g| entry_key(groups, g, false))
+        }
+        _ => None,
+    };
+    (by_guid.unwrap_or_else(|| key(&path.iter().map(String::as_str).collect::<Vec<_>>())), rest)
+}
+
+/// What the entry of the key `k` is, as people say it: `material`, `wall type`.
+pub(crate) fn label_of(k: &str) -> Option<String> {
+    match read_key(k) {
+        Ok(Told::Entry { kind, .. }) => Some(kind.label()),
+        _ => None,
+    }
 }
 
 /// The map held at `path` (the setting, and the groups of `types`), taken out of `map`, left empty.
@@ -964,4 +1150,63 @@ fn empty(setting: &str) -> Value {
         TYPES => serde_json::json!({"wall": {}, "floor": {}, "door": {}, "window": {}}),
         _ => Value::Object(Map::new()),
     }
+}
+
+/// Project `v`, the text of a file of ours from before the conversion, as the last engine before it kept the same project's entries:
+/// `{"elements", "project", "ids"}`, each entry in the shape the file has it in.
+#[cfg(test)]
+pub(crate) fn stored(v: &Value) -> Value {
+    let text = |x: &Value| Value::String(x.to_string());
+    let library: Vec<(Kind, &str, Guid)> = v["library"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|e| {
+            let word = |k: &str| e[k].as_str().unwrap();
+            (Kind::parse(word("kind")).unwrap(), word("name"), Guid::parse(word("guid")).unwrap())
+        })
+        .collect();
+    // What a file leaves out, being the default, entries say.
+    let mut v = v.clone();
+    let new = Model::new("");
+    for (k, x) in [
+        (PHASES, serde_json::to_value(&new.phases)),
+        ("phase_filters", serde_json::to_value(&new.phase_filters)),
+        ("phase_overrides", serde_json::to_value(&new.phase_overrides)),
+    ] {
+        v.as_object_mut().unwrap().entry(k).or_insert(x.unwrap());
+    }
+    let (mut elements, mut ids, mut project) = (Map::new(), Map::new(), Map::new());
+    for (id, e) in v["elements"].as_object().unwrap() {
+        let mut e = e.clone();
+        let guid = e.as_object_mut().unwrap().remove("guid").unwrap().as_str().unwrap().to_string();
+        ids.insert(guid.clone(), id.parse::<Id>().unwrap().into());
+        elements.insert(guid, text(&e));
+    }
+    for (k, x) in v.as_object().unwrap().iter().filter(|(k, _)| !crate::merge::NOT_SETTINGS.contains(&k.as_str())) {
+        let entries = entry_parts(k, x).unwrap();
+        if entries.is_empty() {
+            project.insert(k.clone(), text(x));
+        }
+        for (p, e) in entries {
+            if FIXED.contains(&k.as_str()) {
+                project.insert(key(&p.iter().map(String::as_str).collect::<Vec<_>>()), text(&e));
+                continue;
+            }
+            let (kind, name) = (kind_of(&p).unwrap(), p.last().unwrap());
+            let guid = library.iter().find(|(k, n, _)| *k == kind && n == name).unwrap_or_else(|| panic!("no {kind} `{name}`")).2;
+            let mut subs: Vec<Sub> = (library.iter())
+                .filter(|(k, ..)| owns(&kind, k))
+                .filter_map(|(k, n, g)| Some(Sub { kind: k.clone(), name: n.strip_prefix(&format!("{name}: "))?.to_string(), guid: *g }))
+                .collect();
+            subs.sort_by(|a, b| (a.kind.to_string(), &a.name).cmp(&(b.kind.to_string(), &b.name)));
+            let mut body = serde_json::json!({"entry": e});
+            if !subs.is_empty() {
+                body["subs"] = subs.iter().map(Sub::to_json).collect();
+            }
+            project.insert(entry_key(&p[..p.len() - 1], guid, false), text(&body));
+            project.insert(entry_key(&p[..p.len() - 1], guid, true), text(&Value::String(name.clone())));
+        }
+    }
+    serde_json::json!({"elements": elements, "project": project, "ids": ids})
 }

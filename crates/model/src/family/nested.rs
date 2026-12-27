@@ -1265,6 +1265,54 @@ mod tests {
         }
     }
 
+    /// The same told as two people's pages tell it, by the entries of what each changed, and by the room that hears both.
+    #[test]
+    fn one_person_changes_the_handle_another_the_door_through_entries() {
+        use crate::merge::{Changes, changes, entries, open};
+        let base = doors();
+        let door = |c: &Changes| c.project.keys().any(|k| *k == format!("families/{}", base.library.guid(&Entry::Family, "Door").unwrap()));
+        let mut one = base.clone();
+        one.families.get_mut("Lever").unwrap().forms[0].to = Expr::Number(70.0);
+        one.refresh_shared();
+        let mut other = base.clone();
+        let sill = before("Sill", json!({"types": {"D": {}}, "forms": [block(0.0, 20.0)]})).forms.remove(0);
+        other.families.get_mut("Door").unwrap().forms.push(Form { guid: Guid::seeded(9, 9), id: 0, ..sill });
+        other.sync_library();
+        let (handle, sill) = (changes(&base, &one).unwrap(), changes(&base, &other).unwrap());
+        assert!(!door(&handle), "the handle does not send the door: {:?}", handle.project.keys());
+        assert!(door(&sill));
+        let hear = |m: &Model, c: &Changes| {
+            let (m, said) = m.merged(c, &Default::default(), &Default::default()).unwrap();
+            assert!(said.refused.is_empty() && said.waiting_project.is_empty(), "{:?} {:?}", said.refused, said.waiting_project.keys());
+            m
+        };
+        let mut room = entries(&base).unwrap();
+        room.project.extend(handle.project.clone());
+        room.project.extend(sill.project.clone());
+        let (late, said) = open(&room).unwrap();
+        assert_eq!(said, Default::default());
+        for m in [hear(&hear(&base, &handle), &sill), hear(&hear(&base, &sill), &handle), hear(&one, &sill), hear(&other, &handle), late] {
+            assert!(one_lever(&m));
+            assert_eq!(built(&m.families["Door"], "D"), (1070.0, 3));
+        }
+
+        // One takes the lever out of the project while the other changes the door: the door keeps the lever it had.
+        let mut without = base.clone();
+        without.families.remove("Lever");
+        without.sync_library();
+        let c = changes(&base, &without).unwrap();
+        assert!(door(&c), "its copy is its own now");
+        let m = hear(&hear(&base, &c), &sill);
+        assert_eq!(built(&m.families["Door"], "D"), (1050.0, 3));
+        // A room that holds neither opens the door without it, and says so.
+        let mut room = entries(&base).unwrap();
+        let lever = base.library.guid(&Entry::Family, "Lever").unwrap().to_string();
+        room.project.retain(|k, _| !k.contains(&lever));
+        let (m, said) = open(&room).unwrap();
+        assert!(said.refused.is_empty() && said.notes.iter().any(|n| n.contains("`Door`") && n.contains("`Lever`")), "{said:?}");
+        assert_eq!((built(&m.families["Door"], "D").0, m.families.contains_key("Lever")), (1000.0, false));
+    }
+
     #[test]
     fn a_renamed_shared_family_keeps_its_parents() {
         let mut m = doors();
