@@ -73,6 +73,8 @@ pub(super) struct Draft {
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// What the editor keeps as it came: each type's check and identity data go with the type.
     kept: Family,
+    /// The family the document was opened from, its types named and made as this step has them.
+    opened: Option<super::opened::Opened>,
 }
 
 impl Draft {
@@ -95,6 +97,7 @@ impl Draft {
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
             kept: ed.kept.clone(),
+            opened: ed.opened.clone(),
         }
     }
 
@@ -123,6 +126,7 @@ impl Draft {
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
         ed.kept = self.kept;
+        ed.opened = self.opened;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         ed.modeller.selection.retain(|id| nodes.contains(id));

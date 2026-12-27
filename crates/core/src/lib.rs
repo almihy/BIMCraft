@@ -251,6 +251,8 @@ mod workplane_tests;
 pub mod world;
 
 pub use commands::{command_of, floor_outline, opening_of, roof_footprint, run_category_of, runs_of, stood_of};
+#[doc(hidden)]
+pub use commands::{same_definition, same_values};
 pub use json::element_json_bare;
 
 /// Element `id`'s JSON ([`json::element_json`]) with what is found by drawing it: a viewport's size on its sheet, mm
