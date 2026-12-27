@@ -88,7 +88,7 @@ fn stairs_of(m: &Model) -> Value {
         let l = stairs::stair(m, st);
         let runs: Vec<Value> = (l.runs.iter())
             .map(|r| {
-                json!({"start": at(r.start), "end": at(r.end()), "width": mm(r.width.unwrap_or(l.width)), "z": [mm(r.z.0), mm(r.z.1)], "risers": r.risers})
+                json!({"start": at(r.start), "end": at(r.end()), "width": mm(r.width), "z": [mm(r.z.0), mm(r.z.1)], "risers": r.risers})
             })
             .collect();
         let pads: Vec<Value> =
