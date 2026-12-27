@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::lang::{t, tf};
 use crate::properties::combo;
-use crate::typeprops::Table;
+use crate::typeprops::{Table, Typed};
 
 pub(crate) mod tools;
 
@@ -110,7 +110,7 @@ pub(crate) fn listed(m: &Model, category: &str, names: &[String]) -> Vec<(Option
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GridForm {
     layout: Layout,
-    spacing: String,
+    spacing: Typed,
     adjust: bool,
 }
 
@@ -123,15 +123,17 @@ pub(crate) enum Form {
         /// The curtain panel type its cells are filled with, "" for none named.
         panel: String,
         join: JoinCondition,
+        /// Automatically Embed: not a row yet, but a copy of the type has it.
+        embed: bool,
         /// The vertical grid, then the horizontal.
         grids: [GridForm; 2],
         /// The vertical mullions' Interior, Border 1 and Border 2 types, then the horizontal ones'; "" for none.
         mullions: [[String; 3]; 2],
     },
     /// `empty`, it is Revit's Empty System Panel, which has no parameters.
-    Panel { empty: bool, offset: String, thickness: String, material: String },
+    Panel { empty: bool, offset: Typed, thickness: Typed, material: String },
     /// `round`, a Circular Mullion: `thickness` is then its Radius, and it has no widths.
-    Mullion { round: bool, offset: String, thickness: String, side1: String, side2: String, material: String },
+    Mullion { round: bool, offset: Typed, thickness: Typed, side1: Typed, side2: Typed, material: String },
 }
 
 /// The two ways of a grid: the key of each in the `type` command's `curtain`, with its group's and its mullions' names.
@@ -153,7 +155,7 @@ impl Form {
     /// The form of type `name` of `category`, where it is one of a curtain wall's: a curtain wall type, a curtain panel
     /// type, a mullion type. None for any other type, a basic wall's too.
     pub(crate) fn of(m: &Model, category: &str, name: &str) -> Option<Form> {
-        let length = |x: f64| m.units.length(x);
+        let length = |x: f64| Typed::of(m.units, x);
         match category {
             "wall" => {
                 let t = m.types.wall.get(name)?;
@@ -168,6 +170,7 @@ impl Form {
                     function: t.function,
                     panel: c.panel.clone(),
                     join: c.join_condition,
+                    embed: c.embed,
                     grids: [grid(&c.vertical), grid(&c.horizontal)],
                     mullions: [set(&c.vertical_mullions), set(&c.horizontal_mullions)],
                 })
@@ -196,7 +199,7 @@ impl Form {
         let unit = m.units.name();
         let materials: Vec<String> = m.materials.keys().cloned().collect();
         match self {
-            Form::Wall { function, panel, join, grids, mullions } => {
+            Form::Wall { function, panel, join, grids, mullions, .. } => {
                 tb.group("Construction");
                 let functions: Vec<String> = WallFunction::ALL.iter().map(|f| t(f.label()).to_string()).collect();
                 let mut picked = t(function.label()).to_string();
@@ -226,27 +229,27 @@ impl Form {
             Form::Panel { empty: true, .. } => {}
             Form::Panel { offset, thickness, material, .. } => {
                 tb.group("Constraints");
-                tb.text(t("Offset"), offset, unit);
+                tb.text(t("Offset"), &mut offset.text, unit);
                 tb.group("Materials and Finishes");
                 material_row(tb, material, &materials);
                 tb.group("Dimensions");
-                tb.text(t("Thickness"), thickness, unit);
+                tb.text(t("Thickness"), &mut thickness.text, unit);
             }
             Form::Mullion { round, offset, thickness, side1, side2, material } => {
                 tb.group("Constraints");
-                tb.text(t("Offset"), offset, unit);
+                tb.text(t("Offset"), &mut offset.text, unit);
                 if !*round {
                     tb.group("Construction");
-                    tb.text(t("Thickness"), thickness, unit);
+                    tb.text(t("Thickness"), &mut thickness.text, unit);
                 }
                 tb.group("Materials and Finishes");
                 material_row(tb, material, &materials);
                 tb.group("Dimensions");
                 if *round {
-                    tb.text(t(msg!("Radius")), thickness, unit);
+                    tb.text(t(msg!("Radius")), &mut thickness.text, unit);
                 } else {
-                    tb.text(t(msg!("Width on side 2")), side2, unit);
-                    tb.text(t(msg!("Width on side 1")), side1, unit);
+                    tb.text(t(msg!("Width on side 2")), &mut side2.text, unit);
+                    tb.text(t(msg!("Width on side 1")), &mut side1.text, unit);
                 }
             }
         }
@@ -255,14 +258,21 @@ impl Form {
     /// What the `type` command takes for what changed since `was` (with `all`, all of it, as a copy has it), or why
     /// something typed is no length.
     pub(crate) fn params(&self, was: &Form, units: Units, all: bool) -> Result<Map<String, Value>, String> {
-        let length = |label: &str, typed: &str| {
-            units.parse(typed).map(|x| json!(x)).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))
+        let length = |label: &str, typed: &Typed| {
+            typed.mm(units).map(|x| json!(x)).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), &typed.text]))
         };
         let mut p = Map::new();
         match (self, was) {
             (
-                Form::Wall { function, panel, join, grids, mullions },
-                Form::Wall { function: function_was, panel: panel_was, join: join_was, grids: grids_was, mullions: mullions_was },
+                Form::Wall { function, panel, join, embed, grids, mullions },
+                Form::Wall {
+                    function: function_was,
+                    panel: panel_was,
+                    join: join_was,
+                    embed: embed_was,
+                    grids: grids_was,
+                    mullions: mullions_was,
+                },
             ) => {
                 if all || function != function_was {
                     p.insert("function".into(), json!(function.name()));
@@ -273,6 +283,9 @@ impl Form {
                 }
                 if all || join != join_was {
                     c.insert("join_condition".into(), json!(join.name()));
+                }
+                if all || embed != embed_was {
+                    c.insert("embed".into(), json!(embed));
                 }
                 for (i, (key, group, set_key, _)) in WAYS.iter().enumerate() {
                     let (g, g_was) = (&grids[i], &grids_was[i]);
@@ -369,7 +382,7 @@ fn grid_rows(tb: &mut Table, group: &str, grid: &mut GridForm, unit: &str) {
     let spaced = !matches!(grid.layout, Layout::None | Layout::FixedNumber);
     tb.row(t(msg!("Spacing")), |ui, l| {
         ui.push_id((group, "spacing"), |ui| {
-            let field = TextEdit::singleline(&mut grid.spacing).hint_text(unit).desired_width(ui.available_width());
+            let field = TextEdit::singleline(&mut grid.spacing.text).hint_text(unit).desired_width(ui.available_width());
             ui.add_enabled(spaced, field).labelled_by(l);
         });
     });

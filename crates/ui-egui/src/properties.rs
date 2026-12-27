@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use crate::icons::{self, Icon};
 use crate::lang::{self, t, tf};
 use crate::style::{GuideStyle, pal};
-use crate::typeprops::{self, Head, Naming};
+use crate::typeprops::{self, Head, Naming, Typed};
 use crate::{BimApp, Sheet, Status, Tool};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -970,7 +970,7 @@ enum Subject {
 }
 
 /// A type's layer as typed: what it does, what it's made of, how thick, and whether it's variable (a floor's or a roof's).
-type LayerRow = (Function, String, String, bool);
+type LayerRow = (Function, String, Typed, bool);
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
 const LAYERED: [&str; 4] = ["wall", "floor", "roof", "ceiling"];
@@ -1052,7 +1052,7 @@ fn function_name(f: Function) -> &'static str {
 }
 
 /// A type's parameter as typed: its group, its field, its label, the text.
-pub(crate) type TypeField = (&'static str, &'static str, &'static str, String);
+pub(crate) type TypeField = (&'static str, &'static str, &'static str, Typed);
 
 /// A type's value of one of the project's type parameters, as typed.
 #[derive(Clone, Debug, PartialEq)]
@@ -1431,7 +1431,7 @@ impl TypeDialog {
             .iter()
             // A wall's Width is what its layers add up to, shown and not typed.
             .filter(|_| category != "wall")
-            .map(|(g, k, l)| (*g, *k, *l, shown(Length, &size(k), m.units)))
+            .map(|(g, k, l)| (*g, *k, *l, size(k).as_f64().map_or_else(Typed::empty, |x| Typed::of(m.units, x))))
             .collect()
     }
 
@@ -1442,9 +1442,9 @@ impl TypeDialog {
             return Vec::new();
         }
         let Some((.., thickness, layers)) = m.layered_types().find(|(c, n, ..)| *c == category && *n == name) else { return Vec::new() };
-        let typed = |l: &Layer| (l.function, l.material.clone(), m.units.length(l.thickness), l.variable);
+        let typed = |l: &Layer| (l.function, l.material.clone(), Typed::of(m.units, l.thickness), l.variable);
         match layers {
-            [] => vec![(Function::Structure, String::new(), m.units.length(thickness), false)],
+            [] => vec![(Function::Structure, String::new(), Typed::of(m.units, thickness), false)],
             layers => layers.iter().map(typed).collect(),
         }
     }
@@ -1461,7 +1461,7 @@ impl TypeDialog {
         let layered = self.wall.is_none() && (copy || self.layers != self.layers_were);
         if layered {
             let layers = self.layers.iter().map(|(function, material, typed, variable)| {
-                let thickness = units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), typed]))?;
+                let thickness = typed.mm(units).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), &typed.text]))?;
                 let mut l = json!({"function": function, "material": material.trim(), "thickness": thickness});
                 if *variable {
                     l["variable"] = json!(true);
@@ -1474,7 +1474,7 @@ impl TypeDialog {
         for (_, key, label, typed) in self.fields.iter().filter(|(_, key, ..)| {
             !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
         }) {
-            p[*key] = json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
+            p[*key] = json!(typed.mm(units).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), &typed.text]))?);
         }
         if let Some((round, material)) = &self.shape {
             p["round"] = json!(round);
@@ -3378,7 +3378,7 @@ impl BimApp {
                 }
                 // A stair type's sizes that do nothing as it is typed: greyed, with why.
                 let monolithic = d.category == "stair"
-                    && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| model.units.parse(&f.3)).is_some_and(|w| w > 0.0);
+                    && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| f.3.mm(model.units)).is_some_and(|w| w > 0.0);
                 let slanted = d.stair.as_ref().is_some_and(|s| s.slanted());
                 let unused = |key: &str| -> Option<&'static str> {
                     if d.category != "stair" {
@@ -3419,12 +3419,12 @@ impl BimApp {
                             match unused(key) {
                                 Some(why) => {
                                     tb.row(label, |ui, l| {
-                                        ui.add_enabled(false, TextEdit::singleline(typed).desired_width(ui.available_width()))
+                                        ui.add_enabled(false, TextEdit::singleline(&mut typed.text).desired_width(ui.available_width()))
                                             .on_disabled_hover_text(t(why))
                                             .labelled_by(l)
                                     });
                                 }
-                                None => tb.text(label, typed, model.units.name()),
+                                None => tb.text(label, &mut typed.text, model.units.name()),
                             }
                         }
                         match (g, &mut d.shape) {
@@ -3850,7 +3850,7 @@ fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials
                 }
             });
             c.response.labelled_by(material.id);
-            ui.add_sized([70.0, 20.0], TextEdit::singleline(typed).hint_text(units.name())).labelled_by(thickness.id);
+            ui.add_sized([70.0, 20.0], TextEdit::singleline(&mut typed.text).hint_text(units.name())).labelled_by(thickness.id);
             if variable
                 && ui.checkbox(var, t("Variable")).on_hover_text(t("Takes up a shaped top's falls: one layer at most")).changed()
                 && *var
@@ -3887,7 +3887,7 @@ fn layer_editor(ui: &mut Ui, layers: &mut Vec<LayerRow>, units: Units, materials
     }
     // A finish 10 mm thick, on the exterior side.
     if ui.button(t("Insert Layer")).clicked() {
-        layers.insert(0, (Function::Finish, String::new(), units.length(10.0), false));
+        layers.insert(0, (Function::Finish, String::new(), Typed::of(units, 10.0), false));
     }
 }
 
@@ -3903,6 +3903,8 @@ pub(crate) struct FamilyDialog {
     fields: Vec<(String, Holds, String, bool, Under)>,
     /// Each one as it was typed when the dialog showed the type: Apply and OK set only those changed since.
     fields_were: Vec<String>,
+    /// The numbers among them exactly, where the text rounds them: what a copy has of those nobody typed over.
+    exact: Vec<Option<f64>>,
     /// A type of a family from Revit drawn as Revit made it, its check having failed: why (the dialog offers BIMCraft's
     /// rebuild of it instead).
     as_revit: Option<String>,
@@ -3940,6 +3942,18 @@ impl FamilyDialog {
                     .collect()
             })
             .unwrap_or_default();
+        let exact = m
+            .families
+            .get(&family)
+            .map(|f| {
+                let values = f.values(&name, &Default::default()).unwrap_or_default();
+                let number = |p: &bimcraft_core::family::Parameter| match values.get(&p.name) {
+                    Some(Val::Number(x)) => Some(*x),
+                    _ => None,
+                };
+                f.parameters.iter().filter(|p| !p.instance).map(number).collect()
+            })
+            .unwrap_or_default();
         let shown_in = m
             .families
             .get(&family)
@@ -3964,6 +3978,7 @@ impl FamilyDialog {
             elements,
             fields,
             fields_were,
+            exact,
             as_revit,
             shown_in,
             identity_were: identity.clone(),
@@ -3984,10 +3999,12 @@ impl FamilyDialog {
     fn params(&self, name: &str, units: Units, copy: bool) -> Result<Value, String> {
         let mut set = serde_json::Map::new();
         let changed = |i: usize, typed: &String| copy || self.fields_were.get(i) != Some(typed);
-        for (_, (key, kind, typed, ..)) in
+        for (i, (key, kind, typed, ..)) in
             self.fields.iter().enumerate().filter(|(i, f)| !f.3 && f.1 != Holds::FamilyType && changed(*i, &f.2))
         {
+            let exact = self.exact.get(i).copied().flatten().filter(|_| self.fields_were.get(i) == Some(typed));
             let v = match kind {
+                Holds::Length | Holds::Number | Holds::Angle if exact.is_some() => json!(exact),
                 Holds::Length => json!(units.parse(typed).ok_or_else(|| tf("{}: `{}` is not a length", &[key, typed]))?),
                 Holds::Number | Holds::Angle | Holds::Integer | Holds::Area | Holds::Volume => {
                     json!(number(typed).ok_or_else(|| tf("{}: `{}` is not a number", &[key, typed]))?)

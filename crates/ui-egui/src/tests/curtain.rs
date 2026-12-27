@@ -220,6 +220,7 @@ fn a_duplicate_of_a_curtain_wall_type_has_its_grid_its_mullions_and_its_identity
     let (was, copy) = (wall_type(&h, "Storefront"), wall_type(&h, "Shopfront"));
     assert_eq!(copy, was, "{}", h.state().status.text);
     assert_eq!(copy["identity"]["type_mark"], "CW1");
+    assert_eq!(copy["curtain"]["embed"], json!(true), "Automatically Embed, which the dialog has no row for");
     // The Type list is the curtain wall types', and OK puts the wall on the copy shown.
     press(&mut h, "OK");
     assert_eq!(field(&h, wall, "type"), json!("Shopfront"));

@@ -112,6 +112,76 @@ component {"family": "Shelf", "type": "Short", "at": [2000, 2000]}"#;
     assert_eq!(f.forms[1].types, ["Tall"]);
 }
 
+/// A length shown rounded (12.5 mm is 0.01 in a project in metres) is not what a copy gets, nor what OK leaves a type with.
+#[test]
+fn a_type_copied_or_closed_with_ok_keeps_its_exact_lengths_whatever_the_projects_units_show() {
+    let shelf = r#"family {"name": "Shelf", "category": "furniture", "parameters": [{"name": "Depth", "kind": "length", "value": 312.5}], "types": {"Short": {}}, "forms": [{"profile": [[0, 0], [600, 0], [600, 300], [0, 300]], "to": 900}]}
+component {"family": "Shelf", "type": "Short", "at": [2000, 2000]}
+wall {"points": [[0,9000],[6000,9000]], "type": "Storefront"}
+type {"category": "wall", "name": "Lined", "layers": [{"function": "structure", "material": "", "thickness": 112.5}, {"function": "finish", "material": "", "thickness": 12.7}]}
+type {"category": "floor", "name": "Screeded", "layers": [{"function": "finish", "material": "", "thickness": 12.7}, {"function": "structure", "material": "", "thickness": 187.5}]}
+type {"category": "door", "name": "Odd", "width": 762.5, "height": 2032.5, "thickness": 44.45}
+type {"category": "beam", "name": "Odd", "width": 76.2, "depth": 203.2}
+type {"category": "curtainpanel", "name": "Thin", "thickness": 24.6, "offset": 12.7}
+type {"category": "mullion", "name": "Slim", "thickness": 127.3, "side1": 25.4, "side2": 12.7, "offset": 6.35}
+type {"category": "mullion", "name": "Rod", "round": true, "radius": 12.7}
+type {"category": "wall", "name": "Storefront", "curtain": {"vertical": {"spacing": 1525.4}, "horizontal": {"spacing": 1016.3}}}"#;
+    let types = |h: &Harness<BimApp>, category: &str, name: &str| {
+        let types = serde_json::to_value(&h.state().session.model.types).unwrap();
+        let key = match category {
+            "curtainpanel" => "curtain_panel",
+            c => c,
+        };
+        let of = if category == "beam" { &types["runs"]["beam"] } else { &types[key] };
+        assert!(!of[name].is_null(), "no {category} type `{name}`: {}", h.state().status.text);
+        // A layer of the copy is a layer of its own, by number and GUID.
+        let mut found = of[name].clone();
+        for layer in found["layers"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+            layer.retain(|key, _| key != "id" && key != "guid");
+        }
+        found
+    };
+    for units in ["m", "ft-in"] {
+        let mut h = app(&format!("{BOX}\n{shelf}\nunits {{\"length\": \"{units}\"}}"));
+        for (category, name) in [
+            ("wall", "Lined"),
+            ("wall", "Storefront"),
+            ("floor", "Screeded"),
+            ("door", "Odd"),
+            ("beam", "Odd"),
+            ("curtainpanel", "Thin"),
+            ("mullion", "Slim"),
+            ("mullion", "Rod"),
+        ] {
+            let was = types(&h, category, name);
+            let m = h.state().session.model.clone();
+            h.state_mut().type_dialog = Some(crate::properties::TypeDialog::new(&m, category, name.into(), Vec::new()));
+            h.run();
+            press(&mut h, "Duplicate…");
+            let copy = format!("{name} Copy");
+            type_into(&mut h, "New type", &copy);
+            press(&mut h, "Create");
+            assert_eq!(types(&h, category, &copy), was, "{units}: {category} `{name}` copied");
+            press(&mut h, "OK");
+            assert_eq!(types(&h, category, &copy), was, "{units}: {category} `{name}` closed with OK");
+        }
+        let component = ids(&h, "component")[0];
+        h.state_mut().select_and_edit_type(component);
+        h.run();
+        press(&mut h, "Duplicate…");
+        type_into(&mut h, "New type", "Short Oak");
+        press(&mut h, "Create");
+        let values = h.state().session.model.families["Shelf"].values("Short Oak", &Default::default()).unwrap();
+        assert_eq!(values["Depth"], bimcraft_core::family::Val::Number(312.5), "{units}: a family's type copied");
+        // What is typed over goes as typed.
+        type_into(&mut h, "Depth", if units == "m" { "0.3" } else { "1'" });
+        press(&mut h, "OK");
+        let values = h.state().session.model.families["Shelf"].values("Short Oak", &Default::default()).unwrap();
+        let typed = if units == "m" { 300.0 } else { 304.8 };
+        assert_eq!(values["Depth"], bimcraft_core::family::Val::Number(typed), "{units}");
+    }
+}
+
 impl BimApp {
     fn select_and_edit_type(&mut self, id: Id) {
         self.selection = vec![id];

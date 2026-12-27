@@ -78,8 +78,15 @@ boundaries past the layers there are, a priority that is not 1 to 5, wrapping at
 layer that wraps in a floor, roof or ceiling. The desktop's Type Properties of a wall and its Edit Assembly window are
 `crates/ui-egui/src/assembly.rs`; the Revit reader brings in Finish 2 but not yet the core boundaries or wraps.
 
+A wall end makes a T on the wall whose thickness the line it was drawn on ends within. Where its centre line does and that
+line does not, it makes one too, but only while it meets no other wall's end: an end at a corner joins there, and a partition
+that starts beside the corner, within the corner wall's body, takes nothing from it (`walls::arms`).
+
 Room areas are measured at the walls' centre
-lines, run on or back to meet at joins (`walls::centre_line`). A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
+lines, run on or back to meet at joins (`walls::centre_line`). Where three or more walls meet, each line runs to the outermost
+crossing within reach, so that it meets all the others. A corner wall's line reaches a partition that starts beside the corner
+too, though the wall makes no T on it (`walls::beside`). No line runs past the last it meets: `geom::faces` keeps a loose end as
+a spike in the ring it stands in. A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
 would and nothing else: it is no edge of a floor, a ceiling or a roof (`Model::bounding_lines` takes it, `wall_lines` and
 `face_lines` don't; an end drawn to a wall's face runs on to its centre line there, so the line splits rooms measured at
 the centre lines too; a parallel continuation touching a straight wall's end cap joins across that cap to the centre line without

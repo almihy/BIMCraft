@@ -1,6 +1,6 @@
 //! `model`'s tests that need only the model.
 
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
 use crate::model::*;
 use crate::walls;
@@ -119,6 +119,219 @@ fn rooms_are_bounded_by_the_walls_their_level_cuts() {
     assert_eq!(m.room_region(&room).map(|r| r.area()), Some(24e6));
     let upstairs = Room { level: m.guid(100001), ..room };
     assert_eq!(m.room_region(&upstairs), None, "Level 2 has no walls");
+}
+
+/// A room of walls drawn on their exterior faces, and outside it a partition that starts at one of its corners, within the
+/// corner wall's body: that wall's centre line ends on the partition, but the wall joins at its corner and nowhere else.
+#[test]
+fn a_partition_starting_at_a_corner_of_walls_drawn_on_their_faces_opens_no_room() {
+    for start in [140.0, 80.0, 10.0] {
+        let mut m = Model::new("t");
+        m.types.wall.insert("Exterior - 300mm".into(), WallType { thickness: 300.0, ..WallType::default() });
+        let level = m.guid(100000);
+        let corners = [P2(-6000.0, 0.0), P2(0.0, 0.0), P2(0.0, 4000.0), P2(-6000.0, 4000.0)];
+        let mut ids = Vec::new();
+        for i in 0..4 {
+            let mut e = wall(level, corners[i], corners[(i + 1) % 4]);
+            if let Element::Wall(w) = &mut e {
+                w.type_name = "Exterior - 300mm".into();
+                w.location = Location::ExteriorFinish;
+            }
+            ids.push(m.insert(e));
+        }
+        let (south, east) = (ids[0], ids[1]);
+        let partition = m.insert(wall(level, P2(start, 0.0), P2(5000.0, 0.0)));
+        assert_eq!(walls::ends_on(&m, east, false), None, "from {start}: no T on the partition");
+        assert_eq!(walls::joined_at(&m, east, false), [south], "from {start}: its corner alone");
+        assert_eq!(walls::ending_on(&m, partition), [], "from {start}");
+        let room = Room::new(level, P2(-3000.0, 2000.0), "Hall", "1");
+        // To the centre lines, 150 mm outside the faces the walls were drawn on.
+        assert_eq!(m.room_region(&room).map(|r| r.area().round()), Some(6300.0 * 4300.0), "from {start}");
+    }
+}
+
+/// Two rooms at a corner of walls drawn on their faces: the one the corner's walls enclose, and the one a partition closes
+/// against the corner's other wall outside it.
+struct AtACorner {
+    /// The angle the second wall leaves the corner at, in degrees from the way the first one arrives.
+    turn: f64,
+    /// Which of its faces each wall was drawn on.
+    drawn: [Location; 2],
+    thick: [f64; 2],
+    partition: f64,
+    /// Where the partition starts, along the first wall's line from the corner and across it (less than nothing: outward).
+    start: P2,
+    /// The whole of it mirrored.
+    mirrored: bool,
+    /// Every wall drawn the other way.
+    reversed: bool,
+}
+
+impl AtACorner {
+    /// Both rooms' areas and the lengths of their boundaries: found, and as the walls' centre lines make them.
+    fn rooms(&self) -> [(Option<[f64; 2]>, [f64; 2]); 2] {
+        let mut m = Model::new("t");
+        for (name, thickness) in [("First", self.thick[0]), ("Second", self.thick[1]), ("Partition", self.partition)] {
+            m.types.wall.insert(name.into(), WallType { thickness, ..WallType::default() });
+        }
+        let level = m.guid(100000);
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        let at = |y: f64| y * cos / sin;
+        let place = |p: P2| if self.mirrored { P2(p.0, -p.1) } else { p };
+        let mut put = |a: P2, b: P2, name: &str, location: Location| {
+            let (a, b) = if self.reversed { (b, a) } else { (a, b) };
+            let mut e = wall(level, place(a), place(b));
+            if let Element::Wall(w) = &mut e {
+                w.type_name = name.into();
+                // Mirrored or drawn the other way, a wall's other face is on the line.
+                w.location = match location {
+                    Location::ExteriorFinish if self.mirrored != self.reversed => Location::InteriorFinish,
+                    Location::InteriorFinish if self.mirrored != self.reversed => Location::ExteriorFinish,
+                    l => l,
+                };
+            }
+            m.insert(e);
+        };
+        let (corner, top) = (P2(0.0, 0.0), 4000.0);
+        put(P2(-6000.0, 0.0), corner, "First", self.drawn[0]);
+        put(corner, P2(at(top), top), "Second", self.drawn[1]);
+        put(P2(at(top), top), P2(-6000.0, top), "First", Location::Centre);
+        put(P2(-6000.0, top), P2(-6000.0, 0.0), "First", Location::Centre);
+        let (far, high, low) = (6000.0, 2500.0, self.start.1);
+        put(self.start, P2(far, low), "Partition", Location::Centre);
+        put(P2(far, low), P2(far, high), "Partition", Location::Centre);
+        put(P2(far, high), P2(at(high), high), "Partition", Location::Centre);
+        // How far each wall's centre line lies to the left of the line it was drawn on.
+        let off = |k: usize| self.thick[k] / 2.0 * if self.drawn[k] == Location::ExteriorFinish { -1.0 } else { 1.0 };
+        // Where the second wall's centre line is at a height.
+        let line = |y: f64| P2((y * cos - off(1)) / sin, y);
+        let measured = |ring: &[P2]| [geom::area(ring).abs(), geom::ring_edges(ring).map(|(a, b)| a.dist(b)).sum()];
+        let found = |x: f64, y: f64| m.room_region(&Room::new(level, place(P2(x, y)), "Hall", "1")).map(|r| measured(&r.outer));
+        [
+            (found(-3000.0, 2000.0), measured(&[P2(-6000.0, off(0)), line(off(0)), line(top), P2(-6000.0, top)])),
+            (found(5000.0, 1500.0), measured(&[line(low), P2(far, low), P2(far, high), line(high)])),
+        ]
+    }
+
+    /// Whether the partition meets the corner's second wall, so that the room outside is closed: its line begins before that
+    /// wall's centre line, and its thickness holds that line's end or lies along it.
+    fn closes(&self) -> bool {
+        let (sin, cos) = self.turn.to_radians().sin_cos();
+        let off = self.thick[1] / 2.0 * if self.drawn[1] == Location::ExteriorFinish { -1.0 } else { 1.0 };
+        let P2(x, y) = self.start;
+        // The two drawn from one point are joined there, wherever their centre lines are.
+        let node = P2(x, y).dist(P2(0.0, 0.0)) <= TOL;
+        node || (x <= (y * cos - off) / sin + TOL && off * cos - y <= self.partition / 2.0)
+    }
+}
+
+/// A partition that starts at a corner of walls drawn on their faces, or beside it, opens neither the room inside the corner
+/// nor the one it closes outside it: each centre line runs on to every other it meets there.
+#[test]
+fn a_partition_at_a_corner_of_walls_drawn_on_their_faces_opens_no_room_on_either_side() {
+    use Location::{ExteriorFinish, InteriorFinish};
+    let starts = [151.0, 150.0, 149.0, 140.0, 80.0, 10.0, 1.0, 0.0, -1.0, -10.0, -100.0, -149.0];
+    let (mut wrong, mut tried) = (Vec::new(), 0);
+    for (turn, thick, partition) in [
+        (90.0, [300.0, 300.0], 200.0),
+        (90.0, [300.0, 300.0], 75.0),
+        (90.0, [200.0, 400.0], 100.0),
+        (90.0, [400.0, 200.0], 200.0),
+        (60.0, [300.0, 300.0], 200.0),
+        (120.0, [300.0, 300.0], 200.0),
+        (70.0, [200.0, 350.0], 100.0),
+    ] {
+        for drawn in [[ExteriorFinish; 2], [InteriorFinish; 2], [InteriorFinish, ExteriorFinish], [ExteriorFinish, InteriorFinish]] {
+            for (mirrored, reversed) in [(false, false), (true, false), (false, true), (true, true)] {
+                for start in starts.into_iter().flat_map(|x| [P2(x, 0.0), P2(x, -50.0)]) {
+                    let here = AtACorner { turn, drawn, thick, partition, start, mirrored, reversed };
+                    // Where the partition's own end is inside the room its line sticks out into, that much is on its boundary.
+                    let sticks_out = drawn[0] == ExteriorFinish;
+                    for (room, (found, was)) in ["inside", "outside"].into_iter().zip(here.rooms()) {
+                        if room == "outside" && !here.closes() {
+                            continue;
+                        }
+                        tried += 1;
+                        let same = |f: [f64; 2]| (f[0] - was[0]).abs() <= 1.0 && (sticks_out || (f[1] - was[1]).abs() <= 0.1);
+                        if !found.is_some_and(same) {
+                            wrong.push(format!(
+                                "{room} {turn} {thick:?} {partition} {drawn:?} {start:?} m={mirrored} r={reversed}: {found:?}, not {was:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {tried} rooms:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_wall_carried_on_in_line_near_a_corner_or_a_partition_keeps_its_room_closed() {
+    // A wall that meets only one in line with it, close to a corner's wall or to a partition that ends on it: its line keeps
+    // its own end, where the wall in line goes on from.
+    let round = [P2(6000.0, 0.0), P2(6000.0, 4000.0), P2(0.0, 4000.0), P2(0.0, 0.0)];
+    let mut plans = Vec::new();
+    for thick in [200.0, 300.0] {
+        for split in [150.0, 300.0, 500.0, 590.0, 1000.0] {
+            // A short length after a corner, and then on in line.
+            plans.push((format!("{thick} short {split}"), thick, P2(split, 0.0), None, P2(3000.0, 2000.0), 24.0));
+            // A wall split just past a partition, or just before it.
+            for at in [3000.0 + split, 3000.0 - split] {
+                let past = (P2(3000.0, 0.0), P2(3000.0, 4000.0));
+                plans.push((format!("{thick} split {at} past"), thick, P2(at, 0.0), Some(past), P2(4500.0, 2000.0), 12.0));
+                plans.push((format!("{thick} split {at} before"), thick, P2(at, 0.0), Some(past), P2(1500.0, 2000.0), 12.0));
+            }
+        }
+    }
+    for (plan, thick, split, partition, point, area) in plans {
+        let mut m = Model::new("t");
+        let at = m.guid(100000);
+        for (name, thickness) in [("Round", thick), ("Partition", 100.0)] {
+            m.types.wall.insert(name.into(), WallType { thickness, ..Default::default() });
+        }
+        let mut put = |a: P2, b: P2, name: &str| {
+            let mut e = wall(at, a, b);
+            if let Element::Wall(w) = &mut e {
+                w.type_name = name.into();
+            }
+            m.insert(e)
+        };
+        let mut from = split;
+        let first = put(P2(0.0, 0.0), split, "Round");
+        for to in round {
+            put(from, to, "Round");
+            from = to;
+        }
+        if let Some((a, b)) = partition {
+            put(a, b, "Partition");
+        }
+        let long: f64 = crate::walls::centre_line(&m, first).windows(2).map(|p| p[0].dist(p[1])).sum();
+        assert!(long >= split.dist(P2(0.0, 0.0)) - 1.0, "{plan}: its line is {long} long");
+        let found = m.room_region(&Room::new(at, point, "Hall", "1")).map(|r| r.area() / 1e6);
+        assert!(found.is_some_and(|a| (a - area).abs() < 0.01), "{plan}: {found:?}, not {area}");
+    }
+}
+
+#[test]
+fn a_partition_past_a_gap_is_not_reached() {
+    // A partition nearly in line with a corner's wall, past an opening: its thickness would hold the corner, but it
+    // ends before it.
+    let mut m = Model::new("t");
+    let at = m.guid(100000);
+    m.types.wall.insert("Round".into(), WallType { thickness: 300.0, ..Default::default() });
+    let mut put = |a: P2, b: P2| {
+        let mut e = wall(at, a, b);
+        if let Element::Wall(w) = &mut e {
+            w.type_name = "Round".into();
+        }
+        m.insert(e)
+    };
+    put(P2(0.0, 0.0), P2(0.0, 4000.0));
+    let corner = put(P2(-3000.0, 0.0), P2(0.0, 0.0));
+    put(P2(300.0, -3.0), P2(5000.0, -3.0 + 4700.0 * 0.7f64.to_radians().tan()));
+    let line = crate::walls::centre_line(&m, corner);
+    assert!(line.last().is_some_and(|p| p.dist(P2(0.0, 0.0)) <= 1.0), "{line:?}");
 }
 
 #[test]

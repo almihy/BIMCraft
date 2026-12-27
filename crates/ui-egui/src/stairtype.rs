@@ -286,7 +286,7 @@ impl StairDraft {
         let hint = m.units.name();
         let mut size = |tb: &mut Table, key: &str, label: &str, about: &str| {
             if let Some((.., typed)) = fields.iter_mut().find(|f| f.1 == key) {
-                tb.text_about(t(label), typed, hint, t(about));
+                tb.text_about(t(label), &mut typed.text, hint, t(about));
             }
         };
         tb.section(msg!("Model"), msg!("What the stair is built of, its sizes and the rules it is checked against."));
