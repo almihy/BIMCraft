@@ -89,6 +89,25 @@ impl Changes {
     }
 }
 
+/// The categories an element told from before the conversion may have, and no element has since: a live change is not converted
+/// ([`open`] converts a whole stored model), so one is refused for what it is.
+const BEFORE: [&str; 3] = ["buildingpad", "surveypoint", "projectbasepoint"];
+
+/// Why `text`, which is none of today's elements (`why`), is refused.
+fn not_an_element(text: &str, why: &serde_json::Error) -> String {
+    #[derive(Deserialize)]
+    struct Of<'a> {
+        #[serde(borrow)]
+        category: std::borrow::Cow<'a, str>,
+    }
+    match serde_json::from_str::<Of>(text) {
+        Ok(of) if BEFORE.contains(&&*of.category) => {
+            format!("a `{}` is from before the conversion: load the project again", of.category)
+        }
+        _ => format!("not an element: {why}"),
+    }
+}
+
 /// Whether `id` is one a project's element may have: from [`crate::ids::FIRST_ID`], below the linked elements'.
 fn id_of_project(id: Id) -> bool {
     (crate::ids::FIRST_ID..crate::ids::LINKED).contains(&id)
@@ -576,7 +595,7 @@ impl Model {
                     let mut e: Element = match (text.len() < MAX_ENTRY).then(|| serde_json::from_str::<Element>(text)) {
                         Some(Ok(e)) => e,
                         Some(Err(e)) => {
-                            out.refused.push((g.to_string(), format!("not an element: {e}")));
+                            out.refused.push((g.to_string(), not_an_element(text, &e)));
                             continue;
                         }
                         None => {
