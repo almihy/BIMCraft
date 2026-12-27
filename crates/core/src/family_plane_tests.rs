@@ -111,7 +111,9 @@ fn fingerprints() -> Vec<(String, String, u64, f64)> {
     out
 }
 
-/// Every starter family's fingerprints as they were before reference planes, when forms named `plane` (xy, xz, yz).
+/// Every starter family's fingerprints as they were before reference planes, when forms named `plane` (xy, xz, yz). The five with a
+/// circle more than 104 mm in radius (Ceiling Luminaire, Inspection Box, WC) have more chords than the 32 they had, to keep within
+/// half a millimetre: their volumes are n r² / 2 sin(2π / n) times the height, by hand.
 const GOLDEN: &[(&str, &str, u64, f64)] = &[
     ("Air Terminal", "1000", 0x2de093015d7e5069, 245423.6250962893),
     ("Air Terminal", "2000", 0x6ac82befcd41b155, 323459.7539027402),
@@ -127,8 +129,8 @@ const GOLDEN: &[(&str, &str, u64, f64)] = &[
     ("Casement Window", "1200 x 1500", 0x2bfff8ff670f6c91, 40995360.00000003),
     ("Casement Window", "1800 x 1200", 0x72abfc818fa86c19, 46086960.0),
     ("Casement Window", "600 x 900", 0xbe581a99d9986ef9, 19282560.0),
-    ("Ceiling Luminaire", "300", 0x04c17cd8e693405d, 3947067.3950303164),
-    ("Ceiling Luminaire", "400", 0xe9d67a3df5661059, 7017008.702276107),
+    ("Ceiling Luminaire", "300", 0x02f235f0fa9ef861, 3954832.7606890043),
+    ("Ceiling Luminaire", "400", 0xbd60237542c0a639, 7038747.103446442),
     ("Chair", "450 x 450", 0x70e9f8350d47ee99, 17924000.0),
     ("Data Outlet", "Low 300", 0x5b040b72d88f34f9, 80079.99999999996),
     ("Data Outlet", "Medium 1100", 0xeac2bd10ec62fdb1, 80079.99999999994),
@@ -152,8 +154,8 @@ const GOLDEN: &[(&str, &str, u64, f64)] = &[
     ("Floor Drain", "150 x 150", 0x5b0f4631c3fe4f69, 868128.8524325796),
     ("Gate Valve", "25", 0x0432e14b9d01680d, 100386.1638224235),
     ("Gate Valve", "50", 0x0377bdc4eea2fe4d, 686035.1173697115),
-    ("Inspection Box", "250", 0xb05e3c2b86c11115, 4995872.966188988),
-    ("Inspection Box", "300", 0x69d12f682920f4f1, 6299076.317256704),
+    ("Inspection Box", "250", 0x9ff3daceef66a429, 5011958.233527611),
+    ("Inspection Box", "300", 0xd858bfccd5566601, 6323477.661944272),
     ("Kitchen Sink", "1200 x 550", 0xea47eb0a70597a89, 34167081.28981455),
     ("Kitchen Sink", "800 x 500", 0x16ad8469545e1ac5, 24407081.2898145),
     ("Outlet", "High 2100", 0x01e69b7755a0b771, 108294.5806790321),
@@ -191,7 +193,7 @@ const GOLDEN: &[(&str, &str, u64, f64)] = &[
     ("Three-Phase Outlet", "Unbalanced 1100", 0x7a9217ad7f2c2d41, 108294.58067903233),
     ("Voice Outlet", "Low 300", 0x615daee58bf22705, 82879.99999999999),
     ("Voice Outlet", "Medium 1100", 0xdffe3b5b9297a9f9, 82879.99999999999),
-    ("WC", "400 x 650", 0xa8515cc1da318831, 100133929.17326434),
+    ("WC", "400 x 650", 0xa37ed24cc709dccd, 100250309.3776817),
     ("Wardrobe", "1200 x 600", 0x4bc2dac424357775, 1502800000.0),
     ("Wardrobe", "900 x 600", 0xd6b23ca33d903575, 1126000000.0),
     ("Washbasin", "500 x 400", 0x011427ad2bab8079, 49445756.955970295),

@@ -192,7 +192,8 @@ fn hiding_a_category_leaves_every_one_of_its_elements_out_of_plans_ceiling_plans
     };
     for category in crate::graphics::MODEL.iter().chain(&crate::graphics::ANNOTATION) {
         let of = ids(&mut s, category);
-        if of.is_empty() {
+        // The survey and project base points are drawn only where a view shows them.
+        if of.is_empty() || ["surveypoint", "projectbasepoint"].contains(category) {
             continue;
         }
         let before = drawn(&s, &of);

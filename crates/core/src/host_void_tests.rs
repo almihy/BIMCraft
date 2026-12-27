@@ -34,7 +34,7 @@ fn arched(s: &mut Session) {
             "parameters": [{"name": "Width", "value": 1000}, {"name": "Height", "value": 1500}, {"name": "Sill Height", "value": 900},
                 {"name": "Void Depth", "instance": true, "value": 400}],
             "forms": [
-                {"void": true, "plane": "xz", "profile": profile, "from": "-Void Depth / 2", "to": "Void Depth / 2"},
+                {"void": true, "cuts": "both", "plane": "xz", "profile": profile, "from": "-Void Depth / 2", "to": "Void Depth / 2"},
                 {"profile": [[-500, -40], [500, -40], [500, 40], [-500, 40]], "from": 0, "to": 40, "material": ""}
             ],
             "symbols": [{"line": [[-500, 0], [500, 0]], "subcategory": "Opening"}]}),
@@ -296,13 +296,10 @@ fn a_compound_walls_layers_follow_the_void_in_3d_and_section() {
 }
 
 /// F10d: a window whose opening's void is listed after its frame, a box round the opening 80 deep it overlaps: `cuts`
-/// as given (none: both).
+/// as given (none: both, said, as a family typed in our words cuts no wall unless it says so).
 fn framed(s: &mut Session, cuts: Option<&str>) {
-    let mut void =
-        json!({"void": true, "plane": "xz", "profile": [[-500, 0], [500, 0], [500, 1500], [-500, 1500]], "from": -300, "to": 300});
-    if let Some(c) = cuts {
-        void["cuts"] = json!(c);
-    }
+    let void = json!({"void": true, "cuts": cuts.unwrap_or("both"), "plane": "xz",
+        "profile": [[-500, 0], [500, 0], [500, 1500], [-500, 1500]], "from": -300, "to": 300});
     run(
         s,
         "family",
@@ -373,6 +370,11 @@ fn cuts_is_a_voids_and_a_file_of_17_keeps_what_its_voids_cut() {
     arched(&mut s);
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(17);
+    for f in ["Framed", "Arched"] {
+        for form in file["families"][f]["forms"].as_array_mut().unwrap() {
+            form.as_object_mut().unwrap().remove("cuts");
+        }
+    }
     let dir = std::env::temp_dir().join(format!("bimcraft-f10d-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("old.bimcraft");
@@ -416,6 +418,9 @@ fn a_file_of_17_goes_through_the_family_editors_step_its_connectors_as_they_were
     file["format"] = json!(17);
     for f in file["families"].as_object_mut().unwrap().values_mut() {
         f.as_object_mut().unwrap().remove("planes");
+        for form in f["forms"].as_array_mut().into_iter().flatten() {
+            form.as_object_mut().unwrap().remove("cuts");
+        }
     }
     let m = crate::model::Model::from_json(&file.to_string()).unwrap();
     assert_eq!(m.format, bimcraft_model::convert::MERGED_FORMAT);

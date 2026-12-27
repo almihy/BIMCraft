@@ -18,13 +18,14 @@ fn the_cross_reference_table_points_at_every_object() {
     let table = String::from_utf8_lossy(&bytes[start..]).to_string();
     let mut lines = table.lines().skip(1);
     let count: usize = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
-    assert_eq!(count, 1 + 2 + 2 * 2, "the free entry, catalog and pages, and a page and its contents twice");
+    let what = "the free entry, the catalog, the pages, the information and the metadata, and a page, its resources and its contents twice";
+    assert_eq!(count, 1 + 4 + 2 * 3, "{what}");
     for (n, entry) in lines.skip(1).take(count - 1).enumerate() {
         let offset: usize = entry[..10].parse().unwrap();
         let head = format!("{} 0 obj", n + 1);
         assert!(bytes[offset..].starts_with(head.as_bytes()), "object {} isn't at {offset}", n + 1);
     }
-    assert!(bytes.ends_with(b"%%EOF\n"));
+    assert!(bytes.trim_ascii_end().ends_with(b"%%EOF"));
 }
 
 fn house() -> Drawing {

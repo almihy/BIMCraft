@@ -501,9 +501,8 @@ fn what_a_section_cut_before_the_solids_it_cuts_still() {
         [[8000.0, -1500.0], [8000.0, 8500.0]],
         [[-1500.0, -1500.0], [11500.0, 8500.0]],
     ];
-    let more = compare_with_before("the sample house", &mut s, &lines);
-    eprintln!("{more} elements cut that were not before");
-    assert!(more > 0, "the components and the family doors are cut now");
+    // A piece's own cut has the components' and the family doors' meshes now, as the solids' has.
+    assert_eq!(compare_with_before("the sample house", &mut s, &lines), 0);
 
     let mut s = Session::new();
     s.execute("highrise", &json!({"storeys": 2})).unwrap();

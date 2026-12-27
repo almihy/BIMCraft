@@ -124,7 +124,7 @@ fn a_door_with_its_leaf_hidden_in_plan_shows_its_swing_in_its_place_at_medium_an
     // The same door without settings draws its leaf too, at Medium and Fine, as a file of 17 does.
     let (mut old, _) = project(Value::Null, Value::Null);
     assert_eq!(leaf_and_swing(&mut old, "fine"), (true, true));
-    assert_eq!(leaf_and_swing(&mut old, "coarse"), (false, false));
+    assert_eq!(leaf_and_swing(&mut old, "coarse"), (true, false), "a form with no settings is drawn at every level");
 }
 
 #[test]

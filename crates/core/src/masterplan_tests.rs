@@ -310,7 +310,7 @@ fn a_file_keeps_site_elements_as_the_doc_says_and_an_older_reader_leaves_out_wha
     assert!(street["props"]["result"]["stalls"].is_number(), "its result in its props, its bays elements");
     assert!(elements.iter().any(|e| e["category"] == "toposolid") && elements.iter().any(|e| e["category"] == "subdivision"));
     // A key of a newer version inside a site element is left out and named.
-    let newer = text.replacen("\"kind\": \"car_park\"", "\"kind\": \"car_park\", \"glow\": 1", 1);
+    let newer = text.replacen("\"kind\":\"car_park\"", "\"kind\":\"car_park\",\"glow\":1", 1);
     assert_ne!(newer, text);
     let (_, left_out) = Model::read(&newer).unwrap();
     assert!(left_out.iter().any(|k| k.contains("glow")), "{left_out:?}");

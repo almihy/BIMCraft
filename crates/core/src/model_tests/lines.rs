@@ -175,6 +175,7 @@ fn a_detail_line_with_no_style_is_drawn_in_thin_lines_whatever_the_language_of_t
     for key in ["line_styles", "line_patterns"] {
         assert!(v.as_object_mut().and_then(|o| o.remove(key)).is_some(), "{key}");
     }
+    crate::model_tests::graphics_testing::as_format(&mut v, 5);
     let (m, left_out) = Model::read(&v.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(m.line_styles, styles(Language::Portuguese));

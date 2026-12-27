@@ -67,6 +67,8 @@ fn session_of(m: Model) -> Session {
 /// project's and no elements, and the library has an entry for each point, the site, the spot coordinates' types, room types and stair types.
 fn otherwise(key: &str) -> bool {
     [
+        // What a title block's fields said is the project's information now.
+        "counts/project",
         "counts/surveypoint",
         "counts/projectbasepoint",
         "library/coordinate-point",
@@ -98,11 +100,14 @@ fn against_its_sidecar(name: &str) -> Vec<String> {
         };
     }
     // One of BIMCraft's own past 17 was refused when the figures were taken, so its walls are its own engine's: they join by our
-    // rules now, and a roof's area is measured by ours.
+    // rules now, and a roof's area is measured by ours. Its spot coordinates were counted among the spots.
     let its_own = opening["refused"].is_string();
     let now = of(&m);
     for k in was.keys().chain(now.keys()).collect::<BTreeSet<_>>() {
-        if otherwise(k) || (its_own && (k.starts_with("mesh/") || k == "figures/roof/area_m2")) {
+        if otherwise(k)
+            || (its_own
+                && (k.starts_with("mesh/") || ["figures/roof/area_m2", "counts/spot", "counts/spotcoordinate"].contains(&k.as_str())))
+        {
             continue;
         }
         match (was.get(k), now.get(k)) {

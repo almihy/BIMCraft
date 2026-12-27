@@ -4515,8 +4515,8 @@ pub fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> Result<I
         };
         for prop in refs(set.args.get(4)).into_iter().filter_map(e).filter(|x| x.name == "IFCPROPERTYSINGLEVALUE") {
             let Some(raw) = text(prop.args.first()) else { continue };
-            // A part of BIMCraft's own curtain wall says its wall's again: no parameter of its own.
-            if raw == "IsExternal" && on.iter().all(|pid| own_parts.contains(pid)) {
+            // A part of BIMCraft's own curtain wall says its wall's again, and its type's Type Mark: no parameter of its own.
+            if matches!(raw, "IsExternal" | "Reference") && on.iter().all(|pid| own_parts.contains(pid)) {
                 continue;
             }
             // A wall's `IsExternal` is its type's Function, set below, and no parameter.

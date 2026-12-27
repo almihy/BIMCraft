@@ -16572,6 +16572,7 @@ fn form_patch(
             x.insert("top".into(), json!(top));
         }
     }
+    x.retain(|_, v| !v.is_null());
     x.insert("guid".into(), json!(form.guid));
     x.insert("void".into(), patch.get("void").cloned().unwrap_or_else(|| json!(form.void)));
     let mut old = measured_by(c, p, was)?;

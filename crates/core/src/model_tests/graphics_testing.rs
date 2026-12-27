@@ -17,11 +17,13 @@ pub fn house(s: &mut Session) -> Vec<u64> {
     r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect()
 }
 
-/// Project text `file` as one of `format`, which said no lineage. Its families keep their planes, so it is read as BIMCraft's own.
+/// Project text `file` as one of `format`, which said no lineage and kept no coordinates. Its families keep their planes, so it
+/// is read as BIMCraft's own.
 pub fn as_format(file: &mut Value, format: u32) {
     let o = file.as_object_mut().unwrap();
     o.remove("lineage");
     o.remove("upstream");
+    o.remove("coordinates");
     o.insert("format".into(), json!(format));
 }
 

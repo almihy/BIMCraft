@@ -601,8 +601,9 @@ fn elements_finds_what_holds_a_fields_value() {
     // A value needs a field, a field is one the category has, and a value is a value.
     let e = s.execute("elements", &json!({"value": "Thick"})).unwrap_err();
     assert!(e.contains("field"), "{e}");
-    let e = s.execute("elements", &json!({"category": "door", "field": "Fire Rating"})).unwrap_err();
-    assert!(e.contains("Fire Rating"), "{e}");
+    // (Fire Rating is a door's too: its type's identity data.)
+    let e = s.execute("elements", &json!({"category": "door", "field": "Load Bearing"})).unwrap_err();
+    assert!(e.contains("Load Bearing"), "{e}");
     let e = s.execute("elements", &json!({"field": "Nonsense"})).unwrap_err();
     assert!(e.contains("Nonsense"), "{e}");
     let e = s.execute("elements", &json!({"field": "Type", "value": true})).unwrap_err();

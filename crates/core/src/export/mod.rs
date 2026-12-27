@@ -749,7 +749,8 @@ mod tests {
         s.files.keep_writes = true;
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               room {"point": [4000, 3000], "name": "Living"}"#,
+               room {"point": [4000, 3000], "name": "Living"}
+               schedule {"name": "Rooms", "category": "rooms", "fields": ["Name", "Area"]}"#,
         )
         .unwrap();
         let dir = std::env::temp_dir().join(format!("bimcraft-page-export-{}", std::process::id()));
@@ -758,7 +759,7 @@ mod tests {
         for p in [
             json!({"format": "pdf", "view": "Level 1", "path": paths[0]}),
             json!({"format": "ifc", "path": paths[1]}),
-            json!({"format": "csv", "view": "Room Schedule", "path": paths[2]}),
+            json!({"format": "csv", "view": "Rooms", "path": paths[2]}),
         ] {
             s.execute("export", &p).unwrap_or_else(|e| panic!("{p}: {e}"));
         }

@@ -44,7 +44,9 @@ fn turned_forms() -> Value {
     ])
 }
 
-/// The project the golden file was written from: two families, three components.
+/// The project the golden file was written from: two families, three components. The volumes in it are those worked out by hand: a box
+/// less its void, a circle of 32 chords, and revolves of the chords that keep within half a millimetre (a ring 300 mm in radius 55 of
+/// them, 170 degrees 34, a quarter turn 10).
 fn legacy_project() -> Session {
     let mut s = Session::new();
     run(

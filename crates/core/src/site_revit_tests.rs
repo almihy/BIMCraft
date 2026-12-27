@@ -505,12 +505,13 @@ fn the_survey_point_and_project_base_point_are_hidden_unless_a_view_shows_them()
     run(&mut s, "base_point", json!({"which": "survey", "east": 1000}));
     let sp: Id = crate::coordinates::Point::Survey.id(&s.model).unwrap();
     let level = s.model.levels()[0].0;
-    assert!(!crate::graphics::Look::of(&s.model, level).shows(sp), "hidden, as Revit's");
+    let drawn = |s: &Session| crate::render::plan(&s.model, level, 1600, 1000).owners.contains(&Some(sp));
+    assert!(!drawn(&s), "hidden, as Revit's");
     run(&mut s, "graphics", json!({"view": level, "show": ["surveypoint"]}));
-    assert!(crate::graphics::Look::of(&s.model, level).shows(sp), "shown where the view shows it");
+    assert!(drawn(&s), "shown where the view shows it");
     // Hiding the Site category hides it with the property lines.
     run(&mut s, "graphics", json!({"view": level, "hide": ["sitecomponent"]}));
-    assert!(!crate::graphics::Look::of(&s.model, level).shows(sp));
+    assert!(!drawn(&s));
 }
 
 #[test]

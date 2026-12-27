@@ -466,7 +466,7 @@ fn ifc_places_the_project_on_the_map_from_the_base_points_alone() {
     let mut s = Session::new();
     run(&mut s, "base_point", json!({"which": "survey", "east": 500000000, "north": 4000000000_i64, "height": 12000}));
     run(&mut s, "base_point", json!({"which": "project", "angle": 30}));
-    assert!(s.model.georeference.is_none());
+    assert!(s.model.georeference.as_ref().is_none_or(|g| g.crs.is_empty()), "no map system is named");
     let f = crate::ifc::export(&s.model);
     let line = f.lines().find(|l| l.contains("IFCMAPCONVERSION(")).unwrap_or_else(|| panic!("no map conversion"));
     assert!(line.contains("500000.") && line.contains("4000000.") && line.contains("12."), "{line}");
