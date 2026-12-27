@@ -28,17 +28,10 @@ mod tests {
     }
 
     fn ink_box(ink: &[((f32, f32), f32)]) -> [f32; 4] {
-        assert!(!ink.is_empty(), "both label lines must remain drawn");
+        assert!(!ink.is_empty(), "the label must remain drawn");
         ink.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, &((x, y), w)| {
             [b[0].min(x - w / 2.0), b[1].min(y - w / 2.0), b[2].max(x + w / 2.0), b[3].max(y + w / 2.0)]
         })
-    }
-
-    fn assert_separate(a: [f32; 4], b: [f32; 4]) {
-        assert!(
-            a[2] + 1.0 < b[0] || b[2] + 1.0 < a[0] || a[3] + 1.0 < b[1] || b[3] + 1.0 < a[1],
-            "property and room label ink must be separated: property={a:?}, room={b:?}"
-        );
     }
 
     fn centered_room() -> (Session, u64, u64) {
@@ -56,7 +49,7 @@ mod tests {
     }
 
     #[test]
-    fn property_and_centered_room_labels_remain_readable_at_different_scales_and_name_widths() {
+    fn a_property_line_letters_nothing_on_a_plan_and_leaves_the_room_tag_where_it_is() {
         for (scale, name) in [(0.015, "Plot"), (0.03, "Synthetic boundary"), (0.05, "Long synthetic property boundary gyp 123")] {
             let (mut s, room, level) = centered_room();
             let view = render::View { angle: 0.0, cx: 9000.0, cy: 5000.0, scale, width: 1600, height: 1000 };
@@ -66,7 +59,8 @@ mod tests {
             let elements = run(&mut s, "elements", json!({}));
             let drawing = render::draw(&s.model, level, view);
             assert_eq!(text_ink(&drawing, room), original_room, "adding a plot must not move the room tag");
-            assert_separate(ink_box(&text_ink(&drawing, plot)), ink_box(&original_room));
+            assert!(!original_room.is_empty() && drawing.owners.contains(&Some(plot)), "the room is lettered and the plot drawn");
+            assert!(text_ink(&drawing, plot).is_empty(), "its name and area are a tag's to letter");
             assert_eq!(s.model.to_json().unwrap(), native, "drawing cannot change model geometry");
             assert_eq!(run(&mut s, "elements", json!({})), elements);
             let (reopened, left) = Model::read(&native).unwrap();
@@ -109,39 +103,11 @@ mod tests {
                 }
             }
             let inner = render::draw_at(&reopened.model, level, frame, 1.0);
-            assert_separate(ink_box(&text_ink(&inner, plot)), ink_box(&text_ink(&inner, room)));
+            assert!(text_ink(&inner, plot).is_empty() && !text_ink(&inner, room).is_empty());
             assert!((new_offset.0 + frame.px(bimcraft_core::geom::P2(9000.0, 5000.0)).0 - room_anchor_x).abs() < 1.0);
             run(&mut reopened, "render", json!({"view":"S-01","path":path.path().join("sheet.pdf")}));
             assert!(std::fs::read(path.path().join("sheet.pdf")).unwrap().starts_with(b"%PDF-"));
         }
-    }
-
-    #[test]
-    fn property_labels_clear_multiple_room_tags_but_ignore_hidden_other_level_and_distant_tags() {
-        let mut s = Session::new();
-        let plot = centered_plot(&mut s, "Synthetic boundary");
-        let level = s.model.levels()[0].0;
-        let view = render::View { angle: 0.0, cx: 9000.0, cy: 5000.0, scale: 0.03, width: 1200, height: 800 };
-        let alone = text_ink(&render::draw(&s.model, level, view), plot);
-        run(&mut s, "wall", json!({"points":[[0,0],[18000,0],[18000,10000],[0,10000]],"closed":true}));
-        run(&mut s, "room_separator", json!({"points":[[0,6000],[18000,6000]]}));
-        let lower = run(&mut s, "room", json!({"point":[9000,5000],"name":"Assembly"}))["id"].as_u64().unwrap();
-        let upper = run(&mut s, "room", json!({"point":[9300,6500],"name":"Upper synthetic room with long name"}))["id"].as_u64().unwrap();
-        let drawing = render::draw(&s.model, level, view);
-        let property = ink_box(&text_ink(&drawing, plot));
-        for room in [lower, upper] {
-            assert_separate(property, ink_box(&text_ink(&drawing, room)));
-        }
-        run(&mut s, "graphics", json!({"view":level,"hide":["room"]}));
-        assert_eq!(text_ink(&render::draw(&s.model, level, view), plot), alone, "hidden tags must not displace the property");
-        run(&mut s, "graphics", json!({"view":level,"show":["room"]}));
-        run(&mut s, "modify", json!({"id":lower,"point":[15000,3000]}));
-        run(&mut s, "modify", json!({"id":upper,"level":"Level 2","top_level":null,"limit_offset":2500}));
-        assert_eq!(
-            text_ink(&render::draw(&s.model, level, view), plot),
-            alone,
-            "distant and other-level tags must not displace the property"
-        );
     }
 
     #[test]

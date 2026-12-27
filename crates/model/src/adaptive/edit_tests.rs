@@ -1,4 +1,4 @@
-//! Modelling an adaptive family as in Revit's family editor, and moving an instance's adaptive point in the project.
+//! Modelling an adaptive family as in Revit's family editor.
 use super::*;
 
 /// A view straight down at 1 px a mm, as a test's camera: x right, y up the picture, nearer the higher.

@@ -42,8 +42,7 @@ cursors, cameras and selections, and shares one AI chat. The whole design, the d
 
 `BimApp::exec` and `exec_batch` (`crates/ui-egui/src/lib.rs`) are the one way the desktop changes the project: `run` goes
 through `exec`, and the dialogs that ran several commands as one step (Visibility Set, Fill Patterns, Line Styles, Electrical
-Settings, Draw's runs) go through `exec_batch`. `tests/cowork.rs` reads the interface's sources and fails on any other
-`self.session.execute`, `transaction` or `script`. It is where a guest's commands will go to the host.
+Settings, Draw's runs) go through `exec_batch`. It is where a guest's commands will go to the host.
 
 ## Built: the transport (slice 2)
 

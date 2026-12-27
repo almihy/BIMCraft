@@ -190,7 +190,7 @@ Done: the definition and its evaluator (frames, hosts, curves, forms, diagnostic
 (`adaptive_capture`, `adaptive_place`, `adaptive_move`, `adaptive_evaluate`), the modelling view with Point, Line, Make Adaptive,
 Create Form, the gizmo, Delete and Undo, Properties, and placing and reshaping instances in a plan. Of the parity study's step 1:
 point types with shape handles, Revit's numbering, Orients to as measured in Revit, the six measurement types, and the show
-options. Each is covered by tests in `adaptive/tests.rs`, `adaptive/edit_tests.rs`, `adaptive/revit_tests.rs` (Revit's rules)
+options. Each is covered by tests in `adaptive/tests.rs`, `adaptive/edit_tests.rs`, `adaptive/revit_tests.rs` and the core's `model_tests/adaptive*.rs` (Revit's rules)
 and the desktop's `tests/adaptive_modelling.rs`.
 
 Next: the order of work in [adaptive-revit-parity.md](../adaptive-revit-parity.md), the study of how Revit does it (with its
@@ -245,7 +245,7 @@ Direction Intersection takes two explicit frame axes, tests a unique intersectio
 
 Use captured output as `family {name,adaptive:{nodes,preview:placement}}` for authoring in that context, and `adaptive_place {family,type?,placements:[{adaptive:placement,at?,level?,angle?,offset?,params?}, ...]}` to place on the same hosts: up to 1000 panels in one atomic Undo step, each held in its own axes (`at` defaults to the first frame's point), providing a route for a caller to generate a grid of host snapshots. Face and edge hosts read their barycentric coordinates and parameter with the source instance's resolved parameters. Automatic grid discovery and live project-host constraints are not implemented.
 
-An adaptive component (frames of its own, or its family's test placement) is placed by its points and has no work plane but its level: `Model::check` refuses a `host` on one (a project's reference plane, [families](families.md)), so `component` and `edit_work_plane` can't put one on a plane, and `Model::component_placement` and `settle_hosts` leave it upright where its points put it (`adaptive/host_tests.rs`).
+An adaptive component (frames of its own, or its family's test placement) is placed by its points and has no work plane but its level: `Model::check` refuses a `host` on one (a project's reference plane, [families](families.md)), so `component` and `edit_work_plane` can't put one on a plane, and `Model::component_placement` and `settle_hosts` leave it upright where its points put it (`crates/core/src/model_tests/adaptive_host.rs`).
 
 ## Diagnostics, limits and persistence
 
