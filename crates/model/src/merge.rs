@@ -24,7 +24,7 @@ pub const NOT_SETTINGS: [&str; 3] = ["elements", "next_id", "library"];
 /// another is not the room's, and loads again. 1: each setting a whole key (a whole map, `types`); 3: each entry of a map on
 /// its own, by its GUID, with its name apart (`types/wall/<guid>`, `types/wall/<guid>/name`), phases with their places, and the
 /// elements and entries pointing at entries by GUID ([`crate::sync_settings`]); 4: each element's id with it ([`Changes::ids`]);
-/// 5: the shapes a project's file has from format 91 on ([`crate::convert`]). Raised when a copy of the older would misread what the
+/// 5: the shapes a project's file has from format 100 on ([`crate::convert`]). Raised when a copy of the older would misread what the
 /// newer tells: so a step of the file's format that changes a shape raises this too.
 pub const FORMAT: u32 = 5;
 

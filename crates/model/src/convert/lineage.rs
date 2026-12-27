@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use crate::library::Kind;
 use crate::model::{Element, FORMAT};
 
-/// The first format of a project that says whose it is (`lineage`), and the one this build writes.
-pub const MERGED_FROM: u32 = 91;
-pub const MERGED_FORMAT: u32 = 91;
+/// The first format of a project that says whose it is (`lineage`), and the one this build writes. 90 to 99 were the trial builds'.
+pub const MERGED_FROM: u32 = 100;
+pub const MERGED_FORMAT: u32 = 100;
 /// What a project's `lineage` says.
 pub const LINEAGE: &str = "arqiflow";
 

@@ -142,7 +142,7 @@ fn a_file_says_all_three_keys() {
         let v: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
         (v["format"].clone(), v["lineage"].clone(), v["upstream"].clone())
     };
-    let merged = (json!(91), json!("arqiflow"), json!(21));
+    let merged = (json!(100), json!("arqiflow"), json!(21));
     let mut m = Model::new("New");
     assert_eq!(says(&m), merged);
     assert_eq!(says(&Model::read(&saved("ours-18-building")).unwrap().0), merged);

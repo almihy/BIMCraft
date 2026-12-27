@@ -1128,7 +1128,7 @@ read only. A `text` parameter holds words (`Val::Text`), shown in Properties and
 schedule lists its families' parameters as a component's does), which no formula reads; a parameter's `unit` is said
 beside a number and its `group` is the bar Properties and Type Properties list it under. `family {path}` and the inline
 command take `materials: {name: {color, transparency?}}`, added where the project has none of that name, and the whitelist
-of a file's keys takes all of the above; a caller's `source` is laid over the file's. Every project is written as format 91 (`lineage` "arqiflow":
+of a file's keys takes all of the above; a caller's `source` is laid over the file's. Every project is written as format 100 (`lineage` "arqiflow":
 `convert::lineage`), whatever its families use. `family_library` lists BIMCraft's own
 families (the starter set, named in the project's language, and the symbol sets) for Load Family, and replies one's
 definition as a family file holds it, at no undo step. The sample `crates/core/testdata/families/sample-two-type-flush-door.json`
@@ -1217,7 +1217,7 @@ other as the check and the fallback (`snapshot` forms and symbols), and checks e
   formulas. Curves are drawn to within half a millimetre. A screen's lines keep their weight's width as the view zooms in, as
   Revit's (the retained path too); a sheet's and a picture's follow the paper.
 - **No format of its own.** Subcategory styles, line patterns, void cuts and a subcategory's pens or pattern raise no format:
-  every project is written as 91 (`convert::lineage`). A project's subcategory style outlives its family.
+  every project is written as 100 (`convert::lineage`). A project's subcategory style outlives its family.
 - **The translator.** B (a bound number) becomes an `Expr`: a number, `ref(Name) + offset` (the offset itself bound where
   it follows parameters), `scale * Param + offset`, or `(formula)`; then taken into the family's axes: `x + x_offset`,
   `y_sign × y + y_offset` (and `x_sign × x + x_offset`), `z - z_minus`, where `z_minus` that names a plane (a window's sill) becomes the parameter
@@ -1232,7 +1232,7 @@ other as the check and the fallback (`snapshot` forms and symbols), and checks e
   generic one; `loadable` gives a material named but not brought a grey, cuts a long text, drops a door's own
   `Wall Thickness` and lists a nested family's subcategories), named after the file without `.arqiflow-family`, and gives
   back its `place` (Load Family starts placing that type). The reply and the list say `editable` and `check`. Using it
-  changes no format: every project is written as 91. The Family Editor's References
+  changes no format: every project is written as 100. The Family Editor's References
   tab lists the planes (where each is in the type previewed), the dimensions, the nested families and each type's check,
   and the window says "Editable" or "As in Revit (not yet editable)" with the reason; a blend, a sweep and Revit's result
   are kept as they came and only their material, visibility and void are edited. `family_parametric_tests.rs` drives it

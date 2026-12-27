@@ -595,7 +595,9 @@ fn what_is_no_stored_model_is_an_error() {
     };
     assert!(says(LINEAGE, MERGED_FORMAT + 1).contains("saved by a newer BIMCraft"));
     assert!(says("another", MERGED_FORMAT).contains("saved by a newer BIMCraft"));
-    assert!(says(LINEAGE, MERGED_FROM - 1).contains("trial build"));
+    for trial in 91..MERGED_FROM {
+        assert!(says(LINEAGE, trial).contains("trial build"), "{trial}");
+    }
     assert!(says(LINEAGE, u32::MAX).contains("saved by a newer BIMCraft"));
     // Settings that say nothing but a name are a model all the same, and so are bad ones.
     let bare = json!({"project": {"name": "\"Tower\"", "uid": "\"seven\"", "units": "[", "elements": "{}"}});

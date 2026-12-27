@@ -310,7 +310,7 @@ and decoded again only when first drawn. `MAX_TYPES` images and `MAX_HELD` (256 
 holds: in base64, with the rest of the project, within the longest text a browser holds, which a project saved there is. A
 file's image is checked as it opens (its size, resolution and stated scale), and one that says what no image is refuses the
 file with what is wrong. An image stays when nothing places it, as Revit's does, until Manage Images deletes it. A project
-with no images says the same format as one with them: every file is written as format 91 (`lineage` "arqiflow":
+with no images says the same format as one with them: every file is written as format 100 (`lineage` "arqiflow":
 `convert::lineage`).
 
 An `Element::Image` (`ImageInstance`, category `image`, Revit's Raster Images) places one in one view, as annotation is: a
@@ -382,7 +382,7 @@ no lines (a scan) is its picture, as before. `render::images` draws a drawn page
 the layers the image hides everywhere (`ImageInstance::hidden`) and those its view hides (`Graphics::pdf_layers`, by the
 image's name, a library reference of kind `image`; `Look::hidden_pdf_layers`), as its view draws it
 (`Graphics::pdf_imports`). The canvas keeps a drawing's triangles on the card even with pictures in it, each picture drawn
-by egui in its place between them (`retained.rs`). No setting here changes the format a project is written as, which is always 91,
+by egui in its place between them (`retained.rs`). No setting here changes the format a project is written as, which is always 100,
 and every file holds all of a template's `controls`.
 
 Commands: `import_pdf` lists the page's `layers`; those the file has off come in hidden in the view it is placed in, unticked

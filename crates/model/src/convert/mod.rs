@@ -411,11 +411,13 @@ mod tests {
         }
         newer(json!({"format": 34}));
         newer(json!({"format": 90}));
-        newer(json!({"format": 92, "lineage": LINEAGE}));
-        newer(json!({"format": 91, "lineage": "other"}));
+        newer(json!({"format": MERGED_FORMAT + 1, "lineage": LINEAGE}));
+        newer(json!({"format": MERGED_FORMAT, "lineage": "other"}));
         newer(json!({"format": u64::MAX}));
-        let e = origin(&json!({"format": 90, "lineage": LINEAGE})).unwrap_err();
-        assert!(e.contains("a trial build of the merge wrote it"), "{e}");
+        for format in 90..100 {
+            let e = origin(&json!({"format": format, "lineage": LINEAGE})).unwrap_err();
+            assert_eq!(e, format!("a trial build of the merge wrote it (file format {format}), which no other build reads"));
+        }
     }
 
     #[test]

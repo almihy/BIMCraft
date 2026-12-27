@@ -52,7 +52,7 @@ triangulation's grid assume small numbers. Shared values are bounded by `MAX_MAP
 `Coordinates::check` (from `Model::check`) refuses a point out of range, more than `MAX_LOCATIONS` sites, a name that is empty
 or more than a line, the active name listed again among the others, and a site out of bounds (`Georeference::check`).
 
-**Format.** Every file is written as 91 (`convert::lineage`), so a build that would refuse a georeference without a CRS, or
+**Format.** Every file is written as 100 (`convert::lineage`), so a build that would refuse a georeference without a CRS, or
 lose the points and sites, refuses the file. Files of 19 and 33 need no step: their georeference is the active site, both points at the
 internal origin. #284's own files (its unreleased builds wrote 19) keep their points; its `locations` and `crs` are left
 out and `open` lists them (`left_out`).
