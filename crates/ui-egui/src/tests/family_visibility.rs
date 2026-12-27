@@ -71,9 +71,9 @@ fn shortcut_undo(h: &mut Harness<BimApp>) {
     h.run();
 }
 
-/// The darkest of `cs` that isn't a reference plane's green: the sum of its channels.
+/// The darkest of `cs` that isn't a reference plane's green, or that green at the edge of its line: the sum of its channels.
 fn darkest_grey(cs: &[egui::Color32]) -> u32 {
-    let grey: Vec<egui::Color32> = cs.iter().copied().filter(|c| i32::from(c.g()) <= i32::from(c.r()) + 20).collect();
+    let grey: Vec<egui::Color32> = cs.iter().copied().filter(|c| i32::from(c.g()) <= i32::from(c.r()) + 8).collect();
     darkest(&grey)
 }
 

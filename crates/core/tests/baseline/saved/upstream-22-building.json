@@ -290,7 +290,7 @@
     }
   },
   "on_opening": {
-    "refused": "invalid type: string \"forms\", expected a sequence"
+    "refused": "it was saved by a newer BIMCraft (file format 22; this one reads up to 21): update BIMCraft to open it"
   },
   "refused": [
     "type: type: `layers`: unknown field `wraps`, expected one of `id`, `guid`, `function`, `material`, `thickness`, `variable`, `framed`",

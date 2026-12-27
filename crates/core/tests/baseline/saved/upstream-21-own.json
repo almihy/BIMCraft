@@ -317,7 +317,7 @@
     }
   },
   "on_opening": {
-    "refused": "element 100002: unknown variant `project`, expected one of `level`, `grid`, `wall`, `floor`, `ceiling`, `shaft`, `mass`, `door`, `window`, `room`, `roomseparator`, `dimension`, `dimension3d`, `tag`, `section`, `elevation`, `sheet`, `viewport`, `column`, `structuralcolumn`, `footing`, `beam`, `stripfooting`, `pipe`, `duct`, `conduit`, `cabletray`, `wire`, `downconductor`, `groundconductor`, `cable`, `rebar`, `component`, `stair`, `ramp`, `railing`, `roof`, `text`, `line`, `region`, `detailgroup`, `repeatingdetail`, `spot`, `schedule`, `view3d`, `planview`, `link`, `pointcloud`, `cadimport`, `image`, `site`, `propertyline`, `toposolid`, `subdivision`, `surveypoint`, `projectbasepoint`, `curtainpanel`, `mullion`, `curtaingrid`, `wallopening`"
+    "refused": "it was saved by a newer version of BIMCraft than this build has taken in; it holds: 2 curtain wall types, 1 `scopebox` element, 1 curtain wall changed by hand, 1 wall in a curtain wall's panel, 1 ramp along a path, 1 toposolid, 2 `modelgroup` elements, 2 images, 1 `detail` element, 1 `northarrow` element and 33 more"
   },
   "refused": [
     "cd = door: door 100008 is in a curtain wall: replace a panel with a wall first, and put it in that wall",

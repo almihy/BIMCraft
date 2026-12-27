@@ -1055,8 +1055,7 @@ impl FamilyEditor {
         let mut s = Session::new();
         {
             let m = s.model_mut();
-            m.materials = base.materials.clone();
-            m.images = base.images.clone();
+            m.take_materials(base);
             // What a ghosted form is made of.
             m.materials
                 .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
@@ -1122,8 +1121,8 @@ pub(crate) fn new_faults(was: &Family, now: &Family) -> Vec<String> {
 fn without_old_unheld(was: &Family, now: &Family) -> Option<(Family, Family)> {
     let none = BTreeMap::new();
     let e = now.types.keys().find_map(|t| {
-        let e = now.solve(&now.values(t, &none).ok()?).err()?;
-        (!e.dims.is_empty() && unheld_before(was, now, t, &none, &e)).then_some(e)
+        let values = now.values(t, &none).ok()?;
+        unheld(now, &values).into_iter().find(|e| !e.dims.is_empty() && unheld_before(was, now, t, &none, e))
     })?;
     let gone: Vec<_> = e.dims.iter().filter_map(|i| now.dimensions.get(*i)).map(|d| d.guid).filter(|g| !g.is_nil()).collect();
     if gone.is_empty() {
@@ -1140,6 +1139,11 @@ fn without_old_unheld(was: &Family, now: &Family) -> Option<(Family, Family)> {
     Some((freed(was), freed(now)))
 }
 
+/// Why the dimensions of `f` can't hold for `values`: those that place its planes in order, and the rest beside them.
+fn unheld(f: &Family, values: &BTreeMap<String, bimcraft_core::family::Val>) -> Vec<bimcraft_core::family::constraints::Unsat> {
+    f.unplaceable(values).into_iter().chain(f.solve(values).err()).collect()
+}
+
 /// Whether type `name` of `was` could not hold the dimensions `e` says `now` can't: the same ones, or more, so it is no worse now.
 pub(crate) fn unheld_before(
     was: &Family,
@@ -1150,13 +1154,14 @@ pub(crate) fn unheld_before(
 ) -> bool {
     let was = comparable(was, now);
     let Ok(values) = was.values(name, params) else { return false };
-    let Err(before) = was.solve(&values) else { return false };
-    if e.dims.is_empty() {
-        return before.message == e.message;
-    }
     let named = |f: &Family, dims: &[usize]| dims.iter().filter_map(|i| f.dimensions.get(*i).map(|d| d.guid)).collect::<Vec<_>>();
-    let before = named(&was, &before.dims);
-    named(now, &e.dims).iter().all(|g| before.contains(g))
+    unheld(&was, &values).iter().any(|before| {
+        if e.dims.is_empty() {
+            return before.message == e.message;
+        }
+        let before = named(&was, &before.dims);
+        named(now, &e.dims).iter().all(|g| before.contains(g))
+    })
 }
 
 /// The material the preview draws a ghosted form in: grey and see-through. The scratch project's own, never the family's.

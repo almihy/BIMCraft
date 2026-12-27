@@ -2,13 +2,13 @@
 # The library's entries: only commands of newer parts make a parameter dictionary, a print set and a publishing set. Tests of
 # their own save and open them (`parameter_tests.rs`, `publish_tests.rs`).
 # The fields: the scenes were written before the kinds BIMCraft's own releases brought, and are never made again.
-a family: adaptive, lines, work_plane_based, always_vertical, default_elevation, cut_with_voids_when_loaded, shared, omniclass, unsolved, provenance, check, rpc, cuts_measured, line_patterns
-a family's dimension: alignment, kind
-a family's form: twist, cut_by, uncut_by, joined_by, snapshot, pairing, revit_cuts
+a family: adaptive, lines, work_plane_based, always_vertical, default_elevation, cut_with_voids_when_loaded, omniclass, unsolved, check, rpc, cuts_measured, line_patterns
+a family's dimension: locked, alignment, kind, sense
+a family's form: plane, profile, circle, axis, twist, cut_by, uncut_by, joined_by, snapshot, at, path3d, pairing
 a family's nested part: visible, params, visibility, types, type_in, mirrored, axes, scale
 a family's parameter: shared, reporting, of
-a family's plane: subcategory, pivot, is_reference
-a family's sweep in space: section_end, section_holes, section_end_holes
+a family's plane: subcategory, pivot, place, is_reference
+a family's sweep in space: path, section, section_end, section_holes, section_end_holes, arcs
 a family's symbol: snapshot
 a layer: variable, wraps, structural, priority
 a material: cut_pattern

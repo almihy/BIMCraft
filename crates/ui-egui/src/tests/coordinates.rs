@@ -17,6 +17,9 @@ fn manage_tab(h: &mut Harness<BimApp>) {
 
 /// One of Manage's folded cards, opened.
 fn unfold(h: &mut Harness<BimApp>, title: &str) {
+    // The cards opened above it may have pushed it out of sight.
+    h.get_by_label(title).scroll_to_me();
+    h.run();
     press(h, title);
 }
 

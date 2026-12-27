@@ -216,6 +216,10 @@
   },
   "on_opening": {
     "changed": {
+      "counts/project": [
+        null,
+        1.0
+      ],
       "figures/ceiling/volume_m3": [
         null,
         0.547
@@ -235,6 +239,26 @@
       "figures/wall/volume_m3": [
         null,
         35.606
+      ],
+      "library/coordinate-point": [
+        null,
+        3.0
+      ],
+      "library/location": [
+        null,
+        1.0
+      ],
+      "library/spot-coordinate-type": [
+        null,
+        2.0
+      ],
+      "library/type:room": [
+        null,
+        1.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
       ],
       "mesh/wall/area": [
         897.993,

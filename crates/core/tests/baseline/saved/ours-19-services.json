@@ -335,7 +335,30 @@
       ]
     }
   },
-  "on_opening": {},
+  "on_opening": {
+    "changed": {
+      "library/coordinate-point": [
+        null,
+        3.0
+      ],
+      "library/location": [
+        null,
+        1.0
+      ],
+      "library/spot-coordinate-type": [
+        null,
+        2.0
+      ],
+      "library/type:room": [
+        null,
+        1.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
+      ]
+    }
+  },
   "refused": [
     "family: family: `parameters`: unknown field `group`, expected one of `name`, `kind`, `instance`, `value`, `formula`",
     "modify_probe = component: component: family `Fixture forms` doesn't exist (there are: Air Terminal, Ballast for discharge lamp, Base Cabinet",

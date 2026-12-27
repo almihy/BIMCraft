@@ -1098,3 +1098,24 @@ fn a_views_graphics_are_saved_with_the_project_and_read_back() {
     assert_eq!(r["hidden"], json!(["room"]));
     assert_eq!(r["categories"]["wall"]["cut"], json!({"fill": [1, 2, 3], "weight": 5}));
 }
+
+/// A layer 80 mm wide at 1 : 100 is just as wide on the paper as one whose pattern shows: shown at every zoom, not at some.
+#[test]
+fn a_layer_just_wide_enough_for_its_pattern_shows_it_at_every_zoom() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Lined", "layers": [{"function": "thermal", "material": "Insulation", "thickness": 80},
+            {"function": "structure", "material": "Concrete", "thickness": 200}]}),
+    );
+    run(&mut s, "wall", json!({"points": [[0, 0], [2000, 0]], "type": "Lined"}));
+    let level = s.model.levels()[0].0;
+    run(&mut s, "detail", json!({"view": level, "detail": "fine"}));
+    for k in 0..200 {
+        let view = render::View { angle: 0.0, scale: 0.02 + 0.00317 * f64::from(k), cx: 1000.0, cy: 0.0, width: 1600, height: 1000 };
+        let d = render::draw(&s.model, level, view);
+        let plain = d.prims.iter().any(|p| matches!(p, Prim::Fill { color, .. } if *color == render::LIGHT_POCHE));
+        assert!(!plain, "filled plain at {} px a mm", view.scale);
+    }
+}

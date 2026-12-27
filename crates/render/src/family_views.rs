@@ -484,6 +484,29 @@ pub fn form_at(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, whi
     best.map(|(_, i)| i)
 }
 
+/// [`form_at`], or, where none is there, the solid form whose outline passes within `reach` of the point: an edge clicked a pixel
+/// off is the edge.
+pub fn form_near(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, at: P2, reach: f64) -> Option<usize> {
+    if let Some(i) = form_at(family, values, st, which, at) {
+        return Some(i);
+    }
+    let mut read = HashMap::new();
+    let mut best: Option<(f64, usize)> = None;
+    for (i, _) in family.forms.iter().enumerate().filter(|(_, x)| !x.void) {
+        let Some(piece) = family.solid(i, values, &mut read).ok().flatten() else { continue };
+        for t in &piece.tris {
+            let q = t.map(|p| st.to_view(which, p));
+            for k in 0..3 {
+                let d = crate::geom::dist_to_segment(at, q[k], q[(k + 1) % 3]);
+                if d <= reach && best.is_none_or(|(b, _)| d < b) {
+                    best = Some((d, i));
+                }
+            }
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// The nested instance of `family` drawn at point `at` of view `which` (sized by `values`), its place in `nested_instances`:
 /// the one nearest the eye there, as [`form_at`] finds a form. None where none is.
 pub fn nested_at(family: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which, at: P2) -> Option<usize> {

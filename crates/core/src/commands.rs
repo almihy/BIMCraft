@@ -5398,8 +5398,7 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     let mut scratch = Session::new();
     {
         let m = scratch.model_mut();
-        m.materials = s.model.materials.clone();
-        m.images = s.model.images.clone();
+        m.take_materials(&s.model);
         m.families.insert(name.clone(), family.clone());
     }
     let made = |r: R, what: &str| r.map_err(|e| bad(c, format!("{what}: {e}")));
@@ -18526,7 +18525,7 @@ fn load_nested(
         let aside = |m: &Model| {
             let mut b = Session::new();
             let own = b.model_mut();
-            own.materials = m.materials.clone();
+            own.take_materials(m);
             own.families = m.families.clone();
             own.families.remove(name.as_str());
             b

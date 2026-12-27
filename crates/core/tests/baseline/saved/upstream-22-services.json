@@ -368,7 +368,7 @@
     }
   },
   "on_opening": {
-    "refused": "unknown variant `integer`, expected one of `length`, `number`, `angle`, `yesno`, `material`, `text`"
+    "refused": "it was saved by a newer BIMCraft (file format 22; this one reads up to 21): update BIMCraft to open it"
   },
   "refused": [
     "family: family: `forms`: unknown field `show`, expected one of `id`, `guid`, `pinned`, `host`, `plane`, `sketch`, `profile`, `circle`, `from",

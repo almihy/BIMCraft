@@ -110,8 +110,9 @@ fn a_click_on_a_folded_tab_pins_its_tools_until_a_tool_is_picked_or_a_click_land
 
 #[test]
 fn the_floating_tools_show_every_panel_in_full_when_the_window_has_room() {
-    // The View tab is 1230 points wide: in full in a 1280 window, none folded, handed over or made small.
-    let mut h = folded(1280.0);
+    // The View tab, with Place View and Title Blocks in Sheet Composition, is in full in a 1360 window: none folded, handed over or
+    // made small.
+    let mut h = folded(1360.0);
     let tab = tab_at(&h, "View");
     h.hover_at(tab);
     h.run_steps(3);

@@ -111,8 +111,8 @@ mod tests {
         let before = (*s.model).clone();
         assert!(s.execute("type", &json!({"category":"door","name":"Gate","operation":"spinning"})).is_err());
         assert_eq!(*s.model, before);
-        assert!(s.execute("door", &json!({"at":[3500,0],"type":"Gate"})).is_err(), "overlapping gates remain invalid");
-        assert_eq!(*s.model, before);
+        let over = s.execute("door", &json!({"at":[3500,0],"type":"Gate"})).unwrap();
+        assert_eq!(over["new_warnings"][0]["rule"], "openings_overlap", "overlapping gates are warned of: {over}");
     }
 
     #[test]

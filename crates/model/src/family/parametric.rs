@@ -189,6 +189,16 @@ impl Family {
         Ok(if reading.is_some() { stands } else { placed })
     }
 
+    /// Why its dimensions can't place its planes in order for these values, and which of them are in it: none where they can, and
+    /// for a family whose planes stand as they are drawn.
+    pub fn unplaceable(&self, values: &BTreeMap<String, Val>) -> Option<Unsat> {
+        if !self.planes_in_order || self.unsolved.is_some() {
+            return None;
+        }
+        let (stands, reading) = self.stands(values).ok()?;
+        self.place(reading.as_ref().unwrap_or(&stands), values, &[], &[]).err()
+    }
+
     /// Where each plane of its own square to one of its axes stands along it (+x, +y or +z) if no dimension moves it: at its
     /// `place`, or as drawn. A `place` that reads another plane's reads where that one, listed before it, stands. One whose
     /// `place` can't be worked out is left out.

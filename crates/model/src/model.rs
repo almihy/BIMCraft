@@ -6200,6 +6200,14 @@ impl Model {
         (m, left_out)
     }
 
+    /// Takes `from`'s materials, with the pictures and the fill patterns they name beside its own: a project made aside, to draw or
+    /// check a family in, whose materials are that one's.
+    pub fn take_materials(&mut self, from: &Model) {
+        self.materials.clone_from(&from.materials);
+        self.images.clone_from(&from.images);
+        self.fill_patterns.extend(from.fill_patterns.iter().map(|(n, p)| (n.clone(), p.clone())));
+    }
+
     /// Brought up to [`FORMAT`], from the number in `format`: the steps both sides share, up to 17, and BIMCraft's own; ours are
     /// [`crate::convert::steps`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it
     /// was read, what points at an element (its id, then) points at its GUID, and the ids move up to six digits, by as much as

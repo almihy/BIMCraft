@@ -7099,7 +7099,7 @@ mod tests {
         h.state_mut().tool = Tool::Elevation;
         h.run();
         // Beside the building; on its north wall, on the outer half; and inside, on the floor, away from its edges.
-        for at in [P2(4000.0, 9000.0), P2(6000.0, 6050.0), P2(4000.0, 2000.0)] {
+        for at in [P2(4000.0, 7600.0), P2(6000.0, 6050.0), P2(4000.0, 2000.0)] {
             let pos = h.state().screen(at);
             h.hover_at(pos);
             h.run();
@@ -7115,7 +7115,7 @@ mod tests {
         let middle = |v: &Section| (v.start + v.end) * 0.5;
         let looks = |v: &Section, way: P2| v.looking().dist(way) < 1e-6;
         assert!(beside.name == "North" && beside.reference.is_none() && looks(beside, P2(0.0, -1.0)), "{beside:?}");
-        assert!((middle(beside).1 - 9000.0).abs() < 60.0, "through the click: {beside:?}");
+        assert!((middle(beside).1 - 7600.0).abs() < 60.0, "through the click: {beside:?}");
         assert!(wall.reference.is_some() && looks(wall, P2(0.0, -1.0)), "turned to the wall: {wall:?}");
         assert!((middle(wall).1 - 7500.0).abs() < 1.0, "1.5 m out from the wall: {wall:?}");
         assert!(inside.name == "South" && inside.reference.is_none() && looks(inside, P2(0.0, 1.0)), "{inside:?}");

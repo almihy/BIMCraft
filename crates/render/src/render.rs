@@ -547,8 +547,7 @@ impl Drawing {
         let part = std::mem::replace(&mut self.part, Part::Text);
         let turned = |(a, b): (f32, f32)| (a * across, b);
         let placed = |(a, b): (f32, f32)| (x + a * c - b * s, y + a * s + b * c);
-        // One no font has a letter of is the lettering's question marks, as below.
-        if let Some(label) = font::label(text).filter(|l| !l.fill.is_empty()) {
+        if let Some(label) = font::label(text) {
             // What the lettering has no letter for (Arabic, joined and read from the right): letters of a font, filled.
             let at = |&(a, b): &(f32, f32)| placed(turned((a * height - w / 2.0, b * height + height / 2.0)));
             for (line, wide) in &label.strokes {
@@ -4819,6 +4818,8 @@ fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room
     // The paper's pixels: the layer as wide on it, and the pattern's lines as far apart, however near the view is.
     let paper = f64::from(d.paper);
     let room = if paper > 0.0 { room / paper } else { 0.0 };
+    // One just that wide on the paper is, at whatever zoom the division was made.
+    let wide = room >= PATTERN_ROOM - 1e-3;
     let gap = GAP * paper;
     if over.as_ref().is_some_and(|s| s.foreground.is_some()) {
         return;
@@ -4826,13 +4827,13 @@ fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room
     let material = m.materials.get(&layer.material);
     let pattern = material.map_or(Pattern::None, |x| x.cut);
     let fill = material.and_then(|x| x.cut_pattern.as_ref()).and_then(|n| m.fill_patterns.get(n));
-    if let Some(p) = fill.filter(|_| room >= PATTERN_ROOM && d.detail == Detail::Fine) {
+    if let Some(p) = fill.filter(|_| wide && d.detail == Detail::Fine) {
         // A fill pattern of the project's, its courses along the layer.
         if over.is_none() {
             d.fill(&[ring.to_vec()], PAPER);
         }
         fill_pattern(d, p, &[ring.to_vec()], &[ring.to_vec()], INK, (P2(0.0, 0.0), u.1.atan2(u.0).to_degrees()));
-    } else if pattern != Pattern::None && room >= PATTERN_ROOM && gap >= 2.0 && d.detail == Detail::Fine {
+    } else if pattern != Pattern::None && wide && gap >= 2.0 && d.detail == Detail::Fine {
         if over.is_none() {
             d.fill(&[ring.to_vec()], PAPER);
         }

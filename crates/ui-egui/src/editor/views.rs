@@ -973,7 +973,9 @@ impl FamilyEditor {
         let edit = (editable && response.double_clicked() && self.views.drawing.is_none() && self.views.picking.is_none())
             .then(|| response.interact_pointer_pos())
             .flatten()
-            .and_then(|p| family.as_ref().and_then(|f| fv::form_at(f, &values, &c.staged, which, at_view(p))));
+            .and_then(|p| {
+                family.as_ref().and_then(|f| fv::form_near(f, &values, &c.staged, which, at_view(p), 6.0 / view.scale.max(1e-9)))
+            });
         // An adaptive family's views only show it: its tools are in {3D}.
         if editable
             && response.clicked()
@@ -1101,7 +1103,7 @@ impl FamilyEditor {
                     .line_at(which, q, 6.0 / view.scale.max(1e-9))
                     .and_then(|i| family.as_ref().and_then(|f| f.lines.get(i)).map(|l| l.guid));
                 let plane = if line.is_some() { None } else { pick_plane(p) };
-                let form = family.as_ref().and_then(|f| fv::form_at(f, &values, &c.staged, which, q));
+                let form = family.as_ref().and_then(|f| fv::form_near(f, &values, &c.staged, which, q, 6.0 / view.scale.max(1e-9)));
                 select = Some(match (plane, line, form) {
                     (Some(g), _, _) => (None, Some(g)),
                     (None, Some(_), _) => (None, None),

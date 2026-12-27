@@ -245,17 +245,20 @@ fn selection(h: &Harness<BimApp>) -> Vec<String> {
 
 /// What the modelling view drew: the forms' triangles, the reference points (filled dots 3.5 across), and whether the datums are.
 fn drawn(h: &Harness<BimApp>) -> (usize, usize, bool) {
-    fn walk(s: &Shape, out: &mut (usize, usize)) {
+    // The first corner of the form: the icons round the view are meshes too, and none lies there.
+    let corner = h.state().active_family().map(|e| e.modeller.screen(CORNERS[0])).unwrap();
+    let walk_from = |s: &Shape, out: &mut (usize, usize)| walk(s, corner, out);
+    fn walk(s: &Shape, corner: egui::Pos2, out: &mut (usize, usize)) {
         match s {
             // The ground is a mesh of four corners; the forms', of their triangles.
-            Shape::Mesh(m) if m.vertices.len() > 4 => out.0 += m.indices.len() / 3,
+            Shape::Mesh(m) if m.vertices.len() > 4 && m.calc_bounds().expand(2.0).contains(corner) => out.0 += m.indices.len() / 3,
             Shape::Circle(c) if c.radius == 3.5 && c.fill != Color32::TRANSPARENT => out.1 += 1,
-            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, corner, out)),
             _ => {}
         }
     }
     let mut out = (0, 0);
-    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut out));
+    h.output().shapes.iter().for_each(|c| walk_from(&c.shape, &mut out));
     (out.0, out.1, painted_text(h).iter().any(|t| t == "Center (Front/Back)"))
 }
 

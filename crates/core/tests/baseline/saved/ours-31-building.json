@@ -312,7 +312,39 @@
       ]
     }
   },
-  "on_opening": {},
+  "on_opening": {
+    "changed": {
+      "counts/projectbasepoint": [
+        1.0,
+        null
+      ],
+      "counts/surveypoint": [
+        1.0,
+        null
+      ],
+      "library/coordinate-point": [
+        null,
+        3.0
+      ],
+      "library/location": [
+        null,
+        1.0
+      ],
+      "library/spot-coordinate-type": [
+        null,
+        2.0
+      ],
+      "library/type:room": [
+        null,
+        1.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
+      ]
+    },
+    "elements_lost": 2
+  },
   "refused": [
     "parameter: parameter: `wallopening` isn't a category it can be for; there are wall, floor, ceiling, roof, door, window, room, column, compon",
     "modify: modify: element 100030: unknown field `params`, expected one of `host`, `offset`, `width`, `base_offset`, `height`",

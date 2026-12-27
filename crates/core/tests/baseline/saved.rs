@@ -245,9 +245,10 @@ fn projects_kept_as_entries_open_whole_and_are_told_the_same() {
 }
 
 /// What every project has otherwise than at the baseline, by design: its survey and its base point are its own and no elements,
-/// and its library has an entry for each point, the site, the spot coordinates' types the room types and
+/// what its title blocks' fields said is its information, and its library has an entry for each point, the site, the spot coordinates' types, the room types and
 /// the stair types.
-const OTHERWISE: [&str; 7] = [
+const OTHERWISE: [&str; 8] = [
+    "counts/project",
     "counts/surveypoint",
     "counts/projectbasepoint",
     "library/coordinate-point",

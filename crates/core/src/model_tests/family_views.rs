@@ -2,7 +2,7 @@
 
 use crate::engine::Session;
 use crate::family::Family;
-use crate::family::views::{Part, Shown, Side, Staged, Which, flat_views, form_at, new_plane, outline, part_at_3d, plan_cut, stage};
+use crate::family::views::{Part, Shown, Side, Staged, Which, flat_views, form_at, form_near, new_plane, outline, part_at_3d, plan_cut, stage};
 use crate::geom::P2;
 use crate::geom::v3::P3;
 use crate::ids::{Guid, Id};
@@ -480,6 +480,10 @@ fn a_form_is_found_where_it_is_drawn() {
     let front = Which::Elevation(Side::Front);
     assert_eq!(form_at(&f, &values, &st, front, st.to_view(front, [750.0, 0.0, 250.0])), Some(0));
     assert_eq!(form_at(&f, &values, &st, front, st.to_view(front, [750.0, 0.0, 900.0])), None);
+    // Its edge clicked 3 mm off is the edge, no further than the reach asked for.
+    let off = st.to_view(front, [750.0, 0.0, 503.0]);
+    assert_eq!((form_at(&f, &values, &st, front, off), form_near(&f, &values, &st, front, off, 6.0)), (None, Some(0)));
+    assert_eq!(form_near(&f, &values, &st, front, off, 1.0), None);
     assert!(!outline(&f, &values, &st, front, 0).is_empty());
 }
 

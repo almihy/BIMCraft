@@ -15,9 +15,10 @@ fn plain(text: &str) -> bool {
 }
 
 /// `text` as the fonts behind the lettering letter it, when the lettering alone does not ([`Label`]): what
-/// [`strokes`] draws of it, and its letters' fills, which lines cannot give.
+/// [`strokes`] draws of it, and its letters' fills, which lines cannot give. None where no font has a letter of it either: it is
+/// then the lettering's question marks, spaced as ever.
 pub fn label(text: &str) -> Option<Arc<Label>> {
-    (!plain(text)).then(|| crate::text::label(text))
+    (!plain(text)).then(|| crate::text::label(text)).filter(|l| !l.fill.is_empty())
 }
 
 /// How wide `text` is at `height` px.

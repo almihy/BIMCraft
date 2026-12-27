@@ -337,7 +337,20 @@
     }
   },
   "on_opening": {
-    "refused": "invalid type: string \"forms\", expected a sequence"
+    "changed": {
+      "figures/wall/area_m2": [
+        null,
+        42.0
+      ],
+      "figures/wall/volume_m3": [
+        null,
+        8.4
+      ],
+      "library/type:stair": [
+        null,
+        5.0
+      ]
+    }
   },
   "refused": [
     "family: family: `forms`: unknown field `show`, expected one of `id`, `guid`, `host`, `plane`, `sketch`, `profile`, `circle`, `from`, `to`, `",

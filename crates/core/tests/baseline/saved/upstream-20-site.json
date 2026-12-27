@@ -131,7 +131,24 @@
     }
   },
   "on_opening": {
-    "refused": "invalid type: string \"forms\", expected a sequence"
+    "changed": {
+      "figures/wall/area_m2": [
+        null,
+        360.0
+      ],
+      "figures/wall/volume_m3": [
+        null,
+        108.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
+      ],
+      "mesh/wall/area": [
+        2957.863,
+        2966.641
+      ]
+    }
   },
   "refused": [
     "pl = property_line: property_line: `edges` isn't one of its parameters: points, name, level",

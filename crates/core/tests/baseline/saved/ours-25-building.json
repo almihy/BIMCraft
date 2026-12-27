@@ -267,17 +267,29 @@
   },
   "on_opening": {
     "changed": {
-      "counts/projectbasepoint": [
-        null,
-        1.0
-      ],
-      "counts/surveypoint": [
-        null,
-        1.0
-      ],
       "figures/wall/area_m2": [
         478.8,
         479.69
+      ],
+      "library/coordinate-point": [
+        null,
+        3.0
+      ],
+      "library/location": [
+        null,
+        1.0
+      ],
+      "library/spot-coordinate-type": [
+        null,
+        2.0
+      ],
+      "library/type:room": [
+        null,
+        1.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
       ],
       "mesh/wall/area": [
         3281.959,

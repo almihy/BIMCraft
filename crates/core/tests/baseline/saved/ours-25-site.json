@@ -196,6 +196,10 @@
         null,
         0.0
       ],
+      "library/coordinate-point": [
+        null,
+        3.0
+      ],
       "library/family": [
         35.0,
         40.0
@@ -208,13 +212,29 @@
         83.0,
         93.0
       ],
+      "library/location": [
+        null,
+        1.0
+      ],
       "library/material": [
         18.0,
         29.0
       ],
+      "library/spot-coordinate-type": [
+        null,
+        2.0
+      ],
       "library/type:floor": [
         2.0,
         10.0
+      ],
+      "library/type:room": [
+        null,
+        1.0
+      ],
+      "library/type:stair": [
+        null,
+        5.0
       ],
       "mesh/component/area": [
         null,

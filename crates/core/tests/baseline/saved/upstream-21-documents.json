@@ -244,7 +244,7 @@
     }
   },
   "on_opening": {
-    "refused": "element 100071: unknown variant `project`, expected one of `level`, `grid`, `wall`, `floor`, `ceiling`, `shaft`, `mass`, `door`, `window`, `room`, `roomseparator`, `dimension`, `dimension3d`, `tag`, `section`, `elevation`, `sheet`, `viewport`, `column`, `structuralcolumn`, `footing`, `beam`, `stripfooting`, `pipe`, `duct`, `conduit`, `cabletray`, `wire`, `downconductor`, `groundconductor`, `cable`, `rebar`, `component`, `stair`, `ramp`, `railing`, `roof`, `text`, `line`, `region`, `detailgroup`, `repeatingdetail`, `spot`, `schedule`, `view3d`, `planview`, `link`, `pointcloud`, `cadimport`, `image`, `site`, `propertyline`, `toposolid`, `subdivision`, `surveypoint`, `projectbasepoint`, `curtainpanel`, `mullion`, `curtaingrid`, `wallopening`"
+    "refused": "it was saved by a newer version of BIMCraft than this build has taken in; it holds: 1 curtain wall type, 6 library entries of the kind `grid-type`, 1 library entry of the kind `elevation-type`, 1 library entry of the kind `section-type`, 1 library entry of the kind `level-type`, 1 library entry of the kind `spot-elevation-type`, /elements/100007/type, /elements/100008/type, /elements/100031/type, /elements/100032/type and 10 more"
   },
   "refused": [
     "wcad = wall: wall: `points` [[x, y], …] is required",

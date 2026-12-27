@@ -263,7 +263,40 @@
     }
   },
   "on_opening": {
-    "refused": "invalid type: string \"forms\", expected a sequence"
+    "changed": {
+      "figures/ceiling/volume_m3": [
+        null,
+        0.643
+      ],
+      "figures/roof/area_m2": [
+        374.19,
+        371.35
+      ],
+      "figures/roof/surface_area_m2": [
+        null,
+        409.57
+      ],
+      "figures/roof/volume_m3": [
+        null,
+        106.38
+      ],
+      "figures/wall/area_m2": [
+        null,
+        483.18
+      ],
+      "figures/wall/volume_m3": [
+        null,
+        150.797
+      ],
+      "library/type:stair": [
+        null,
+        5.0
+      ],
+      "mesh/wall/area": [
+        3173.18,
+        4540.29
+      ]
+    }
   },
   "refused": [
     "type: type: `layers`: unknown field `wraps`, expected one of `id`, `guid`, `function`, `material`, `thickness`, `variable`",

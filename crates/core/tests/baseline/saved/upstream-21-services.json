@@ -367,7 +367,7 @@
     }
   },
   "on_opening": {
-    "refused": "invalid type: string \"forms\", expected a sequence"
+    "refused": "it was saved by a newer version of BIMCraft than this build has taken in; it holds: 1 curtain wall type, 2 library entries of the kind `level-type`, 2 library entries of the kind `spot-elevation-type`, 6 library entries of the kind `grid-type`, 1 library entry of the kind `elevation-type`, 1 library entry of the kind `section-type`, /codes, /elevation_types, /grid_types, /level_types and 2 more"
   },
   "refused": [
     "family: family: `forms`: unknown field `show`, expected one of `id`, `guid`, `host`, `plane`, `sketch`, `profile`, `circle`, `from`, `to`, `",

@@ -53,12 +53,14 @@ pub(super) fn preview(h: &Harness<BimApp>, pictures: &Pictures) -> egui::ColorIm
     kept.iter().rev().find(|(id, _)| named(id)).map(|(_, p)| p.clone()).expect("the preview was drawn")
 }
 
-/// Type `name` previewed, picked in Family Types.
+/// Type `name` previewed, picked in Family Types; the pointer then off the view, whose form under it would be lit.
 fn preview_type(h: &mut Harness<BimApp>, name: &str) {
     press(h, "Family Types");
     press(h, "Type Name");
     press_near(h, name, "Type Name");
     press(h, "OK");
+    h.event(egui::Event::PointerGone);
+    h.run();
 }
 
 /// The view control bar's Preview Visibility pressed: the lowest node of the name, the banner being over the view.
@@ -167,4 +169,28 @@ fn preview_visibility_is_no_change_to_the_family_and_no_step() {
     h.state_mut().edit_family("Cabinet");
     h.run();
     assert!(!previewing(&h));
+}
+
+/// A material of the project's own fill pattern goes with it into what the editor draws the family in.
+#[test]
+fn a_family_is_drawn_where_the_projects_materials_have_patterns_of_its_own() {
+    let mut s = Session::new();
+    s.script(
+        r##"fill_pattern {"name": "Own tile", "target": "model", "lines": [{"angle": 0, "spacing": 200}]}
+           material {"name": "Own brick", "color": "#a04030", "surface": "Own tile", "cut": "Own tile"}"##,
+    )
+    .unwrap();
+    s.script(&format!("{BOX}\n{CABINET}")).unwrap();
+    s.execute("render", &serde_json::json!({"family": "Cabinet"})).unwrap();
+    let pictures = Pictures::default();
+    let mut h = Harness::builder()
+        .with_size([1600.0, 900.0])
+        .with_max_steps(32)
+        .renderer(pictures.clone())
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+    h.run();
+    h.state_mut().edit_family("Cabinet");
+    h.run();
+    let shown = preview(&h, &pictures);
+    assert!(shown.pixels.iter().any(|c| *c != shown.pixels[0]), "the cabinet is drawn");
 }

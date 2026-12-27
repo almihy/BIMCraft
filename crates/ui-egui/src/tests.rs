@@ -2413,7 +2413,8 @@ fn a_selected_sections_far_clip_and_cropped_ends_are_grips_in_plan() {
     h.state_mut().run("crop", json!({"view": section, "region": null}));
     h.run();
     drag(&mut h, P2(8500.0, 3000.0), P2(8500.0, 3500.0));
-    assert_eq!(line(&h), (P2(-1000.0, 3500.0), P2(8500.0, 3500.0), Some(2500.0)));
+    let (start, end, depth) = line(&h);
+    assert!(same(start, P2(-1000.0, 3500.0)) && same(end, P2(8500.0, 3500.0)) && depth == Some(2500.0), "{start:?} {end:?} {depth:?}");
 }
 
 #[test]
