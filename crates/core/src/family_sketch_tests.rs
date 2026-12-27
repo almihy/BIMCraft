@@ -249,13 +249,14 @@ fn an_arc_and_a_circle_hole_are_cut_into_chords_as_built() {
     r.unwrap();
     let f = family(&s);
     let (tris, volume) = solid(f, 0);
-    // 16 chords of a half turn (32 to a whole one): the chorded half disc's area.
-    let chorded = 0.5 * 16.0 * 500.0 * 500.0 * (std::f64::consts::PI / 16.0).sin();
+    // At 500 a chord of 5.125 degrees sags 0.5 mm: 36 chords of a half turn, the chorded half disc's area.
+    let chorded = 0.5 * 36.0 * 500.0 * 500.0 * (std::f64::consts::PI / 36.0).sin();
     assert!((volume - chorded * 50.0).abs() < 1e-3, "{volume}");
-    // Its caps (15 triangles each, 17 corners) and its sides (17 edges, two triangles each).
-    assert_eq!(tris.len(), 2 * 15 + 2 * 17);
+    // Its caps (35 triangles each, 37 corners) and its sides (37 edges, two triangles each).
+    assert_eq!(tris.len(), 2 * 35 + 2 * 37);
     let (_, volume) = solid(f, 1);
-    let circle = 0.5 * 32.0 * 200.0 * 200.0 * (std::f64::consts::TAU / 32.0).sin();
+    // At 200, one of 8.105 degrees: 45 round the hole.
+    let circle = 0.5 * 45.0 * 200.0 * 200.0 * (std::f64::consts::TAU / 45.0).sin();
     assert!((volume - (1_000_000.0 - circle) * 20.0).abs() < 1e-3, "{volume}");
 }
 
@@ -311,9 +312,10 @@ fn a_revolve_turns_about_its_axis_line_and_takes_one() {
     let f = family(&s);
     assert!(f.forms[0].revolves());
     let (_, volume) = solid(f, 0);
-    // A ring of 32 sides, 300 out and 100 in, 500 high.
-    let polygon = |r: f64| 0.5 * 32.0 * r * r * (std::f64::consts::TAU / 32.0).sin();
-    assert!((volume - (polygon(300.0) - polygon(100.0)) * 500.0).abs() < 1e-2, "{volume}");
+    // A ring 300 out and 100 in, 500 high, of as many sides all through as its outside needs: 55, where a chord of 6.617 degrees
+    // sags 0.5 mm.
+    let polygon = |r: f64, n: f64| 0.5 * n * r * r * (std::f64::consts::TAU / n).sin();
+    assert!((volume - (polygon(300.0, 55.0) - polygon(100.0, 55.0)) * 500.0).abs() < 1e-2, "{volume}");
     // Two axes, a profile across its axis.
     let mut two = lines.clone();
     two.push(json!({"start": [50, 0], "end": [50, 1], "axis": true}));
@@ -330,7 +332,8 @@ fn a_revolve_turns_about_its_axis_line_and_takes_one() {
     let (s, r) = sketched(json!([{"sketch": holed, "to": 360}]));
     r.unwrap();
     let (_, hollow) = solid(family(&s), 0);
-    let want = (polygon(300.0) - polygon(100.0)) * 500.0 - (polygon(250.0) - polygon(150.0)) * 300.0;
+    // The hollow is turned with the 50 its own outside needs.
+    let want = (polygon(300.0, 55.0) - polygon(100.0, 55.0)) * 500.0 - (polygon(250.0, 50.0) - polygon(150.0, 50.0)) * 300.0;
     assert!((hollow - want).abs() < 1e-2, "{hollow} against {want}");
 }
 

@@ -162,20 +162,18 @@ fn a_sweep_along_a_bent_path_is_its_profile_times_the_path() {
     for p in [[2100.0, -100.0, 0.0], [1900.0, 100.0, 200.0], [0.0, -100.0, 0.0], [2100.0, 1000.0, 200.0]] {
         assert!(has(p), "{p:?}");
     }
-    // Along an arc and round a circle: the profile's area times the chords' length (its middle on the path).
-    let chords = |r: f64, turn: f64| {
-        let n = (turn / 360.0 * 32.0).ceil();
-        n * 2.0 * r * (turn.to_radians() / n / 2.0).sin()
-    };
+    // Along an arc and round a circle: the profile's area times the chords' length (its middle on the path). A chord of a
+    // thousandth of a radius of 1000 sags 0.5 mm over 3.624 degrees at most: 25 in a quarter turn, 100 in a whole one.
+    let chords = |r: f64, turn: f64, n: f64| n * 2.0 * r * (turn.to_radians() / n / 2.0).sin();
     let s =
         made(json!([{"sketch": [arc([1000.0, 0.0], [0.0, 1000.0], 90.0)], "sweep": {"profile": rect(-50.0, -50.0, 50.0, 50.0)}}])).unwrap();
     let (tris, v) = solid(family(&s), "A", 0);
     assert!(watertight(&tris));
-    assert!((v - 10_000.0 * chords(1000.0, 90.0)).abs() < 1.0, "{v}");
+    assert!((v - 10_000.0 * chords(1000.0, 90.0, 25.0)).abs() < 1.0, "{v}");
     let s = made(json!([{"sketch": [{"centre": [0, 0], "radius": 1000}], "sweep": {"profile": rect(-50.0, -50.0, 50.0, 50.0)}}])).unwrap();
     let (tris, v) = solid(family(&s), "A", 0);
     assert!(watertight(&tris));
-    assert!((v - 10_000.0 * chords(1000.0, 360.0)).abs() < 1.0, "{v}");
+    assert!((v - 10_000.0 * chords(1000.0, 360.0, 100.0)).abs() < 1.0, "{v}");
 }
 
 #[test]
