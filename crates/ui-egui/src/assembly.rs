@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
+use crate::typeprops::Typed;
 
 /// What Revit calls a layer with no material of its own.
 const BY_CATEGORY: &str = msg!("<By Category>");
@@ -22,7 +23,7 @@ const BY_CATEGORY: &str = msg!("<By Category>");
 pub(crate) struct Row {
     pub(crate) function: Function,
     pub(crate) material: String,
-    pub(crate) thickness: String,
+    pub(crate) thickness: Typed,
     pub(crate) wraps: bool,
     pub(crate) structural: bool,
     /// Its priority where walls join when it is not its function's (Revit 2026's Priority column).
@@ -55,7 +56,7 @@ impl Assembly {
             [] => vec![Row {
                 function: Function::Structure,
                 material: String::new(),
-                thickness: units.length(t.thickness),
+                thickness: Typed::of(units, t.thickness),
                 wraps: false,
                 structural: false,
                 priority: None,
@@ -65,7 +66,7 @@ impl Assembly {
                 .map(|l| Row {
                     function: l.function,
                     material: l.material.clone(),
-                    thickness: units.length(l.thickness),
+                    thickness: Typed::of(units, l.thickness),
                     wraps: l.wraps,
                     structural: l.structural,
                     priority: l.priority,
@@ -93,7 +94,7 @@ impl Assembly {
 
     /// How thick it is, when every thickness typed is a length.
     pub(crate) fn thickness(&self, units: Units) -> Option<f64> {
-        self.rows.iter().map(|r| units.parse(&r.thickness)).sum()
+        self.rows.iter().map(|r| r.thickness.mm(units)).sum()
     }
 
     /// The material ticked Structural Material, or Revit's word for none.
@@ -122,7 +123,7 @@ impl Assembly {
         let row = Row {
             function: Function::Structure,
             material: String::new(),
-            thickness: "0".into(),
+            thickness: Typed::text("0"),
             wraps: false,
             structural: false,
             priority: None,
@@ -217,7 +218,8 @@ impl Assembly {
             .rows
             .iter()
             .map(|r| {
-                let thickness = units.parse(&r.thickness).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), &r.thickness]))?;
+                let thickness =
+                    r.thickness.mm(units).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), &r.thickness.text]))?;
                 let mut l = json!({"function": r.function, "material": r.material.trim(), "thickness": thickness});
                 if r.wraps {
                     l["wraps"] = json!(true);
@@ -499,7 +501,7 @@ fn layers(ui: &mut Ui, e: &mut Editing, units: Units, materials: &[String]) {
                             }
                         });
                         c.response.labelled_by(material.id);
-                        ui.add_sized([70.0, 20.0], TextEdit::singleline(&mut row.thickness).hint_text(units.name()))
+                        ui.add_sized([70.0, 20.0], TextEdit::singleline(&mut row.thickness.text).hint_text(units.name()))
                             .labelled_by(thickness.id);
                         // Only a layer outside the core wraps; only one in it is the structural material.
                         let r = ui.add_enabled(!core, egui::Checkbox::without_text(&mut row.wraps));

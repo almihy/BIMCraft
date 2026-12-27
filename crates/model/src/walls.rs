@@ -341,6 +341,8 @@ fn arms(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> (Vec<Arm>, bo
     // Where they meet is asked first: whether they overlap in height takes both walls' heights, under any roof or floor
     // they're attached to.
     let meets = |o: &Wall, end: bool| ends_meet(m, w, at_end, o, end);
+    // The walls it may end on, each where the line it was drawn on ends on it, or else where its centre line does.
+    let mut sides = Vec::new();
     for (other, o) in candidates {
         if other == id {
             continue;
@@ -354,23 +356,28 @@ fn arms(m: &Model, id: Id, at_end: bool, index: Option<&Index>) -> (Vec<Arm>, bo
                 arms.push(arm(m, other, o, true, false));
             }
         } else {
-            // A wall it ends on: where the line it was drawn on, or its centre line, ends within the other's thickness, between
-            // its ends (so a wall put on another of its lines keeps the tee it had and makes none, as Revit's does).
-            let ax = Axis::of(o);
-            let (ext, int) = faces(m, o);
-            let on = [ends[1], ends[2]].into_iter().find_map(|q| {
-                let (s, across) = ax.project(q);
-                (s > TOL && s < ax.length() - TOL && (int - TOL..=ext + TOL).contains(&across) && ax.distance(q, across) <= TOL)
-                    .then_some(s)
-            });
-            if let Some(s) = on
-                && joins(o, None)
-            {
-                let (t, (e, i), c) = (ax.tangent(s), (ax.at(s, ext), ax.at(s, int)), ax.at(s, (ext + int) / 2.0));
-                arms.push(Arm { id: other, at_end: false, mine: false, way: t, ccw: e, cw: i, centre: c, thick: ext - int });
-                arms.push(Arm { id: other, at_end: false, mine: false, way: t * -1.0, ccw: i, cw: e, centre: c, thick: ext - int });
-                through = true;
-            }
+            sides.push((other, o));
+        }
+    }
+    // A wall it ends on: where the line it was drawn on, or its centre line, ends within the other's thickness, between
+    // its ends (so a wall put on another of its lines keeps the tee it had and makes none, as Revit's does). By its centre
+    // line only an end that meets no other: one at a corner joins there, and a partition that starts beside the corner,
+    // within its body, would cut it short of the corner's other wall. (Rooms' lines do reach that partition: `beside`.)
+    let corner = arms.len() > 1;
+    for (other, o) in sides {
+        let ax = Axis::of(o);
+        let (ext, int) = faces(m, o);
+        let on = [Some(ends[1]), (!corner).then_some(ends[2])].into_iter().flatten().find_map(|q| {
+            let (s, across) = ax.project(q);
+            (s > TOL && s < ax.length() - TOL && (int - TOL..=ext + TOL).contains(&across) && ax.distance(q, across) <= TOL).then_some(s)
+        });
+        if let Some(s) = on
+            && joins(o, None)
+        {
+            let (t, (e, i), c) = (ax.tangent(s), (ax.at(s, ext), ax.at(s, int)), ax.at(s, (ext + int) / 2.0));
+            arms.push(Arm { id: other, at_end: false, mine: false, way: t, ccw: e, cw: i, centre: c, thick: ext - int });
+            arms.push(Arm { id: other, at_end: false, mine: false, way: t * -1.0, ccw: i, cw: e, centre: c, thick: ext - int });
+            through = true;
         }
     }
     arms.sort_by(|a, b| a.way.1.atan2(a.way.0).total_cmp(&b.way.1.atan2(b.way.0)));
@@ -673,8 +680,44 @@ fn tees(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Id, bool)> {
     out
 }
 
+/// Where wall `id`'s centre line, at an end joined at a corner (`me`, among the ends `arms` there), meets those of the walls
+/// beside the corner that it does not end on: partitions that start within its body and reach its end, whose thickness its
+/// centre line ends in, or that it crosses before it ends.
+fn beside(m: &Model, id: Id, arms: &[Arm], me: &Arm, index: Option<&Index>) -> Vec<P2> {
+    let Some(w) = m.wall(id).filter(|_| arms.len() > 1) else { return Vec::new() };
+    let (P2(x, y), t) = (me.centre, me.thick);
+    let near: std::collections::BTreeSet<Id> = match index {
+        // The tiles round the corner: such a wall's body may stop just short of the one the end is in.
+        Some(index) => [(-t, -t), (-t, t), (t, -t), (t, t)].iter().flat_map(|(a, b)| index.neighbours_at(id, P2(x + a, y + b))).collect(),
+        None => {
+            let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+            m.lookup().walls_near_at(&[([x - t, y - t, x + t, y + t], m.base_z(w), m.top_z(w))], thickest + 1.0)
+        }
+    };
+    let meets = |o: &Wall| {
+        let (ax, (ext, int)) = (Axis::of(o), faces(m, o));
+        let (s, across) = ax.project(me.centre);
+        let on = ax.at(s, (ext + int) / 2.0);
+        let c = geom::line_intersection(me.centre, me.centre + me.way, on, on + ax.tangent(s))?;
+        // On the other, between its ends; and its thickness holds the end, or the line has crossed it already.
+        let there = ax.distance(c, (ext + int) / 2.0) <= TOL;
+        let holds = (int - TOL..=ext + TOL).contains(&across) && ax.distance(me.centre, across) <= t / 2.0 + TOL;
+        let reached = holds || (c - me.centre).dot(me.way) >= 0.0;
+        (there && reached).then_some(c)
+    };
+    near.into_iter()
+        .filter(|o| *o != id && arms.iter().all(|a| a.id != *o))
+        .filter_map(|o| m.wall(o))
+        .filter(|o| o.join && !crate::curtain::is_curtain(m, o))
+        // Place before height: a wall attached to a roof works its heights out along it.
+        .filter_map(|o| meets(o).filter(|_| stacked(m, w, o)))
+        .collect()
+}
+
 /// Wall `id`'s centre line, an arc as chords: each end it joins others at run on (or back) to the
-/// nearest of their centre lines, so rooms close at the centre lines whatever line walls stand on.
+/// outermost of their centre lines, so rooms close at the centre lines whatever line walls stand on: where three meet
+/// at a node, each line reaches both the others. One at a corner reaches a partition that starts beside it too ([`beside`]),
+/// where that lies farther out: a partition never brings a line back from where its joins leave it.
 pub fn centre_line(m: &Model, id: Id) -> Vec<P2> {
     centre_line_in(m, id, None)
 }
@@ -689,13 +732,18 @@ pub fn centre_line_in(m: &Model, id: Id, index: Option<&Index>) -> Vec<P2> {
         let (arms, _) = arms(m, id, at_end, index);
         let Some(me) = arms.iter().find(|a| a.id == id) else { continue };
         let reach = 2.0 * arms.iter().map(|a| a.thick).fold(1.0, f64::max);
-        let crossing = arms
+        let crossings = arms
             .iter()
             .filter(|a| a.id != id)
             .filter_map(|a| geom::line_intersection(me.centre, me.centre + me.way, a.centre, a.centre + a.way))
-            .min_by(|a, b| a.dist(me.centre).total_cmp(&b.dist(me.centre)));
+            .filter(|c| c.dist(me.centre) <= reach);
+        let along = |c: &P2| (*c - me.centre).dot(me.way);
+        let outermost = |a: &P2, b: &P2| along(a).total_cmp(&along(b));
+        let joined = crossings.min_by(outermost);
+        let past = joined.as_ref().map_or(0.0, along);
+        let farther = beside(m, id, &arms, me, index).into_iter().filter(|c| c.dist(me.centre) <= reach && along(c) < past);
         let end = if at_end { line.last_mut() } else { line.first_mut() };
-        if let (Some(end), Some(c)) = (end, crossing.filter(|c| c.dist(me.centre) <= reach)) {
+        if let (Some(end), Some(c)) = (end, farther.min_by(outermost).or(joined)) {
             *end = c;
         }
     }

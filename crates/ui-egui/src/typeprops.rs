@@ -3,6 +3,7 @@
 //! folds); and OK, Cancel and Apply at the foot. The dialogs (`properties.rs` for the project's own types and a family's,
 //! `notes.rs` for text types, `fillpatterns.rs` for filled region types) keep their own state and commands, and draw with these.
 
+use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
@@ -30,6 +31,40 @@ const SPLIT: f32 = 0.45;
 
 /// A width each of the buttons beside the type, so they line up.
 const SIDE: f32 = 100.0;
+
+/// A length in a field: its text, rounded as the project's units show it, and what it is exactly while the text is the one
+/// shown. A type opened and copied, or closed with OK, keeps every length nobody typed over.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Typed {
+    pub(crate) text: String,
+    /// The text it was shown as, and its millimetres.
+    shown: Option<(String, f64)>,
+}
+
+impl Typed {
+    pub(crate) fn of(units: Units, mm: f64) -> Typed {
+        let text = units.length(mm);
+        Typed { shown: Some((text.clone(), mm)), text }
+    }
+
+    /// A field with nothing in it.
+    pub(crate) fn empty() -> Typed {
+        Typed::text("")
+    }
+
+    /// A field with a text in it, as if typed.
+    pub(crate) fn text(text: &str) -> Typed {
+        Typed { text: text.into(), shown: None }
+    }
+
+    /// Its millimetres, or none where what is typed is no length.
+    pub(crate) fn mm(&self, units: Units) -> Option<f64> {
+        match &self.shown {
+            Some((shown, mm)) if *shown == self.text => Some(*mm),
+            _ => units.parse(&self.text),
+        }
+    }
+}
 
 /// A new name being typed, under the type: for a copy of it, or for it.
 #[derive(Clone, Debug, Default, PartialEq)]
