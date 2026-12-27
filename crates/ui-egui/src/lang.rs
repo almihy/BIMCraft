@@ -391,7 +391,7 @@ mod tests {
         );
         assert_eq!(tf("Save changes to {}?", &["house"]), "是否将更改保存到 house？");
         assert_eq!((category("wall", true), category("wall", false), category("spot", false)), ("墙".into(), "墙".into(), "高程点".into()));
-        assert_eq!(category("detailgroup", true), "detailgroup", "a category without a name is its key, as in the other languages");
+        assert_eq!(category("nosuchcategory", true), "nosuchcategory", "a category without a name is its key, as in the other languages");
         assert_eq!((Lang::Chinese.label(), Lang::Portuguese.label()), ("简体中文", "Português (Brasil)"));
         set(Lang::English);
         assert_eq!(
