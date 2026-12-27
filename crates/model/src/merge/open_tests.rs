@@ -8,8 +8,8 @@ use flate2::read::GzDecoder;
 use serde_json::{Map, Value, json};
 
 use super::{Changes, FORMAT, Opened, changes, entries, open, open_text};
-use crate::convert::{LINEAGE, MERGED_FORMAT};
-use crate::ids::{Guid, Id};
+use crate::convert::{LINEAGE, MERGED_FORMAT, MERGED_FROM};
+use crate::ids::{BLOCKS, Guid, Id};
 use crate::library::{Kind, stable_guid};
 use crate::model::{Element, Model};
 use crate::sync_settings::stored;
@@ -156,10 +156,14 @@ fn a_model_opened_is_kept_and_opened_again_as_it_is() {
         let (twin, _) = open_text(&kept).unwrap();
         assert_eq!(m.to_json().unwrap(), twin.to_json().unwrap(), "{name}: two copies converted apart");
         let told = entries(&m).unwrap();
+        assert_eq!(told, entries(&twin).unwrap(), "{name}: two copies converted apart tell the same, letter by letter");
         assert_eq!(told.project["lineage"].as_deref(), Some("\"arqiflow\""));
         let (again, said) = open(&told).unwrap();
         assert_eq!(said, Opened::default(), "{name}");
         same(name, &m, &again);
+        assert_eq!(entries(&again).unwrap(), told, "{name}: what is kept of it is kept as it was, letter by letter");
+        let c = changes(&m, &again).unwrap();
+        assert!(c.elements.is_empty() && c.project.is_empty(), "{name}: {c:?}");
     });
 }
 
@@ -237,6 +241,37 @@ fn entries_that_say_an_old_number_keep_their_car_parks() {
     let Some(Element::Component(c)) = m.elements.get(Guid::parse(&bay).unwrap()) else { panic!("the bay is gone") };
     assert_eq!((c.at.0, c.at.1), (31_000.0, 74_000.0));
     assert_eq!(m.elements.values().filter(|e| matches!(e, Element::Component(_))).count(), of_category(&v, "component").len());
+}
+
+/// Pages take the ids of what they make from blocks ([`BLOCKS`] up) that a server counts: what a conversion makes, and an element
+/// told no id, is numbered under them, or it would meet the block a page is given next.
+#[test]
+fn what_opening_makes_takes_no_id_of_a_block() {
+    let v = file("ours-33-site");
+    let mut kept = stored(&v);
+    // A car park that still holds its layout, and has no bays, is laid out again, as elements.
+    for bay in of_category(&v, "component") {
+        kept["elements"].as_object_mut().unwrap().remove(&bay);
+        kept["ids"].as_object_mut().unwrap().remove(&bay);
+    }
+    let of = v["elements"].as_object().unwrap().values().find(|e| e["kind"] == "car_park").unwrap();
+    edit(&mut kept, of["guid"].as_str().unwrap(), |e| e["layout"] = json!({"bays": []}));
+    let ids = kept["ids"].as_object_mut().unwrap();
+    let mut all: Vec<String> = ids.keys().cloned().collect();
+    all.sort();
+    let (by_a_page, none) = (all[0].clone(), all[1].clone());
+    ids.insert(by_a_page.clone(), json!(BLOCKS + 998));
+    ids.remove(&none);
+    let mut m = whole(&kept);
+    assert_eq!(m.elements.id(Guid::parse(&by_a_page).unwrap()), Some(BLOCKS + 998));
+    let made = m.elements.keys().filter(|id| !v["elements"].as_object().unwrap().contains_key(&id.to_string())).count();
+    assert!(made > 2, "the car park's bays: {made}");
+    let of_blocks: Vec<Id> = m.elements.keys().copied().filter(|id| *id >= BLOCKS).collect();
+    assert_eq!(of_blocks, [BLOCKS + 998]);
+    // Nor does one opened again count on from it.
+    assert!(m.fresh_id() < BLOCKS);
+    let (mut again, _) = open(&entries(&m).unwrap()).unwrap();
+    assert!(again.fresh_id() < BLOCKS);
 }
 
 #[test]
@@ -425,12 +460,15 @@ fn elements_that_cant_be_are_named_and_the_rest_open() {
     kept["elements"][&room] = json!("{\"category\": \"room\", ");
     let odd = Guid::seeded(3, 3).to_string();
     kept["elements"][&odd] = json!("{\"category\":\"spaceship\"}");
+    // One of a shape from before, which is converted, and is wrong all the same.
+    let pad = Guid::seeded(3, 5).to_string();
+    kept["elements"][&pad] = json!("{\"category\":\"buildingpad\",\"boundary\":7}");
     kept["elements"]["not a guid"] = json!("{}");
     // And one of no text is one there is not.
     kept["elements"][Guid::seeded(3, 4).to_string()] = Value::Null;
     let (m, said) = opened(&kept);
     let of = refused(&said);
-    for what in [&wall, &door, &room, &odd, "not a guid"] {
+    for what in [&wall, &door, &room, &odd, &pad, "not a guid"] {
         assert!(of.contains_key(what), "{what}: {of:?}");
     }
     assert!(of[odd.as_str()].contains("spaceship"), "{of:?}");
@@ -438,11 +476,11 @@ fn elements_that_cant_be_are_named_and_the_rest_open() {
     assert_eq!(row.text, "{\"category\": \"room\", ");
     // Only what stood on the wall went with it.
     let gone: BTreeSet<Guid> = of.keys().filter_map(|g| Guid::parse(g)).collect();
-    for g in gone.iter().filter(|g| ![&wall, &room, &odd].contains(&&g.to_string())) {
+    for g in gone.iter().filter(|g| ![&wall, &room, &odd, &pad].contains(&&g.to_string())) {
         let e = good.elements.get(*g).unwrap();
         assert!(e.refs().iter().any(|r| gone.contains(r)), "{} {g}: {}", e.category(), of[g.to_string().as_str()]);
     }
-    assert_eq!(m.elements.len(), good.elements.len() + 1 - gone.len());
+    assert_eq!(m.elements.len(), good.elements.len() + 2 - gone.len());
 }
 
 /// Wrong only beside others: a view named as a level is. It is the view that goes, and no more.
@@ -476,6 +514,14 @@ fn a_field_this_version_doesnt_know_is_left_out_and_said() {
     let left: BTreeSet<(&str, &str, &str)> = said.left_out.iter().map(|l| (l.what.as_str(), l.at.as_str(), l.text.as_str())).collect();
     assert_eq!(left, BTreeSet::from([(wall.as_str(), "/sparkle", "{\"of\":3}"), (&key, "/shine", "7"), ("weather", "", "\"dry\"")]));
     same("without them", &whole(&stored(&v)), &m);
+    // Of the coordinates, whose sites and points are entries of the library: where it is in what was told.
+    let mut now = entries(&m).unwrap();
+    let mut told: Value = serde_json::from_str(now.project["coordinates"].as_deref().unwrap()).unwrap();
+    told["entry"]["tide"] = json!(2);
+    now.project.insert("coordinates".into(), Some(told.to_string()));
+    let (_, said) = open(&now).unwrap();
+    let left: Vec<(&str, String)> = said.left_out.iter().map(|l| (l.what.as_str(), l.at.clone())).collect();
+    assert_eq!((said.refused.len(), left), (0, vec![("coordinates", "/tide".to_string())]));
 }
 
 #[test]
@@ -549,7 +595,8 @@ fn what_is_no_stored_model_is_an_error() {
     };
     assert!(says(LINEAGE, MERGED_FORMAT + 1).contains("saved by a newer BIMCraft"));
     assert!(says("another", MERGED_FORMAT).contains("saved by a newer BIMCraft"));
-    assert!(says(LINEAGE, 90).contains("trial build"));
+    assert!(says(LINEAGE, MERGED_FROM - 1).contains("trial build"));
+    assert!(says(LINEAGE, u32::MAX).contains("saved by a newer BIMCraft"));
     // Settings that say nothing but a name are a model all the same, and so are bad ones.
     let bare = json!({"project": {"name": "\"Tower\"", "uid": "\"seven\"", "units": "[", "elements": "{}"}});
     let (m, said) = opened(&bare);

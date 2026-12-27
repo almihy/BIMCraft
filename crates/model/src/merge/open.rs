@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::{Changes, MAX_ENTRY, id_of_project};
 use crate::convert::{self, Converting, Line, Origin, Read};
-use crate::ids::{Elements, FIRST_ID, Guid, Id};
+use crate::ids::{BLOCKS, Elements, FIRST_ID, Guid, Id};
 use crate::library::Library;
 use crate::memory::Budget;
 use crate::model::{Element, Model};
@@ -134,6 +134,12 @@ pub fn open(c: &Changes) -> Result<(Model, Opened), String> {
     Ok((read.model, said))
 }
 
+/// The id a project's own count is at, past those of `ids` it gave: none from the blocks pages are given ([`BLOCKS`] up), which a
+/// server counts, and would give again.
+fn next_of<'a>(ids: impl Iterator<Item = &'a Id>) -> Id {
+    ids.filter(|id| **id < BLOCKS).max().map_or(FIRST_ID, |id| id + 1)
+}
+
 /// `m` with `elements` in place of its own, and the library that goes with them.
 fn bare(m: &Model, elements: Elements) -> Model {
     let mut out = sync_settings::without_elements(m);
@@ -210,7 +216,7 @@ impl<'a> Kept<'a> {
         let mut held = BTreeSet::new();
         let ids: Vec<Option<Id>> =
             read.iter().map(|(g, _)| self.c.ids.get(g).copied().filter(|id| id_of_project(*id) && held.insert(*id))).collect();
-        let mut next = held.last().map_or(FIRST_ID, |id| id + 1);
+        let mut next = next_of(held.iter());
         let mut out = Vec::with_capacity(read.len());
         for ((g, v), id) in read.into_iter().zip(ids) {
             let id = id.unwrap_or_else(|| {
@@ -233,7 +239,6 @@ impl<'a> Kept<'a> {
             map.insert(k.into(), json!(n));
         }
         map.insert("lineage".into(), json!(if self.origin.line == Line::Merged { convert::LINEAGE } else { "" }));
-        map.insert("library".into(), serde_json::to_value(&done.library).map_err(|e| e.to_string())?);
         notes.extend(done.fixes.iter().map(|(k, now)| {
             let what = sync_settings::label_of(k).unwrap_or_default();
             let named = |t: &str| serde_json::from_str::<String>(t).unwrap_or_default();
@@ -246,16 +251,39 @@ impl<'a> Kept<'a> {
         Ok((map, done.library))
     }
 
+    /// `library` with its entries numbered past the numbers that the parts of what is told have (a type's layer, a family's form, a
+    /// sketch's line): those are kept, so that a model kept and opened again says what it said.
+    fn numbered(library: &Library, map: &Map<String, Value>, elements: &[(Id, Guid, Value)]) -> Result<Library, String> {
+        fn numbers(v: &Value, out: &mut BTreeSet<Id>) {
+            match v {
+                Value::Object(o) => {
+                    if o.contains_key("guid") {
+                        out.extend(o.get("id").and_then(Value::as_u64));
+                    }
+                    o.values().for_each(|v| numbers(v, out));
+                }
+                Value::Array(a) => a.iter().for_each(|v| numbers(v, out)),
+                _ => {}
+            }
+        }
+        let mut held: BTreeSet<Id> = elements.iter().map(|(id, ..)| *id).collect();
+        map.values().chain(elements.iter().map(|(.., v)| v)).for_each(|v| numbers(v, &mut held));
+        let entries = library.entries().rev().map(|(_, e)| (None, e.clone())).collect();
+        Library::default().rebuilt(entries, &|id| !held.contains(&id))
+    }
+
     /// The model of `project` and `elements`, by the road a file takes. An error is a setting's: an element that can't be read is
     /// refused alone.
     fn read(&self, project: &Project, elements: Vec<(Id, Guid, Value)>) -> Result<Got, String> {
         let mut notes = Vec::new();
         let (mut map, library) = self.settings(project, &mut notes)?;
+        let library = Self::numbered(&library, &map, &elements)?;
+        map.insert("library".into(), serde_json::to_value(&library).map_err(|e| e.to_string())?);
         let (mut refused, mut left_out) = (Vec::new(), Vec::new());
         let mut guids: BTreeMap<Id, Guid> = BTreeMap::new();
         let mut es = Map::new();
         // Free of the elements' own ids and of the library's.
-        let mut next = elements.iter().map(|(id, ..)| id + 1).max().unwrap_or(FIRST_ID);
+        let mut next = next_of(elements.iter().map(|(id, ..)| id));
         for (mut id, g, mut v) in elements {
             if let Some((_, e)) = library.by_guid(g) {
                 let error = format!("{} `{}` has its GUID", e.kind.label(), e.name);
