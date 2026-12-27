@@ -19,6 +19,25 @@ fn a_file_read_again_is_the_drawing_read_before_and_a_project_holding_it_reads_i
     assert!(crate::lenient::unknown::<Cad>(&serde_json::from_str(&text).unwrap()).is_empty());
 }
 
+/// The same drawing in two projects, packed by two versions: each project says it as it was told it, whichever is open beside it.
+#[test]
+fn a_drawing_is_kept_as_its_own_project_packed_it() {
+    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n7\n20\n0\n11\n9\n21\n9\n0\nENDSEC\n0\nEOF\n";
+    let packed = |level: u32| {
+        let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(level));
+        std::io::Write::write_all(&mut z, dxf.as_bytes()).unwrap();
+        serde_json::json!({"source": "k.dxf", "dxf": crate::files::base64(&z.finish().unwrap())}).to_string()
+    };
+    let (one, other) = (packed(0), packed(9));
+    assert_ne!(one, other);
+    let (a, b): (Cad, Cad) = (serde_json::from_str(&one).unwrap(), serde_json::from_str(&other).unwrap());
+    assert!(Arc::ptr_eq(&a.read, &b.read) && a == b, "read once, and the same drawing");
+    let says = |c: &Cad| serde_json::to_value(c).unwrap();
+    let was = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap();
+    assert_eq!((says(&a), says(&b)), (was(&one), was(&other)));
+    assert_eq!(says(&b.clone()), was(&other));
+}
+
 #[test]
 fn every_drawing_held_is_shared_however_many_and_one_nothing_holds_is_let_go() {
     // Six drawings (more than a few) held at once, each read again: each shares what was read, as a change from another

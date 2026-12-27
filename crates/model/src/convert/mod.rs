@@ -660,10 +660,8 @@ mod tests {
                 s.spawn(move || {
                     for file in of {
                         let text = text(file);
-                        // Both held at once: a drawing's file is packed once for all who hold it, whichever project packed it.
-                        let copy = || Model::read(&text).unwrap().0;
+                        let copy = || Model::read(&text).unwrap().0.to_json().unwrap();
                         let (one, other) = (copy(), copy());
-                        let (one, other) = (one.to_json().unwrap(), other.to_json().unwrap());
                         let at = one.bytes().zip(other.bytes()).position(|(a, b)| a != b).unwrap_or(one.len().min(other.len()));
                         let near = |s: &str| {
                             let part = &s.as_bytes()[at.saturating_sub(200)..(at + 100).min(s.len())];

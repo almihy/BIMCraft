@@ -808,7 +808,7 @@ impl Serialize for Cad {
 impl Cad {
     /// A drawing as a file holds it, unpacking no more than `most` bytes.
     fn from_file(f: CadFile, most: usize) -> Result<Cad, String> {
-        let cad = match (&f.lines, &f.dwg) {
+        let mut cad = match (&f.lines, &f.dwg) {
             (Some(lines), _) => {
                 let bytes = crate::cloud::inflate_of("a page's lines", lines, most.min(dxf::MAX_BYTES))?;
                 Cad::of_lines(&f.source, bytes).map_err(|e| format!("the lines of `{}`: {e}", f.source))?
@@ -822,7 +822,13 @@ impl Cad {
                 Cad::kindly(&f.source, f.path.clone(), bytes).map_err(|e| format!("CAD drawing `{}`: {e}", f.source))?
             }
         };
-        let _ = cad.packed.set(f);
+        // Another project open may hold the same drawing packed otherwise (by another version): this one says it as its own does, or
+        // it would read as changed for what is open beside it.
+        if let Err(f) = cad.packed.set(f)
+            && !cad.packed.get().is_some_and(|p| (&p.dxf, &p.dwg, &p.lines) == (&f.dxf, &f.dwg, &f.lines))
+        {
+            cad.packed = Arc::new(OnceLock::from(f));
+        }
         Ok(cad)
     }
 }

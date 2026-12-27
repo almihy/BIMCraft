@@ -114,9 +114,7 @@ fn converting_twice_changes_nothing() {
 
 /// Project `file`, read and written, is the same text read and written again.
 fn converts_once(file: &str) {
-    // Held while it is read again: a drawing's file is packed once for all who hold it, whichever project packed it.
-    let (first, _) = Model::read(&text(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-    let once = first.to_json().unwrap();
+    let once = Model::read(&text(file)).unwrap_or_else(|e| panic!("{file}: {e}")).0.to_json().unwrap();
     let (again, left_out) = Model::read(&once).unwrap_or_else(|e| panic!("{file}, converted: {e}"));
     assert!(left_out.is_empty(), "{file}: {left_out:?}");
     let twice = again.to_json().unwrap();
