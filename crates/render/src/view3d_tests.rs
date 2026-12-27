@@ -123,3 +123,42 @@ fn a_section_cuts_a_tube_in_its_ring_an_oblique_one_in_an_ellipse_and_leaves_oth
     let (w, h, ..) = extent(&along);
     assert!((w - 4000.0).abs() < 1e-6 && (h - 200.0).abs() < 1e-6, "{w} {h}");
 }
+
+#[test]
+fn a_round_columns_side_is_one_face_with_no_line_down_it() {
+    use crate::walls::Plane;
+    let ring: Vec<P2> = (0..24)
+        .map(|i| {
+            let (y, x) = (f64::from(i) * 15.0).to_radians().sin_cos();
+            P2(5000.0 + 200.0 * x, 200.0 * y - 300.0)
+        })
+        .collect();
+    // As many corners, but a square's: its four edges stay.
+    let square: Vec<P2> = (0..4)
+        .flat_map(|k| (0..6).map(move |i| (k, f64::from(i) * 100.0 - 300.0)))
+        .map(|(k, x)| {
+            let q = P2(x, -300.0);
+            [q, q.perp(), q * -1.0, q.perp() * -1.0][k]
+        })
+        .collect();
+    let slab =
+        |ring: &[P2]| Solid::Slab { owner: 1, color: EDGE, tex: 0, face: ring.iter().map(|p| [p.0, p.1, 0.0]).collect(), rise: 3000.0 };
+    let prism = |ring: &[P2]| Solid::Prism {
+        owner: 1,
+        color: EDGE,
+        tex: 0,
+        ring: ring.to_vec(),
+        bottom: Plane::flat(0.0),
+        top: Plane::flat(3000.0),
+        curve: None,
+        part: 0,
+    };
+    let upright = |solid: Solid| {
+        let mut tris = Vec::new();
+        solid.tris(&mut tris);
+        let scene = Scene { planes: planes(&tris), ..Scene::bare(tris) };
+        scene.edges().iter().filter(|(_, [a, b])| (a[2] - b[2]).abs() > 1.0).count()
+    };
+    assert_eq!((upright(slab(&ring)), upright(prism(&ring))), (0, 0));
+    assert_eq!((upright(slab(&square)), upright(prism(&square))), (4, 4));
+}

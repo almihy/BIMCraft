@@ -124,7 +124,10 @@ mod tests {
         let under = run(&mut s, "door", json!({"wall": upper, "offset": 2000, "level": "Foundation"}));
         assert_eq!(under["host"], upper);
         let w = &under["new_warnings"][0];
-        assert!(w["rule"] == "opening_outside_height" && w["message"].as_str().unwrap().contains(&format!("base of wall {upper}")), "{under}");
+        assert!(
+            w["rule"] == "opening_outside_height" && w["message"].as_str().unwrap().contains(&format!("base of wall {upper}")),
+            "{under}"
+        );
         run(&mut s, "undo", json!({}));
         assert_eq!(run(&mut s, "door", json!({"wall": upper, "offset": 2000, "level": "Level 2"}))["host"], upper);
     }

@@ -2,7 +2,9 @@
 
 use crate::engine::Session;
 use crate::family::Family;
-use crate::family::views::{Part, Shown, Side, Staged, Which, flat_views, form_at, form_near, new_plane, outline, part_at_3d, plan_cut, stage};
+use crate::family::views::{
+    Part, Shown, Side, Staged, Which, flat_views, form_at, form_near, new_plane, outline, part_at_3d, plan_cut, stage,
+};
 use crate::geom::P2;
 use crate::geom::v3::P3;
 use crate::ids::{Guid, Id};

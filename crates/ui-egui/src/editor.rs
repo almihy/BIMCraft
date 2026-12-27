@@ -1124,10 +1124,12 @@ fn without_old_unheld(was: &Family, now: &Family) -> Option<(Family, Family)> {
         let values = now.values(t, &none).ok()?;
         unheld(now, &values).into_iter().find(|e| !e.dims.is_empty() && unheld_before(was, now, t, &none, e))
     })?;
-    let gone: Vec<_> = e.dims.iter().filter_map(|i| now.dimensions.get(*i)).map(|d| d.guid).filter(|g| !g.is_nil()).collect();
-    if gone.is_empty() {
+    let of = || e.dims.iter().filter_map(|i| now.dimensions.get(*i)).filter(|d| !d.guid.is_nil());
+    // One between planes along different axes can't be read whatever it holds: freed once, it is told the same again.
+    if !of().any(|d| d.label.is_some() || d.equal || d.alignment || !d.locked.is_empty()) {
         return None;
     }
+    let gone: Vec<_> = of().map(|d| d.guid).collect();
     let freed = |f: &Family| {
         let mut f = f.clone();
         for d in f.dimensions.iter_mut().filter(|d| gone.contains(&d.guid)) {
@@ -2423,6 +2425,26 @@ mod tests {
             "forms": [{"profile": [[-100, -100], [100, -100], [100, 100], [-100, 100]], "to": 750}]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_dimension_across_two_axes_does_not_stop_finish() {
+        for held in [true, false] {
+            let mut f = contradictory();
+            let mut across = f.dimensions[1].clone();
+            across.guid = bimcraft_core::ids::Guid::parse("6f1c2a3b-4d5e-4f60-8a72-000000000009").unwrap();
+            across.refs[1] = serde_json::from_value(json!({"plane": "6f1c2a3b-4d5e-4f60-8a72-000000000003"})).unwrap();
+            if !held {
+                across.locked.clear();
+            }
+            f.dimensions.insert(0, across);
+            assert_eq!(new_faults(&f, &f), Vec::<String>::new());
+            let mut ed = FamilyEditor::of("Old", &f);
+            ed.params[0].value = "950".into();
+            ed.edit_form_sketch(0).unwrap();
+            ed.finish_form_sketch(bimcraft_core::units::Units::default()).unwrap();
+            assert!(ed.sketch.is_none());
+        }
     }
 
     #[test]

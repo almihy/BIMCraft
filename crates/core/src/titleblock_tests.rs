@@ -122,10 +122,16 @@ fn a_field_of_the_projects_information_given_to_a_title_block_is_the_information
     let said = |s: &Session, k: &str| crate::titleblock::sheet_values(&s.model, id)[k].clone();
     assert_eq!((said(&s, "CLIENT"), said(&s, "CHECKED")), ("ACME".to_string(), "-".to_string()));
     // Given again with the sheet drawn, as a firm's title block taken anew: its sheets letter its defaults.
-    run(&mut s, "title_block", given);
+    run(&mut s, "title_block", given.clone());
     assert_eq!(said(&s, "AUTHOR"), "A.B.");
     run(&mut s, "title_values", json!({"values": {"CLIENT": "Nobody"}}));
     assert_eq!(said(&s, "CLIENT"), "Nobody");
+    // And once more: what the project says of its client since is its own, not the default again; nor is a sheet's own value lost.
+    run(&mut s, "title_block", given.clone());
+    assert_eq!(said(&s, "CLIENT"), "Nobody");
+    run(&mut s, "modify", json!({"id": id, "fields": {"CLIENT": "Its own"}}));
+    run(&mut s, "title_block", given);
+    assert_eq!(said(&s, "CLIENT"), "Its own");
     s.model.check().unwrap();
 }
 

@@ -206,6 +206,8 @@ fn bimcrafts_own_curtain_wall_comes_back_from_ifc_as_it_was() {
     let curved = curved["ids"][0].as_u64().unwrap();
     run(&mut s, "type", json!({"category": "curtainpanel", "name": "Glazed", "type_mark": "GL1"}));
     run(&mut s, "parameter", json!({"name": "Finish", "categories": ["curtainpanel", "mullion"]}));
+    // Of the name of a property the common sets have: the firm's own all the same.
+    run(&mut s, "parameter", json!({"name": "Reference", "categories": ["curtainpanel", "mullion"]}));
     // A line drawn by hand, a segment of the type's removed, a mullion deleted, a panel and a mullion unpinned and given
     // other types (one of them the empty panel, which has no body), and a parameter on a panel the wall placed.
     let host = s.model.guid(w);
@@ -236,6 +238,7 @@ fn bimcrafts_own_curtain_wall_comes_back_from_ifc_as_it_was() {
                 }
                 Some(Element::CurtainPanel(p)) if p.params.is_empty() && p.span[0] > 3000.0 => {
                     p.params.insert("Finish".into(), json!("Fritted"));
+                    p.params.insert("Reference".into(), json!("R-7"));
                 }
                 Some(Element::Mullion(x)) if !freed.1 && !x.vertical => {
                     (x.free, x.type_name, freed.1) = (true, "30mm Square".into(), true);

@@ -67,7 +67,10 @@ fn a_package_that_says_rpc_is_checked_in_plan_only_and_counts_as_editable() {
     let f = load(&mut s, true);
     assert!(f.rpc);
     // The base is scaled by the tree's Height over the base's top plane, from the base the tree holds.
-    assert_eq!(f.nested_instances[0].scale, Some(crate::family::Expr::Formula("if(abs(Height - 6096) <= 304.8, 6096, Height) / 6096".into())));
+    assert_eq!(
+        f.nested_instances[0].scale,
+        Some(crate::family::Expr::Formula("if(abs(Height - 6096) <= 304.8, 6096, Height) / 6096".into()))
+    );
     for t in ["Short", "Tall"] {
         assert!(f.check[t].matched, "{t}: {:?}", f.check[t].reason);
         assert_eq!(f.check[t].reason.as_deref(), Some(RPC_3D));

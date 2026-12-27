@@ -176,10 +176,7 @@ fn counts_total_by_kind_by_layer_and_by_block() {
     // The layers with the most items first, then by name.
     // Each layer's own colour, and the colours its items are drawn in when they are not all the layer's.
     // And the linetypes they are drawn in, when any is not solid: DOORS is dashed, and so is the table on FURN.
-    assert_eq!(
-        c["layers"][0],
-        json!({"name": "DOORS", "items": 3, "kinds": {"block": 3}, "color": "#0000ff", "linetypes": {"dashed": 3}})
-    );
+    assert_eq!(c["layers"][0], json!({"name": "DOORS", "items": 3, "kinds": {"block": 3}, "color": "#0000ff", "linetypes": {"dashed": 3}}));
     assert_eq!(
         c["layers"][1],
         json!({"name": "FURN", "items": 2, "kinds": {"block": 1, "circle": 1}, "color": "#00ff00", "colors": {"#00ff00": 1, "#00ffff": 1},

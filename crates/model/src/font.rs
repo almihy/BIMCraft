@@ -16,9 +16,10 @@ fn plain(text: &str) -> bool {
 
 /// `text` as the fonts behind the lettering letter it, when the lettering alone does not ([`Label`]): what
 /// [`strokes`] draws of it, and its letters' fills, which lines cannot give. None where no font has a letter of it either: it is
-/// then the lettering's question marks, spaced as ever.
+/// then the lettering's question marks, spaced as ever. A mark of which way text runs is no letter, and nothing is drawn of it.
 pub fn label(text: &str) -> Option<Arc<Label>> {
-    (!plain(text)).then(|| crate::text::label(text)).filter(|l| !l.fill.is_empty())
+    let lettered = || text.chars().all(|c| plain(c.encode_utf8(&mut [0; 4])) || crate::text::unseen(c));
+    (!plain(text)).then(|| crate::text::label(text)).filter(|l| !l.fill.is_empty() || lettered())
 }
 
 /// How wide `text` is at `height` px.
@@ -48,6 +49,9 @@ mod tests {
         assert!(label("Living 12").is_none() && label("ÉTAGE").is_none());
         assert_eq!(width("Living", 10.0), bimcraft_geom::font::width("Living", 10.0));
         assert_eq!(strokes("Living", 1.0, 2.0, 10.0), bimcraft_geom::font::strokes("Living", 1.0, 2.0, 10.0));
+        // A mark of which way text runs, as text copied from Arabic has: nothing is drawn of it, and no question mark.
+        assert_eq!(strokes("A-101\u{200E}", 0.0, 0.0, 10.0).len(), strokes("A-101", 0.0, 0.0, 10.0).len());
+        assert_eq!(width("A-101\u{200E}", 10.0), crate::text::label("A-101").width * 10.0);
         let l = label("غرفة").expect("the lettering has no Arabic");
         assert!(!l.fill.is_empty() && l.width > 0.5);
         let drawn = strokes("غرفة", 0.0, 0.0, 10.0);

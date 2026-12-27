@@ -479,7 +479,7 @@ fn made(face: &Face, c: char) -> Shape {
 }
 
 /// Whether `c` only says how text runs or joins (the direction marks and embeddings, the joiners): nothing is drawn of it.
-fn unseen(c: char) -> bool {
+pub(crate) fn unseen(c: char) -> bool {
     matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 

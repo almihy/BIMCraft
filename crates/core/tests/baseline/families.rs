@@ -98,7 +98,8 @@ fn every_family_of_entries_builds_what_it_built() {
 /// are of the subcategory Opening now, which Object Styles has; and a type renamed after a family placed it is placed still.
 fn made_otherwise(l: &str) -> bool {
     let starter = ["Single Door", "Double Door", "Sliding Door", "Sliding Window"].iter().any(|n| l.contains(&format!(": {n}: ")));
-    (starter && l.contains(": plan at ") && l.ends_with(": subcategory null then, \"Opening\" now")) || l.contains(": Odd nested type: A: solids: new: ")
+    (starter && l.contains(": plan at ") && l.ends_with(": subcategory null then, \"Opening\" now"))
+        || l.contains(": Odd nested type: A: solids: new: ")
 }
 
 /// Compares the record of each project with its families come by each of `ways`.

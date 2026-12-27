@@ -251,6 +251,18 @@ fn plan(face: &[P3]) -> Vec<P2> {
     face.iter().map(|p| P2(p[0], p[1])).collect()
 }
 
+/// Whether `ring` is a circle as the engine draws one, a round column's: sixteen equal sides or more, their corners as far from
+/// the middle. The sides built on it are one curved surface.
+fn round(ring: &[P2]) -> bool {
+    let Some(first) = ring.first().filter(|_| ring.len() >= 16) else { return false };
+    let n = ring.len() as f64;
+    let middle = ring.iter().fold(P2(0.0, 0.0), |a, p| a + *p) * (1.0 / n);
+    let r = first.dist(middle);
+    let side = 2.0 * r * (std::f64::consts::PI / n).sin();
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-3 + r * 1e-6;
+    ring.iter().all(|p| near(p.dist(middle), r)) && geom::ring_edges(ring).all(|(a, b)| near(a.dist(b), side))
+}
+
 impl Solid {
     #[doc(hidden)]
     pub fn owner(&self) -> Id {
@@ -441,7 +453,16 @@ impl Solid {
     pub fn tris(&self, out: &mut Vec<Tri>) {
         match self {
             Solid::Box { owner, color, tex, frame, a, c, z } => frame.cuboid(out, *owner, (*color, *tex), *a, *c, *z),
-            Solid::Slab { owner, color, tex, face, rise } => prism(out, *owner, (*color, *tex), face, *rise),
+            Solid::Slab { owner, color, tex, face, rise } => {
+                let first = out.len();
+                prism(out, *owner, (*color, *tex), face, *rise);
+                let level = face.first().is_some_and(|a| face.iter().all(|p| (p[2] - a[2]).abs() < 1e-6));
+                if level && round(&plan(face)) {
+                    // Its sides, past the triangles of its two faces.
+                    let sides = out.iter_mut().skip(first).filter(|t| t.p.iter().any(|p| (p[2] - t.p[0][2]).abs() > 1e-6));
+                    sides.for_each(|t| t.curve = Some((*owner, first)));
+                }
+            }
             Solid::Prism { owner, color, tex, ring, bottom, top, curve, part } => {
                 let (owner, color, tex, part) = (*owner, *color, *tex, *part);
                 // Counter-clockwise, so every face is turned out: a wall's ring runs the other way round.
@@ -472,6 +493,7 @@ impl Solid {
                         part,
                     });
                 }
+                let whole = (curve.is_none() && round(ring)).then_some((owner, out.len()));
                 let curve = curve.filter(|(_, r)| *r >= 0.0);
                 for (i, (a, b)) in geom::ring_edges(ring).enumerate() {
                     if i < 32 && inside & (1 << i) != 0 {
@@ -481,7 +503,8 @@ impl Solid {
                     // Along a curved wall's face (not across it, where it's cut), which face.
                     let curve = curve
                         .filter(|(c, _)| (b - a).unit().cross((a - *c).unit()).abs() > 0.5)
-                        .map(|(c, r)| (owner, usize::from(((a + b) * 0.5).dist(c) > r)));
+                        .map(|(c, r)| (owner, usize::from(((a + b) * 0.5).dist(c) > r)))
+                        .or(whole);
                     out.push(Tri { p: [a0, b0, b1], owner, color, tex, curve, vis: 0, part });
                     out.push(Tri { p: [a0, b1, a1], owner, color, tex, curve, vis: 0, part });
                 }

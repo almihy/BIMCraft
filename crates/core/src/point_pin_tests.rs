@@ -33,10 +33,8 @@ fn a_pinned_base_point_stays_pinned() {
         *s.model_mut() = Model::read(&text).unwrap().0;
         let one = id(&s, point);
         let before = s.model.coordinates.clone();
-        for (c, p) in [
-            ("move", json!({"ids": [one], "by": [1000, 0]})),
-            ("mirror", json!({"ids": [one], "axis": [[500, 0], [500, 1000]]})),
-        ] {
+        for (c, p) in [("move", json!({"ids": [one], "by": [1000, 0]})), ("mirror", json!({"ids": [one], "axis": [[500, 0], [500, 1000]]}))]
+        {
             let e = s.execute(c, &p).unwrap_err();
             assert!(e.contains("Can't move pinned element.") && e.contains(&format!("`ids: [{one}]`")), "{c}: {e}");
         }

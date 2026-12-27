@@ -731,6 +731,15 @@ impl Model {
         }
     }
 
+    /// Field `f` of a title block, one of the project's information whose value is the project's, given to an open project: its
+    /// default is what the information says where it says nothing yet. No sheet is touched, as each letters the information.
+    pub fn inform_by_default(&mut self, f: &Field) {
+        let default = f.default.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+        if !default.trim().is_empty() && self.info_title_values().get(&f.key).is_none_or(String::is_empty) {
+            self.inform(&f.key, &default);
+        }
+    }
+
     /// The project's information's field of title-block key `key` set to `value`, as much of it as the field holds.
     fn inform(&mut self, key: &str, value: &str) {
         let Some(field) = crate::project_info::field_of_key(key) else { return };

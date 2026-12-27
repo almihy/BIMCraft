@@ -15316,11 +15316,18 @@ fn title_block(s: &mut Session, p: &Value) -> R {
         }
         _ => name,
     };
-    // A field of the project's information is every title block's: one defined is taken as a file's from before it was, its
-    // default said by the information or by the sheets.
+    // A field of the project's information is every title block's: one defined goes, its default said by the information where
+    // that says nothing yet, or, a sheet's own, by the sheets as in a file from before it was.
     let theirs: Vec<String> =
         t.fields.iter().filter(|f| crate::project_info::field_of_key(&f.key).is_some()).map(|f| f.key.clone()).collect();
     if !theirs.is_empty() {
+        t.fields.retain(|f| {
+            let informs = f.scope == titleblock::Scope::Project && theirs.contains(&f.key);
+            if informs {
+                m.inform_by_default(f);
+            }
+            !informs
+        });
         m.title_blocks.insert(name.clone(), t.clone());
         m.information_from_title_blocks();
         t = m.title_blocks.get(&name).cloned().unwrap_or(t);
