@@ -238,17 +238,56 @@ impl Engine {
         bimcraft_core::sync::changes(&before, &after).map(|c| c.to_json()).map_err(err)
     }
 
-    /// Opens a project from its JSON text.
+    /// Opens a project from its JSON text. Replies what [`read_reply`] says.
     pub fn open_project(&mut self, text: &str) -> Result<String, JsError> {
-        let (m, left_out) = bimcraft_core::model::Model::read(text).map_err(err)?;
-        // The files given stay: they are given to the engine, not to a project.
+        let (m, said) = bimcraft_core::model::Model::read_said(text, &bimcraft_core::memory::Budget::none()).map_err(err)?;
+        self.hold(m);
+        Ok(read_reply(said))
+    }
+
+    /// Opens a whole stored model (`{"elements": {guid: json}, "project": {key: json}, "ids": {guid: id}}`, all of it, as a
+    /// host keeps what [`Engine::entries`] gave), one from before the conversion brought to today's shapes
+    /// (`bimcraft_core::sync::open`). It takes the place of the project the engine held, with no undo history. Replies
+    /// `{"converted", "notes": [text], "left_out": [{what, at, text}], "refused": [{what, error, text}]}`: `what` is the GUID or the
+    /// key it was told by, and what is `refused` is not in the model. Thrown only for a text that is no stored model, or one of a
+    /// format this engine doesn't read: the engine then holds what it held.
+    pub fn open_entries(&mut self, entries: &str) -> Result<String, JsError> {
+        let (m, said) = bimcraft_core::sync::open_text(entries).map_err(err)?;
+        self.hold(m);
+        Ok(said.to_json().to_string())
+    }
+}
+
+impl Engine {
+    /// `m` in place of the project held, nothing to undo. The files given stay: they are given to the engine, not to a project.
+    fn hold(&mut self, m: bimcraft_core::model::Model) {
         let files = std::mem::take(&mut self.s.files);
         self.s = Session::new();
         self.s.files = files;
         self.s.model = Arc::new(m);
-        Ok(serde_json::json!({ "left_out": left_out }).to_string())
     }
 }
+
+/// What a host is told of a project read: `{"left_out": [pointer], "notes": [text]}`, the fields this engine doesn't know, by their
+/// JSON pointers into the text, and what bringing the project up to date did.
+pub fn read_reply(said: bimcraft_core::convert::Read) -> String {
+    let notes = said.notes.clone();
+    serde_json::json!({"left_out": said.pointers(), "notes": notes}).to_string()
+}
+
+/// A project file's bytes as its JSON text: a .bimc's or a .bimt's (a zip) unpacked, a .bimcraft's as it is. For what takes a
+/// project as text (`open_project`, `link_text`).
+#[wasm_bindgen]
+pub fn project_text(bytes: Vec<u8>) -> Result<String, JsError> {
+    text_of(bytes).map_err(err)
+}
+
+fn text_of(bytes: Vec<u8>) -> Result<String, String> {
+    bimcraft_core::bimc::unpack(bytes, MAX_PROJECT).map_err(|e| format!("it is not a BIMCraft project: {e}"))
+}
+
+/// The most bytes of JSON a zipped project is unpacked to, as the `open` command's here.
+const MAX_PROJECT: u64 = if cfg!(target_arch = "wasm32") { 256 << 20 } else { 1 << 30 };
 
 /// The view `view` names: a plan view, section or elevation by its guid, else a level by its name, else a view by its name;
 /// the lowest level's plan when it is empty.
@@ -298,6 +337,51 @@ mod tests {
         let mut e = Engine::new();
         e.open_project(&text).unwrap();
         assert_eq!(e.s.model.elements.len() as u64, counted);
+    }
+
+    /// The text of a file of the baseline, unpacked.
+    fn unpacked(packed: &[u8]) -> String {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(packed), &mut text).unwrap();
+        text
+    }
+
+    /// A stored model opens whole, as the project's own text does, in place of what the engine held, with the files it was given.
+    #[test]
+    fn a_stored_model_opens_as_its_project_and_says_what_it_did() {
+        let kept = unpacked(include_bytes!("../../core/tests/baseline/saved/today-building-kept.entries.gz"));
+        let text = unpacked(include_bytes!("../../core/tests/baseline/saved/today-building.bimcraft.gz"));
+        let mut e = Engine::new();
+        e.sample().unwrap();
+        e.give_file("files/a.txt", b"a".to_vec());
+        let said: Value = serde_json::from_str(&e.open_entries(&kept).unwrap()).unwrap();
+        assert_eq!(said, serde_json::json!({"converted": true, "left_out": [], "notes": [], "refused": []}));
+        assert!(e.s.files.given.has(std::path::Path::new("files/a.txt")));
+        assert!(e.s.history().is_empty());
+        let mut file = Engine::new();
+        let read: Value = serde_json::from_str(&file.open_project(&text).unwrap()).unwrap();
+        assert_eq!(read, serde_json::json!({"left_out": [], "notes": []}));
+        assert_eq!(e.s.model.elements, file.s.model.elements);
+        // What it holds now is opened again as it is.
+        let again: Value = serde_json::from_str(&e.open_entries(&e.entries().unwrap()).unwrap()).unwrap();
+        assert_eq!(again["converted"], false);
+        assert_eq!(e.s.model.elements, file.s.model.elements);
+    }
+
+    #[test]
+    fn a_projects_file_is_its_text_zipped_or_not() {
+        let mut e = Engine::new();
+        e.sample().unwrap();
+        e.s.files.keep_writes = true;
+        e.execute("save", r#"{"path": "out/house.bimc", "compress": true}"#).unwrap();
+        let (_, zipped) = e.s.files.take_written().remove(0);
+        assert!(zipped.starts_with(b"PK"));
+        let text = text_of(zipped).unwrap();
+        assert_eq!(text_of(text.clone().into_bytes()).unwrap(), text);
+        let mut f = Engine::new();
+        f.open_project(&text).unwrap();
+        assert_eq!(f.s.model.elements, e.s.model.elements);
+        assert!(text_of(b"PK\x03\x04 and no more".to_vec()).is_err());
     }
 
     /// A slide's plan block names a plan view by its guid, or a level by its name: the views listed, and either drawn with

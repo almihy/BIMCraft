@@ -105,7 +105,7 @@ use bimcraft_ui_egui::BimApp;
 use bimcraft_ui_egui::host::{Controls, HostLook, Skin, Waive, editor_takes_key};
 use bimcraft_ui_egui::hostview::ContextKey;
 /// The engine on its own, with no window (crates/web): what a page's model worker and the server run, from this same file.
-pub use bimcraft_web::{Engine, add_font, has_font};
+pub use bimcraft_web::{Engine, add_font, has_font, project_text};
 use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -413,17 +413,20 @@ impl WebApp {
 
     /// Starts the interface on `canvas`, on `project` (the .bimcraft JSON), or a new project when none, straight onto its first
     /// floor plan. `on_save` is called on Save (Ctrl+S, the app's Save); `on_change` with the new `rev` when the model changes.
+    /// Gives, once it runs, what reading the project said, as `load` does.
     pub async fn start(
         &self,
         canvas: web_sys::HtmlCanvasElement,
         project: Option<String>,
         on_save: Option<js_sys::Function>,
         on_change: Option<js_sys::Function>,
-    ) -> Result<(), JsValue> {
+    ) -> Result<String, JsValue> {
         let mut session = Session::new();
+        let mut read = bimcraft_core::convert::Read::default();
         if let Some(text) = project.filter(|t| !t.trim().is_empty()) {
-            let (model, _) = Model::read(&text).map_err(err)?;
+            let (model, said) = Model::read_said(&text, &bimcraft_core::memory::Budget::none()).map_err(err)?;
             session.reset(model, None);
+            read = said;
         }
         let mut app = BimApp::hosted_on(session);
         // The window's settings (the palettes' layout, the ribbon, the look the person chose) are kept in this browser, as
@@ -474,7 +477,8 @@ impl WebApp {
                     Ok(Box::new(host))
                 }),
             )
-            .await
+            .await?;
+        Ok(bimcraft_web::read_reply(read))
     }
 
     /// Keeps the browser from acting on the keys the editor takes while the canvas has the keyboard (`editor_takes_key`): Tab,
@@ -533,8 +537,23 @@ impl WebApp {
     }
 
     /// Puts `project` (.bimcraft JSON) in place of the model, keeping the views open that it still has; the undo history goes.
-    pub fn load(&self, project: &str) -> Result<(), JsValue> {
-        let (model, _) = Model::read(project).map_err(err)?;
+    /// Replies `{"left_out": [pointer], "notes": [text]}`: what of it this engine doesn't know, and what bringing it up to date did.
+    pub fn load(&self, project: &str) -> Result<String, JsValue> {
+        let (model, said) = Model::read_said(project, &bimcraft_core::memory::Budget::none()).map_err(err)?;
+        self.put(model)?;
+        Ok(bimcraft_web::read_reply(said))
+    }
+
+    /// Puts a whole stored model in place of the model, as `load` does a project's text, one from before the conversion brought to
+    /// today's shapes: what `Engine.open_entries` takes, and replies. Nothing of it is there to send (`take_changes`).
+    pub fn open_entries(&self, entries: &str) -> Result<String, JsValue> {
+        let (model, said) = sync::open_text(entries).map_err(err)?;
+        self.put(model)?;
+        Ok(said.to_json().to_string())
+    }
+
+    /// `model` in place of the one shown.
+    fn put(&self, model: Model) -> Result<(), JsValue> {
         {
             let mut host = self.host()?;
             host.app.replace_model(model);
