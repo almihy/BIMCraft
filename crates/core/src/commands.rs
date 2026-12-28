@@ -18697,7 +18697,7 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
         })
         .collect::<Map<String, Value>>();
     json!({"name": name, "family": senses_said(f), "options": f.options_json(), "values": Value::Object(values), "warnings": warnings,
-        "editable": f.editable, "check": f.check})
+        "source": f.provenance, "editable": f.editable, "check": f.check})
 }
 
 /// Family `f` as the command replies it. Where its planes are placed in order, a dimension with no `sense` says so (`null`): sent back

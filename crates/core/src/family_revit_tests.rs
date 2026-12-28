@@ -84,6 +84,7 @@ fn a_family_file_brings_its_materials_and_says_where_it_came_from() {
     assert_eq!(mine["source"]["library"], "fam_123");
     let read = run(&mut s, "family", json!({"name": NAME}));
     assert_eq!(read["family"]["provenance"]["version"], 3);
+    assert_eq!(read["source"], mine["source"]);
     // A text parameter is each type's words, read as they are and never by a formula.
     assert_eq!(read["values"]["1000 x 2100"]["Fire Rating"], "EI 60");
     assert_eq!(read["values"]["900 x 2100"]["Fire Rating"], "EI 30");

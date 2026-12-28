@@ -1123,8 +1123,8 @@ wall's hole, its notches, the plan's gap and IFC's opening element, while the ty
 `flips` says which of Revit's flip controls it has, and the canvas shows only those arrows (`flip.rs`); `flip` and Space
 flip it all the same, as Revit's API does. `source` (the firm library's entry and version, the application, its category,
 the file), `host`, `subcategories` and a form's or symbol's `subcategory` are stored, checked (`Family::check_described`,
-`check_part`) and shown, never acted on: the `family` list gives each family's `source`, and the Family Editor shows it
-read only. A `text` parameter holds words (`Val::Text`), shown in Properties and in schedules (a door's or window's
+`check_part`) and shown, never acted on: the `family` list gives each family's `source`, so does `family {name}`, and the Family Editor
+shows it read only. A `text` parameter holds words (`Val::Text`), shown in Properties and in schedules (a door's or window's
 schedule lists its families' parameters as a component's does), which no formula reads; a parameter's `unit` is said
 beside a number and its `group` is the bar Properties and Type Properties list it under. `family {path}` and the inline
 command take `materials: {name: {color, transparency?}}`, added where the project has none of that name, and the whitelist
