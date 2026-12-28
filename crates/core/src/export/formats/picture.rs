@@ -155,19 +155,26 @@ impl Format for Jxl {
     }
 
     fn write(&self, items: &[Prepared], options: &Options, ctx: &Ctx) -> Result<Vec<Out>, String> {
-        use zune_core::{bit_depth::BitDepth, colorspace::ColorSpace, options::EncoderOptions};
+        // A browser has no threads: the encoder ends the program where it cannot start one.
+        let threads = if cfg!(target_arch = "wasm32") { 0 } else { 4 };
         let (_, paged) = drawing(items)?;
         let mut files = Vec::new();
         for (width, height, rgba) in pages(paged, &options.page, ctx)? {
             let (pixels, grey) = channels(&rgba, options.page.colour);
-            let space = if grey { ColorSpace::Luma } else { ColorSpace::RGB };
-            let settings = EncoderOptions::new(width as usize, height as usize, space, BitDepth::Eight);
-            let mut out = Vec::new();
-            zune_jpegxl::JxlSimpleEncoder::new(&pixels, settings).encode(&mut out).map_err(|e| format!("JPEG XL: {e:?}"))?;
-            files.push(out);
+            files.push(jxl(&pixels, (width as usize, height as usize), grey, threads)?);
         }
         Ok(numbered(files))
     }
+}
+
+/// `pixels` as a JPEG XL, worked out on `threads` threads beside this one, or on this one alone (0).
+fn jxl(pixels: &[u8], (width, height): (usize, usize), grey: bool, threads: u8) -> Result<Vec<u8>, String> {
+    use zune_core::{bit_depth::BitDepth, colorspace::ColorSpace, options::EncoderOptions};
+    let space = if grey { ColorSpace::Luma } else { ColorSpace::RGB };
+    let settings = EncoderOptions::new(width, height, space, BitDepth::Eight).set_num_threads(threads);
+    let mut out = Vec::new();
+    zune_jpegxl::JxlSimpleEncoder::new(pixels, settings).encode(&mut out).map_err(|e| format!("JPEG XL: {e:?}"))?;
+    Ok(out)
 }
 
 pub struct Svg;
@@ -320,6 +327,14 @@ mod tests {
             let got: Vec<u8> = fb.buf().iter().map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8).collect();
             assert!(got == want, "lossless: {} pixels differ", got.iter().zip(&want).filter(|(a, b)| a != b).count());
         }
+    }
+
+    #[test]
+    fn a_jpeg_xl_is_the_same_file_made_without_threads() {
+        // Wider and taller than the pieces the encoder shares out (256 px).
+        let (w, h) = (700, 520);
+        let pixels: Vec<u8> = (0..w * h).map(|i| ((i % w) * 3 + (i / w) * 5) as u8).collect();
+        assert!(jxl(&pixels, (w, h), true, 0).unwrap() == jxl(&pixels, (w, h), true, 4).unwrap());
     }
 
     #[test]

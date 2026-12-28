@@ -47,7 +47,7 @@ reaches every front end.
 |---|---|
 | Document | PDF through krilla (MIT/Apache): sheets in one file, pages laid out, PDF/A-1b, 2b, 2u, 3b or 4, version 1.4 to 2.0, vector or raster pages, cut marks, title, author and subject |
 | Vector | SVG |
-| Raster | PNG, JPEG (jpeg-encoder), JPEG XL (zune-jpegxl, lossless only: the only lossy encoder in Rust is AGPL) |
+| Raster | PNG, JPEG (jpeg-encoder), JPEG XL (zune-jpegxl, lossless only: the only lossy encoder in Rust is AGPL; without its threads in a browser, which has none) |
 | Line | DXF (AC1018, written here), DWG (experimental: the DXF through acadrust, [CAD import](cad-import.md#dwg)) |
 | Model | IFC4, IFC4.3 (IFC4X3_ADD2), IFC2x3 (TC1), glTF, OBJ (metres, y up, vertex colours), STL (binary, mm); U3D planned |
 | Schedule | CSV, XLSX, ODS |
