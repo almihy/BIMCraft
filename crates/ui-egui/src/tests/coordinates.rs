@@ -487,12 +487,12 @@ fn location_specify_coordinates_and_rotate_project_north_have_their_shortcuts() 
     let mut h = app(BOX);
     shortcut(&mut h, "LO");
     assert!(h.state().coordinates_dialog.is_some(), "LO opens the Location window");
-    h.state_mut().coordinates_dialog = None;
+    key(&mut h, egui::Key::Escape);
     shortcut(&mut h, "CP");
     assert_eq!(h.state().tool, Tool::SpecifyPoint, "CP picks Specify Coordinates' point");
     assert!(h.state().coordinates_dialog.as_ref().is_some_and(|d| d.picking()), "the window waits aside");
     key(&mut h, egui::Key::Escape);
-    h.state_mut().coordinates_dialog = None;
+    key(&mut h, egui::Key::Escape);
     shortcut(&mut h, "TN");
     assert!(matches!(h.state().tool, Tool::RotateNorth { .. }), "TN: Rotate Project North");
 }

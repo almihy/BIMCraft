@@ -199,7 +199,7 @@ fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
     let mut h = app(BOX);
     shortcut(&mut h, "BC");
     assert!(h.state().codes_dialog.is_some(), "BC opens Building Codes");
-    h.state_mut().codes_dialog = None;
+    key(&mut h, Key::Escape);
     h.state_mut().run("building_code", json!({"set": "nbr"}));
     let p = json!({"start": [1000, 1000], "angle": 90, "riser": 200, "tread": 240, "width": 1200, "top_level": "Level 2",
         "top_offset": -3000, "multistorey": true});
@@ -208,7 +208,7 @@ fn building_codes_and_the_stair_tools_have_their_shortcuts_in_both_profiles() {
     h.run();
     shortcut(&mut h, "CK");
     assert_eq!(h.state().code_findings, Some(id), "CK: its code check");
-    h.state_mut().code_findings = None;
+    key(&mut h, Key::Escape);
     shortcut(&mut h, "SY");
     assert_eq!(ids(&h, "stair").len(), 2, "SY: a stair for each storey");
     // TS is Toposolid's: the sketch of a stair's risers is its command's.
