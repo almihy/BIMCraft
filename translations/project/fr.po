@@ -78,7 +78,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaire de plafond"
 
-#: crates/render/src/render.rs:4617
+#: crates/render/src/render.rs:4626
 msgid "Ceiling Plan"
 msgstr "Plan de plafond"
 
@@ -141,8 +141,8 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: crates/render/src/render.rs:6131
-#: crates/render/src/render.rs:6506
+#: crates/render/src/render.rs:6217
+#: crates/render/src/render.rs:6592
 msgid "DN"
 msgstr "DESCEND"
 
@@ -481,7 +481,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Hauteur de pose"
 
-#: crates/render/src/render.rs:4441
+#: crates/render/src/render.rs:4450
 msgid "NOT ENCLOSED"
 msgstr "NON DÉLIMITÉE"
 
@@ -595,7 +595,7 @@ msgstr "Projet"
 msgid "Property Line"
 msgstr ""
 
-#: crates/render/src/render.rs:4441
+#: crates/render/src/render.rs:4450
 msgid "REDUNDANT"
 msgstr "REDONDANTE"
 
@@ -854,8 +854,8 @@ msgstr ""
 msgid "Type"
 msgstr "Type"
 
-#: crates/render/src/render.rs:6131
-#: crates/render/src/render.rs:6506
+#: crates/render/src/render.rs:6217
+#: crates/render/src/render.rs:6592
 msgid "UP"
 msgstr "MONTE"
 

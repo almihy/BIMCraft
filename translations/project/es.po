@@ -78,7 +78,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaria de techo"
 
-#: crates/render/src/render.rs:4617
+#: crates/render/src/render.rs:4626
 msgid "Ceiling Plan"
 msgstr "Plano de cielo raso"
 
@@ -141,8 +141,8 @@ msgstr ""
 msgid "Cut"
 msgstr ""
 
-#: crates/render/src/render.rs:6131
-#: crates/render/src/render.rs:6506
+#: crates/render/src/render.rs:6217
+#: crates/render/src/render.rs:6592
 msgid "DN"
 msgstr "BAJA"
 
@@ -481,7 +481,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altura de montaje"
 
-#: crates/render/src/render.rs:4441
+#: crates/render/src/render.rs:4450
 msgid "NOT ENCLOSED"
 msgstr "NO DELIMITADA"
 
@@ -595,7 +595,7 @@ msgstr "Proyecto"
 msgid "Property Line"
 msgstr ""
 
-#: crates/render/src/render.rs:4441
+#: crates/render/src/render.rs:4450
 msgid "REDUNDANT"
 msgstr "REDUNDANTE"
 
@@ -854,8 +854,8 @@ msgstr ""
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/render/src/render.rs:6131
-#: crates/render/src/render.rs:6506
+#: crates/render/src/render.rs:6217
+#: crates/render/src/render.rs:6592
 msgid "UP"
 msgstr "SUBE"
 
