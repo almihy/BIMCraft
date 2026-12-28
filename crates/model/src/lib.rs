@@ -14,6 +14,7 @@ pub use bimcraft_site::site;
 
 pub mod adaptive;
 pub mod alignment;
+pub mod appearance;
 pub mod background_grid;
 pub mod bimc;
 pub mod boundary;
