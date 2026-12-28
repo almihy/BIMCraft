@@ -2746,6 +2746,8 @@ impl BimApp {
             || self.importing()
             || self.report_open()
             || self.export_dialog.as_ref().is_some_and(|d| !d.picking)
+            // Any other window over this one: Esc closes it, not the tool.
+            || ctx.memory(|m| m.top_modal_layer().is_some())
             // An open menu takes the keys: Esc closes it, not the tool.
             || egui::Popup::is_any_open(ctx)
     }

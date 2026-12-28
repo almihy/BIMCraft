@@ -34,6 +34,45 @@ fn building_codes_choose_a_code_and_change_its_rules() {
 }
 
 #[test]
+fn every_window_closes_with_esc() {
+    let mut h = app(BOX);
+    // A window's name, how it opens, and whether it stands open.
+    type Opens = fn(&mut BimApp);
+    type Stands = fn(&BimApp) -> bool;
+    let windows: [(&str, Opens, Stands); 6] = [
+        ("Building Codes", |a| a.codes_dialog = Some(crate::codes::CodesDialog::new(&a.session.model)), |a| a.codes_dialog.is_some()),
+        (
+            "Technical Standards",
+            |a| a.standards_dialog = Some(crate::standards::StandardsDialog::new(&a.session.model)),
+            |a| a.standards_dialog.is_some(),
+        ),
+        ("Publisher", |a| a.open_publisher(), |a| a.publisher.is_some()),
+        ("Print Sets", |a| a.open_print_sets(None), |a| a.print_sets.is_some()),
+        ("Title Blocks", |a| a.open_title_blocks(None), |a| a.title_blocks_dialog.is_some()),
+        ("Run Script", |a| a.open_run_script(), |a| a.run_script.is_some()),
+    ];
+    let still_open: Vec<&str> = windows
+        .into_iter()
+        .filter_map(|(name, open, stands)| {
+            open(h.state_mut());
+            h.run();
+            assert!(stands(h.state()), "{name} opens");
+            key(&mut h, Key::Escape);
+            let left = stands(h.state());
+            h.state_mut().codes_dialog = None;
+            h.state_mut().standards_dialog = None;
+            h.state_mut().publisher = None;
+            h.state_mut().print_sets = None;
+            h.state_mut().title_blocks_dialog = None;
+            h.state_mut().run_script = None;
+            h.run();
+            left.then_some(name)
+        })
+        .collect();
+    assert!(still_open.is_empty(), "Esc leaves these open: {still_open:?}");
+}
+
+#[test]
 fn a_stair_outside_its_code_lists_the_rules_in_a_popup() {
     let mut h = app(BOX);
     h.state_mut().run("building_code", json!({"set": "nbr"}));

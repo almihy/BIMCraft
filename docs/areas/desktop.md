@@ -61,7 +61,7 @@ nothing of its own for it, and a window no page hosts offers neither (`tests/ren
 
 Application dialogs use `popup.rs`: a shared modal frame with a draggable title bar and a corner × button. Each dialog keeps its own
 position while the application is open; dragging is constrained to the application window. The × button follows Cancel/Close, so it never
-applies a draft; so does Escape. A click beside a dialog, on the dimmed window behind it, does nothing: only its buttons, its × and Escape
+applies a draft; so does Escape, which the window's own shortcuts leave to any dialog that stands (`BimApp::keys_taken`). A click beside a dialog, on the dimmed window behind it, does nothing: only its buttons, its × and Escape
 close it. Nested dialogs keep their own positions and close independently. The dialog body scrolls separately from its footer;
 OK, Cancel, Apply and other closing actions stay at the bottom, including on shorter windows and when tabs have different amounts of content.
 Imports and installations keep their close button disabled while they replace the project or application. Native file dialogs keep their system frames.
