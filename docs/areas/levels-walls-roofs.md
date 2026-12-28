@@ -22,7 +22,8 @@ Its exterior is to the left of start to end, as in Revit, so walls drawn clockwi
 layers from the exterior in, and a floor, roof or ceiling type from the top down (IFC import turns a wall round, or a slab's
 layers over, by the way its layer set's usage stacks them). A layer's material is a name in the project's library
 (`Model::materials`): its colour shades the layer in 3D, its cut pattern is a drafting pattern (`GAP` px apart on screen and
-paper, where the layer is `PATTERN_ROOM` px wide), its surface pattern a model pattern (`MODULE` mm, its real size). A curved wall turns `arc` degrees, counter-clockwise positive (`walls::Axis`). Where walls meet,
+paper, where the layer is `PATTERN_ROOM` px wide; a plan and a section draw the layers' grounds, then their patterns, then the
+outlines, so a pattern's paper covers no outline: `render::cut_layers`), its surface pattern a model pattern (`MODULE` mm, its real size). A curved wall turns `arc` degrees, counter-clockwise positive (`walls::Axis`). Where walls meet,
 their faces meet in mitred caps at any angle, and a wall ending on another stops at its face (`walls::cap`); plans, 3D,
 sections and IFC all draw that outline (`walls::outline`, `walls::prisms`). A wall's `join` (on unless turned off, written in
 a file only when it is off) says it joins at its ends, Revit's Allow Join: a wall refusing to join neither mitres against a

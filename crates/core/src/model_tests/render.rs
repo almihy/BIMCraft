@@ -239,6 +239,82 @@ fn walls_meet_at_any_angle_without_a_seam_and_show_their_layers_and_arcs() {
     assert_eq!((at(8000.0, 2000.0 - 2828.427), at(8000.0, 0.0)), ((POCHE.0, POCHE.1, POCHE.2), (PAPER.0, PAPER.1, PAPER.2)));
 }
 
+/// Walls 200 mm thick of one layer, whose material `cut` says: a corner at (8000, 2000), a third running into the first at 5000, a
+/// bar along the first, and a section across it at 4000. What the plan and the section draw, near enough
+/// for an outline of several pixels.
+fn concrete(cut: &str) -> (Session, Drawing, Drawing) {
+    let mut s = Session::new();
+    s.script(&format!(
+        r#"fill_pattern {{"name": "Bare", "target": "model", "lines": [{{"angle": 0, "spacing": 10000}}]}}
+           material {{"name": "C30", {cut}}}
+           type {{"category": "wall", "name": "C30 200", "layers": [{{"function": "structure", "material": "C30", "thickness": 200}}]}}
+           wall {{"points": [[2000, 2000], [8000, 2000], [8000, 6000]], "type": "C30 200"}}
+           wall {{"points": [[5000, 5000], [5000, 2000]], "type": "C30 200"}}"#
+    ))
+    .unwrap();
+    s.execute("rebar", &serde_json::json!({"points": [[2100, 2000, 1000], [7900, 2000, 1000]], "diameter": 20})).unwrap();
+    let id = s.execute("section", &serde_json::json!({"start": [4000, 0], "end": [4000, 4000]})).unwrap()["id"].as_u64().unwrap();
+    // No face lies along the edge of a pixel, where nothing is blended.
+    let view = View { angle: 0.0, scale: 0.2, cx: 6002.0, cy: 2502.0, width: 1000, height: 600 };
+    let d = draw(&s.model, 100000, view);
+    let cut = section(&s.model, id, View { cx: 2000.0, cy: 1200.0, ..view });
+    (s, d, cut)
+}
+
+/// The outline of what is cut is drawn whole, over the ground and the pattern of the layers on its inner side: in the picture,
+/// and in the order an SVG, a PDF and a DXF are written in.
+#[test]
+fn a_cut_walls_outline_is_whole_over_its_layers_ground_and_pattern() {
+    for cut in [r#""cut": "diagonal""#, r#""cut": "Bare""#] {
+        let (s, plan, section) = concrete(cut);
+        for (what, d, across) in [
+            ("plan", plan, [P2(4500.0, 2100.0), P2(4500.0, 1900.0)].map(|p| (p, P2(0.0, 1.0)))),
+            ("section", section, [P2(2100.0, 1500.0), P2(1900.0, 1500.0)].map(|p| (p, P2(1.0, 0.0)))),
+        ] {
+            let of_wall = |i: usize| d.owners[i].is_none_or(|id| matches!(s.model.elements.get(id), Some(Element::Wall(_))));
+            let outline = |i: &usize| of_wall(*i) && d.parts[*i] == Part::Cut && matches!(d.prims[*i], Prim::Line { .. });
+            let under = |i: &usize| of_wall(*i) && (d.parts[*i] == Part::Pattern || matches!(d.prims[*i], Prim::Fill { .. }));
+            let first = (0..d.prims.len()).find(outline).unwrap();
+            // The gaps of openings are cleared after; there are none here.
+            let last = (0..d.prims.len()).rfind(|i| under(i) && d.parts[*i] != Part::Text && d.owners[*i].is_some()).unwrap();
+            assert!(last < first, "{what}, {cut}: {last} is drawn over the outline, {first}");
+            let width = match &d.prims[first] {
+                Prim::Line { width, .. } => f64::from(*width) / d.view.scale,
+                _ => 0.0,
+            };
+            assert!(width * d.view.scale > 4.0, "{what}: {width}");
+            let png = png(&d).unwrap();
+            for (face, over) in across {
+                let reach = width / 2.0 - 1.5 / d.view.scale;
+                for k in -10..=10 {
+                    let p = face + over * (reach * f64::from(k) / 10.0);
+                    assert!(pixel(&png, d.view.px(p)).0 < 60, "{what}, {cut}: {:?} at {p:?}", pixel(&png, d.view.px(p)));
+                }
+            }
+        }
+    }
+}
+
+/// Two pieces of one layer meet with no line of what is under them between the two, whatever the layer is filled with; and the bars
+/// in a layer show over it.
+#[test]
+fn walls_of_one_material_meet_without_a_seam_in_their_ground() {
+    for (cut, color) in [(r#""cut": "Bare""#, PAPER), (r#""cut": "solid""#, INK)] {
+        let (_, d, section) = concrete(cut);
+        let picture = png(&d).unwrap();
+        for k in -12..=12 {
+            let t = f64::from(k) * 5.0;
+            // Along the corner's mitre and both its butts, and along the face the third wall runs into.
+            for p in [P2(8000.0 + t, 2000.0 - t), P2(7900.0, 2000.0 + t), P2(8000.0 + t, 2100.0), P2(5000.0 + t, 2100.0)] {
+                assert_eq!(pixel(&picture, d.view.px(p)), (color.0, color.1, color.2), "{cut}: a seam at {p:?}");
+            }
+        }
+        let picture = png(&section).unwrap();
+        assert_eq!(pixel(&picture, section.view.px(P2(2000.0, 1000.0))), (INK.0, INK.1, INK.2), "{cut}: the bar");
+        assert_eq!(pixel(&picture, section.view.px(P2(2000.0, 1500.0))), (color.0, color.1, color.2), "{cut}: beside it");
+    }
+}
+
 #[test]
 fn a_plan_of_another_level_leaves_these_walls_out() {
     let s = house();

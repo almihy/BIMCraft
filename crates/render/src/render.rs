@@ -2460,50 +2460,39 @@ fn section_base_cancellable(
             d.fill(rings, POCHE);
         }
     }
-    let pieces: Vec<(Id, Vec<P2>)> = cuts.iter().flat_map(|(owner, rings)| rings.iter().map(|r| (*owner, r.clone()))).collect();
-    for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale, &|_, _| true) {
-        if cancelled() {
-            return None;
-        }
-        d.owner = Some(owner);
-        for run in runs {
-            ink_cut(&mut d, &run);
-        }
-    }
-    for (owner, ring) in dots {
-        if cancelled() {
-            return None;
-        }
-        d.owner = Some(owner);
-        d.fill(std::slice::from_ref(&ring), INK);
-        ink_cut(&mut d, &ring);
-    }
     // Each layer of a compound wall, floor, roof or ceiling it cuts: its material's cut pattern over the layer's own pieces,
     // and a thin line along each boundary between two (up the wall, along the floor), as long as the layers lie together.
     let lookup = m.lookup();
     let coarse = d.detail == Detail::Coarse;
+    let mut strips = Vec::new();
     for (&owner, by_layer) in layers.iter().filter(|_| !coarse) {
         if cancelled() {
             return None;
         }
         let Some(table) = layer_table(m, owner) else { continue };
         let wall = matches!(m.elements.get(owner), Some(Element::Wall(_)));
-        d.owner = Some(owner);
         for (k, rings) in by_layer {
             let Some(layer) = table.get(usize::from(*k)) else { continue };
             for ring in rings {
                 // Its courses level in a wall; along the slope in a floor, roof or ceiling.
-                let course = if wall { P2(1.0, 0.0) } else { section_cut::course_of(ring) };
+                let u = if wall { P2(1.0, 0.0) } else { section_cut::course_of(ring) };
                 let room = section_cut::width_of(ring) * d.view.scale;
-                cut_layer(&mut d, m, layer, ring, course, room);
+                strips.push(Strip { owner, layer, ring: ring.clone(), u, room });
             }
         }
-        d.part(Part::Pattern);
+    }
+    cut_layers(&mut d, m, &look, &strips);
+    d.part(Part::Pattern);
+    for (&owner, by_layer) in layers.iter().filter(|(owner, _)| !coarse && layer_table(m, **owner).is_some()) {
+        if cancelled() {
+            return None;
+        }
+        d.owner = Some(owner);
         for run in section_cut::interfaces(by_layer) {
             d.line(&run, Pen::PROJECTION, INK, false);
         }
-        d.part(Part::Cut);
     }
+    d.part(Part::Cut);
     // Where two walls join, the line between their layers of different materials (a section along the return of a corner shows the
     // line between the two cores when they differ; where they are of one material the walls show as one), as thin as the lines
     // between the layers of one wall.
@@ -2528,6 +2517,25 @@ fn section_base_cancellable(
             d.line(&run, Pen::PROJECTION, INK, false);
         }
         d.part(Part::Cut);
+    }
+    // The outlines last, whole: a layer's ground and pattern reach the middle of them. The bars over all.
+    let pieces: Vec<(Id, Vec<P2>)> = cuts.iter().flat_map(|(owner, rings)| rings.iter().map(|r| (*owner, r.clone()))).collect();
+    for (owner, runs) in cut_edges(&pieces, 1.0 / d.view.scale, &|_, _| true) {
+        if cancelled() {
+            return None;
+        }
+        d.owner = Some(owner);
+        for run in runs {
+            ink_cut(&mut d, &run);
+        }
+    }
+    for (owner, ring) in dots {
+        if cancelled() {
+            return None;
+        }
+        d.owner = Some(owner);
+        d.fill(std::slice::from_ref(&ring), INK);
+        ink_cut(&mut d, &ring);
     }
     for (mid, e) in lookup.rare("mass").filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
         if cancelled() {
@@ -4230,7 +4238,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
     }
     d.part(Part::Cut);
     let outlines = cut_outlines(m, &elements, range.cut, &look, index);
-    // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
+    // Poché first, then the layers over it, then the outlines, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
     // What a link builds is filled apart, for [`Drawing::linked_under`] to put under the project's.
@@ -4301,6 +4309,41 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
                     && j.ends[0].0 != j.ends[1].0
             })
     };
+    // A compound wall's layers: each its material's cut pattern where it's wide enough to hold it,
+    // else lighter where it isn't the wall's structure; a thin line between each two. A column the plan cuts stands in the wall's
+    // way: its poche is solid, so the layers stop at its outline.
+    let columns: Vec<&[P2]> =
+        outlines.iter().filter(|(id, _)| m.elements.get(*id).is_some_and(|e| e.column().is_some())).map(|(_, o)| o.as_slice()).collect();
+    let (mut strips, mut between, mut butts) = (Vec::new(), Vec::new(), Vec::new());
+    for (&id, e) in all() {
+        let Element::Wall(w) = e else { continue };
+        let layers = m.type_layers("wall", &w.type_name);
+        if !m.spans(w, range.cut) || !shown(id) || crate::curtain::is_curtain(m, w) {
+            continue;
+        }
+        let geometry = walls::layer_geometry(m, id, index);
+        // A join set not to clean up shows the line its walls butt on, at any detail and whatever the walls are made of.
+        butts.extend(geometry.butts().flat_map(|line| lines_outside_columns(line, &columns)).map(|part| (id, part)));
+        if layers.is_empty() || d.detail == Detail::Coarse {
+            continue;
+        }
+        let u = (w.end - w.start).unit();
+        for (k, layer) in layers.iter().enumerate() {
+            let room = layer.thickness * d.view.scale;
+            let rings = outside_columns(geometry.bands(k).to_vec(), &columns);
+            strips.extend(rings.into_iter().map(|ring| Strip { owner: id, layer, ring, u, room }));
+        }
+        between.extend(geometry.interfaces().flat_map(|line| lines_outside_columns(line, &columns)).map(|part| (id, part)));
+    }
+    cut_layers(&mut d, m, &look, &strips);
+    // The lines between the layers are detail, as the hatching is: a cut's weight is its outline's.
+    d.part(Part::Pattern);
+    for (id, line) in between {
+        d.owner = Some(id);
+        d.line(&line, Pen::PROJECTION, INK, false);
+    }
+    d.part(Part::Cut);
+    // The outlines last, whole: a layer's ground and pattern reach the middle of them.
     for (id, runs) in cut_edges(&outlines, 1.0 / d.view.scale, &cleans) {
         d.owner = Some(id);
         let own = gaps.get(&id).map_or(&[][..], Vec::as_slice);
@@ -4317,43 +4360,9 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, o
             }
         }
     }
-    // A compound wall's layers: each its material's cut pattern where it's wide enough to hold it,
-    // else lighter where it isn't the wall's structure; a thin line between each two. A column the plan cuts stands in the wall's
-    // way: its poche is solid, so the layers stop at its outline.
-    let columns: Vec<&[P2]> =
-        outlines.iter().filter(|(id, _)| m.elements.get(*id).is_some_and(|e| e.column().is_some())).map(|(_, o)| o.as_slice()).collect();
-    for (&id, e) in all() {
-        let Element::Wall(w) = e else { continue };
-        let layers = m.type_layers("wall", &w.type_name);
-        if !m.spans(w, range.cut) || !shown(id) || crate::curtain::is_curtain(m, w) {
-            continue;
-        }
+    for (id, line) in butts {
         d.owner = Some(id);
-        let geometry = walls::layer_geometry(m, id, index);
-        // A join set not to clean up shows the line its walls butt on, at any detail and whatever the walls are made of.
-        for line in geometry.butts() {
-            for part in lines_outside_columns(line, &columns) {
-                d.line(&part, BY_CATEGORY, INK, false);
-            }
-        }
-        if layers.is_empty() || d.detail == Detail::Coarse {
-            continue;
-        }
-        let along = (w.end - w.start).unit();
-        for (k, layer) in layers.iter().enumerate() {
-            let room = layer.thickness * d.view.scale;
-            for piece in outside_columns(geometry.bands(k).to_vec(), &columns) {
-                cut_layer(&mut d, m, layer, &piece, along, room);
-            }
-        }
-        // The lines between the layers are detail, as the hatching is: a cut's weight is its outline's.
-        d.part(Part::Pattern);
-        for line in geometry.interfaces() {
-            for part in lines_outside_columns(line, &columns) {
-                d.line(&part, Pen::PROJECTION, INK, false);
-            }
-        }
-        d.part(Part::Cut);
+        d.line(&line, BY_CATEGORY, INK, false);
     }
     // What the view's Visibility/Graphics says, as its template has it: the subcategories it hides.
     let graphics = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
@@ -4810,36 +4819,113 @@ fn lines_outside_columns(line: &[P2], columns: &[&[P2]]) -> Vec<Vec<P2>> {
     })
 }
 
-/// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
-/// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
-/// (which stays poché), lighter.
-fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room: f64) {
-    let over = pattern_style(d, true);
+/// A piece of a layer that is cut: whose it is, along `ring`, its courses along unit `u`, and `room` px wide.
+struct Strip<'a> {
+    owner: Id,
+    layer: &'a Layer,
+    ring: Vec<P2>,
+    u: P2,
+    room: f64,
+}
+
+/// The layers a view cuts, each piece as [`cut_layer`] draws it, over the grounds of them all: those of one colour are filled as
+/// one first, so what is under them shows through no seam where two pieces meet.
+fn cut_layers(d: &mut Drawing, m: &Model, look: &Look, strips: &[Strip]) {
+    type Under = (Option<Id>, Part, Rgb, bool);
+    let mut grounds: Vec<(Under, Vec<Vec<P2>>)> = Vec::new();
+    for s in strips {
+        d.owner = Some(s.owner);
+        let Some((color, part)) = layer_ground(d, m, s.layer, s.room) else { continue };
+        let half = look.half(s.owner);
+        let color = match part {
+            Part::Cut => look.cut_fill(s.owner, color),
+            _ if half => halftone(color),
+            _ => color,
+        };
+        // What a link builds is apart, for [`Drawing::linked_under`].
+        let under = (crate::link::is_linked(s.owner).then_some(crate::link::UNION), part, color, half);
+        match grounds.iter_mut().find(|(u, _)| *u == under) {
+            Some((_, rings)) => rings.push(s.ring.clone()),
+            None => grounds.push((under, vec![s.ring.clone()])),
+        }
+    }
+    let part = d.part;
+    for ((owner, part, color, half), rings) in grounds {
+        (d.owner, d.part) = (owner, part);
+        d.halftone_next(half);
+        d.fill(&rings, color);
+    }
+    d.halftone_next(false);
+    d.part = part;
+    for s in strips {
+        d.owner = Some(s.owner);
+        cut_layer(d, m, s.layer, &s.ring, s.u, s.room);
+    }
+}
+
+/// How a layer's material is drawn where it's cut: a fill pattern of the project's, or one of the built-in ones.
+enum CutPattern<'a> {
+    Fill(&'a crate::fills::FillPattern),
+    BuiltIn(Pattern),
+}
+
+/// The cut pattern of `layer`'s material, where the view shows it: at fine detail, on a layer `room` px wide or more.
+fn cut_pattern<'a>(d: &Drawing, m: &'a Model, layer: &Layer, room: f64) -> Option<CutPattern<'a>> {
     // The paper's pixels: the layer as wide on it, and the pattern's lines as far apart, however near the view is.
     let paper = f64::from(d.paper);
     let room = if paper > 0.0 { room / paper } else { 0.0 };
     // One just that wide on the paper is, at whatever zoom the division was made.
-    let wide = room >= PATTERN_ROOM - 1e-3;
-    let gap = GAP * paper;
-    if over.as_ref().is_some_and(|s| s.foreground.is_some()) {
+    if room < PATTERN_ROOM - 1e-3 || d.detail != Detail::Fine {
+        return None;
+    }
+    let material = m.materials.get(&layer.material)?;
+    if let Some(p) = material.cut_pattern.as_ref().and_then(|n| m.fill_patterns.get(n)) {
+        return Some(CutPattern::Fill(p));
+    }
+    (material.cut != Pattern::None && GAP * paper >= 2.0).then_some(CutPattern::BuiltIn(material.cut))
+}
+
+/// What a cut layer is filled with, and as which part of its element, before its pattern's lines: the paper, or the ink of a
+/// solid pattern; where it shows no pattern, a lighter poché, unless it's its element's structure (which stays poché). Nothing where
+/// the view gives the element's cut a pattern of its own.
+fn layer_ground(d: &Drawing, m: &Model, layer: &Layer, room: f64) -> Option<(Rgb, Part)> {
+    if pattern_style(d, true).is_some() {
+        return None;
+    }
+    let solid = |p: &CutPattern| match p {
+        CutPattern::Fill(p) => p.is_solid(),
+        CutPattern::BuiltIn(p) => *p == Pattern::Solid,
+    };
+    match cut_pattern(d, m, layer, room) {
+        Some(p) if solid(&p) => Some((INK, Part::Pattern)),
+        Some(_) => Some((PAPER, Part::Cut)),
+        None => (layer.function != Function::Structure).then_some((LIGHT_POCHE, Part::Cut)),
+    }
+}
+
+/// A layer where it's cut, along `ring`: where it's `room` px wide or more, its material's cut
+/// pattern over the paper, its courses along unit `u`; else, unless it's its element's structure
+/// (which stays poché), lighter ([`layer_ground`]).
+fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room: f64) {
+    if pattern_style(d, true).is_some_and(|s| s.foreground.is_some()) {
         return;
     }
-    let material = m.materials.get(&layer.material);
-    let pattern = material.map_or(Pattern::None, |x| x.cut);
-    let fill = material.and_then(|x| x.cut_pattern.as_ref()).and_then(|n| m.fill_patterns.get(n));
-    if let Some(p) = fill.filter(|_| wide && d.detail == Detail::Fine) {
+    if let Some((color, part)) = layer_ground(d, m, layer, room) {
+        let was = std::mem::replace(&mut d.part, part);
+        d.fill(&[ring.to_vec()], color);
+        d.part = was;
+        if part == Part::Pattern {
+            // A solid one: it has no lines.
+            return;
+        }
+    }
+    match cut_pattern(d, m, layer, room) {
         // A fill pattern of the project's, its courses along the layer.
-        if over.is_none() {
-            d.fill(&[ring.to_vec()], PAPER);
+        Some(CutPattern::Fill(p)) => {
+            fill_pattern(d, p, &[ring.to_vec()], &[ring.to_vec()], INK, (P2(0.0, 0.0), u.1.atan2(u.0).to_degrees()));
         }
-        fill_pattern(d, p, &[ring.to_vec()], &[ring.to_vec()], INK, (P2(0.0, 0.0), u.1.atan2(u.0).to_degrees()));
-    } else if pattern != Pattern::None && wide && gap >= 2.0 && d.detail == Detail::Fine {
-        if over.is_none() {
-            d.fill(&[ring.to_vec()], PAPER);
-        }
-        hatch(d, ring, pattern, u, INK, gap / d.view.scale);
-    } else if layer.function != Function::Structure && over.is_none() {
-        d.fill(&[ring.to_vec()], LIGHT_POCHE);
+        Some(CutPattern::BuiltIn(p)) => hatch(d, ring, p, u, INK, GAP * f64::from(d.paper) / d.view.scale),
+        None => {}
     }
 }
 
