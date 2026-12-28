@@ -774,20 +774,20 @@ fn opening_too_much_is_refused_with_the_blocks_that_make_the_most() {
     assert_eq!(c["blocks"][0]["holds"], 1001);
 }
 
-/// A real office drawing (14 MB, 99,221 items), when it is on this computer: opened as the worker opens it, its
+/// A large drawing, the one `READER_TEST_DWG` names (passed over without it): opened as the worker opens it, its
 /// fullest 40 m by 30 m found by counting, that part extracted and indexed again. Says how long each step took.
-/// `cargo test -p bimcraft-drawing-web -- --ignored --nocapture a_real_drawing`
+/// `READER_TEST_DWG=<file> cargo test -p bimcraft-drawing-web -- --ignored --nocapture a_real_drawing`
 #[test]
-#[ignore = "reads a large drawing from this computer's Downloads"]
+#[ignore = "reads the large drawing READER_TEST_DWG names"]
 fn a_real_drawing_s_plan_is_counted_extracted_and_indexed_again() {
-    let path = std::env::var("READER_TEST_DWG").unwrap_or_else(|_| r"C:\Users\al_mi\Downloads\School DWG.dwg".into());
-    let Ok(bytes) = std::fs::read(&path) else {
-        eprintln!("no drawing at {path}: nothing tested");
+    let Some(path) = std::env::var_os("READER_TEST_DWG") else {
+        eprintln!("READER_TEST_DWG names no drawing: nothing tested");
         return;
     };
+    let bytes = std::fs::read(&path).expect("the drawing READER_TEST_DWG names is read");
     let timed = |what: &str, t: std::time::Instant| eprintln!("{what}: {:.2} s", t.elapsed().as_secs_f64());
     let t = std::time::Instant::now();
-    let (pack, summary) = cadcraft_index::index(&bytes, "school.dwg").expect("indexed");
+    let (pack, summary) = cadcraft_index::index(&bytes, "large.dwg").expect("indexed");
     timed("read and indexed", t);
     let t = std::time::Instant::now();
     let o = Opened::unpack(&pack).expect("opened");
