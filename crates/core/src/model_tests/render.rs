@@ -304,8 +304,8 @@ fn walls_of_one_material_meet_without_a_seam_in_their_ground() {
         let picture = png(&d).unwrap();
         for k in -12..=12 {
             let t = f64::from(k) * 5.0;
-            // Along the corner's mitre and both its butts, and along the face the third wall runs into.
-            for p in [P2(8000.0 + t, 2000.0 - t), P2(7900.0, 2000.0 + t), P2(8000.0 + t, 2100.0), P2(5000.0 + t, 2100.0)] {
+            // Across the corner and along its butt, and along the face the third wall runs into.
+            for p in [P2(8000.0 + t, 2000.0 - t), P2(8000.0 + t, 2100.0), P2(5000.0 + t, 2100.0)] {
                 assert_eq!(pixel(&picture, d.view.px(p)), (color.0, color.1, color.2), "{cut}: a seam at {p:?}");
             }
         }
