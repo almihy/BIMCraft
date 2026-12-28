@@ -101,8 +101,9 @@ with "Use Render Appearance" taking the average of the appearance; Appearance is
   Light through it, Light from it, Relief, Cloth. A number worked out shows grey with "from its name" and turns solid when typed; a small arrow gives it
   back. Whose it is stands at the foot, for a scan.
 
-Revit shares one asset between materials and warns when an edit touches several. Ours doesn't share: each material has its own numbers. Duplicate a
-material to change it. Pictures are shared by their SHA-256 anyway.
+**To check in Revit, then for the owner.** From memory, not from a page read: in Revit several materials may use one appearance asset, and an edit then
+changes them all. Here each material has its own numbers, and only pictures are shared, by their SHA-256. The editor is meant to behave as Revit does, so
+if Revit does share, either assets become entries of the library that a material names, or the owner agrees to the difference.
 
 ## Order, once the files are free
 
@@ -111,5 +112,3 @@ material to change it. Pictures are shared by their SHA-256 anyway.
 3. The host's map source in `crates/web` and in the window.
 4. The window's tab.
 5. glTF and IFC out.
-
-`CLAUDE.md`'s module map needs a line for `appearance.rs` in the first of these.
