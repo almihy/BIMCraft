@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 
 use bimcraft_core::view3d::Camera;
 use eframe::wgpu;
-use egui::TextureId;
+use egui::{Rect, TextureId, pos2};
 use serde_json::{Value, json};
 
 use crate::{BimApp, Sheet};
@@ -42,10 +42,36 @@ struct Picture {
     by: Camera,
 }
 
+/// What lies under the view's own lines: the picture, where of it the window's corners are (0 to 1 over it; past that its edge is
+/// drawn out), and the eye it is by, at the window's size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Under {
+    pub(crate) id: TextureId,
+    pub(crate) uv: Rect,
+    pub(crate) by: Camera,
+}
+
+/// How a picture of `size` px by eye `by` lies in a window of `now` px. One made before the window had this size stays in the
+/// middle as it was, where the eye still has everything, until one of this size is there. (A picture's height is what its eye
+/// saw from foot to head, whatever its px.)
+fn lies((w, h): (u32, u32), by: Camera, size: (u32, u32)) -> (Rect, Camera) {
+    let of = |now: u32, its: f32| 0.5 * now as f32 / its.max(1.0);
+    let high = by.height as f32;
+    let (x, y) = (of(w, high * size.0 as f32 / size.1.max(1) as f32), of(h, high));
+    (Rect::from_min_max(pos2(0.5 - x, 0.5 - y), pos2(0.5 + x, 0.5 + y)), Camera { width: w, height: h, ..by })
+}
+
 impl Realistic {
-    /// The 3D view stands at `cam`: a picture is wanted by it. What to show now, and the eye that is of: the picture there is,
-    /// if it is of this size; none, and the view's own until one comes.
-    pub(crate) fn stand(&mut self, cam: Camera) -> Option<(TextureId, Camera)> {
+    /// What to show under the lines in a window of `now` px: none before the first picture.
+    pub(crate) fn under(&self, now: (u32, u32)) -> Option<Under> {
+        let p = self.picture.as_ref().filter(|_| self.on)?;
+        let (uv, by) = lies(now, p.by, p.size);
+        Some(Under { id: p.id, uv, by })
+    }
+
+    /// The 3D view stands at `cam`: a picture is wanted by it. What to show now, and the eye that is of: the last picture there
+    /// is; none, and the view's own until one comes.
+    pub(crate) fn stand(&mut self, cam: Camera) -> Option<Under> {
         if !self.on {
             return None;
         }
@@ -56,9 +82,7 @@ impl Realistic {
                 self.eyes.pop_front();
             }
         }
-        let p = self.picture.as_ref()?;
-        // One made as the window or its panels were being drawn wider is of another shape: it lies nowhere right.
-        ((p.by.width, p.by.height) == (cam.width, cam.height)).then_some((p.id, p.by))
+        self.under((cam.width, cam.height))
     }
 
     fn turn(&mut self, on: bool) {
@@ -165,6 +189,21 @@ mod tests {
 
     fn cam(azimuth: f64) -> Camera {
         Camera { azimuth, elevation: 20.0, scale: 0.1, target: [0.0; 3], width: 800, height: 600, lens: None, shift: [0.0; 2], clip: None }
+    }
+
+    #[test]
+    fn a_picture_stays_where_its_eye_has_everything_until_one_of_the_windows_size_is_there() {
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        assert_eq!(lies((800, 600), cam(5.0), (800, 600)), (whole, cam(5.0)));
+        // The window drawn 200 px wider: 100 more on either side of the same picture, whose edge is drawn out there.
+        let (uv, by) = lies((1000, 600), cam(5.0), (800, 600));
+        assert_eq!((uv, by), (Rect::from_min_max(pos2(-0.125, 0.0), pos2(1.125, 1.0)), Camera { width: 1000, ..cam(5.0) }));
+        let p = [3000.0, -2000.0, 1000.0];
+        let ((x, y, _), (a, b, _)) = (cam(5.0).project(p), by.project(p));
+        assert!((a - x - 100.0).abs() < 1e-9 && (b - y).abs() < 1e-9, "{x} {y}, {a} {b}");
+        // One the renderer still made at the old size, by an eye of the new: what it saw from foot to head fills the height.
+        let (uv, _) = lies((1000, 600), Camera { width: 1000, ..cam(5.0) }, (400, 300));
+        assert_eq!(uv, Rect::from_min_max(pos2(-0.125, 0.0), pos2(1.125, 1.0)));
     }
 
     #[test]

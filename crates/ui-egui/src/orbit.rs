@@ -47,6 +47,7 @@ use serde_json::json;
 use crate::canvas::{PICK, SNAP, click_modifiers, color};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
+use crate::realistic::Under;
 use crate::sketch3d::Plane;
 use crate::style::{canvas_pal, pal};
 use crate::triad::Ask;
@@ -95,9 +96,13 @@ struct SceneJob {
     scene: Option<Arc<Scene>>,
     /// The scene of a model before this one, which an edit brings up to date instead of making the whole scene again.
     from: Option<(Arc<Model>, Arc<Scene>)>,
+    /// The mesh made last, whose hierarchies the one of this model keeps for what is the same.
+    before: Option<Arc<Mesh>>,
     width: u32,
     height: u32,
     lens: Option<f64>,
+    /// Whether the view has no camera, and takes the one fitted to the scene.
+    fit: bool,
     card: bool,
 }
 
@@ -107,7 +112,7 @@ struct SceneDone {
     streamed: Option<view3d::Streamed>,
     model: Arc<Model>,
     scene: Arc<Scene>,
-    fitted: Camera,
+    fitted: Option<Camera>,
     mesh: Option<Result<Arc<Mesh>, String>>,
 }
 
@@ -132,7 +137,9 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         Some(bimcraft_core::model::Element::View3D(v)) => (v.azimuth, v.elevation),
         _ => (AZIMUTH, ELEVATION),
     };
-    let fitted = scene.fit_from(Camera { lens: job.lens, ..scene.fit_in(azimuth, elevation, job.width, job.height, &look) }, &look);
+    let fitted = job
+        .fit
+        .then(|| scene.fit_from(Camera { lens: job.lens, ..scene.fit_in(azimuth, elevation, job.width, job.height, &look) }, &look));
     if cancel.cancelled() {
         return None;
     }
@@ -146,7 +153,7 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         None
     };
     if let Some(Ok(mesh)) = &mesh
-        && !mesh.prepare_picking_cancellable(&|| cancel.cancelled())
+        && !mesh.prepare_picking_from(job.before.as_deref(), &|| cancel.cancelled())
     {
         return None;
     }
@@ -253,9 +260,9 @@ pub(crate) enum Waiting {
 }
 
 impl Waiting {
-    /// How a wait `elapsed` long shows: with a last `picture` or none, and whether it has something to say `now`.
-    pub(crate) fn after(elapsed: web_time::Duration, picture: bool, now: bool) -> Waiting {
-        match (picture, now || elapsed >= WAIT_QUIET) {
+    /// How a wait `elapsed` long shows, `quiet` to begin with: with a last `picture` or none, and whether it has something to say `now`.
+    pub(crate) fn after(elapsed: web_time::Duration, quiet: web_time::Duration, picture: bool, now: bool) -> Waiting {
+        match (picture, now || elapsed >= quiet) {
             (false, _) => Waiting::Bare,
             (true, false) => Waiting::Quiet,
             (true, true) => Waiting::Faded,
@@ -265,6 +272,8 @@ impl Waiting {
 
 /// How long a wait shows the last picture as it was, before it fades and says why.
 const WAIT_QUIET: web_time::Duration = web_time::Duration::from_millis(200);
+/// How long one shows Realistic's: it is what the person looks at, and what they changed comes into it meanwhile.
+const WAIT_LIVE: web_time::Duration = web_time::Duration::from_millis(1500);
 /// How much of the paper lies over the last picture in a longer wait.
 const WAIT_FADE: u8 = 150;
 
@@ -354,7 +363,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) caps: Option<Arc<Caps>>,
     /// A picture made elsewhere by the same camera (`realistic.rs`), shown in place of this one, of which only what is tinted
     /// is laid over it.
-    pub(crate) live: Option<egui::TextureId>,
+    pub(crate) live: Option<Under>,
 }
 
 /// The card's failure to draw the 3D view, as the status bar says it.
@@ -379,6 +388,11 @@ pub struct Orbit {
     live: bool,
     /// What a renderer of light has been given of the scene (`light.rs`), and the model it was of.
     pub(crate) given: (bimcraft_core::feed::Feeder, Option<Arc<Model>>),
+    pub(crate) given_at: Option<web_time::Instant>,
+    /// Since when the scene there is stands; and whether a renderer's picture is on screen, which what changes goes to before the
+    /// view's own mesh is made.
+    scene_at: Option<web_time::Instant>,
+    light_first: bool,
     /// The box round the scene shown, found once as it is put in place: what the work plane is drawn over.
     extent: Option<(P3, P3)>,
     /// The scene of a model before, kept while the scene of the model now is made from it.
@@ -395,6 +409,8 @@ pub struct Orbit {
     pub(crate) on_card: bool,
     /// The mesh of the scene shown last, for the card: or why it can't draw it.
     pub(crate) mesh: Option<Meshed>,
+    /// The one before it, while the next is made.
+    last_mesh: Option<Arc<Mesh>>,
     /// Flying through a camera view (`fly.rs`): the right button held over it, whether it has moved the camera since, and how
     /// fast it flies, mm a second.
     pub(crate) fly: Option<bool>,
@@ -513,6 +529,9 @@ impl Default for Orbit {
             restream: None,
             live: false,
             given: Default::default(),
+            given_at: None,
+            scene_at: None,
+            light_first: false,
             extent: None,
             last: None,
             picker: None,
@@ -522,6 +541,7 @@ impl Default for Orbit {
             texture: None,
             on_card: false,
             mesh: None,
+            last_mesh: None,
             view: None,
             mesh_view: None,
             requested_view: None,
@@ -956,8 +976,20 @@ impl Orbit {
     }
 
     /// The view in `rect` while its scene or mesh is made, on `p`: the last picture, still at first so that a short wait doesn't
-    /// flicker, then faded with `words` over it. With none yet, or with something wrong (`now`), the words at once.
-    pub(crate) fn wait(&mut self, ctx: &egui::Context, p: &egui::Painter, card: &crate::gpu::Card, rect: Rect, words: &str, now: bool) {
+    /// flicker, then faded with `words` over it. With none yet, or with something wrong (`now`), the words at once. A picture made
+    /// elsewhere (`under`) stays under the last one, whose lines alone were drawn over it: it says why only after a longer wait,
+    /// and is never faded.
+    #[expect(clippy::too_many_arguments, reason = "what the frame has at hand")]
+    pub(crate) fn wait(
+        &mut self,
+        ctx: &egui::Context,
+        p: &egui::Painter,
+        card: &crate::gpu::Card,
+        rect: Rect,
+        words: &str,
+        now: bool,
+        under: Option<Under>,
+    ) {
         p.rect_filled(rect, 0.0, color(render::PAPER));
         let since = *self.waiting_since.get_or_insert_with(web_time::Instant::now);
         let picture = match self.picture_size {
@@ -966,14 +998,19 @@ impl Orbit {
             None => None,
         };
         if let Some((id, size)) = picture {
-            p.image(id, Rect::from_min_size(rect.min, size), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            let at = Rect::from_min_size(rect.min, size);
+            if let Some(u) = under {
+                p.image(u.id, at, u.uv, Color32::WHITE);
+            }
+            p.image(id, at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
-        let shown = Waiting::after(since.elapsed(), picture.is_some(), now);
+        let quiet = if under.is_some() { WAIT_LIVE } else { WAIT_QUIET };
+        let shown = Waiting::after(since.elapsed(), quiet, picture.is_some(), now);
         self.waiting = Some(shown);
         if shown == Waiting::Quiet {
             ctx.request_repaint_after(WAIT_QUIET);
         } else {
-            if shown == Waiting::Faded {
+            if shown == Waiting::Faded && under.is_none() {
                 let c = color(render::PAPER);
                 p.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), WAIT_FADE));
             }
@@ -1101,6 +1138,12 @@ impl Orbit {
             && self.streamed.as_ref().zip(target).is_some_and(|(part, z)| !part.covers(z))
             && self.restream.zip(target).is_none_or(|(asked, z)| (asked - z).abs() > 1.0);
         let needs_mesh = card && !(self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) && self.mesh_view == view);
+        // Realistic: the view's own mesh (what picks, the lines) waits until the picture shows what changed.
+        let holds = current && needs_mesh && self.light_first && !self.light_shown(model);
+        if holds {
+            ctx.request_repaint_after(web_time::Duration::from_millis(16));
+            return false;
+        }
         if !current || needs_mesh || self.camera.is_none() || away {
             if !self.requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, model))
                 || self.requested_view != view
@@ -1123,16 +1166,22 @@ impl Orbit {
                     self.restream = Some(focus);
                     ask(focus)
                 };
+                if let Some((_, Ok(mesh))) = &self.mesh {
+                    self.last_mesh = Some(Arc::clone(mesh));
+                }
                 let job = SceneJob {
                     view,
                     stream,
                     model: Arc::clone(model),
                     scene: self.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model) && !away).map(|(_, s)| Arc::clone(s)),
                     from: if current || away { None } else { self.scene.clone().or_else(|| self.last.clone()) },
+                    before: self.last_mesh.clone(),
                     width,
                     height,
                     lens,
-                    card: needs_mesh || (away && card),
+                    fit: self.camera.is_none(),
+                    // Realistic: what changed goes to its renderer as soon as the scene is made.
+                    card: (needs_mesh && !(self.light_first && !current)) || (away && card),
                 };
                 if !current {
                     self.last = self.scene.take().or_else(|| self.last.take());
@@ -1159,7 +1208,7 @@ impl Orbit {
                 }
                 self.requested = Some(Arc::clone(model));
                 self.requested_view = view;
-                self.requested_card = card;
+                self.requested_card = card && !(self.light_first && !current);
             }
             if let Some(worker) = &self.worker {
                 if let Err(error) = worker.start() {
@@ -1173,19 +1222,31 @@ impl Orbit {
                 }
             }
         }
-        self.camera.is_some() && self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model))
+        // (While that mesh is made the last picture stays too: nothing is drawn on the processor in its place.)
+        let meshed = !self.light_first || !card || (self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) && self.mesh_view == view);
+        meshed && self.camera.is_some() && self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model))
+    }
+
+    /// Whether the renderer of light has had the time to show `model`: it was given what changed a moment ago, or nobody came
+    /// for it.
+    fn light_shown(&self, model: &Arc<Model>) -> bool {
+        let since = |t: Option<web_time::Instant>, ms: u64| t.is_some_and(|t| t.elapsed() >= web_time::Duration::from_millis(ms));
+        let given = self.given.1.as_ref().is_some_and(|m| Arc::ptr_eq(m, model));
+        (given && since(self.given_at, 120)) || since(self.scene_at, 600)
     }
 
     /// What the worker made for a model, in place: its scene, its mesh if it made one, and its fitted camera if the view has none.
     fn install(&mut self, done: SceneDone) {
-        if self.camera.is_none() {
-            self.camera = Some(done.fitted);
-            self.fitted = Some((done.fitted.width, done.fitted.height));
+        if let Some(fitted) = done.fitted.filter(|_| self.camera.is_none()) {
+            self.camera = Some(fitted);
+            self.fitted = Some((fitted.width, fitted.height));
         }
+        self.scene_at = Some(web_time::Instant::now());
         let remade = done.mesh.is_some() && self.mesh_view != done.view;
         if let Some(mesh) = done.mesh {
             self.mesh = Some((Arc::clone(&done.model), mesh));
             self.mesh_view = done.view;
+            self.last_mesh = None;
         }
         // A part of the model streamed round another height replaces the scene of the same model, and a mesh made
         // as another view looks its mesh: the picture follows it.
@@ -1526,8 +1587,8 @@ impl Orbit {
         self.picture_size = Some(rect.size());
         p.rect_filled(rect, 0.0, color(render::PAPER));
         // (The processor's picture has nothing clear in it: a window it draws for shows that.)
-        if let Some(id) = live.filter(|_| self.on_card) {
-            p.image(id, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        if let Some(u) = live.filter(|_| self.on_card) {
+            p.image(u.id, rect, u.uv, Color32::WHITE);
         }
         let shown = if self.on_card { card.gpu.as_ref().and_then(|g| g.texture()) } else { self.texture.as_ref().map(|t| t.id()) };
         if let Some(id) = shown {
@@ -1841,6 +1902,7 @@ impl BimApp {
             gpu.forget_mesh();
         }
         let card_ready = self.card.ready().is_some();
+        o.light_first = o.live && self.realistic.under((w, h)).is_some();
         if !o.prepare(ui.ctx(), &model, active, (w, h), seen, card_ready) {
             let error = o.loading_error.clone();
             self.wait3d(ui, rect, error.as_deref().unwrap_or(crate::lang::t("Building 3D view…")), error.is_some());
@@ -2089,7 +2151,7 @@ impl BimApp {
         let cam = seen_of(bare);
         // Realistic: the eye of the picture there is, a refresh or two behind the hand, for all that is drawn and picked.
         let live = self.realistic.stand(cam);
-        let cam = live.map_or(cam, |(_, by)| by);
+        let cam = live.map_or(cam, |u| u.by);
         if o.live != live.is_some() {
             o.live = live.is_some();
             o.redraw();
@@ -2200,7 +2262,6 @@ impl BimApp {
         let caps = cut_now.and_then(|cut| o.caps_for(ui.ctx(), &model, active, cut));
         // The picture, on the card or the processor, and what picks in it.
         let p = ui.painter_at(rect);
-        let live = live.map(|(id, _)| id);
         let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps, live };
         if let Some(status) = o.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;
@@ -2800,7 +2861,11 @@ impl BimApp {
     /// with `words` over it, and its bar as ever. With none yet, or with something wrong (`now`), the words at once.
     fn wait3d(&mut self, ui: &mut Ui, rect: Rect, words: &str, now: bool) {
         let p = ui.painter_at(rect);
-        self.orbit.wait(ui.ctx(), &p, &self.card, rect, words, now);
+        // Realistic: its picture stays under the lines there are, which alone were drawn over it.
+        let px = |v: f32| (v * self.orbit.ppp).round().max(1.0) as u32;
+        let size = self.orbit.picture_size.filter(|_| self.orbit.live && self.orbit.on_card);
+        let under = size.and_then(|s| self.realistic.under((px(s.x), px(s.y))));
+        self.orbit.wait(ui.ctx(), &p, &self.card, rect, words, now, under);
         self.nav_bar3d(ui, &p, rect);
     }
 
@@ -2857,9 +2922,11 @@ mod edits {
             model: Arc::clone(&after),
             scene: None,
             from: Some((before, scene)),
+            before: None,
             width: 320,
             height: 240,
             lens: None,
+            fit: true,
             card: false,
         });
         worker.start().unwrap();
@@ -3153,9 +3220,11 @@ mod worker_measurements {
             model,
             scene: None,
             from: None,
+            before: None,
             width: 1920,
             height: 1080,
             lens: None,
+            fit: true,
             card: true,
         });
         worker.start().unwrap();
@@ -3195,7 +3264,7 @@ mod worker_measurements {
         eprintln!("{} groups of their own triangles, and {} copies each on its own", mesh.groups.len(), mesh.instances.len());
         // Frames as an orbit draws them, timed back to back once the card is awake: the whole tower, then nearer, then from inside.
         let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
-        let fitted = done.fitted;
+        let fitted = done.fitted.unwrap();
         let corner = [fitted.target[0] - 15000.0, fitted.target[1] - 10000.0, fitted.target[2]];
         let inside = bimcraft_core::view3d::inside(&model_for_inside, Camera { lens: Some(bimcraft_core::view3d::LENS), ..fitted });
         for (name, base, cull) in [
@@ -3268,7 +3337,7 @@ mod worker_measurements {
         }
         let t = Instant::now();
         for i in 0..100 {
-            std::hint::black_box(mesh.pick(&done.fitted, &[], 400.0 + f64::from(i) * 10.0, 540.0));
+            std::hint::black_box(mesh.pick(&fitted, &[], 400.0 + f64::from(i) * 10.0, 540.0));
         }
         eprintln!("pick: {:.3} ms each", ms(t) / 100.0);
         if let Ok(status) = std::fs::read_to_string("/proc/self/status") {

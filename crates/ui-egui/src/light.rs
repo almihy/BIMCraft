@@ -21,6 +21,7 @@ impl BimApp {
         }
         let feed = given.0.next(&model, &scene, &crate::orbit::look_of(&model, view))?;
         given.1 = Some(model);
+        self.orbit.given_at = Some(web_time::Instant::now());
         Ok(Some(feed.bytes))
     }
 }
