@@ -474,6 +474,8 @@ pub struct Gpu {
     pub(crate) full_at: Option<u64>,
     /// Hidden line is drawn as a section is, paper and ink swapped on a dark canvas (`canvas::color`).
     pub(crate) swapped_ink: bool,
+    /// Only what is tinted is drawn, and the levels' lines, all else left clear: it goes over a picture made elsewhere.
+    pub(crate) tinted_only: bool,
     /// The work plane and its patch, drawn over the picture where nothing opaque is nearer (the first [`MARKS`]).
     pub(crate) marks: Vec<PlaneMark>,
     /// Pass 5: the marks, blended over the picture.
@@ -1091,6 +1093,7 @@ impl Gpu {
             card_bytes: u64::MAX,
             full_at: None,
             swapped_ink: false,
+            tinted_only: false,
             marks: Vec::new(),
             marking,
         })
@@ -1452,7 +1455,15 @@ impl Gpu {
         // The view's edges, silhouettes and ambient shadows, as the processor draws them.
         let d = mesh.display;
         let silhouette = d.silhouette.min(bimcraft_core::view3d::MAX_SILHOUETTE) as f32;
-        put(&mut globals, &[if d.edges { 1.0 } else { 0.0 }, silhouette, if d.ambient_shadows { 1.0 } else { 0.0 }, 0.0]);
+        put(
+            &mut globals,
+            &[
+                if d.edges { 1.0 } else { 0.0 },
+                silhouette,
+                if d.ambient_shadows { 1.0 } else { 0.0 },
+                if self.tinted_only { 1.0 } else { 0.0 },
+            ],
+        );
         // The section box from the mesh's origin, as a surface's point is.
         let (lo, hi) = cut.unwrap_or_default();
         let from = |p: [f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);

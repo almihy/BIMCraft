@@ -49,11 +49,12 @@ mod find;
 mod finishes;
 mod flip;
 mod fly;
-mod light;
 mod footer;
 mod gpu;
+mod light;
 mod printsets;
 mod publisher;
+mod realistic;
 mod stairgrips;
 mod stairtype;
 pub use gpu::limits_for;
@@ -1280,6 +1281,8 @@ pub struct BimApp {
     /// A 3D view the person asked to render while hosted: the page takes it and opens its Render dialog
     /// ([`BimApp::take_render_request`]).
     render_asked: Option<host::RenderRequest>,
+    /// The 3D view as it will look, by the page's renderer of light (`realistic.rs`).
+    realistic: realistic::Realistic,
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
@@ -2116,6 +2119,7 @@ impl BimApp {
             skin: style::Skin::default(),
             save_asked: false,
             render_asked: None,
+            realistic: realistic::Realistic::default(),
         }
     }
 

@@ -381,6 +381,14 @@ impl VisualStyle {
         }
     }
 
+    /// Whether its surfaces are lit, in their materials' colours and textures: else they are paper with their edges, or edges alone.
+    pub fn lit(self) -> bool {
+        match self {
+            VisualStyle::Shaded => true,
+            VisualStyle::HiddenLine | VisualStyle::Wireframe => false,
+        }
+    }
+
     /// A style by its name, in any case, its words apart by a space, an underscore or nothing: `Hidden Line`, `hidden_line`.
     pub fn parse(s: &str) -> Option<VisualStyle> {
         let plain = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();

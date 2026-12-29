@@ -423,7 +423,7 @@ impl Mesh {
         // Only the shapes the surfaces are drawn from are of use.
         let instancing = instancing && !wireframe;
         // Paper faces with their edges: nothing lit, textured or seen through, as a section's picture.
-        let lines = look.style() != VisualStyle::Shaded;
+        let lines = !look.style().lit();
         let plain = look.is_plain();
         // A wireframe draws a scan's points no more than the processor's does.
         let scans: Vec<&super::Scan> = scene.scans.iter().filter(|s| !wireframe && (plain || look.shows(s.owner))).collect();

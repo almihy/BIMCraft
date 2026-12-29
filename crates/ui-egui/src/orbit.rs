@@ -352,6 +352,9 @@ pub(crate) struct Shown<'a> {
     pub(crate) dragged: Option<(P3, P3)>,
     pub(crate) cut: Option<(P3, P3)>,
     pub(crate) caps: Option<Arc<Caps>>,
+    /// A picture made elsewhere by the same camera (`realistic.rs`), shown in place of this one, of which only what is tinted
+    /// is laid over it.
+    pub(crate) live: Option<egui::TextureId>,
 }
 
 /// The card's failure to draw the 3D view, as the status bar says it.
@@ -372,6 +375,8 @@ pub struct Orbit {
     /// a job was last asked to stream round.
     pub(crate) streamed: Option<view3d::Streamed>,
     restream: Option<f64>,
+    /// Whether the picture was drawn over one made elsewhere (`realistic.rs`).
+    live: bool,
     /// What a renderer of light has been given of the scene (`light.rs`), and the model it was of.
     pub(crate) given: (bimcraft_core::feed::Feeder, Option<Arc<Model>>),
     /// The box round the scene shown, found once as it is put in place: what the work plane is drawn over.
@@ -506,6 +511,7 @@ impl Default for Orbit {
             scene: None,
             streamed: None,
             restream: None,
+            live: false,
             given: Default::default(),
             extent: None,
             last: None,
@@ -831,6 +837,11 @@ impl Orbit {
     /// The 3D view the picture is of: none for the default.
     pub(crate) fn of_view(&self) -> Option<Id> {
         self.view
+    }
+
+    /// The picture is drawn anew with the next frame, though nothing it shows changed.
+    pub(crate) fn redraw(&mut self) {
+        self.shown = None;
     }
 
     /// Where the ViewCube stands in view `rect`: its top right corner, 84 px across.
@@ -1419,7 +1430,7 @@ impl Orbit {
         mesh: Option<&Arc<Mesh>>,
         shot: Shown<'_>,
     ) -> Option<Status> {
-        let Shown { model, scene, cam, tints, marks: plane_marks, dragged: reboxed, cut: boxed, caps } = shot;
+        let Shown { model, scene, cam, tints, marks: plane_marks, dragged: reboxed, cut: boxed, caps, live } = shot;
         let mut failed = None;
         // The ground, which a canvas colour of the user's changes without making the drawing dark or light.
         let dark = color(render::PAPER);
@@ -1434,6 +1445,7 @@ impl Orbit {
             let (mut drawn, mut exact) = (false, true);
             if let (Some(mesh), Some(gpu)) = (mesh, card.gpu.as_mut()) {
                 gpu.swapped_ink = crate::style::canvas_dark();
+                gpu.tinted_only = live.is_some();
                 plane_marks.clone_into(&mut gpu.marks);
                 // The model's box, whichever the mesh was made under.
                 let cut = reboxed.or(boxed);
@@ -1462,7 +1474,7 @@ impl Orbit {
                 let ground = color(render::PAPER);
                 let (rgba, _) = image.rgba.as_chunks::<4>();
                 // Hidden line and wireframe are drawn as a section is, dark in the dark theme: paper and ink swap.
-                let lines = look.style() != VisualStyle::Shaded;
+                let lines = !look.style().lit();
                 let shown: Vec<u8> = rgba
                     .iter()
                     .flat_map(|&[r, g, b, _]| {
@@ -1513,6 +1525,10 @@ impl Orbit {
         let rect = self.rect;
         self.picture_size = Some(rect.size());
         p.rect_filled(rect, 0.0, color(render::PAPER));
+        // (The processor's picture has nothing clear in it: a window it draws for shows that.)
+        if let Some(id) = live.filter(|_| self.on_card) {
+            p.image(id, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
         let shown = if self.on_card { card.gpu.as_ref().and_then(|g| g.texture()) } else { self.texture.as_ref().map(|t| t.id()) };
         if let Some(id) = shown {
             p.image(id, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -2071,6 +2087,13 @@ impl BimApp {
         // The camera the hand moves, and the one the picture is drawn through: its perspective control and clipping.
         let bare = cam;
         let cam = seen_of(bare);
+        // Realistic: the eye of the picture there is, a refresh or two behind the hand, for all that is drawn and picked.
+        let live = self.realistic.stand(cam);
+        let cam = live.map_or(cam, |(_, by)| by);
+        if o.live != live.is_some() {
+            o.live = live.is_some();
+            o.redraw();
+        }
         o.seen = Some(cam);
         // A box let go: what it picks, as the picture is now.
         let boxed_ids = selected_box
@@ -2177,7 +2200,8 @@ impl BimApp {
         let caps = cut_now.and_then(|cut| o.caps_for(ui.ctx(), &model, active, cut));
         // The picture, on the card or the processor, and what picks in it.
         let p = ui.painter_at(rect);
-        let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps };
+        let live = live.map(|(id, _)| id);
+        let shot = Shown { model: &model, scene, cam, tints: &tints, marks: &plane_marks, dragged: reboxed, cut: boxed, caps, live };
         if let Some(status) = o.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;
         }

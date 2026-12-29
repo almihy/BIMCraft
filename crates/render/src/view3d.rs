@@ -1595,7 +1595,7 @@ impl Scene {
         if style == VisualStyle::Wireframe {
             return self.wireframe(cam, tints, look);
         }
-        let flat = style != VisualStyle::Shaded;
+        let flat = !style.lit();
         let plain = look.is_plain();
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let (back, right, up) = cam.axes();

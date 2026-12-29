@@ -434,6 +434,7 @@ impl BimApp {
     /// Visual Style (WF, HL, SD): how the 3D view draws its surfaces; in another view, says there is none to set.
     pub(crate) fn set_visual_style(&mut self, style: VisualStyle) {
         if self.sheet == Sheet::View3D {
+            self.set_realistic(false);
             let view = self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id));
             self.run("visual_style", json!({"view": view, "style": style.name()}));
         } else {
@@ -473,12 +474,20 @@ impl BimApp {
                             let tip = msg!(
                                 "Visual Style: how the 3D view draws surfaces: Shaded, Hidden Line (WF, HL and SD set them) or Wireframe"
                             );
-                            let r = menu_button(ui, "Visual Style", now.name(), tip, self.controlled_by(Group::Style).as_deref());
+                            let live = self.realistic.on;
+                            let name = if live { msg!("Realistic") } else { now.name() };
+                            let r = menu_button(ui, "Visual Style", name, tip, self.controlled_by(Group::Style).as_deref());
                             Popup::menu(&r).show(|ui| {
                                 for v in VisualStyle::ALL {
-                                    if ui.selectable_label(now == v, t(v.name())).clicked() {
-                                        self.set_visual_style(v);
+                                    if ui.selectable_label(now == v && !live, t(v.name())).clicked() {
+                                        match now == v {
+                                            true => self.set_realistic(false),
+                                            false => self.set_visual_style(v),
+                                        }
                                     }
+                                }
+                                if self.realistic.offered && ui.selectable_label(live, t(msg!("Realistic"))).clicked() {
+                                    self.set_realistic(true);
                                 }
                                 ui.separator();
                                 if ui.button(t("Graphic Display Options...")).clicked() {
