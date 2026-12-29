@@ -113,6 +113,7 @@ impl Ink {
         }
         let f = |(x, y): (f32, f32)| frame.px((f64::from(x), f64::from(y)));
         let part = std::mem::replace(&mut d.part, Part::Text);
+        d.said_layout(&layout, frame, true);
         let drawn = layout.drawn();
         for letter in &drawn.fill {
             d.push(Prim::fill(letter.iter().map(|r| r.iter().copied().map(f).collect()).collect(), self.color));

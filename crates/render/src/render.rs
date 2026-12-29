@@ -44,6 +44,7 @@ mod curtain_wall;
 mod hatch;
 #[doc(hidden)]
 pub mod regions;
+pub mod said;
 mod section_cut;
 mod site;
 mod spots;
@@ -143,6 +144,8 @@ pub struct Drawing {
     regions: regions::Layers,
     /// What it could not draw as asked, in English (a fill pattern too dense, or unsupported lettering): for a front end to say.
     pub notes: Vec<String>,
+    /// The lines of text its lettering reads ([`Drawing::spelled`]).
+    said: Vec<said::Said>,
     /// What the pens draw in this view, mm on paper: the project's line weights at its scale.
     pub(crate) weights: Weights,
     /// The element being drawn now, and the part of it.
@@ -177,6 +180,7 @@ impl Drawing {
         d.halftone = self.halftone.clone();
         d.subs = self.subs.clone();
         d.notes = self.notes.clone();
+        d.take_said(self.said.clone());
         d
     }
 
@@ -193,6 +197,7 @@ impl Drawing {
             subs: Vec::new(),
             regions: regions::Layers::default(),
             notes: Vec::new(),
+            said: Vec::new(),
             weights: Weights::default(),
             owner: None,
             part: Part::Projection,
@@ -343,6 +348,7 @@ impl Drawing {
         if !self.owners.iter().any(under) {
             return;
         }
+        self.said.iter_mut().for_each(said::Said::settled);
         let halves = self.take_halves();
         let subs = self.take_subs();
         let prims = std::mem::take(&mut self.prims);
@@ -462,6 +468,7 @@ impl Drawing {
     fn grow(&mut self, from: usize, about: (f32, f32)) {
         let k = self.k;
         let at = |p: &mut (f32, f32)| *p = (about.0 + (p.0 - about.0) * k, about.1 + (p.1 - about.1) * k);
+        self.grow_said(from, about, k);
         for (prim, part) in self.prims.iter_mut().zip(&self.parts).skip(from).filter(|_| k != 1.0) {
             match prim {
                 Prim::Fill { rings, .. } => rings.iter_mut().flatten().for_each(at),
@@ -485,6 +492,7 @@ impl Drawing {
     /// What's drawn cropped to the box from pixel `lo` to `hi`, but for the primitives of the
     /// elements `keep` takes.
     pub(crate) fn crop(&mut self, lo: (f32, f32), hi: (f32, f32), keep: impl Fn(Option<Id>) -> bool) {
+        self.said.iter_mut().for_each(said::Said::settled);
         let halves = self.take_halves();
         let subs = self.take_subs();
         let (prims, owners, parts) = (std::mem::take(&mut self.prims), std::mem::take(&mut self.owners), std::mem::take(&mut self.parts));
@@ -547,7 +555,9 @@ impl Drawing {
         let part = std::mem::replace(&mut self.part, Part::Text);
         let turned = |(a, b): (f32, f32)| (a * across, b);
         let placed = |(a, b): (f32, f32)| (x + a * c - b * s, y + a * s + b * c);
-        if let Some(label) = font::label(text) {
+        let from = self.prims.len();
+        let shaped = font::label(text);
+        if let Some(label) = &shaped {
             // What the lettering has no letter for (Arabic, joined and read from the right): letters of a font, filled.
             let at = |&(a, b): &(f32, f32)| placed(turned((a * height - w / 2.0, b * height + height / 2.0)));
             for (line, wide) in &label.strokes {
@@ -568,6 +578,11 @@ impl Drawing {
                 let pts = pts.into_iter().map(turned).map(placed).collect();
                 self.push(Prim::line(pts, (height / 10.0).max(1.0), color, None, false));
             }
+        }
+        if !mirrored {
+            // Our lettering has capitals alone.
+            let read = if shaped.is_some() { text.to_string() } else { text.to_uppercase() };
+            self.said_label(&read, (x, y), height, w * wide, angle, from);
         }
         self.part = part;
     }
@@ -1295,6 +1310,7 @@ fn section_viewport(m: &Model, id: impl Key, width: u32, height: u32) -> (Drawin
     d.sub(None);
     d.halftone_next(false);
     d.notes = over.notes;
+    d.take_said(over.said);
     (d, view)
 }
 
@@ -2361,6 +2377,7 @@ impl SectionOverlay {
             subs: b.subs.clone(),
             regions: regions::Layers::new(b.regions.end(), Some(self.id)),
             notes: b.notes.clone(),
+            said: b.said.clone(),
             weights: b.weights,
             owner: None,
             part: b.part,
@@ -7106,6 +7123,7 @@ pub(crate) fn lettering(d: &mut Drawing, layout: &crate::text::Layout, frame: No
     let f = |(x, y): (f32, f32)| frame.px((f64::from(x), f64::from(y)));
     let k = frame.k;
     let part = std::mem::replace(&mut d.part, Part::Text);
+    d.said_layout(layout, frame, false);
     let drawn = layout.drawn();
     for letter in &drawn.fill {
         d.push(Prim::fill(letter.iter().map(|r| r.iter().copied().map(f).collect()).collect(), color));
@@ -7729,10 +7747,12 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View) -> Drawing {
     extra.dress(&look);
     extra.weigh(|o| annotates(m, o));
     let (halves, subs) = (extra.take_halves(), extra.take_subs());
+    let said = std::mem::take(&mut extra.said);
     let kept = extra.prims.into_iter().zip(extra.owners).zip(extra.parts).zip(extra.pens).zip(halves).zip(subs);
     for (((((prim, owner), part), pen), half), sub) in kept {
         keep(&mut d, prim, owner, part, pen, half, sub);
     }
+    d.take_said(said);
     d
 }
 

@@ -7,8 +7,9 @@
 //! its element's category names, as the US National CAD Standard names them (A-WALL, A-DOOR, A-GLAZ, A-FLOR, A-ROOF,
 //! C-PROP for the plot, C-ROAD, L-PAVE, L-PLNT-LAWN for a site's surfaces and so on), with `-PATT` after it for a hatch
 //! pattern's own graphics, so an office sees the layers its own drawings use. Lettering is on A-ANNO-TEXT (a room's name on A-AREA-IDEN, a
-//! dimension's on A-ANNO-DIMS). Lettering is
-//! outlined: a drawing holds each letter as the lines the font strokes it with, not the string, so it comes out as lines.
+//! dimension's on A-ANNO-DIMS), each line of it a TEXT in its own font, to be edited, found and restyled as text
+//! ([`Drawing::spelled`]); what is not (a line a crop cuts through, the lettering of a family's own symbols and of a drawing
+//! placed in the view) is the lines and fills it is drawn with.
 //! Pictures (a section's picture beyond its cut, an image placed in the view) are left out, and said.
 //!
 //! Ink, the near black the drawing is made in, is written as colour 7 (black on a light screen, white on a dark one), as a
@@ -23,6 +24,7 @@ use crate::geom::P2;
 use crate::model::{Element, Id, Model};
 use crate::prim::{Part, Prim, Rgb, Rule};
 use crate::render::Drawing;
+use crate::render::said::Said;
 
 /// The unit a file's numbers are in (`$INSUNITS`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -190,6 +192,8 @@ struct Body<'a> {
     layers: BTreeSet<String>,
     /// Each dash pattern's linetype name, by the pattern's text.
     dashes: BTreeMap<String, (String, Vec<f64>)>,
+    /// Each text style, by its name: its font, bold, italic.
+    styles: BTreeMap<String, (String, bool, bool)>,
     lo: P2,
     hi: P2,
     entities: usize,
@@ -364,6 +368,38 @@ impl Body<'_> {
     }
 
     /// One HATCH of `rings` (each a closed boundary), solid, by the odd-even rule the file's hatches fill by.
+    /// A line of lettering as a TEXT, `i` the first of its letters.
+    fn text(&mut self, said: &Said, color: Rgb, alpha: u8, i: usize) {
+        let places = self.unit.places();
+        let to = |a: (f32, f32), b: (f32, f32)| (a.0 + b.0, a.1 + b.1);
+        let (foot, end, top) = (self.at(said.foot), self.at(to(said.foot, said.along)), self.at(to(said.foot, said.up)));
+        let (run, height) = (end - foot, foot.dist(top));
+        let (owner, part) = (self.d.owners.get(i).copied().flatten(), self.d.parts.get(i).copied().unwrap_or_default());
+        let layer = self.layer_for(owner, part);
+        let (font, wide) = said.named();
+        let style = format!("{font}{}{}", if said.bold { " Bold" } else { "" }, if said.italic { " Italic" } else { "" });
+        let style: String = style.chars().map(|c| if c.is_control() || "<>/\\\":;?*|=`,".contains(c) { '-' } else { c }).collect();
+        self.styles.entry(style.clone()).or_insert((font.to_string(), said.bold, said.italic));
+        self.begin("TEXT", &layer);
+        self.colour(color);
+        self.alpha(alpha);
+        self.o.pair(100, "AcDbText");
+        self.o.point(10, foot, places);
+        self.o.pair(30, 0);
+        self.o.pair(40, num(height, places));
+        self.o.pair(1, coded(said));
+        self.o.pair(50, num(run.1.atan2(run.0).to_degrees().rem_euclid(360.0), 6));
+        self.o.pair(41, num(wide, 4));
+        self.o.pair(7, style);
+        if said.centred {
+            self.o.pair(72, 1);
+            self.o.point(11, foot + run * 0.5, places);
+            self.o.pair(31, 0);
+        }
+        self.o.pair(100, "AcDbText");
+        self.entities += 1;
+    }
+
     fn hatch(&mut self, rings: &[Vec<P2>], color: Rgb, alpha: u8, i: usize) {
         let rings: Vec<&Vec<P2>> = rings.iter().filter(|r| r.len() >= 3).collect();
         if rings.is_empty() {
@@ -427,6 +463,31 @@ impl Body<'_> {
             self.hatch(&rings, color, alpha, i);
         }
     }
+}
+
+/// A line's characters as a TEXT holds them: a caret and a percent sign's pair begin a code there.
+fn coded(said: &Said) -> String {
+    let text = said.text.trim_end().replace('^', "^ ").replace("%%", "%%%%%%");
+    let text: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    if said.underline { format!("%%u{text}") } else { text }
+}
+
+/// The file a font's letters are in on Windows, bold or italic: a CAD program that does not read the family's name finds it.
+fn font_file(font: &str, bold: bool, italic: bool) -> String {
+    let plain: String = font.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let (name, ends) = match plain.as_str() {
+        "arial" => ("arial", ["", "bd", "i", "bi"]),
+        "calibri" => ("calibri", ["", "b", "i", "z"]),
+        "timesnewroman" => ("times", ["", "bd", "i", "bi"]),
+        "couriernew" => ("cour", ["", "bd", "i", "bi"]),
+        "tahoma" => ("tahoma", ["", "bd", "", "bd"]),
+        "verdana" => ("verdana", ["", "b", "i", "z"]),
+        "segoeui" => ("segoeui", ["", "b", "i", "z"]),
+        "arialnarrow" => ("arialn", ["", "b", "i", "bi"]),
+        "" => ("arial", ["", "bd", "i", "bi"]),
+        other => return format!("{other}.ttf"),
+    };
+    format!("{name}{}.ttf", ends[usize::from(bold) + 2 * usize::from(italic)])
 }
 
 /// The layer an element is drawn on, by its category.
@@ -553,12 +614,23 @@ pub fn write(m: &Model, d: &Drawing, o: &Options) -> Written {
         next: FIRST,
         layers: BTreeSet::new(),
         dashes: BTreeMap::new(),
+        styles: BTreeMap::new(),
         lo: P2(f64::MAX, f64::MAX),
         hi: P2(f64::MIN, f64::MIN),
         entities: 0,
         pictures: 0,
     };
+    let (lines, letters) = d.spelled();
+    let mut written = vec![false; lines.len()];
     for (i, prim) in d.prims.iter().enumerate() {
+        // A line of text goes where the first of its letters is drawn, over what is under it.
+        if let Some(n) = letters.get(i).copied().flatten() {
+            if !std::mem::replace(&mut written[n], true) {
+                let (said, color, alpha) = &lines[n];
+                b.text(said, *color, *alpha, i);
+            }
+            continue;
+        }
         match prim {
             // What is drawn in no ink is there for the cursor (a curtain wall's extents), not for a drawing.
             Prim::Line { alpha: 0, .. } | Prim::Fill { alpha: 0, .. } => {}
@@ -604,6 +676,7 @@ fn file(o: &Options, b: &mut Body, lo: P2, hi: P2) -> String {
         names.insert(0, "0".into());
     }
     let layers: Vec<(String, String)> = names.into_iter().map(|n| (n, take())).collect();
+    let styles: Vec<(String, (String, bool, bool), String)> = b.styles.iter().map(|(n, f)| (n.clone(), f.clone(), take())).collect();
     let seed = next + 1;
 
     section(&mut w, "HEADER");
@@ -739,7 +812,7 @@ fn file(o: &Options, b: &mut Body, lo: P2, hi: P2) -> String {
             w.pair(370, -3);
         }
     });
-    table(&mut w, "STYLE", "5", 1, |w| {
+    table(&mut w, "STYLE", "5", 1 + styles.len(), |w| {
         w.pair(0, "STYLE");
         w.pair(5, "29");
         w.pair(330, "5");
@@ -752,8 +825,29 @@ fn file(o: &Options, b: &mut Body, lo: P2, hi: P2) -> String {
         w.pair(50, 0);
         w.pair(71, 0);
         w.pair(42, 2.5);
-        w.pair(3, "txt");
+        // Nothing is in it; a font every program has, so that none is said to be missing.
+        w.pair(3, "arial.ttf");
         w.pair(4, "");
+        for (name, (font, bold, italic), handle) in &styles {
+            w.pair(0, "STYLE");
+            w.pair(5, handle);
+            w.pair(330, "5");
+            w.pair(100, "AcDbSymbolTableRecord");
+            w.pair(100, "AcDbTextStyleTableRecord");
+            w.pair(2, name);
+            w.pair(70, 0);
+            w.pair(40, 0);
+            w.pair(41, 1);
+            w.pair(50, 0);
+            w.pair(71, 0);
+            w.pair(42, 2.5);
+            w.pair(3, font_file(font, *bold, *italic));
+            w.pair(4, "");
+            // The font's family, bold and italic, as AutoCAD names a TrueType font.
+            w.pair(1001, "ACAD");
+            w.pair(1000, font);
+            w.pair(1071, 34 + if *bold { 0x0200_0000 } else { 0 } + if *italic { 0x0100_0000 } else { 0 });
+        }
     });
     table(&mut w, "VIEW", "7", 0, |_| {});
     table(&mut w, "UCS", "6", 0, |_| {});

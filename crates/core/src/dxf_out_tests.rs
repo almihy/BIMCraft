@@ -108,7 +108,7 @@ fn survey_coordinates_add_the_survey_points_east_and_north_and_shared_ones_turn_
 }
 
 #[test]
-fn a_house_is_on_the_layers_an_office_knows_each_dashed_line_has_its_own_linetype_and_lettering_is_lines() {
+fn a_house_is_on_the_layers_an_office_knows_each_dashed_line_has_its_own_linetype_and_lettering_is_text() {
     let mut s = keeping();
     s.script(SAMPLE).unwrap();
     let (d, said, text) = saved(&mut s, json!({"units": "m"}));
@@ -131,9 +131,11 @@ fn a_house_is_on_the_layers_an_office_knows_each_dashed_line_has_its_own_linetyp
     // The roof overhead is dashed too, a house's pens have weights, and no picture is left out of a plan.
     assert!(text.contains("370"), "line weights");
     assert!(said.get("notes").is_none(), "{said}");
-    // Lettering is outlined, never TEXT: the drawing holds the strokes, not the string.
-    assert!(!d.entities.iter().any(|e| matches!(e.shape, Shape::Text { .. })));
-    assert!(d.entities.iter().any(|e| e.layer == "A-ANNO-TEXT" && matches!(e.shape, Shape::Line(..) | Shape::Polyline { .. })));
+    // Lettering is text: every room's name and every dimension's figure, none of them left as lines too.
+    let words = texts(&d);
+    assert!(words.iter().any(|t| t.0 == "A-AREA-IDEN") && words.iter().any(|t| t.0 == "A-ANNO-DIMS"), "{words:?}");
+    let letters = |layer: &str| d.entities.iter().filter(|e| e.layer == layer && !matches!(e.shape, Shape::Text { .. })).count();
+    assert_eq!((letters("A-ANNO-TEXT"), letters("A-AREA-IDEN")), (0, 0));
 }
 
 #[test]
@@ -172,4 +174,50 @@ fn a_named_plan_view_is_written_as_its_crop_shows_it() {
     assert_eq!(said["view"], "Entrance");
     let [lo, hi] = bounds(&d, "A-WALL");
     assert!(lo[0].abs() <= 1.0 && (hi[0] - 2000.0).abs() <= 1.0, "the wall as far as the crop: {lo:?} {hi:?}");
+}
+
+/// Each text of `d`: its layer, what it reads, where, how tall, its angle and which way it is set.
+fn texts(d: &Dxf) -> Vec<(String, String, [f64; 2], f64, f64)> {
+    let of = |e: &dxf::Entity| match &e.shape {
+        Shape::Text { at, height, angle, text, .. } => Some((e.layer.clone(), text.clone(), [at.0, at.1], *height, *angle)),
+        _ => None,
+    };
+    d.entities.iter().filter_map(of).collect()
+}
+
+#[test]
+fn a_notes_lines_a_rooms_name_and_a_figure_are_texts_where_they_are_drawn() {
+    let mut s = keeping();
+    let walls = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]]}))["ids"].clone();
+    run(&mut s, "room", json!({"point": [3000, 2000], "name": "Pilates ^ 50%%", "number": "7"}));
+    run(&mut s, "text", json!({"at": [1000, 3000], "text": "First line\nغرفة الصلاة", "angle": 30}));
+    run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": walls[3], "face": "centre"}, {"id": walls[1], "face": "centre"}], "at": [3000, -1500]}),
+    );
+    let (d, _, text) = saved(&mut s, json!({}));
+    let words = texts(&d);
+    let one = |what: &str| words.iter().find(|t| t.1 == what).unwrap_or_else(|| panic!("no {what} in {words:?}")).clone();
+    let first = one("First line");
+    assert!((first.4 - 30.0).abs() < 0.01 && first.3 > 50.0, "{first:?}");
+    // Its next line is under it as it is turned, in the order it is read.
+    let second = one("غرفة الصلاة");
+    let (dx, dy) = (second.2[0] - first.2[0], second.2[1] - first.2[1]);
+    assert!(dx > 0.0 && dy < 0.0 && (dx / -dy - 30f64.to_radians().tan()).abs() < 0.02, "{dx} {dy}");
+    let room = words
+        .iter()
+        .find(|t| t.0 == "A-AREA-IDEN" && t.1.starts_with("PILATES ^") && t.1.ends_with(" 50%%"))
+        .unwrap_or_else(|| panic!("{words:?}"));
+    assert!((room.2[0] - 3000.0).abs() < 1500.0 && (room.2[1] - 2000.0).abs() < 1000.0 && room.4 == 0.0, "{room:?}");
+    // A caret and two percent signs begin codes in a TEXT: written as the codes that draw them.
+    assert!(text.contains("PILATES ^  50%%%%%%"), "codes");
+    let figure = one("6000");
+    assert!(figure.0 == "A-ANNO-DIMS" && (figure.2[0] - 3000.0).abs() < 5.0, "{figure:?}");
+    // Nothing of our own fonts is named: another computer does not have them.
+    assert!(text.contains("arial.ttf") && !text.contains("BIMCraft Lettering") && !text.contains("IBM Plex"), "fonts");
+    // In metres on the same place, a thousandth of the size.
+    let (d, _, _) = saved(&mut s, json!({"units": "m"}));
+    let small = texts(&d).into_iter().find(|t| t.1 == "First line").unwrap();
+    assert!((small.3 * 1000.0 - first.3).abs() < 1.0 && (small.2[0] * 1000.0 - first.2[0]).abs() < 1.0, "{small:?} {first:?}");
 }

@@ -988,6 +988,20 @@ impl Layout {
         [-by, -0.2 * self.size - by, self.width + by, self.height + by]
     }
 
+    /// How many pieces [`Layout::drawn`] gives for line `l`: its letters' fills and lines, and its underlines.
+    pub fn pieces(&self, l: &Line) -> usize {
+        let of = |s: &Shape| usize::from(!s.fill.is_empty()) + s.strokes.len();
+        let letters: usize = l
+            .chars
+            .iter()
+            .map(|c| match &c.glyphs {
+                Some(glyphs) => glyphs.iter().map(|g| of(&g.shape)).sum(),
+                None => of(&shape(&resolve(&self.font, c.style.bold, c.style.italic), c.ch)),
+            })
+            .sum();
+        letters + joined(l.chars.iter().filter(|c| c.style.underline).map(|c| (c.x, c.x + c.advance)).collect()).len()
+    }
+
     /// What is drawn of each character, mm (x right, y down from the note's top left): each letter's rings, filled by
     /// the non-zero rule, lines and how wide they are, and the underlines.
     pub fn drawn(&self) -> Drawn {
