@@ -372,6 +372,8 @@ pub struct Orbit {
     /// a job was last asked to stream round.
     pub(crate) streamed: Option<view3d::Streamed>,
     restream: Option<f64>,
+    /// What a renderer of light has been given of the scene (`light.rs`), and the model it was of.
+    pub(crate) given: (bimcraft_core::feed::Feeder, Option<Arc<Model>>),
     /// The box round the scene shown, found once as it is put in place: what the work plane is drawn over.
     extent: Option<(P3, P3)>,
     /// The scene of a model before, kept while the scene of the model now is made from it.
@@ -504,6 +506,7 @@ impl Default for Orbit {
             scene: None,
             streamed: None,
             restream: None,
+            given: Default::default(),
             extent: None,
             last: None,
             picker: None,
@@ -825,6 +828,11 @@ fn inside(poly: &[Pos2], p: Pos2) -> bool {
 /// The ViewCube, which turns a view's camera: where it stands, its faces, what a click on it asks for and how it is drawn. It
 /// needs only a camera and the view's rect, so any 3D view may show one.
 impl Orbit {
+    /// The 3D view the picture is of: none for the default.
+    pub(crate) fn of_view(&self) -> Option<Id> {
+        self.view
+    }
+
     /// Where the ViewCube stands in view `rect`: its top right corner, 84 px across.
     pub(crate) fn cube_rect(rect: Rect) -> Rect {
         Rect::from_min_size(rect.right_top() + vec2(-98.0, 14.0), vec2(84.0, 84.0))

@@ -18,6 +18,7 @@ mod derived;
 mod dims3d;
 mod family_views;
 mod fills;
+mod feed;
 mod gltf;
 mod graphics;
 mod graphics_category_tests;

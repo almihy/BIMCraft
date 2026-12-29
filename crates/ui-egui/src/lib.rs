@@ -49,6 +49,7 @@ mod find;
 mod finishes;
 mod flip;
 mod fly;
+mod light;
 mod footer;
 mod gpu;
 mod printsets;

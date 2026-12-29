@@ -908,6 +908,13 @@ impl WebApp {
         reply.map(|v| v.to_string())
     }
 
+    /// What the 3D view shows, as a renderer of light takes it (`bimcraft_core::feed`): everything with `whole` or the first
+    /// time, else what changed since this was last called. Undefined while the 3D view has no scene of the model as it is, and
+    /// where nothing changed.
+    pub fn light_feed(&self, whole: bool) -> Result<Option<Vec<u8>>, JsValue> {
+        self.host()?.app.light_feed(whole).map_err(err)
+    }
+
     /// Whether the interface crashed: the page then starts it again from the last saved model.
     pub fn has_panicked(&self) -> bool {
         self.runner.has_panicked()

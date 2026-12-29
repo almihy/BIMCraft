@@ -5077,6 +5077,12 @@ fn save(s: &mut Session, p: &Value) -> R {
         s.files.write(&path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "glTF 2.0", "elements": out.nodes, "triangles": out.triangles}));
     }
+    if format == "feed" {
+        // The model as a renderer of light takes it (`feed.rs`): the realistic view's, not a file a person asks for.
+        let out = crate::feed::feed(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
+        s.files.write(&path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        return Ok(json!({"path": path, "format": "feed", "elements": out.items, "shapes": out.shapes, "triangles": out.triangles}));
+    }
     if format == "pdf" {
         // Every sheet that can be drawn, a page each on its own paper, in the order of their numbers.
         let seen = crate::link::seen(&s.model);
