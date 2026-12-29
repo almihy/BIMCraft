@@ -170,9 +170,10 @@ pub(super) fn sub_division(s: &mut Session, p: &Value) -> R {
     Ok(subdivision_answer(&s.model, id))
 }
 
-/// The road keys `road` takes beside `path`: its cross-section, its turning heads and its junctions' kerb radius.
-const ROAD_KEYS: [&str; 10] =
-    ["width", "lanes", "lane_width", "kerb", "median", "oneway", "pavement", "heads", "markings", "corner_radius"];
+/// The road keys `road` takes beside `path`: its cross-section, what it is paved with, its turning heads and its junctions'
+/// kerb radius.
+const ROAD_KEYS: [&str; 11] =
+    ["width", "lanes", "lane_width", "kerb", "median", "oneway", "pavement", "surface", "heads", "markings", "corner_radius"];
 
 /// The project's roads on `level` (made by `road`, or converted lanes), but `skip`: each its definition, its pieces and
 /// its host.
@@ -346,6 +347,10 @@ pub(super) fn road(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+    }
+    // A carriageway is asphalt when nothing says; the masterplan's lanes, whose default is filled in below, were block paving.
+    if use_ == "road" {
+        props.entry("surface").or_insert_with(|| json!("asphalt"));
     }
     masterplan::check_props("lane", &props).map_err(|e| bad(c, e))?;
     let figures = masterplan::figures(&s.model);

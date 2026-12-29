@@ -503,6 +503,29 @@ fn a_road_keeps_its_definition_and_is_made_again_by_replace() {
     assert_eq!(pieces, now.len());
 }
 
+/// A road's carriageway is asphalt when nothing says what it is paved with, and what `surface` says when it does.
+#[test]
+fn a_road_is_asphalt_unless_its_surface_says_otherwise() {
+    let mut s = Session::new();
+    run(&mut s, "toposolid", json!({"boundary": [[-10000, -20000], [60000, -20000], [60000, 40000], [-10000, 40000]]}));
+    let paved = |s: &Session, r: &Value| -> String {
+        let ids: Vec<Id> = serde_json::from_value(r["ids"].clone()).unwrap();
+        ids.iter()
+            .find_map(|id| match s.model.elements.get(*id) {
+                Some(Element::SubDivision(sd)) if sd.role == "lane/road" => Some(sd.type_name.clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let plain = run(&mut s, "road", json!({"path": [[0, 0], [50000, 0]], "lanes": 2}));
+    assert_eq!(paved(&s, &plain), "Asphalt");
+    let paving = run(&mut s, "road", json!({"path": [[0, 20000], [50000, 20000]], "lanes": 2, "surface": "block_paving"}));
+    assert_eq!(paved(&s, &paving), "Block Paving");
+    // Made again with nothing said of it, it keeps what it was paved with.
+    let again = run(&mut s, "road", json!({"replace": paving["ids"][0], "width": 9000}));
+    assert_eq!(paved(&s, &again), "Block Paving");
+}
+
 // ====================================================================== a real basement
 
 /// Whether two convex rings overlap by more than `tol` (mm) across every axis (separating axes).
