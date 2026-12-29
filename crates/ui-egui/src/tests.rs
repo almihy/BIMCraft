@@ -1887,6 +1887,12 @@ fn realistic_is_the_last_style_where_the_page_has_a_renderer_and_is_not_kept_in_
     assert!(painted_text(&h).contains(&"Realistic".to_string()));
     // The window's own: the project has no step of it, and the view keeps the style it had.
     assert_eq!((style(&h), h.state().session.history().len()), (VisualStyle::Wireframe, steps));
+    // Properties says what is on screen, and offers the same.
+    assert_eq!(combo_value(&h, "Visual Style"), "Realistic");
+    choose(&mut h, "Visual Style", "Wireframe");
+    assert_eq!((combo_value(&h, "Visual Style").as_str(), h.state_mut().take_realistic_turned()), ("Wireframe", Some(false)));
+    choose(&mut h, "Visual Style", "Realistic");
+    assert_eq!((h.state_mut().take_realistic_turned(), h.state().session.history().len()), (Some(true), steps));
     let eye = h.state().realistic_eye().expect("the 3D view says the eye it wants a picture by");
     assert!(eye["n"].as_u64() >= Some(1) && eye["size"][0].as_u64() > Some(0), "{eye}");
     // On a plan nobody looks; back on the 3D view it is as it was left.
