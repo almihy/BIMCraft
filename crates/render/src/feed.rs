@@ -19,7 +19,7 @@
 //! | `shapes` | each `key`, `at` (its first byte after the JSON), `corners`, `triangles`, and `parts`: `[material's key, first triangle, how many]`; `faces` where one says where its pictures begin (below) |
 //! | `items` | each element's `id`, `category` (a component's is its family's, with its `family` and `type`), its shape's key and, for a copy, `to`: the columns of its place; an id sent again is that element in place of what it was |
 //! | `gone` | the elements that are no more, or no more shown |
-//! | `levels`, `rooms`, `cameras` | to walk from, and to look from |
+//! | `levels`, `rooms`, `cameras` | to walk from, and to look from; a room's `outline`, the points of its edge on its floor, in a whole feed where it is bounded |
 //!
 //! **`faces`** of a shape, each for triangles that lie together: `face` (`top`, `exterior`, `interior`), `first`, `count`, `origin` (where its
 //! pictures begin, metres, in the shape's own axes), `along` (the way their width runs there, to the right as one stands in front of
@@ -426,7 +426,7 @@ impl Feeder {
             "box": [point([lo[0], hi[1], lo[2]]), point([hi[0], lo[1], hi[2]])],
             "materials": materials.into_iter().map(|(_, v)| v).collect::<Vec<_>>(), "shapes": listed, "items": items, "gone": gone,
             "levels": m.levels().iter().map(|(_, l)| json!({ "name": l.name, "height": l.elevation / 1000.0 })).collect::<Vec<_>>(),
-            "rooms": rooms(m, &point), "cameras": cameras(m, &point),
+            "rooms": rooms(m, whole, &point), "cameras": cameras(m, &point),
         });
         let mut text = serde_json::to_vec(&said).map_err(|e| e.to_string())?;
         while !(MARK.len() + 4 + text.len()).is_multiple_of(4) {
@@ -469,12 +469,19 @@ fn place(m: &Model, middle: P3) -> Value {
 }
 
 /// Each room where a person could stand in it, on its floor.
-fn rooms(m: &Model, point: &dyn Fn(P3) -> [f64; 3]) -> Vec<Value> {
+/// The rooms: each one's name, a point of its floor and, in a whole feed (an edit does not wait for it), its `outline` there where it is bounded.
+fn rooms(m: &Model, whole: bool, point: &dyn Fn(P3) -> [f64; 3]) -> Vec<Value> {
+    let found = crate::rooms::Rooms::new(m);
     m.elements
         .iter()
         .filter_map(|(id, e)| {
             let Element::Room(r) = e else { return None };
-            Some(json!({ "id": id, "name": r.name, "at": point([r.point.0, r.point.1, m.elevation(r.level)]) }))
+            let floor = m.elevation(r.level);
+            let mut out = json!({ "id": id, "name": r.name, "at": point([r.point.0, r.point.1, floor]) });
+            if let (true, (edge, true)) = (whole, if whole { found.outline(r) } else { (vec![], false) }) {
+                out["outline"] = edge.iter().map(|q| point([q.0, q.1, floor])).collect::<Vec<_>>().into();
+            }
+            Some(out)
         })
         .collect()
 }

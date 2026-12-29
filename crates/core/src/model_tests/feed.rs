@@ -267,3 +267,25 @@ fn a_face_says_where_its_pictures_begin() {
     near(&top["origin"], at(250.0, 100.0, 0.0));
     assert_eq!(top["angle"], 15.0);
 }
+
+#[test]
+fn a_bounded_room_says_its_edge_in_a_whole_feed() {
+    let mut s = Session::new();
+    s.script(r#"wall {"points": [[0, 0], [6000, 0], [6000, 4000], [0, 4000], [0, 0]]}
+        room {"point": [3000, 2000], "name": "Lobby"}
+        room {"point": [20000, 2000], "name": "Yard"}"#).unwrap();
+    let mut feeder = Feeder::default();
+    let mut rooms = |s: &Session| parts(&feeder.next(&s.model, &Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap().bytes).0["rooms"].as_array().unwrap().clone();
+    let of = |rooms: &[Value], name: &str| rooms.iter().find(|r| r["name"] == name).unwrap().clone();
+    let first = rooms(&s);
+    let (lobby, yard) = (of(&first, "Lobby"), of(&first, "Yard"));
+    let edge: Vec<[f64; 3]> = serde_json::from_value(lobby["outline"].clone()).unwrap();
+    let at: [f64; 3] = serde_json::from_value(lobby["at"].clone()).unwrap();
+    // Its floor, 6 by 4 m less the walls, round the point it is named at.
+    let span = |k: usize| edge.iter().map(|p| p[k]).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let ((x0, x1), (z0, z1)) = (span(0), span(2));
+    assert!(x0 < at[0] && at[0] < x1 && z0 < at[2] && at[2] < z1 && edge.iter().all(|p| (p[1] - at[1]).abs() < 1e-9));
+    assert!((5.0..6.01).contains(&(x1 - x0)) && (3.0..4.01).contains(&(z1 - z0)), "{} by {}", x1 - x0, z1 - z0);
+    assert!(yard.get("outline").is_none(), "no walls round it");
+    assert!(of(&rooms(&s), "Lobby").get("outline").is_none(), "an edit does not wait for it");
+}
