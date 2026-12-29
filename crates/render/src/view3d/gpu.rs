@@ -1328,6 +1328,10 @@ impl Mesh {
             if cut.as_ref().is_some_and(|k| k.misses_corners(p)) {
                 return;
             }
+            // A cut face lies a hair behind a surface as near, as it is drawn (`capped`): a floor's top at a cut wall's foot is
+            // what shows there, and what is picked.
+            let turned = cut.is_some() && !clear && dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), cam.toward(p[0])) < 0.0;
+            let back = if turned { super::CAP_BEHIND } else { 0.0 };
             // In front of the eye, as the processor cuts it.
             let (parts, count) = project.in_front(p);
             for part in parts.iter().take(count) {
@@ -1346,7 +1350,7 @@ impl Mesh {
                 if project.clipped(z) || cut.as_ref().is_some_and(|k| !k.keeps(x, y, z)) {
                     continue;
                 }
-                let z = z as f32;
+                let z = (z - back) as f32;
                 let found = &mut found[usize::from(clear)];
                 if found.is_none_or(|(d, j, ..)| z > d || z == d && key < j) {
                     *found = Some((z, key, hit, Some(*p)));
