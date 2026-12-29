@@ -62,8 +62,8 @@ pub struct Tri {
     pub owner: Id,
     #[doc(hidden)]
     pub color: Rgb,
-    /// The skin of its material ([`skin`]): in the low 24 bits the texture over its colour, one more than where the material
-    /// is in the library, 0 for none; in the high 8, how see-through the material is, percent.
+    /// The skin of its material ([`skin`]): in the low 24 bits its material, one more than where that is in the library, 0 where
+    /// nothing says; in the high 8, how see-through the material is, percent.
     #[doc(hidden)]
     pub tex: u32,
     curve: Option<(Id, usize)>,
@@ -81,7 +81,7 @@ pub struct Tri {
 const TEXTURE: u32 = 0x00ff_ffff;
 
 impl Tri {
-    /// The texture over its colour, 0 for none.
+    /// Its material: one more than where it is in the library's order, 0 where nothing says. Its texture is that material's, if it has one.
     #[doc(hidden)]
     pub fn texture(&self) -> u32 {
         self.tex & TEXTURE
@@ -1588,13 +1588,13 @@ pub fn local_curves(tris: &mut [Tri]) {
     }
 }
 
-/// What a library material gives what is made of it: in the low 24 bits the texture id, one more than where it is in the
-/// library's order (0 for none), and in the high 8 how see-through it is, percent.
+/// What a library material gives what is made of it: in the low 24 bits its number, one more than where it is in the library's
+/// order (0: nothing says what it is made of), which finds a picture its texture, where the material has one, and a feed its name;
+/// in the high 8 how see-through it is, percent. The number moves when the library changes: it holds within one scene.
 #[doc(hidden)]
 pub fn skin(m: &Model, name: &str) -> u32 {
     let Some((i, x)) = m.materials.iter().enumerate().find_map(|(i, (k, x))| (k == name).then_some((i, x))) else { return 0 };
-    let texture = if x.texture.is_some() { i as u32 + 1 } else { 0 };
-    texture | u32::from(x.transparency.min(100)) << 24
+    (i as u32 + 1) & TEXTURE | u32::from(x.transparency.min(100)) << 24
 }
 
 /// A layer's skin, or its element's where the layer has none.
