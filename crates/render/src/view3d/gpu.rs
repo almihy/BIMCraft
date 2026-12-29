@@ -7,7 +7,11 @@
 //! processor draws them in a pass of their own.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+
+mod trees;
+
+use trees::Tree;
 
 use super::{
     Boxed, Camera, DATUM, EDGE, LevelMarks, NEAR, P3, Scene, Surface, add, cross, dot, level_marks, levels_in, mul, on_level, sub,
@@ -254,7 +258,7 @@ struct Local {
     /// Each triangle's place among a copy's in the scene, and whether it is seen through.
     keys: Vec<usize>,
     clear: Vec<bool>,
-    bvh: OnceLock<Bvh>,
+    bvh: OnceLock<Arc<Bvh>>,
 }
 
 impl Local {
@@ -263,7 +267,7 @@ impl Local {
     }
 
     fn bvh(&self) -> &Bvh {
-        self.bvh.get_or_init(|| Bvh::over(&self.boxes(), &|| false).unwrap_or_else(Bvh::empty))
+        self.bvh.get_or_init(|| Arc::new(Bvh::over(&self.boxes(), &|| false).unwrap_or_else(Bvh::empty)))
     }
 }
 
@@ -384,6 +388,8 @@ pub struct Mesh {
     tris: Vec<Tri>,
     #[doc(hidden)]
     pub bvh: OnceLock<Bvh>,
+    /// What [`bvh`](Self::bvh) is put together from, for the mesh of the model after an edit.
+    trees: OnceLock<Vec<Tree>>,
 }
 
 fn bounds<'a>(points: impl Iterator<Item = &'a P3>) -> Option<(P3, P3)> {
@@ -612,6 +618,7 @@ impl Mesh {
             levels,
             tris: Vec::new(),
             bvh: OnceLock::new(),
+            trees: OnceLock::new(),
         };
         // However many there are: a model too big for this machine's memory is said, not an abort.
         let room = |_| "more than this machine's memory holds".to_string();
@@ -1144,20 +1151,22 @@ impl Mesh {
         }
     }
 
-    /// What the hierarchy is over: each triangle drawn of its own, then each copy, as boxes.
+    /// What the hierarchy is over past the triangles drawn of their own: each copy, then each wire, as boxes.
     fn boxes(&self) -> Vec<(P3, P3)> {
-        let own = self.tris.iter().map(|t| bounds(t.p.iter()).unwrap_or_default());
         let copies = self.copies.iter().map(|c| {
             let local = self.locals.get(c.shape).and_then(|l| bounds(l.tris.iter().flatten())).unwrap_or_default();
             let [lo, hi] = c.place.bounds([local.0, local.1]);
             (lo, hi)
         });
         let wires = self.wires.iter().map(|w| bounds(w.ends.iter()).unwrap_or_default());
-        own.chain(copies).chain(wires).collect()
+        copies.chain(wires).collect()
     }
 
     fn bvh(&self) -> &Bvh {
-        self.bvh.get_or_init(|| Bvh::over(&self.boxes(), &|| false).unwrap_or_else(Bvh::empty))
+        if self.bvh.get().is_none() {
+            self.plant(None, &|| false);
+        }
+        self.bvh.get_or_init(Bvh::empty)
     }
 
     fn dot_boxes(&self) -> Vec<(P3, P3)> {
@@ -1176,6 +1185,11 @@ impl Mesh {
 
     /// Build the hierarchy while a worker owns this mesh, abandoning a superseded snapshot.
     pub fn prepare_picking_cancellable(&self, cancelled: &dyn Fn() -> bool) -> bool {
+        self.prepare_picking_from(None, cancelled)
+    }
+
+    /// The same, with what is over the elements that are as they were in `before`, the mesh of the model before an edit, kept.
+    pub fn prepare_picking_from(&self, before: Option<&Mesh>, cancelled: &dyn Fn() -> bool) -> bool {
         if self.bvh.get().is_some() {
             return true;
         }
@@ -1184,16 +1198,21 @@ impl Mesh {
         }
         for local in &self.locals {
             if local.bvh.get().is_none() {
-                let Some(bvh) = Bvh::over(&local.boxes(), cancelled) else { return false };
+                let was = before.and_then(|m| m.locals.iter().find(|l| l.tris == local.tris)?.bvh.get());
+                let bvh = match was {
+                    Some(bvh) => Arc::clone(bvh),
+                    None => match Bvh::over(&local.boxes(), cancelled) {
+                        Some(bvh) => Arc::new(bvh),
+                        None => return false,
+                    },
+                };
                 let _ = local.bvh.set(bvh);
             }
         }
-        let Some(bvh) = Bvh::over(&self.boxes(), cancelled) else { return false };
         let Some(dots) = Bvh::over(&self.dot_boxes(), cancelled) else { return false };
-        if cancelled() {
+        if cancelled() || !self.plant(before, cancelled) {
             return false;
         }
-        let _ = self.bvh.set(bvh);
         let _ = self.dot_bvh.set(dots);
         true
     }

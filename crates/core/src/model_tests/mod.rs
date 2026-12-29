@@ -57,6 +57,7 @@ mod view3d;
 mod view3d_caps;
 mod view3d_fragments;
 mod view3d_gpu;
+mod view3d_trees;
 mod view3d_update;
 mod wallchain;
 mod walls;
