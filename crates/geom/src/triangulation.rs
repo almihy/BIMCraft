@@ -34,13 +34,52 @@ pub struct Triangulation {
     pub triangles: Vec<[usize; 3]>,
 }
 
+/// What a triangulation was asked for, and what came of it.
+type Asked = (Vec<P2>, Vec<Vec<P2>>, Vec<P2>, Vec<(P2, P2)>, Result<Triangulation, String>);
+/// The last large ones, the newest last: an edit makes a slab again for whatever touches it, most often as it was.
+static LAST: std::sync::Mutex<VecDeque<Asked>> = std::sync::Mutex::new(VecDeque::new());
+/// How many are kept, and from how many corners on: fewer are as soon made as found.
+const KEPT: usize = 24;
+const LARGE: usize = 200;
+
+/// Whether two lists of points are the same numbers, to the bit.
+fn alike(a: &[P2], b: &[P2]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| p.0.to_bits() == q.0.to_bits() && p.1.to_bits() == q.1.to_bits())
+}
+
+fn rings(a: &[Vec<P2>], b: &[Vec<P2>]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| alike(p, q))
+}
+
+fn ends(a: &[(P2, P2)], b: &[(P2, P2)]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| alike(&[p.0, p.1], &[q.0, q.1]))
+}
+
+/// The triangulation of [`made`], kept where it is a large one: the same input gives the same triangles.
+pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Triangulation, String> {
+    if outline.len() + holes.iter().map(Vec::len).sum::<usize>() + points.len() + 2 * lines.len() < LARGE {
+        return made(outline, holes, points, lines);
+    }
+    let last = || LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((.., out)) = last().iter().find(|(o, h, p, l, _)| alike(o, outline) && rings(h, holes) && alike(p, points) && ends(l, lines)) {
+        return out.clone();
+    }
+    let out = made(outline, holes, points, lines);
+    let mut last = last();
+    if last.len() >= KEPT {
+        last.pop_front();
+    }
+    last.push_back((outline.to_vec(), holes.to_vec(), points.to_vec(), lines.to_vec(), out.clone()));
+    out
+}
+
 /// The constrained Delaunay triangulation of the region inside `outline` and outside each of `holes` (either way round),
 /// with a corner at each of `points` and every one of `lines` along triangles' edges. Corners within `TOL` of each other
 /// are one, the first in order of x and then y; a point or a line's end within `TOL` of an edge cuts it there. Refused,
 /// saying why: more than `MAX_CORNERS` corners, one not finite or past `MAX_COORD`, a region more than `MAX_ACROSS`
 /// across, an outline or a hole with no area, a hole outside the outline or over another, a point or a line outside the
 /// region or in a hole, a line shorter than `TOL`, and edges that cross.
-pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Triangulation, String> {
+fn made(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Triangulation, String> {
     let given: Vec<P2> = std::iter::once(outline)
         .chain(holes.iter().map(Vec::as_slice))
         .flatten()
@@ -655,6 +694,27 @@ mod tests {
                 assert!(along(pa, pb) || !in_circle(pa, pb, pc, pd), "{pa:?}–{pb:?} isn't Delaunay: {pd:?} is inside the circle of {pc:?}");
             }
         }
+    }
+
+    /// A large one asked for again is the one made, to the bit, and one a hair apart is made for itself.
+    #[test]
+    fn one_kept_is_the_one_made() {
+        let holes: Vec<Vec<P2>> = (0..60).map(|k| rect(f64::from(k) * 1000.0 + 300.0, 400.0, f64::from(k) * 1000.0 + 700.0, 900.0)).collect();
+        let bits = |t: &Triangulation| (t.points.iter().map(|p| (p.0.to_bits(), p.1.to_bits())).collect::<Vec<_>>(), t.triangles.clone());
+        let ask = |by: f64| {
+            let outline = rect(0.0, 0.0, 60_000.0 + by, 3000.0);
+            let fresh = made(&outline, &holes, &[], &[]).unwrap();
+            for _ in 0..2 {
+                assert_eq!(bits(&constrained(&outline, &holes, &[], &[]).unwrap()), bits(&fresh));
+            }
+            bits(&fresh)
+        };
+        assert_ne!(ask(0.0), ask(1.0 / 1024.0));
+        // More than are kept, and the first asked for again.
+        for k in 0..KEPT + 4 {
+            ask(k as f64);
+        }
+        ask(0.0);
     }
 
     /// A small random number generator, so the sweeps repeat.

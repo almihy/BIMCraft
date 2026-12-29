@@ -216,7 +216,27 @@ pub struct Span {
     pub id: Id,
     #[doc(hidden)]
     pub at: std::ops::Range<usize>,
-    bounds: [P3; 2],
+    pub(crate) bounds: [P3; 2],
+    /// Which making of its triangles these are: the same in the scene before means that nothing of them changed.
+    pub(crate) made: Making,
+}
+
+/// A number no other making of an element's triangles has. (Scenes of the same triangles are the same scene, however made.)
+#[derive(Clone, Copy, Debug)]
+#[doc(hidden)]
+pub struct Making(pub(crate) u64);
+
+impl PartialEq for Making {
+    fn eq(&self, _: &Making) -> bool {
+        true
+    }
+}
+
+impl Making {
+    fn next() -> Making {
+        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Making(LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
 }
 
 /// What a shape of a scene is the shape of: a family's type, mirrored or not, with the values its family evaluates; or the
@@ -234,7 +254,7 @@ fn spans_of(tris: &[Tri]) -> Vec<Span> {
     while let Some(first) = tris.get(i) {
         let end = i + tris[i..].iter().take_while(|t| t.owner == first.owner).count();
         let bounds = bounds(tris[i..end].iter().flat_map(|t| t.p)).unwrap_or_default();
-        out.push(Span { id: first.owner, at: i..end, bounds });
+        out.push(Span { id: first.owner, at: i..end, bounds, made: Making::next() });
         i = end;
     }
     out

@@ -146,6 +146,27 @@ pub struct Feeder {
     materials: HashMap<Made, (usize, Value)>,
     /// The next key of a shape.
     next: usize,
+    /// What each element's triangles came to, by which making of them it was, as the view looked then: only those made again
+    /// since are gone through.
+    found: HashMap<Id, (u64, Found)>,
+    look: Option<Look>,
+}
+
+/// What an element's triangles come to for a feed.
+#[derive(Clone, Copy)]
+struct Found {
+    /// Its shape's mark.
+    shape: u64,
+    /// How many of them the view shows, and the box round those.
+    shown: usize,
+    bounds: Option<[P3; 2]>,
+    /// Whether it is its family's shape set down again.
+    copy: bool,
+}
+
+fn grown(bounds: Option<[P3; 2]>, p: P3) -> Option<[P3; 2]> {
+    let [lo, hi] = bounds.unwrap_or([p, p]);
+    Some([std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k]))])
 }
 
 /// A mark of what it is given, the same for the same: not for keeping, another program's may be another.
@@ -167,14 +188,42 @@ impl Feeder {
             let t = &scene.tris[i];
             (plain || look.shows_part(t.owner, t.part)) && look.draws_vis(t.vis)
         };
-        let mut bounds: Option<[P3; 2]> = None;
-        for p in (0..scene.tris.len()).filter(|i| shows(*i)).flat_map(|i| scene.tris[i].p) {
-            let [lo, hi] = bounds.get_or_insert([p, p]);
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k]);
-                hi[k] = hi[k].max(p[k]);
-            }
+        // (A library's place for a material moves when another is added: it is known by its name.)
+        let names: Vec<&String> = m.materials.iter().map(|(name, _)| name).collect();
+        let named: Vec<u64> = names.iter().map(mark).collect();
+
+        // Each element's shape: a copy's is its family's, held once for each way its triangles are made; another's its own.
+        let placed: HashMap<usize, &crate::component_geometry::ComponentInstance> = scene.placements.iter().map(|(at, c)| (*at, c)).collect();
+        if self.look.as_ref() != Some(look) {
+            self.found.clear();
+            self.look = Some(look.clone());
         }
+        let found: Vec<Found> = scene
+            .spans
+            .par_iter()
+            .map(|s| {
+                if let Some((_, was)) = self.found.get(&s.id).filter(|(made, _)| *made == s.made.0) {
+                    return *was;
+                }
+                let shown = s.at.clone().filter(|i| shows(*i)).count();
+                let bounds = s.at.clone().filter(|i| shows(*i)).flat_map(|i| scene.tris[i].p).fold(None, grown);
+                let copy = placed.get(&s.at.start).copied().filter(|c| shown == s.at.len() && c.solid());
+                // (By its material's name: another colour of it is not another shape.)
+                let of = |i: usize| {
+                    let t = &scene.tris[i];
+                    let name = (t.texture() as usize).checked_sub(1).and_then(|k| named.get(k)).copied();
+                    (name, if name.is_some() { (0, 0, 0, 0) } else { (t.color.0, t.color.1, t.color.2, t.clearness()) })
+                };
+                let shape = match copy {
+                    // (Its family's shape by its own corners: a family changed is another shape.)
+                    Some(c) => mark((scene.shapes[c.shape].iter().map(|t| t.map(bits)).collect::<Vec<_>>(), s.at.clone().map(of).collect::<Vec<_>>())),
+                    None => mark(s.at.clone().filter(|i| shows(*i)).map(|i| (scene.tris[i].p.map(bits), of(i))).collect::<Vec<_>>()),
+                };
+                Found { shape, shown, bounds, copy: copy.is_some() }
+            })
+            .collect();
+        self.found = scene.spans.iter().zip(&found).map(|(s, f)| (s.id, (s.made.0, *f))).collect();
+        let bounds = found.iter().filter_map(|f| f.bounds).flatten().fold(None, grown);
         let whole = self.origin.is_none();
         if whole && bounds.is_none() {
             return Err("the 3D view shows nothing: draw something, or show again what it hides".into());
@@ -193,9 +242,6 @@ impl Feeder {
             })
         };
         let flat: BTreeSet<Id> = scene.spans.iter().filter(|s| category(s.id) == "roof" && !sloped(s)).map(|s| s.id).collect();
-        // (A library's place for a material moves when another is added: it is known by its name.)
-        let names: Vec<&String> = m.materials.iter().map(|(name, _)| name).collect();
-        let named: Vec<u64> = names.iter().map(mark).collect();
         let made = |i: usize| {
             let t = &scene.tris[i];
             // (A view's own colour for an element is a drawing's, not what it is made of.)
@@ -218,32 +264,11 @@ impl Feeder {
             })
         };
 
-        // Each element's shape: a copy's is its family's, held once for each way its triangles are made; another's its own.
-        let placed: HashMap<usize, &crate::component_geometry::ComponentInstance> = scene.placements.iter().map(|(at, c)| (*at, c)).collect();
-        let marks: Vec<(u64, Option<&crate::component_geometry::ComponentInstance>, usize)> = scene
-            .spans
-            .par_iter()
-            .map(|s| {
-                let shown = s.at.clone().filter(|i| shows(*i)).count();
-                let copy = placed.get(&s.at.start).copied().filter(|c| shown == s.at.len() && c.solid());
-                // (By its material's name: another colour of it is not another shape.)
-                let of = |i: usize| {
-                    let t = &scene.tris[i];
-                    let name = (t.texture() as usize).checked_sub(1).and_then(|k| named.get(k)).copied();
-                    (name, if name.is_some() { (0, 0, 0, 0) } else { (t.color.0, t.color.1, t.color.2, t.clearness()) })
-                };
-                let shape = match copy {
-                    // (Its family's shape by its own corners: a family changed is another shape.)
-                    Some(c) => mark((scene.shapes[c.shape].iter().map(|t| t.map(bits)).collect::<Vec<_>>(), s.at.clone().map(of).collect::<Vec<_>>())),
-                    None => mark(s.at.clone().filter(|i| shows(*i)).map(|i| (scene.tris[i].p.map(bits), of(i))).collect::<Vec<_>>()),
-                };
-                (shape, copy, shown)
-            })
-            .collect();
         let (mut items, mut to_make, mut now) = (vec![], vec![], HashMap::with_capacity(self.items.len()));
         let mut used = HashSet::new();
-        for (s, (shape, copy, shown)) in scene.spans.iter().zip(marks) {
-            if shown == 0 {
+        for (s, Found { shape, shown, copy, .. }) in scene.spans.iter().zip(&found) {
+            let (shape, copy) = (*shape, copy.then(|| placed.get(&s.at.start).copied()).flatten());
+            if *shown == 0 {
                 continue;
             }
             let place = copy.map(|c| {
@@ -352,7 +377,7 @@ impl Feeder {
         bytes.extend(u32::try_from(text.len()).map_err(|_| "the project is too large for a feed")?.to_le_bytes());
         bytes.extend(text);
         bytes.extend(numbers);
-        let triangles = (0..scene.tris.len()).filter(|i| shows(*i)).count();
+        let triangles = found.iter().map(|f| f.shown).sum();
         Ok(Feed { bytes, items: count, shapes: made, triangles })
     }
 }
