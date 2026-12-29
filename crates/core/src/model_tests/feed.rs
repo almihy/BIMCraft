@@ -197,3 +197,73 @@ fn a_feed_of_changes_over_the_one_before_is_the_whole_made_fresh() {
     s.execute("move", &json!({"ids": [wall], "by": [-250.0, -250.0]})).unwrap();
     assert_eq!(count(&next(&s), "items"), moved, "back where it was: as many again, their shapes with them");
 }
+
+#[test]
+fn a_face_says_where_its_pictures_begin() {
+    let mut s = Session::new();
+    let ids = |s: &mut Session, script: &str| s.script(script).unwrap();
+    ids(&mut s, r#"wall {"points": [[0, 0], [6000, 0]]}"#);
+    ids(&mut s, r#"wall {"points": [[0, 9000], [4000, 9000]], "height": 3000, "arc": 90}"#);
+    ids(&mut s, r#"floor {"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]]}"#);
+    let of = |s: &Session, category: &str| -> Vec<u64> { s.model.elements.iter().filter(|(_, e)| e.category() == category).map(|(id, _)| *id).collect() };
+    let (walls, floor) = (of(&s, "wall"), of(&s, "floor")[0]);
+    let mut feeder = Feeder::default();
+    let mut next = |s: &Session| {
+        let bytes = feeder.next(&s.model, &Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap().bytes;
+        parts(&bytes)
+    };
+    let (said, numbers) = next(&s);
+    let origin: [f64; 3] = serde_json::from_value(said["origin"].clone()).unwrap();
+    let shape = |said: &Value, id: u64| {
+        let key = said["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["shape"].clone();
+        said["shapes"].as_array().unwrap().iter().find(|x| x["key"] == key).unwrap().clone()
+    };
+    let near = |v: &Value, want: [f64; 3]| {
+        let v: [f64; 3] = serde_json::from_value(v.clone()).unwrap();
+        assert!((0..3).all(|k| (v[k] - want[k]).abs() < 1e-5), "{v:?} for {want:?}");
+    };
+    // A point of the model, mm, where the feed has it.
+    let at = |x: f64, y: f64, z: f64| [x / 1000.0 - origin[0], z / 1000.0 - origin[1], -y / 1000.0 - origin[2]];
+    let face = |shape: &Value, name: &str| shape["faces"].as_array().unwrap().iter().find(|f| f["face"] == name).unwrap().clone();
+
+    // A straight wall: both sides from the foot of its start; who stands before its outside, to the left of its run, has the start on the right.
+    let straight = shape(&said, walls[0]);
+    for (name, way) in [("exterior", -1.0), ("interior", 1.0)] {
+        let f = face(&straight, name);
+        near(&f["origin"], at(0.0, 0.0, 0.0));
+        near(&f["along"], [way, 0.0, 0.0]);
+        assert!(f.get("angle").is_none() && f.get("round").is_none());
+        // Its triangles face the way that makes (normal × along) up.
+        let (first, corners, from) = (number(&f["first"]), number(&straight["corners"]), number(&straight["at"]));
+        let u = |at: usize| u32::from_le_bytes(numbers[at..at + 4].try_into().unwrap()) as usize;
+        let c = u(from + corners * 24 + first * 12);
+        let n: [f64; 3] = std::array::from_fn(|k| f64::from(f32::from_le_bytes(numbers[from + corners * 12 + (c * 3 + k) * 4..][..4].try_into().unwrap())));
+        assert!((n[2] * way - 1.0).abs() < 1e-3, "{name} faces {n:?}");
+    }
+    // A curved one goes round its centre, each side at a radius of its own.
+    let round = shape(&said, walls[1]);
+    let (out, inside) = (face(&round, "exterior"), face(&round, "interior"));
+    let r = |f: &Value| f["round"]["radius"].as_f64().unwrap();
+    assert!((r(&out) - r(&inside)).abs() > 0.05 && ((r(&out) + r(&inside)) / 2.0 - 4.0 / 2f64.sqrt()).abs() < 0.3, "{out} {inside}");
+    near(&out["round"]["at"], at(2000.0, 11_000.0, 0.0));
+    // A part's triangles lie together, the faces' within them.
+    for s in said["shapes"].as_array().unwrap() {
+        let all: usize = s["parts"].as_array().unwrap().iter().map(|p| number(&p[2])).sum();
+        assert_eq!(all, number(&s["triangles"]));
+        for f in s["faces"].as_array().into_iter().flatten() {
+            let (a, n) = (number(&f["first"]), number(&f["count"]));
+            assert!(s["parts"].as_array().unwrap().iter().any(|p| number(&p[1]) <= a && a + n <= number(&p[1]) + number(&p[2])), "{f} in {}", s["parts"]);
+        }
+    }
+
+    // A floor's top by its pattern; aligned otherwise it is sent again, and nothing else is.
+    let top = face(&shape(&said, floor), "top");
+    near(&top["origin"], at(0.0, 0.0, 0.0));
+    near(&top["along"], [1.0, 0.0, 0.0]);
+    s.execute("modify", &json!({"id": floor, "pattern_origin": [250, 100], "pattern_angle": 15})).unwrap();
+    let (said, _) = next(&s);
+    assert_eq!((said["items"].as_array().unwrap().len(), said["shapes"].as_array().unwrap().len()), (1, 1));
+    let top = face(&shape(&said, floor), "top");
+    near(&top["origin"], at(250.0, 100.0, 0.0));
+    assert_eq!(top["angle"], 15.0);
+}

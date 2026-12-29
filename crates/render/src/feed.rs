@@ -16,13 +16,21 @@
 //! | `origin` | what was taken from every point, metres, in the feed's own axes; the same in every feed of one feeder |
 //! | `place` | `latitude`, `longitude` (left out where the project's grid is not known), `north`: degrees true north is turned from the plan's up |
 //! | `materials` | each `key`, `name`, whether the project `named` it, and its surface ([`crate::appearance::Surface`]); a key sent again is that material changed |
-//! | `shapes` | each `key`, `at` (its first byte after the JSON), `corners`, `triangles`, and `parts`: `[material's key, first triangle, how many]` |
+//! | `shapes` | each `key`, `at` (its first byte after the JSON), `corners`, `triangles`, and `parts`: `[material's key, first triangle, how many]`; `faces` where one says where its pictures begin (below) |
 //! | `items` | each element's `id`, `category` (a component's is its family's, with its `family` and `type`), its shape's key and, for a copy, `to`: the columns of its place; an id sent again is that element in place of what it was |
 //! | `gone` | the elements that are no more, or no more shown |
 //! | `levels`, `rooms`, `cameras` | to walk from, and to look from |
 //!
+//! **`faces`** of a shape, each for triangles that lie together: `face` (`top`, `exterior`, `interior`), `first`, `count`, `origin` (where its
+//! pictures begin, metres, in the shape's own axes), `along` (the way their width runs there, to the right as one stands in front of
+//! it; their height runs along its normal × that), `angle` (turned over that, degrees against the clock as seen from in front; left
+//! out at 0) and, for a curve, `round`: `at` and `axis`, the line it goes round, and its `radius`. A triangle of no such face begins
+//! where the reader likes.
+//!
 //! A key is never given to another thing. A shape no element uses after a feed is forgotten by both: should it come back, it comes
 //! as a new one.
+
+mod lay;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -36,6 +44,7 @@ use crate::graphics::Look;
 use crate::model::{Element, Id, Material, Model};
 use crate::prim::Rgb;
 use crate::view3d::Scene;
+use lay::Lay;
 
 /// What the file begins with.
 pub const MARK: &[u8; 8] = b"ARQFEED1";
@@ -64,7 +73,13 @@ struct Shape {
     normals: Vec<[f32; 3]>,
     indices: Vec<u32>,
     parts: Vec<(Made, u32, u32)>,
+    /// Those that say where their pictures begin: which of its element's, its first triangle, how many, and how far its own corners are
+    /// from the line it goes round, mm.
+    faces: Vec<(Lay, u32, u32, f64)>,
 }
+
+/// A triangle for a shape: its corners, their normals, what it is made of, and which of its element's lays it goes by.
+type Facet = ([P3; 3], [P3; 3], Made, Option<usize>);
 
 /// A direction in the feed's axes.
 fn turned(p: P3) -> [f64; 3] {
@@ -73,27 +88,28 @@ fn turned(p: P3) -> [f64; 3] {
 
 impl Shape {
     /// `corners` (mm, the model's axes) less `origin` (metres, the feed's), each triangle with its corners' normals. Corners that agree are one.
-    fn of(tris: &[([P3; 3], [P3; 3], Made)], origin: [f64; 3]) -> Shape {
-        let mut by: BTreeMap<&Made, Vec<usize>> = BTreeMap::new();
-        for (i, (p, _, made)) in tris.iter().enumerate() {
+    fn of(tris: &[Facet], lays: &[Lay], origin: [f64; 3]) -> Shape {
+        let mut by: BTreeMap<(&Made, Option<usize>), Vec<usize>> = BTreeMap::new();
+        for (i, (p, _, made, face)) in tris.iter().enumerate() {
             let n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
             // (Nothing to see of a triangle with no area, and a ray meets it badly.)
             if dot(n, n) > 1e-6 {
-                by.entry(made).or_default().push(i);
+                by.entry((made, *face)).or_default().push(i);
             }
         }
-        let mut out = Shape { positions: vec![], normals: vec![], indices: vec![], parts: vec![] };
-        let mut known: HashMap<[u32; 6], u32> = HashMap::new();
-        for (made, which) in by {
+        let mut out = Shape { positions: vec![], normals: vec![], indices: vec![], parts: vec![], faces: vec![] };
+        // (A corner is one face's alone: what a reader keeps for each corner is then never two things.)
+        let mut known: HashMap<([u32; 6], Option<usize>), u32> = HashMap::new();
+        for ((made, face), which) in by {
             let first = (out.indices.len() / 3) as u32;
             for i in &which {
-                let (corners, normals, _) = &tris[*i];
+                let (corners, normals, ..) = &tris[*i];
                 for (p, n) in corners.iter().zip(normals) {
                     let (p, n) = (turned(*p), turned(*n));
                     let p: [f32; 3] = std::array::from_fn(|k| (p[k] / 1000.0 - origin[k] + 0.0) as f32);
                     let n: [f32; 3] = std::array::from_fn(|k| (n[k] + 0.0) as f32);
                     let key = [p[0], p[1], p[2], n[0], n[1], n[2]].map(f32::to_bits);
-                    let at = *known.entry(key).or_insert_with(|| {
+                    let at = *known.entry((key, face)).or_insert_with(|| {
                         out.positions.push(p);
                         out.normals.push(n);
                         (out.positions.len() - 1) as u32
@@ -101,9 +117,38 @@ impl Shape {
                     out.indices.push(at);
                 }
             }
-            out.parts.push((made.clone(), first, which.len() as u32));
+            let count = which.len() as u32;
+            match out.parts.last_mut() {
+                Some((was, _, n)) if was == made => *n += count,
+                _ => out.parts.push((made.clone(), first, count)),
+            }
+            if let Some(lay) = face.and_then(|k| lays.get(k)) {
+                let q = tris[which[0]].0[0];
+                let radius = lay.round.map_or(0.0, |c| (q[0] - c[0]).hypot(q[1] - c[1]));
+                out.faces.push((*lay, first, count, radius));
+            }
         }
         out
+    }
+
+    /// What is said of its faces, its corners being less `origin`.
+    fn laid(&self, origin: [f64; 3]) -> Vec<Value> {
+        let tidy = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+        let at = |p: P3| -> [f64; 3] {
+            let q = turned(p);
+            std::array::from_fn(|k| tidy(q[k] / 1000.0 - origin[k]))
+        };
+        let said = |(lay, first, count, radius): &(Lay, u32, u32, f64)| {
+            let mut v = json!({ "face": lay.face, "first": first, "count": count, "origin": at(lay.origin), "along": turned(lay.along).map(tidy) });
+            if lay.angle != 0.0 {
+                v["angle"] = tidy(lay.angle).into();
+            }
+            if let Some(c) = lay.round {
+                v["round"] = json!({ "at": at(c), "axis": [0.0, 1.0, 0.0], "radius": tidy(radius / 1000.0) });
+            }
+            v
+        };
+        self.faces.iter().map(said).collect()
     }
 
     fn write(&self, out: &mut Vec<u8>) {
@@ -267,10 +312,14 @@ impl Feeder {
         let (mut items, mut to_make, mut now) = (vec![], vec![], HashMap::with_capacity(self.items.len()));
         let mut used = HashSet::new();
         for (s, Found { shape, shown, copy, .. }) in scene.spans.iter().zip(&found) {
-            let (shape, copy) = (*shape, copy.then(|| placed.get(&s.at.start).copied()).flatten());
+            let copy = copy.then(|| placed.get(&s.at.start).copied()).flatten();
             if *shown == 0 {
                 continue;
             }
+            // (An alignment alone changes no triangle: it is part of the shape's mark.)
+            let lays = if copy.is_some() { vec![] } else { m.elements.get(s.id).map_or(vec![], |e| lay::lays(m, e)) };
+            let said = |l: &Lay| (bits(l.origin), bits(l.along), l.angle.to_bits(), l.round.map(bits));
+            let shape = if lays.is_empty() { *shape } else { mark((*shape, lays.iter().map(said).collect::<Vec<_>>())) };
             let place = copy.map(|c| {
                 let v = |p: P3| turned(p);
                 let [a, b, up] = c.axes;
@@ -282,7 +331,7 @@ impl Feeder {
             used.insert(shape);
             let key = *self.shapes.entry(shape).or_insert_with(|| {
                 self.next += 1;
-                to_make.push((self.next - 1, s, copy));
+                to_make.push((self.next - 1, s, copy, lays));
                 self.next - 1
             });
             if self.items.get(&s.id) == Some(&sent) {
@@ -303,16 +352,23 @@ impl Feeder {
         self.shapes.retain(|shape, _| used.contains(shape));
         let shapes: Vec<(usize, Shape)> = to_make
             .par_iter()
-            .map(|(key, s, copy)| {
+            .map(|(key, s, copy, lays)| {
                 let shape = match copy {
                     Some(c) => {
                         let tris: Vec<_> =
-                            s.at.clone().zip(&scene.shapes[c.shape]).map(|(i, p)| (*p, normals(i).map(|n| c.local_normal(n)), made(i))).collect();
-                        Shape::of(&tris, [0.0; 3])
+                            s.at.clone().zip(&scene.shapes[c.shape]).map(|(i, p)| (*p, normals(i).map(|n| c.local_normal(n)), made(i), None)).collect();
+                        Shape::of(&tris, &[], [0.0; 3])
                     }
                     None => {
-                        let tris: Vec<_> = s.at.clone().filter(|i| shows(*i)).map(|i| (scene.tris[i].p, normals(i), made(i))).collect();
-                        Shape::of(&tris, origin)
+                        let e = m.elements.get(s.id);
+                        let face = |i: usize| {
+                            let p = &scene.tris[i].p;
+                            let named = scene.faces.get(i).copied().unwrap_or_default();
+                            let face = lay::face_of(e, named, unit(cross(sub(p[1], p[0]), sub(p[2], p[0]))));
+                            lays.iter().position(|l| l.face == face)
+                        };
+                        let tris: Vec<_> = s.at.clone().filter(|i| shows(*i)).map(|i| (scene.tris[i].p, normals(i), made(i), face(i))).collect();
+                        Shape::of(&tris, lays, origin)
                     }
                 };
                 (*key, shape)
@@ -353,7 +409,11 @@ impl Feeder {
         let (mut numbers, mut listed) = (Vec::new(), Vec::with_capacity(shapes.len()));
         for (key, s) in &shapes {
             let parts: Vec<Value> = s.parts.iter().map(|(made, first, count)| json!([self.materials[made].0, first, count])).collect();
-            listed.push(json!({ "key": key, "at": numbers.len(), "corners": s.positions.len(), "triangles": s.indices.len() / 3, "parts": parts }));
+            let mut one = json!({ "key": key, "at": numbers.len(), "corners": s.positions.len(), "triangles": s.indices.len() / 3, "parts": parts });
+            if !s.faces.is_empty() {
+                one["faces"] = s.laid(origin).into();
+            }
+            listed.push(one);
             s.write(&mut numbers);
         }
         let point = |p: P3| {
