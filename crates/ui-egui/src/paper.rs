@@ -126,11 +126,8 @@ impl BimApp {
                 let d = Arc::clone(&d);
                 move |q: Pos2| d.pick_all(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k), PICK / at.k)
             },
-            boxed: {
-                let d = Arc::clone(&d);
-                let drawn = move |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
-                Box::new(move |a, b, crossing| d.in_box(drawn(a), drawn(b), crossing))
-            },
+            // A sheet's drawings are on the views placed there, found by their frames.
+            boxed: None,
         };
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {

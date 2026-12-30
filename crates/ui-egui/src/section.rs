@@ -448,10 +448,10 @@ impl BimApp {
             },
             boxed: {
                 let (d, image) = (Arc::clone(&d), self.cut.image.clone().filter(|_| displaying));
-                Box::new(move |a: Pos2, b: Pos2, crossing| {
+                Some(Box::new(move |a: Pos2, b: Pos2, crossing| {
                     let local = |q: Pos2| (q.x - rect.min.x, q.y - rect.min.y);
                     box_in(&d, image.as_deref(), offset, k, source_ppp, local(a), local(b), crossing)
-                })
+                }))
             },
         };
         // While a note is written here, the pointer is its editor's.

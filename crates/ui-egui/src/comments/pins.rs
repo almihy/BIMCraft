@@ -61,7 +61,7 @@ pub(crate) struct Flat<'a, F: Fn(Pos2) -> Vec<Id>> {
     /// A plan's level's height; else 0.
     pub z: f64,
     pub under: F,
-    pub boxed: Boxed<'a>,
+    pub boxed: Option<Boxed<'a>>,
 }
 
 /// What a section's or a sheet's drawing leaves its view to do: the comments over it, then whether to draw the navigation bar.
@@ -87,7 +87,7 @@ impl<F: Fn(Pos2) -> Vec<Id>> Scene for Flat<'_, F> {
     }
 
     fn in_box(&self, a: Pos2, b: Pos2, crossing: bool) -> Option<Vec<Id>> {
-        Some((self.boxed)(a, b, crossing))
+        self.boxed.as_ref().map(|boxed| boxed(a, b, crossing))
     }
 }
 

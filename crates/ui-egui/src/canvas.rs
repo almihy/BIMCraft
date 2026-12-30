@@ -2997,7 +2997,7 @@ impl BimApp {
             let local = |at: Pos2| (at.x - rect.min.x, at.y - rect.min.y);
             let under = |at: Pos2| d.pick_all(local(at), PICK);
             let boxed: crate::comments::Boxed = Box::new(|a, b, crossing| d.in_box(local(a), local(b), crossing));
-            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under, boxed });
+            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under, boxed: Some(boxed) });
         }
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.
