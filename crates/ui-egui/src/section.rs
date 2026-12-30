@@ -10,10 +10,11 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Id, Model};
 use bimcraft_core::render::{self, Rgb, View, curtain_grid};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
-use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions, Ui, pos2};
+use egui::{Color32, ColorImage, Context, Pos2, Rect, TextureHandle, TextureOptions, Ui, pos2};
 use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
+use crate::comments::Flat;
 use crate::orbit::rgb;
 use crate::section_worker::{Frame, Renderer, Request};
 use crate::style::canvas_pal;
@@ -215,10 +216,37 @@ impl Cut {
     }
 }
 
+/// Under `(x, y)` of the view, whose picture and drawing stand at `offset`, `k` times their size: what's drawn over the
+/// picture, else what the picture shows, `ppp` of its pixels to a point of it.
+fn pick_in(d: &render::Drawing, image: Option<&Image>, offset: (f32, f32), k: f32, ppp: [f64; 2], (x, y): (f32, f32)) -> Option<Id> {
+    let (x, y) = ((x - offset.0) / k, (y - offset.1) / k);
+    d.pick((x, y), PICK / k).or_else(|| image?.pick(f64::from(x) * ppp[0], f64::from(y) * ppp[1]))
+}
+
 impl BimApp {
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
-        let (rect, response) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        let response = self.view_hand(ui, &own);
+        // Taken before the view acts: a double click in it may open another.
+        let key = self.view_key();
+        if let Some(scene) = self.section_body(ui, rect, &own, &response, id)
+            && let Some(key) = key
+        {
+            self.comments_over(ui, &own, &key, &scene);
+        }
+    }
+
+    /// The view in `rect`, whose widget is `own` and whose hand goes by `response` ([`BimApp::view_hand`]). What the
+    /// comments over it need, once it has a picture's framing.
+    fn section_body(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        own: &egui::Response,
+        response: &egui::Response,
+        id: Id,
+    ) -> Option<Flat<impl Fn(Pos2) -> Option<Id> + use<>>> {
         let model = self.view_model();
         let ground = color(render::PAPER);
         let grid_background = self.background_grid().shown();
@@ -243,15 +271,15 @@ impl BimApp {
                     }
                     ui.painter_at(rect).rect_filled(rect, 0.0, color(render::PAPER));
                     self.nav_bar(ui, rect, id);
-                    return;
+                    return None;
                 }
             }
         }
         let fit = |w, h| render::section_fit(&model, id, w, h);
-        let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
+        let (view, local) = self.canvas.navigate(ui, own, rect, id, fit)?;
         // Where the pointer is on the section's drawing, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
-        let crop = self.crop_grips(ui, &response, rect, &view, id);
+        let crop = self.crop_grips(ui, response, rect, &view, id);
         let level_ends = self
             .cut
             .shown
@@ -260,8 +288,8 @@ impl BimApp {
             .and_then(|_| self.selection.first().filter(|_| self.selection.len() == 1))
             .and_then(|level| self.cut.levels.get(level))
             .copied();
-        let mut datum = self.level_grips(ui, &response, rect, &view, id, level_ends);
-        datum.extend(self.camera_section_grips(ui, &response, rect, &view, id));
+        let mut datum = self.level_grips(ui, response, rect, &view, id, level_ends);
+        datum.extend(self.camera_section_grips(ui, response, rect, &view, id));
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
         let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);
@@ -298,10 +326,8 @@ impl BimApp {
         let place = Place { origin: rect.min + egui::vec2(offset.0, offset.1), k, hide: self.writing(), ..Place::at(rect.min) };
         let unproject = |(x, y): (f32, f32)| ((x - offset.0) / k, (y - offset.1) / k);
         // Under the cursor: what's drawn over the picture, else what the picture shows.
-        let pick = |cut: &Cut, d: &render::Drawing, (x, y): (f32, f32)| {
-            let (x, y) = unproject((x, y));
-            d.pick((x, y), PICK / k)
-                .or_else(|| cut.image.as_ref().filter(|_| displaying)?.pick(f64::from(x) * source_ppp[0], f64::from(y) * source_ppp[1]))
+        let pick = |cut: &Cut, d: &render::Drawing, q: (f32, f32)| {
+            pick_in(d, cut.image.as_deref().filter(|_| displaying), offset, k, source_ppp, q)
         };
         // The place on a curtain wall under a point of the view, and the hand-made grid line that runs there.
         let section = model.section(id).cloned();
@@ -381,13 +407,22 @@ impl BimApp {
         }
         paint(&p, place, &d, &self.selection, hovered, self.thin, &[]);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("section", id), rect, &view, (&d, place));
+        let seen = Flat {
+            view,
+            origin: rect.min,
+            z: 0.0,
+            under: {
+                let (d, image) = (Arc::clone(&d), self.cut.image.clone().filter(|_| displaying));
+                move |at: Pos2| pick_in(&d, image.as_deref(), offset, k, source_ppp, (at.x - rect.min.x, at.y - rect.min.y))
+            },
+        };
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {
             p.extend(crop);
             p.extend(datum);
-            self.note_canvas(ui, &response, &p, place, &d);
+            self.note_canvas(ui, response, &p, place, &d);
             self.nav_bar(ui, rect, id);
-            return;
+            return Some(seen);
         }
         p.extend(crop);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
@@ -403,7 +438,7 @@ impl BimApp {
             found.dedup();
             found
         };
-        let boxed = self.drag_box(ui, &response, rect, inside);
+        let boxed = self.drag_box(ui, response, rect, inside);
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);
@@ -411,7 +446,7 @@ impl BimApp {
         if let Some(q) = ui.input(|i| i.pointer.hover_pos()).filter(|q| rect.contains(*q)) {
             self.image_ghost(&p, rect.min, &view, id, view.mm((q.x - rect.min.x, q.y - rect.min.y)));
         }
-        let clicked = self.clicked_at(&response).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
+        let clicked = self.clicked_at(response).map(|at| (at.x - rect.min.x, at.y - rect.min.y));
         // Along the line and up, to the nearest 10 mm.
         let grid = self.background_grid();
         let snapping = self.grid_snapping;
@@ -434,7 +469,7 @@ impl BimApp {
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
         {
             self.edit_note(note);
-            return;
+            return Some(seen);
         }
         if let Tool::ExportRegion(first) = self.tool {
             let cursor = ui.input(|i| i.pointer.latest_pos()).filter(|c| rect.contains(*c));
@@ -445,7 +480,7 @@ impl BimApp {
             if let Some(q) = clicked {
                 self.export_region_at(view.mm(q));
             }
-            return;
+            return Some(seen);
         }
         match (clicked, &self.tool) {
             (Some(q), Tool::Modify) => {
@@ -482,7 +517,7 @@ impl BimApp {
             let on = |q: (f32, f32)| (pos2(rect.min.x + q.0, rect.min.y + q.1), on_wall(q));
             let over = crate::curtain::tools::Over {
                 rect,
-                response: &response,
+                response,
                 screen: &screen,
                 hover: local.map(on),
                 click: clicked.map(on),
@@ -491,8 +526,9 @@ impl BimApp {
             };
             self.curtain_over(ui, &p, &over);
         }
-        self.context_menu(&response);
+        self.context_menu(response);
         self.nav_bar(ui, rect, id);
+        Some(seen)
     }
 }
 
@@ -501,6 +537,7 @@ mod worker_tests {
     use super::*;
     use crate::Sheet;
     use bimcraft_core::engine::Session;
+    use egui_kittest::kittest::Queryable;
     use web_time::{Duration, Instant};
 
     fn harness() -> (egui_kittest::Harness<'static, BimApp>, Id) {
@@ -586,6 +623,20 @@ mod worker_tests {
         release.send(()).unwrap();
         settle(&mut harness, id);
         assert_ne!(harness.state().cut.shown.as_ref().unwrap().2, source);
+        harness.state_mut().cut.suspend();
+    }
+
+    #[test]
+    fn a_section_drawn_on_a_worker_shows_its_comments_once_it_is_up() {
+        let (mut harness, id) = harness();
+        let guid = harness.state().session.model.guid(id).to_string();
+        let view = json!({"kind": "section", "guid": guid, "name": "Section 1", "level": null});
+        let place = json!({"view": view, "at": [5000.0, 1500.0, 0.0]});
+        let given = json!({"comments": [{"id": "mk_1", "number": 1, "colour": [229, 72, 77], "state": "", "place": place}]});
+        harness.state_mut().set_comments(&given.to_string()).unwrap();
+        settle(&mut harness, id);
+        harness.step();
+        assert!(harness.query_by_label("Comment 1").is_some());
         harness.state_mut().cut.suspend();
     }
 }

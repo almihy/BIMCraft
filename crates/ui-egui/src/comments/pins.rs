@@ -1,0 +1,216 @@
+//! What every view draws of the comments: their pins, each with its state, the draft's dot, and in comment mode the click
+//! that says where the next one goes.
+
+use serde_json::json;
+
+use bimcraft_core::geom::P2;
+use bimcraft_core::inquiry;
+use bimcraft_core::model::Id;
+use bimcraft_core::render::View;
+use bimcraft_core::view3d::P3;
+use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};
+
+use super::{CameraAt, Comment, Kind, On, Place, PlaceView, State, ViewKey};
+use crate::style::pal;
+use crate::{BimApp, Sheet};
+
+/// A pin's radius, and how far its middle stands over the point it marks, in points.
+const RADIUS: f32 = 11.0;
+const RISE: f32 = 17.0;
+/// The radius of the mark of its state, at its upper right.
+const BADGE: f32 = 5.5;
+const READY: Color32 = Color32::from_rgb(34, 139, 87);
+const QUESTION: Color32 = Color32::from_rgb(217, 119, 6);
+
+/// What a view shows, as comments need it. Screen points are egui's.
+pub(crate) trait Scene {
+    /// Where a place's point shows; none when it does not.
+    fn to_screen(&self, at: P3) -> Option<Pos2>;
+    /// The point of the view's own terms at a point of the screen; none where there is nothing to place on.
+    fn to_view(&self, at: Pos2) -> Option<P3>;
+    /// The element at a point of the screen.
+    fn under(&self, at: Pos2) -> Option<Id>;
+}
+
+/// A flat view: a plan, a section, an elevation or a sheet, with its upper left at `origin`.
+pub(crate) struct Flat<F: Fn(Pos2) -> Option<Id>> {
+    pub view: View,
+    pub origin: Pos2,
+    /// A plan's level's height; else 0.
+    pub z: f64,
+    pub under: F,
+}
+
+impl<F: Fn(Pos2) -> Option<Id>> Scene for Flat<F> {
+    fn to_screen(&self, at: P3) -> Option<Pos2> {
+        let (x, y) = self.view.px(P2(at[0], at[1]));
+        Some(self.origin + vec2(x, y))
+    }
+
+    fn to_view(&self, at: Pos2) -> Option<P3> {
+        let P2(x, y) = self.view.mm((at.x - self.origin.x, at.y - self.origin.y));
+        Some([x, y, self.z])
+    }
+
+    fn under(&self, at: Pos2) -> Option<Id> {
+        (self.under)(at)
+    }
+}
+
+/// Whether a comment is on the view `key` names: a 3D one on every 3D view.
+fn shows(key: &ViewKey, place: &PlaceView) -> bool {
+    if key.kind == Kind::ThreeD { place.kind == Kind::ThreeD } else { place.is(key) }
+}
+
+impl BimApp {
+    /// The comments over a view, which every view calls once, after it has drawn: the pins of those on it, and in comment
+    /// mode a click on it. `response` is the view's own.
+    pub(crate) fn comments_over(&mut self, ui: &Ui, response: &Response, view: &ViewKey, scene: &dyn Scene) {
+        if !self.comments.placing && self.comments.list.is_empty() && self.comments.show.is_none() {
+            return;
+        }
+        let rect = response.rect;
+        if !self.passive {
+            self.bring_on_screen(ui, rect, view, scene);
+        }
+        if self.comments.placing && !self.passive {
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
+            if let Some(pos) = response.clicked().then(|| response.interact_pointer_pos()).flatten()
+                && let Some(at) = scene.to_view(pos)
+            {
+                self.comment_placed(ui, view, pos, at, scene.under(pos));
+            }
+        }
+        self.comment_pins(ui, rect, view, scene);
+    }
+
+    /// The comment being shown, where its view's camera did not put it: a view that does not have it on screen moves to it.
+    fn bring_on_screen(&mut self, ui: &Ui, rect: Rect, view: &ViewKey, scene: &dyn Scene) {
+        let Some(place) = self.comments.show.take() else { return };
+        if !place.view.is(view) || scene.to_screen(place.at).is_some_and(|p| rect.contains(p)) {
+            return;
+        }
+        let [x, y, _] = place.at;
+        if view.kind == Kind::ThreeD {
+            if let Some(camera) = &mut self.orbit.camera {
+                camera.target = place.at;
+            }
+        } else if let Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) = self.sheet
+            && let Some(v) = self.canvas.view(id)
+        {
+            self.canvas.set_view(id, x, y, v.scale);
+        }
+        ui.ctx().request_repaint();
+    }
+
+    /// A click at `pos` in comment mode, on the point `at` of the view and the element `on` there.
+    fn comment_placed(&mut self, ui: &Ui, view: &ViewKey, pos: Pos2, at: P3, on: Option<Id>) {
+        // An element of a link is the linked file's: the comment stands at the point.
+        let m = &self.session.model;
+        let named = on.filter(|id| m.elements.guid(*id).is_some()).and_then(|id| inquiry::names(m, id));
+        let on: Vec<On> = named
+            .into_iter()
+            .map(|n| On { guid: Some(n.guid.to_string()), category: n.category.to_string(), name: n.name, how: "in".into() })
+            .collect();
+        let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(|c| CameraAt {
+            azimuth: c.azimuth,
+            elevation: c.elevation,
+            target: c.target.map(f64::round),
+            scale: c.scale,
+            lens: c.lens,
+        });
+        let place = Place { view: PlaceView::of(view), at, guid: on.first().and_then(|o| o.guid.clone()), on, camera, items: Vec::new() };
+        let zoom = ui.ctx().zoom_factor();
+        self.comments.asks.push(json!({"placed": place, "screen": [pos.x * zoom, pos.y * zoom, 0.0, 0.0]}));
+    }
+
+    fn comment_pins(&mut self, ui: &Ui, rect: Rect, view: &ViewKey, scene: &dyn Scene) {
+        let painter = ui.painter_at(rect);
+        let mut shown: Vec<(&Comment, Pos2, bool)> = self
+            .comments
+            .list
+            .iter()
+            .filter(|c| shows(view, &c.place.view))
+            .filter_map(|c| {
+                let at = scene.to_screen(c.place.at).filter(|at| rect.expand(RADIUS * 2.0).contains(*at))?;
+                Some((c, at, self.comments.chosen.as_deref() == Some(c.id.as_str())))
+            })
+            .collect();
+        // The one open is drawn last, over the others.
+        shown.sort_by_key(|(.., chosen)| *chosen);
+        let shown: Vec<(Comment, Pos2, bool)> = shown.into_iter().map(|(c, at, chosen)| (c.clone(), at, chosen)).collect();
+        for (comment, at, chosen) in shown {
+            let ink = Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2]);
+            let Some(number) = comment.number else {
+                if comment.place.items.is_empty() {
+                    painter.circle_filled(at, 6.0, Color32::WHITE);
+                    painter.circle_filled(at, 4.5, ink);
+                }
+                continue;
+            };
+            let middle = at - vec2(0.0, RISE);
+            let hit = Rect::from_center_size(middle, vec2(RADIUS, RADIUS) * 2.0).intersect(rect);
+            // A pin is clicked in comment mode too, so it is not a control that goes by `hand_sense`.
+            self.control_rect(ui, hit);
+            let response = ui.interact(hit, ui.id().with(("comment", &comment.id)), Sense::click_and_drag());
+            let state = match comment.state {
+                State::Open => "",
+                State::Working => ", working",
+                State::Ready => ", ready to check",
+                State::Question => ", has a question",
+            };
+            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Comment {number}{state}")));
+            let big = if chosen || response.hovered() { 1.15 } else { 1.0 };
+            let r = RADIUS * big;
+            // A ring round the whole of it keeps it off what is drawn under it: the accent on the one open.
+            let (wide, ring) = if chosen { (2.5, pal().accent) } else { (1.5, Color32::WHITE) };
+            let tail = vec![middle + vec2(-r * 0.62, r * 0.7), middle + vec2(r * 0.62, r * 0.7), at];
+            painter.circle_filled(middle, r + wide, ring);
+            painter.add(Shape::convex_polygon(tail.clone(), ring, Stroke::new(wide * 2.0, ring)));
+            painter.circle_filled(middle, r, ink);
+            painter.add(Shape::convex_polygon(tail, ink, Stroke::NONE));
+            let size = if number < 100 { 12.0 } else { 10.0 };
+            painter.text(middle, Align2::CENTER_CENTER, number, FontId::proportional(size), Color32::WHITE);
+            state_mark(ui, &painter, comment.state, middle, r + wide);
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            }
+            if response.clicked() {
+                self.comments.asks.push(json!({"open": comment.id}));
+            }
+        }
+    }
+}
+
+/// The mark of a comment's state round its pin's middle, `out` from it to the pin's edge: ready a green tick, a question an
+/// amber "?", working a turning ring.
+fn state_mark(ui: &Ui, painter: &egui::Painter, state: State, middle: Pos2, out: f32) {
+    let corner = middle + vec2(out, -out) * 0.8;
+    let badge = |colour| {
+        painter.circle_filled(corner, BADGE + 1.0, Color32::WHITE);
+        painter.circle_filled(corner, BADGE, colour);
+    };
+    match state {
+        State::Open => {}
+        State::Ready => {
+            badge(READY);
+            let tick = [vec2(-2.8, 0.1), vec2(-0.8, 2.1), vec2(2.9, -1.9)].map(|v| corner + v);
+            painter.add(Shape::line(tick.to_vec(), Stroke::new(1.5, Color32::WHITE)));
+        }
+        State::Question => {
+            badge(QUESTION);
+            painter.text(corner, Align2::CENTER_CENTER, "?", FontId::proportional(9.5), Color32::WHITE);
+        }
+        State::Working => {
+            // Once round in a second and a half, three quarters of a ring.
+            let turn = ui.input(|i| (i.time / 1.5).fract()) as f32 * std::f32::consts::TAU;
+            let arc = (0..=24)
+                .map(|i| middle + egui::Vec2::angled(turn + i as f32 / 24.0 * 0.75 * std::f32::consts::TAU) * (out + 2.5))
+                .collect();
+            painter.add(Shape::line(arc, Stroke::new(2.0, pal().accent)));
+            ui.ctx().request_repaint_after(web_time::Duration::from_millis(33));
+        }
+    }
+}

@@ -14,6 +14,7 @@ use bimcraft_core::sheet;
 use egui::{Color32, ColorImage, PointerButton, Pos2, Rect, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 
 use crate::canvas::{PICK, Place, click_modifiers, paint};
+use crate::comments::Flat;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -29,15 +30,35 @@ pub struct Papers {
 impl BimApp {
     /// Sheet `id`, filling `ui`.
     pub(crate) fn paper_view(&mut self, ui: &mut Ui, id: Id) {
-        let (rect, response) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        let response = self.view_hand(ui, &own);
+        // Taken before the view acts: a double click in it opens another.
+        let key = self.view_key();
+        if let Some(scene) = self.paper_body(ui, rect, &own, &response, id)
+            && let Some(key) = key
+        {
+            self.comments_over(ui, &own, &key, &scene);
+        }
+    }
+
+    /// The sheet in `rect`, whose widget is `own` and whose hand goes by `response` ([`BimApp::view_hand`]). What the comments
+    /// over it need, once it is drawn.
+    fn paper_body(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        own: &egui::Response,
+        response: &egui::Response,
+        id: Id,
+    ) -> Option<Flat<impl Fn(Pos2) -> Option<Id> + use<>>> {
         let model = Arc::clone(&self.session.model);
-        let Some(size) = model.sheet(id).and_then(|s| paper(&s.size)) else { return };
+        let size = model.sheet(id).and_then(|s| paper(&s.size))?;
         // The whole paper, 24 points clear of the edges.
         let fit = |w: u32, h: u32| {
             let room = |px: u32, mm: f64| (f64::from(px) - 48.0).max(1.0) / mm;
             View { angle: 0.0, scale: room(w, size.0).min(room(h, size.1)), cx: size.0 / 2.0, cy: size.1 / 2.0, width: w, height: h }
         };
-        let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
+        let (view, local) = self.canvas.navigate(ui, own, rect, id, fit)?;
         // Where the pointer is on the paper, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
         let writing = self.writing();
@@ -57,7 +78,7 @@ impl BimApp {
                 .collect();
             papers.drawn = Some((Arc::clone(&model), id, Arc::new(d)));
         }
-        let Some((_, _, d)) = &papers.drawn else { return };
+        let (_, _, d) = papers.drawn.as_ref()?;
         let d = Arc::clone(d);
         let pictures: Vec<TextureId> = papers.pictures.iter().map(TextureHandle::id).collect();
         // The drawing's pixels on screen: the paper's top left corner, k screen px a drawing px.
@@ -94,12 +115,21 @@ impl BimApp {
         p.rect(sheet_rect, 0.0, Color32::WHITE, Stroke::new(1.0, pal().border), StrokeKind::Outside);
         paint(&p, at, &d, &self.selection, hovered, self.thin, &pictures);
         crate::cowork::paint_plan(&p, &self.cowork, &self.cowork_seen, &model, ("sheet", id), rect, &view, (&d, at));
+        let seen = Flat {
+            view,
+            origin: rect.min,
+            z: 0.0,
+            under: {
+                let d = Arc::clone(&d);
+                move |q: Pos2| d.pick(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k), PICK / at.k)
+            },
+        };
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {
             self.paper.drag = None;
-            self.note_canvas(ui, &response, &p, at, &d);
+            self.note_canvas(ui, response, &p, at, &d);
             self.nav_bar(ui, rect, id);
-            return;
+            return Some(seen);
         }
         // Where a dragged view would go: its frame, moved.
         if let Some(by) = by {
@@ -142,7 +172,7 @@ impl BimApp {
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
         {
             self.edit_note(note);
-            return;
+            return Some(seen);
         }
         if response.double_clicked()
             && let Some(open) = hovered.and_then(view_of)
@@ -155,19 +185,19 @@ impl BimApp {
                 Some(view) => self.open_3d(Some(view)),
                 None => self.open_sheet(open),
             }
-            return;
+            return Some(seen);
         }
         if let Tool::ExportRegion(first) = self.tool {
             if let Some(cursor) = ui.input(|i| i.pointer.latest_pos()).filter(|c| rect.contains(*c)) {
                 let screen = |a: P2| rect.min + vec2(view.px(a).0, view.px(a).1);
                 crate::export::region_band(&p, first.map(screen), cursor);
             }
-            if let Some(q) = self.clicked_at(&response) {
+            if let Some(q) = self.clicked_at(response) {
                 self.export_region_at(view.mm((q.x - rect.min.x, q.y - rect.min.y)));
             }
-            return;
+            return Some(seen);
         }
-        if let Some(q) = self.clicked_at(&response) {
+        if let Some(q) = self.clicked_at(response) {
             match pick(q) {
                 found if modify => self.pick_up(found.into_iter().collect(), click_modifiers(ui)),
                 // Notes in paper mm, to the half millimetre.
@@ -188,7 +218,8 @@ impl BimApp {
                 }
             }
         }
-        self.context_menu(&response);
+        self.context_menu(response);
         self.nav_bar(ui, rect, id);
+        Some(seen)
     }
 }

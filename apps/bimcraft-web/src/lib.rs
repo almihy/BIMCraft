@@ -92,12 +92,12 @@
 //!                                                     //  made yet), camera: whether it is a camera's}
 //! ```
 //!
-//! The page's comments on the model are pins over the plans and the 3D view; the page keeps them and shows their threads:
+//! The page's comments on the model are pins over the views they are on; the page keeps them and shows their threads:
 //!
 //! ```js
-//! app.set_comments(json);        // {pins: [{id, number, colour: [r, g, b], level: name or null (3D only), at: [x, y, z]}], chosen}
+//! app.set_comments(json);        // {comments: [{id, number or null, colour: [r, g, b], state, place}], chosen}
 //! app.set_commenting(true);      // the next click on a view says where a comment goes, and picks nothing
-//! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {place: {at, level, guid}} or {cancel: true} (Esc)
+//! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {placed: place, screen: [x, y, 0, 0]} or {cancel: true} (Esc)
 //! ```
 #![cfg(target_arch = "wasm32")]
 use std::cell::{Cell, RefCell};
@@ -771,16 +771,16 @@ impl WebApp {
         *self.on_render.borrow_mut() = on_render;
     }
 
-    /// The page's comments, drawn as numbered pins on their level's plan and in the 3D view: `{"pins": [{"id", "number",
-    /// "colour": [r, g, b], "level": a level's name, or null for one placed in 3D, "at": [x, y, z]}], "chosen": id or null}`, in
-    /// millimetres, in place of those given before. After the start.
+    /// The page's comments, drawn as numbered pins on the views they are on: `{"comments": [{"id", "number" (null for the
+    /// draft), "colour": [r, g, b], "state": ""|"working"|"ready"|"question", "place"}], "chosen": id or null}`, in place of
+    /// those given before. After the start.
     pub fn set_comments(&self, comments: &str) -> Result<(), JsValue> {
         self.host()?.app.set_comments(comments).map_err(err)?;
         self.repaint();
         Ok(())
     }
 
-    /// Comment mode, on or off: a click on a plan or the 3D view then says where a comment goes (`on_comment`) and picks nothing.
+    /// Comment mode, on or off: a click on a view then says where a comment goes (`on_comment`) and picks nothing.
     pub fn set_commenting(&self, on: bool) -> Result<(), JsValue> {
         self.host()?.app.set_commenting(on);
         self.repaint();
@@ -788,8 +788,8 @@ impl WebApp {
     }
 
     /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin clicked,
-    /// `{"place": {"at": [x, y, z], "level": name or null, "guid": GUID or null}}` for a place clicked in comment mode, and
-    /// `{"cancel": true}` when Esc left it.
+    /// `{"placed": place, "screen": [x, y, 0, 0]}` for a place clicked in comment mode (`screen` in the canvas's CSS pixels),
+    /// and `{"cancel": true}` when Esc left it.
     pub fn on_comment(&self, on_comment: Option<js_sys::Function>) {
         *self.on_comment.borrow_mut() = on_comment;
     }

@@ -627,9 +627,8 @@ impl Canvas {
         })
     }
 
-    /// Shows view `level` with its middle at `cx`, `cy` and `scale` pixels a millimetre: following someone in Co-Work.
-    // Only the live-sharing window calls it, which this build leaves out (`cowork_off.rs`).
-    #[allow(dead_code)]
+    /// Shows view `level` with its middle at `cx`, `cy` and `scale` pixels a millimetre: following someone in Co-Work, and
+    /// showing a comment.
     pub(crate) fn set_view(&mut self, level: Id, cx: f64, cy: f64, scale: f64) {
         self.cams.insert(level, Camera { scale, cx, cy });
     }
@@ -1860,7 +1859,8 @@ impl BimApp {
     /// and for Modify when the button came up quickly ([`QUICK`]).
     pub(crate) fn clicked_at(&self, response: &Response) -> Option<Pos2> {
         // A view drawn as it is takes no clicks: the first makes it the active view. A click on a control is the control's.
-        if self.passive || self.canvas.controls.pressed() {
+        // In comment mode a click places a comment and does nothing else.
+        if self.passive || self.comments.placing || self.canvas.controls.pressed() {
             return None;
         }
         if response.clicked() {
@@ -1873,7 +1873,7 @@ impl BimApp {
     /// to the view under it, and a press on it is no pick, box or move.
     pub(crate) fn control(&mut self, ui: &Ui, r: Rect, id: egui::Id) -> Response {
         self.control_rect(ui, r);
-        ui.interact(r, id, Sense::click_and_drag())
+        ui.interact(r, id, self.hand_sense(Sense::click_and_drag()))
     }
 
     /// A grip at `r` that the view's own drag works (a wall's end, a detail line's handle, a crop region's edge): a press on
@@ -2295,8 +2295,10 @@ impl BimApp {
     /// The plan `key` names, filling `ui`: a level's own, or a plan view of one. What is built is on the plan's level; what is
     /// dimensioned, tagged and noted is in the plan itself.
     pub(crate) fn canvas(&mut self, ui: &mut Ui, key: Id) {
-        // Clicks and drags; never the keyboard, which the shortcuts need.
-        let (rect, response) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        // Clicks and drags; never the keyboard, which the shortcuts need. `own` is the view's widget, which the wheel, the
+        // middle button and the comments go by; the rest goes by `response`, which in comment mode senses nothing.
+        let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
+        let response = self.view_hand(ui, &own);
         let model = self.view_model();
         let level = model.plan_level(key).unwrap_or(key);
         let up = matches!(self.sheet, Sheet::Ceiling(_));
@@ -2304,7 +2306,7 @@ impl BimApp {
         let fit = |w, h| render::plan_fit(&model, key, w, h, up);
         // Oriented to true north, the plan turns on screen.
         self.canvas.turn(key, render::view_angle(&model, key));
-        let Some((view, local)) = self.canvas.navigate(ui, &response, rect, key, fit) else { return };
+        let Some((view, local)) = self.canvas.navigate(ui, &own, rect, key, fit) else { return };
         // The marked references belong to this view and to the tool that was drawing when they were made.
         self.canvas.now.set(ui.input(|i| i.time));
         let tool = std::mem::discriminant(&self.tool);
@@ -2985,10 +2987,14 @@ impl BimApp {
         self.wall_neighbour_dimensions(ui, &model, &view, rect, key);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
-        self.comments_on_plan(ui, &response, &model, &view, level, &|at| d.pick((at.x - rect.min.x, at.y - rect.min.y), PICK));
         self.context_menu(&response);
         self.plan_cursor(ui, &view, local, hovered);
-        Self::keep_arrows(ui, &response);
+        Self::keep_arrows(ui, &own);
+        if let Some(key) = self.view_key() {
+            let z = model.level(level).map_or(0.0, |l| l.elevation);
+            let under = |at: Pos2| d.pick((at.x - rect.min.x, at.y - rect.min.y), PICK);
+            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under });
+        }
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.
         if self.canvas.dwell.get().is_some_and(|d| !d.marked) {
@@ -5166,7 +5172,7 @@ impl BimApp {
             _ => {
                 // Clicks only: a dimension's text grip may lie under its number, and the drag is the grip's.
                 self.control_rect(ui, at);
-                let r = ui.interact(at, field.with("number"), Sense::click());
+                let r = ui.interact(at, field.with("number"), self.hand_sense(Sense::click()));
                 if r.hovered() {
                     self.over_dimension_control = true;
                 }
@@ -5244,7 +5250,7 @@ impl BimApp {
                 let at = Rect::from_center_size(on((s0 + s1) / 2.0) - side * 12.0, size);
                 // A larger button over the number, which opens the same Dimension Text the double click does.
                 let icon = Rect::from_center_size(at.center() - vec2(0.0, at.height() / 2.0 + 12.0), vec2(24.0, 20.0));
-                let r = ui.interact(icon, ui.id().with(("dimension text", id, i)), Sense::click());
+                let r = ui.interact(icon, ui.id().with(("dimension text", id, i)), self.hand_sense(Sense::click()));
                 if r.hovered() {
                     self.over_dimension_control = true;
                 }
@@ -5575,7 +5581,11 @@ impl BimApp {
                 let [(s0, _), (s1, _)] = pair else { continue };
                 if d.locked.iter().any(|l| l.segment == i) {
                     let at = on((s0 + s1) / 2.0) + side * 14.0;
-                    let r = ui.interact(Rect::from_center_size(at, vec2(18.0, 20.0)), ui.id().with(("shown lock", id, i)), Sense::click());
+                    let r = ui.interact(
+                        Rect::from_center_size(at, vec2(18.0, 20.0)),
+                        ui.id().with(("shown lock", id, i)),
+                        self.hand_sense(Sense::click()),
+                    );
                     if r.hovered() {
                         self.over_dimension_control = true;
                     }
@@ -5670,7 +5680,7 @@ impl BimApp {
         // the wall's ends, where the temporary line is. A curved wall's length along its arc is no aligned dimension's.
         if w.arc == 0.0 {
             let icon = Rect::from_center_size(middle + vec2(0.0, size.y / 2.0 + 10.0), vec2(22.0, 16.0));
-            let r = ui.interact(icon, ui.id().with(("permanent dimension", id)), Sense::click());
+            let r = ui.interact(icon, ui.id().with(("permanent dimension", id)), self.hand_sense(Sense::click()));
             if r.hovered() {
                 self.over_dimension_control = true;
             }

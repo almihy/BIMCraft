@@ -1513,6 +1513,38 @@ impl Orbit {
     }
 }
 
+/// The 3D view as comments need it: a place is a point of the model, on the surface the picture shows.
+struct Seen3<'a> {
+    picker: Option<&'a Picker>,
+    scene: Option<&'a Scene>,
+    cam: Camera,
+    rect: Rect,
+    ppp: f32,
+}
+
+impl Seen3<'_> {
+    fn surface(&self, at: Pos2) -> Option<(Id, P3)> {
+        let px = (at - self.rect.min) * self.ppp;
+        let s = self.picker?.surface(self.scene, &self.cam, (f64::from(px.x), f64::from(px.y)))?;
+        Some((s.id, s.at))
+    }
+}
+
+impl crate::comments::Scene for Seen3<'_> {
+    fn to_screen(&self, at: P3) -> Option<Pos2> {
+        // Behind the eye it is not a number.
+        Some(on_screen(&self.cam, self.rect, self.ppp, at)).filter(|q| q.x.is_finite() && q.y.is_finite())
+    }
+
+    fn to_view(&self, at: Pos2) -> Option<P3> {
+        self.surface(at).map(|(_, p)| p)
+    }
+
+    fn under(&self, at: Pos2) -> Option<Id> {
+        self.surface(at).map(|(id, _)| id)
+    }
+}
+
 impl BimApp {
     /// Where model point `p` shows on screen, in the 3D view as last shown.
     pub fn screen3(&self, p: P3) -> Pos2 {
@@ -1640,14 +1672,18 @@ impl BimApp {
 
     /// The 3D view, filling `ui`.
     pub(crate) fn view3d(&mut self, ui: &mut Ui) {
-        let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
-        self.canvas.track(ui, &response);
+        // `own` is the view's widget, which the wheel, the middle button and the comments go by; the rest goes by `response`,
+        // which in comment mode senses nothing.
+        let (rect, own) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        let response = self.view_hand(ui, &own);
+        let commenting = self.comments.placing;
+        self.canvas.track(ui, &own);
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
         let nav_corner = self.nav_corner(rect);
         let device = self.space_mouse.as_ref().and_then(crate::spacemouse::SpaceMouse::motion).filter(|_| !self.passive);
-        let input = self.orbit.input(ui, rect, &response, nav_corner, device);
+        let input = self.orbit.input(ui, rect, &own, nav_corner, device);
         let Input { ppp, size: (w, h), hover, wheel, pinch, shift, latest, asked, .. } = input;
         let px = |p: Pos2| input.px(p);
         let model = self.view_model();
@@ -1839,6 +1875,14 @@ impl BimApp {
             p.rect_filled(Rect::from_min_size(at, galley.size()).expand2(vec2(8.0, 4.0)), 6.0, crate::style::pal().surface);
             p.galley(at, galley, crate::style::pal().muted);
         }
+        // A comment being shown puts the camera back where it looked from, which is no move of the hand's to write back.
+        if let Some(camera) = self.orbit.camera
+            && let Some(shown) = self.shown_camera(camera)
+        {
+            let o = &mut self.orbit;
+            (o.camera, o.handled, o.fit_target) = (Some(shown), false, None);
+        }
+        let o = &mut self.orbit;
         // A prepared view has both; without them there's nothing to draw this frame.
         let (Some((_, scene)), Some(camera)) = (o.scene.as_ref(), o.camera) else { return };
         let scene = Arc::clone(scene);
@@ -2025,9 +2069,19 @@ impl BimApp {
         let grabbed =
             o.grip.is_some() || o.boxing.is_some() || o.handle.is_some() || held || o.lift.is_some() || self.canvas.controls.pressed();
         let was = o.camera.map(|c| c.sized(w, h, seen));
-        o.hand_orbits = !flying;
-        let Nav { mut cam, settled, selected_box } =
-            o.navigate_seen(ui, &response, &input, cam, &pick, grabbed, modify && shift, self.canvas.quick(), fresh.then_some(scene));
+        // In comment mode the primary button turns and boxes nothing.
+        o.hand_orbits = !flying && !commenting;
+        let Nav { mut cam, settled, selected_box } = o.navigate_seen(
+            ui,
+            &own,
+            &input,
+            cam,
+            &pick,
+            grabbed,
+            modify && shift && !commenting,
+            self.canvas.quick(),
+            fresh.then_some(scene),
+        );
         // Flying: the pointer looks about the eye while the right button is held (the left, while walking), W and S go
         // forward and back, A and D sideways, Q and E down and up, Shift four times as fast. The keys are a text field's
         // while one is typed in, and a shortcut's with Ctrl or Alt.
@@ -2701,12 +2755,13 @@ impl BimApp {
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true },
             }
         }
-        self.comments_in_3d(ui, &response, &model, &cam, ppp, &|app, at| {
-            let o = &app.orbit;
-            let scene = o.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, s)| &**s);
-            let s = o.picker.as_ref()?.surface(scene, &cam, px(at))?;
-            Some((s.id, s.at))
-        });
+        if let Some(key) = self.view_key() {
+            // Taken for the while, so that the comments may have the app.
+            let picker = self.orbit.picker.take();
+            let seen = Seen3 { picker: picker.as_ref(), scene: fresh.then_some(scene), cam, rect, ppp };
+            self.comments_over(ui, &own, &key, &seen);
+            self.orbit.picker = picker;
+        }
         self.nav_bar3d(ui, &p, rect);
         // The navigation triad, over the picture whichever painter made it; Alt and a click on it sets the work plane.
         self.orbit.triad_draw(&p, rect, self.nav_corner(rect), &cam);
