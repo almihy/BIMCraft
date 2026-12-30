@@ -14,7 +14,7 @@ use bimcraft_core::sheet;
 use egui::{Color32, ColorImage, PointerButton, Pos2, Rect, Stroke, StrokeKind, TextureHandle, TextureId, TextureOptions, Ui, vec2};
 
 use crate::canvas::{PICK, Place, click_modifiers, paint};
-use crate::comments::Flat;
+use crate::comments::{Flat, Seen};
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
@@ -33,16 +33,19 @@ impl BimApp {
         let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
         let response = self.view_hand(ui, &own);
         // Taken before the view acts: a double click in it opens another.
-        let key = self.view_key();
-        if let Some(scene) = self.paper_body(ui, rect, &own, &response, id)
-            && let Some(key) = key
-        {
+        let key = self.comment_view();
+        let Some((scene, navigates)) = self.paper_body(ui, rect, &own, &response, id) else { return };
+        if let Some(key) = key {
             self.comments_over(ui, &own, &key, &scene);
+        }
+        // Over the pins.
+        if navigates {
+            self.nav_bar(ui, rect, id);
         }
     }
 
     /// The sheet in `rect`, whose widget is `own` and whose hand goes by `response` ([`BimApp::view_hand`]). What the comments
-    /// over it need, once it is drawn.
+    /// over it need, once it is drawn, and whether its navigation bar is to be drawn over them.
     fn paper_body(
         &mut self,
         ui: &mut Ui,
@@ -50,7 +53,7 @@ impl BimApp {
         own: &egui::Response,
         response: &egui::Response,
         id: Id,
-    ) -> Option<Flat<impl Fn(Pos2) -> Option<Id> + use<>>> {
+    ) -> Option<Seen<impl Fn(Pos2) -> Option<Id> + use<>>> {
         let model = Arc::clone(&self.session.model);
         let size = model.sheet(id).and_then(|s| paper(&s.size))?;
         // The whole paper, 24 points clear of the edges.
@@ -128,8 +131,7 @@ impl BimApp {
         if self.writing_in(id) {
             self.paper.drag = None;
             self.note_canvas(ui, response, &p, at, &d);
-            self.nav_bar(ui, rect, id);
-            return Some(seen);
+            return Some((seen, true));
         }
         // Where a dragged view would go: its frame, moved.
         if let Some(by) = by {
@@ -172,7 +174,7 @@ impl BimApp {
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
         {
             self.edit_note(note);
-            return Some(seen);
+            return Some((seen, false));
         }
         if response.double_clicked()
             && let Some(open) = hovered.and_then(view_of)
@@ -185,7 +187,7 @@ impl BimApp {
                 Some(view) => self.open_3d(Some(view)),
                 None => self.open_sheet(open),
             }
-            return Some(seen);
+            return Some((seen, false));
         }
         if let Tool::ExportRegion(first) = self.tool {
             if let Some(cursor) = ui.input(|i| i.pointer.latest_pos()).filter(|c| rect.contains(*c)) {
@@ -195,7 +197,7 @@ impl BimApp {
             if let Some(q) = self.clicked_at(response) {
                 self.export_region_at(view.mm((q.x - rect.min.x, q.y - rect.min.y)));
             }
-            return Some(seen);
+            return Some((seen, false));
         }
         if let Some(q) = self.clicked_at(response) {
             match pick(q) {
@@ -219,7 +221,6 @@ impl BimApp {
             }
         }
         self.context_menu(response);
-        self.nav_bar(ui, rect, id);
-        Some(seen)
+        Some((seen, true))
     }
 }

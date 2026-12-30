@@ -1677,6 +1677,8 @@ impl BimApp {
         let (rect, own) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let response = self.view_hand(ui, &own);
         let commenting = self.comments.placing;
+        // Taken before the view acts, which may open another.
+        let commented = self.comment_view();
         self.canvas.track(ui, &own);
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
@@ -1877,7 +1879,8 @@ impl BimApp {
         }
         // A comment being shown puts the camera back where it looked from, which is no move of the hand's to write back.
         if let Some(camera) = self.orbit.camera
-            && let Some(shown) = self.shown_camera(camera)
+            && let Some(key) = &commented
+            && let Some(shown) = self.shown_camera(key, Camera { width: w, height: h, lens: seen, ..camera })
         {
             let o = &mut self.orbit;
             (o.camera, o.handled, o.fit_target) = (Some(shown), false, None);
@@ -2755,7 +2758,7 @@ impl BimApp {
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true },
             }
         }
-        if let Some(key) = self.view_key() {
+        if let Some(key) = commented {
             // Taken for the while, so that the comments may have the app.
             let picker = self.orbit.picker.take();
             let seen = Seen3 { picker: picker.as_ref(), scene: fresh.then_some(scene), cam, rect, ppp };

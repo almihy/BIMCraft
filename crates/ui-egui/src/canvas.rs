@@ -2299,6 +2299,8 @@ impl BimApp {
         // middle button and the comments go by; the rest goes by `response`, which in comment mode senses nothing.
         let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
         let response = self.view_hand(ui, &own);
+        // Taken before the view acts: a double click in it may open another.
+        let commented = self.comment_view();
         let model = self.view_model();
         let level = model.plan_level(key).unwrap_or(key);
         let up = matches!(self.sheet, Sheet::Ceiling(_));
@@ -2990,7 +2992,7 @@ impl BimApp {
         self.context_menu(&response);
         self.plan_cursor(ui, &view, local, hovered);
         Self::keep_arrows(ui, &own);
-        if let Some(key) = self.view_key() {
+        if let Some(key) = commented {
             let z = model.level(level).map_or(0.0, |l| l.elevation);
             let under = |at: Pos2| d.pick((at.x - rect.min.x, at.y - rect.min.y), PICK);
             self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under });

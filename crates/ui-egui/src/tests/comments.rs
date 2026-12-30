@@ -99,13 +99,59 @@ fn a_pin_shows_only_in_its_view() {
         (Sheet::Section(the(&h, "section")), 3),
         (Sheet::Section(the(&h, "elevation")), 4),
         (Sheet::Paper(the(&h, "sheet")), 5),
-        (Sheet::View3D, 6),
         (Sheet::Plan(ids(&h, "level")[1]), 0),
     ];
     for (sheet, number) in views {
         open(&mut h, sheet);
         assert_eq!(shown(&h), if number == 0 { vec![] } else { vec![number] }, "{sheet:?}");
     }
+    // In 3D, the 3D comment and the plans' bare pins, which are points of the model.
+    open(&mut h, Sheet::View3D);
+    assert_eq!(shown(&h), [1, 2, 6]);
+}
+
+/// A drawing of a comment on a plan.
+fn line() -> Value {
+    json!([{"shape": "line", "points": [[0.0, 0.0], [1000.0, 0.0]]}])
+}
+
+#[test]
+fn a_plan_s_drawings_and_its_draft_s_dot_do_not_show_in_3d() {
+    let mut h = hosted();
+    let mut drawn = comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    drawn["place"]["items"] = line();
+    let mut draft = comment(2, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    draft["number"] = Value::Null;
+    give(&mut h, vec![drawn, draft]);
+    open(&mut h, Sheet::View3D);
+    assert!(shown(&h).is_empty());
+    let at = h.state().screen3([4000.0, 3000.0, 0.0]);
+    assert!(!dot_at(&h, at, egui::Color32::from_rgb(229, 72, 77)));
+}
+
+#[test]
+fn showing_a_comment_the_view_already_shows_stays_in_it() {
+    let mut h = hosted();
+    let level = ids(&h, "level")[0];
+    let camera = h.state_mut().session.execute("camera", &json!({"eye": [-9000, -9000, 6000], "target": [4000, 3000, 1000]}));
+    let camera = camera.unwrap()["id"].as_u64().unwrap();
+    let guid = h.state().session.model.guid(camera).to_string();
+    let mut on_camera = comment(7, three_d(), [4000.0, 3000.0, 1000.0]);
+    on_camera["place"]["view"]["guid"] = json!(guid);
+    let given =
+        vec![comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]), comment(2, plan_of(&h, "plan"), [200_000.0, 3000.0, 0.0]), on_camera];
+    give(&mut h, given);
+    open(&mut h, Sheet::View3D);
+    for id in ["mk_1", "mk_2", "mk_7"] {
+        assert!(h.state_mut().show_comment(id));
+        h.run();
+        assert_eq!((h.state().sheet, h.state().active_3d() == Some(camera)), (Sheet::View3D, false), "{id}");
+        assert!(h.query_by_label(&format!("Comment {}", &id[3..])).is_some(), "{id} is on screen");
+    }
+    open(&mut h, Sheet::Plan(level));
+    assert!(h.state_mut().show_comment("mk_1"));
+    h.run();
+    assert_eq!(h.state().sheet, Sheet::Plan(level));
 }
 
 #[test]
@@ -221,8 +267,10 @@ fn in_comment_mode_a_click_says_where_and_on_what_and_picks_nothing() {
     let name = bimcraft_core::inquiry::names(&h.state().session.model, wall).unwrap();
     let before = Arc::clone(&h.state().session.model);
     commenting(&mut h);
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(2.0);
     h.ctx.set_zoom_factor(1.25);
     h.run();
+    assert_eq!(h.ctx.pixels_per_point(), 2.5);
     let on_wall = h.state().canvas.screen(P2(4000.0, 0.0));
     click_at(&mut h, on_wall);
     let got = asks(&mut h);
@@ -301,7 +349,8 @@ fn a_place_in_3d_is_on_the_surface_clicked_with_its_camera() {
     assert!(place["guid"].is_string(), "{place}");
     let cam = h.state().orbit.camera.unwrap();
     let camera = &place["camera"];
-    assert_eq!((&camera["azimuth"], &camera["scale"]), (&json!(cam.azimuth), &json!(cam.scale)), "{camera}");
+    let span = f64::from(cam.width) / cam.scale;
+    assert_eq!((&camera["azimuth"], &camera["span"]), (&json!(cam.azimuth), &json!(span)), "{camera}");
     assert!(camera["target"].is_array() && camera.get("kind").is_none(), "{camera}");
     assert!(h.state().selection.is_empty());
 }
@@ -310,6 +359,7 @@ fn a_place_in_3d_is_on_the_surface_clicked_with_its_camera() {
 /// selection or of which view is open changes.
 fn nothing_happens(h: &mut Harness<BimApp>, sheet: Sheet, from: Pos2, to: Pos2) {
     let before = Arc::clone(&h.state().session.model);
+    let selected = h.state().selection.clone();
     drag_screen(h, from, to, PointerButton::Primary);
     h.run_steps(15);
     h.hover_at(from);
@@ -319,7 +369,7 @@ fn nothing_happens(h: &mut Harness<BimApp>, sheet: Sheet, from: Pos2, to: Pos2) 
     }
     h.run();
     assert!(Arc::ptr_eq(&before, &h.state().session.model), "the model changed");
-    assert!(h.state().selection.is_empty(), "{:?}", h.state().selection);
+    assert_eq!(h.state().selection, selected);
     assert_eq!(h.state().sheet, sheet);
 }
 
@@ -361,14 +411,43 @@ fn a_drag_and_a_double_click_in_comment_mode_do_nothing_on_a_sheet() {
     nothing_happens(&mut h, sheet, from, to);
 }
 
+/// The south wall selected, then comment mode.
+fn commenting_with_a_wall_selected(h: &mut Harness<BimApp>) -> Id {
+    let wall = the(h, "wall");
+    h.state_mut().selection = vec![wall];
+    h.run();
+    commenting(h);
+    wall
+}
+
+#[test]
+fn a_control_and_a_grip_do_nothing_in_comment_mode_on_a_plan() {
+    let mut h = hosted();
+    let wall = commenting_with_a_wall_selected(&mut h);
+    let before = Arc::clone(&h.state().session.model);
+    for label in ["Flip exterior side", "Make this temporary dimension permanent"] {
+        let at = h.get_all_by_label(label).next().unwrap().rect().center();
+        click_at(&mut h, at);
+        assert!(Arc::ptr_eq(&before, &h.state().session.model), "{label}");
+    }
+    // The wall's end grip.
+    let end = h.state().screen(P2(8000.0, 0.0));
+    drag_screen(&mut h, end, end + vec2(60.0, 40.0), PointerButton::Primary);
+    assert!(Arc::ptr_eq(&before, &h.state().session.model), "the end grip");
+    assert_eq!(h.state().selection, [wall]);
+}
+
 #[test]
 fn a_drag_and_a_double_click_in_comment_mode_do_nothing_in_3d() {
     let mut h = hosted();
     open(&mut h, Sheet::View3D);
-    commenting(&mut h);
+    // With a wall selected, so that its handles are there to drag.
+    let wall = commenting_with_a_wall_selected(&mut h);
     let camera = h.state().orbit.camera;
-    let from = h.state().screen3([4000.0, 0.0, 1000.0]);
-    nothing_happens(&mut h, Sheet::View3D, from, from + vec2(90.0, 40.0));
+    for (_, at) in bimcraft_core::handles::of(&h.state().session.model, wall) {
+        let from = h.state().screen3(at);
+        nothing_happens(&mut h, Sheet::View3D, from, from + vec2(40.0, -60.0));
+    }
     assert_eq!(h.state().orbit.camera, camera, "the primary button does not turn it");
 }
 
@@ -403,7 +482,7 @@ fn in_comment_mode_the_middle_button_still_moves_each_view() {
 fn showing_a_comment_opens_its_view_and_its_camera() {
     let mut h = hosted();
     let mut c = comment(6, three_d(), [4000.0, 0.0, 1500.0]);
-    c["place"]["camera"] = json!({"azimuth": 30.0, "elevation": 25.0, "target": [4000.0, 3000.0, 500.0], "scale": 0.08, "lens": null});
+    c["place"]["camera"] = json!({"azimuth": 30.0, "elevation": 25.0, "target": [4000.0, 3000.0, 500.0], "span": 14_000.0, "lens": null});
     let given = vec![c, comment(3, view_of(&h, "section", "section"), [5000.0, 1500.0, 0.0])];
     give(&mut h, given);
     let before = Arc::clone(&h.state().session.model);
@@ -471,4 +550,165 @@ fn what_is_not_comments_is_refused() {
     let on = json!({"guid": null, "category": "wall", "name": "a", "how": "in"});
     c["place"]["on"] = Value::Array(vec![on; 21]);
     assert!(h.state_mut().set_comments(&json!({"comments": [c]}).to_string()).is_err());
+}
+
+/// A window of `size`, at `ppp` pixels a point, with `VIEWS` hosted.
+fn window(size: [f32; 2], ppp: f32) -> Harness<'static, BimApp> {
+    let mut h = hosted();
+    h.set_size(size.into());
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
+    h.run();
+    h
+}
+
+/// The model points at the left and the right edge of the 3D view, level with its target.
+fn edges(h: &Harness<BimApp>) -> [[f64; 3]; 2] {
+    let cam = h.state().orbit.camera.unwrap();
+    let (e, a) = (cam.elevation.to_radians(), cam.azimuth.to_radians());
+    let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
+    let row = f64::from(cam.height) / 2.0;
+    [0.0, f64::from(cam.width)].map(|x| cam.on((x, row), cam.target, back).unwrap())
+}
+
+#[test]
+fn a_3d_comment_shows_the_same_width_of_the_model_in_another_window() {
+    for perspective in [false, true] {
+        let shot = |h: &mut Harness<BimApp>| {
+            if perspective {
+                let camera = h.state_mut().session.execute("camera", &json!({"eye": [-9000, -9000, 6000], "target": [4000, 3000, 1000]}));
+                let camera = camera.unwrap()["id"].as_u64().unwrap();
+                h.state_mut().open_3d(Some(camera));
+                h.run();
+                Some(h.state().session.model.guid(camera).to_string())
+            } else {
+                open(h, Sheet::View3D);
+                None
+            }
+        };
+        let mut made = window([1280.0, 800.0], 1.0);
+        shot(&mut made);
+        commenting(&mut made);
+        let top = made.state().screen3([4000.0, 0.0, 1500.0]);
+        let place = placed_at(&mut made, top);
+        let seen = edges(&made);
+        let mut h = window([1000.0, 900.0], 2.0);
+        let guid = shot(&mut h);
+        let mut c = comment(1, three_d(), [0.0, 0.0, 0.0]);
+        c["place"] = place;
+        // The other window's model is its own, so its camera has another GUID.
+        c["place"]["view"]["guid"] = json!(guid);
+        give(&mut h, vec![c]);
+        assert!(h.state_mut().show_comment("mk_1"));
+        h.run();
+        let cam = h.state().orbit.camera.unwrap();
+        assert_eq!(cam.lens.is_some(), perspective);
+        for (point, x) in seen.into_iter().zip([0.0, f64::from(cam.width)]) {
+            let (at, ..) = cam.project(point);
+            assert!((at - x).abs() < 1.0, "perspective {perspective}: {point:?} at {at}, not {x}");
+        }
+    }
+}
+
+#[test]
+fn a_camera_past_what_the_view_allows_is_held_to_it() {
+    let mut h = hosted();
+    let camera = |azimuth: f64, elevation: f64, span: f64| json!({"azimuth": azimuth, "elevation": elevation, "target": [4000.0, 3000.0, 500.0], "span": span, "lens": 1.0});
+    let mut wild = comment(1, three_d(), [4000.0, 3000.0, 500.0]);
+    wild["place"]["camera"] = camera(750.0, 120.0, 14_000.0);
+    let mut no_width = comment(2, three_d(), [4000.0, 3000.0, 500.0]);
+    no_width["place"]["camera"] = camera(10.0, 10.0, 0.0);
+    give(&mut h, vec![wild, no_width]);
+    open(&mut h, Sheet::View3D);
+    assert!(h.state_mut().show_comment("mk_1"));
+    h.run();
+    let cam = h.state().orbit.camera.unwrap();
+    assert_eq!((cam.azimuth, cam.elevation), (30.0, 89.0));
+    // A camera that shows no width of the model is none.
+    assert!(h.state_mut().show_comment("mk_2"));
+    h.run();
+    assert_eq!(h.state().orbit.camera.unwrap().azimuth, 30.0);
+}
+
+#[test]
+fn what_the_page_sends_is_held_to_its_size() {
+    let mut h = hosted();
+    let long = "x".repeat(201);
+    let refused = |h: &mut Harness<BimApp>, change: &dyn Fn(&mut Value)| {
+        let mut c = comment(1, plan_of(h, "plan"), [0.0, 0.0, 0.0]);
+        change(&mut c);
+        h.state_mut().set_comments(&json!({"comments": [c]}).to_string()).is_err()
+    };
+    assert!(refused(&mut h, &|c| c["id"] = json!(long)));
+    for points in [json!([[1.0]]), json!([[1.0, 2.0, 3.0, 4.0]])] {
+        assert!(refused(&mut h, &|c| c["place"]["items"] = json!([{"shape": "line", "points": points}])), "{points}");
+    }
+    assert!(refused(&mut h, &|c| c["place"]["items"] = json!([{"shape": long, "points": []}])));
+    // A long name is cut: the comment is still given.
+    let mut named = comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    named["place"]["on"] = json!([{"guid": null, "category": long, "name": long, "how": long}]);
+    // A second with the same id is left out.
+    let mut twin = comment(2, plan_of(&h, "plan"), [6000.0, 3000.0, 0.0]);
+    twin["id"] = named["id"].clone();
+    give(&mut h, vec![named, twin]);
+    h.run();
+    assert_eq!(shown(&h), [1]);
+}
+
+#[test]
+fn a_working_comment_on_another_view_asks_for_no_frames() {
+    let mut h = hosted();
+    let mut c = comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    c["state"] = json!("working");
+    give(&mut h, vec![c]);
+    let section = the(&h, "section");
+    h.state_mut().open_sheet(Sheet::Section(section));
+    h.run();
+    assert!(h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay > std::time::Duration::from_secs(1));
+}
+
+#[test]
+fn in_comment_mode_the_wheel_still_moves_each_view() {
+    let mut h = hosted();
+    commenting(&mut h);
+    for sheet in [None, Some(Sheet::Section(the(&h, "section"))), Some(Sheet::Paper(the(&h, "sheet"))), Some(Sheet::View3D)] {
+        if let Some(sheet) = sheet {
+            open(&mut h, sheet);
+        }
+        let seen = |h: &Harness<BimApp>| match h.state().sheet {
+            Sheet::View3D => h.state().orbit.camera.map(|c| c.scale),
+            _ => Some(f64::from(h.state().screen(P2(1000.0, 0.0)).x - h.state().screen(P2(0.0, 0.0)).x)),
+        };
+        let before = seen(&h);
+        h.hover_at(pos2(700.0, 400.0));
+        h.event(Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, 2.0),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+        });
+        h.run();
+        assert_ne!(seen(&h), before, "{:?}", h.state().sheet);
+    }
+}
+
+#[test]
+fn pins_are_under_the_navigation_bar() {
+    let mut h = hosted();
+    let (section, sheet) = (the(&h, "section"), the(&h, "sheet"));
+    for (to, kind, category) in [(Sheet::Section(section), "section", "section"), (Sheet::Paper(sheet), "sheet", "sheet")] {
+        open(&mut h, to);
+        // A pin whose head stands on the bar's first button.
+        let button = h.state().nav_corner(h.state().view_rect) + vec2(16.0, 20.0);
+        let (o, unit) = (h.state().screen(P2(0.0, 0.0)), h.state().screen(P2(1000.0, 1000.0)));
+        let k = f64::from(unit.x - o.x) / 1000.0;
+        let point = button + vec2(0.0, 17.0);
+        let at = [f64::from(point.x - o.x) / k, f64::from(o.y - point.y) / k, 0.0];
+        let c = comment(1, view_of(&h, kind, category), at);
+        give(&mut h, vec![c]);
+        h.run();
+        let pin = h.get_by_label("Comment 1").rect();
+        assert!(pin.contains(button), "{pin:?} {button:?}");
+        click_at(&mut h, button);
+        assert!(asks(&mut h).is_empty(), "{kind}: the bar's button took the pin's click");
+    }
 }

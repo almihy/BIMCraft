@@ -41,6 +41,9 @@ pub(crate) struct Flat<F: Fn(Pos2) -> Option<Id>> {
     pub under: F,
 }
 
+/// What a section's or a sheet's drawing leaves its view to do: the comments over it, then whether to draw the navigation bar.
+pub(crate) type Seen<F> = (Flat<F>, bool);
+
 impl<F: Fn(Pos2) -> Option<Id>> Scene for Flat<F> {
     fn to_screen(&self, at: P3) -> Option<Pos2> {
         let (x, y) = self.view.px(P2(at[0], at[1]));
@@ -57,18 +60,24 @@ impl<F: Fn(Pos2) -> Option<Id>> Scene for Flat<F> {
     }
 }
 
-/// Whether a comment is on the view `key` names: a 3D one on every 3D view.
-fn shows(key: &ViewKey, place: &PlaceView) -> bool {
-    if key.kind == Kind::ThreeD { place.kind == Kind::ThreeD } else { place.is(key) }
+/// Whether the view `key` names shows the comment: every 3D view shows a 3D one, and a plan's bare pin, which is a point of
+/// the model.
+pub(super) fn shows(key: &ViewKey, comment: &Comment) -> bool {
+    let place = &comment.place;
+    if key.kind != Kind::ThreeD {
+        return place.view.is(key);
+    }
+    match place.view.kind {
+        Kind::ThreeD => true,
+        Kind::Plan | Kind::Ceiling => comment.number.is_some() && place.items.is_empty(),
+        _ => false,
+    }
 }
 
 impl BimApp {
     /// The comments over a view, which every view calls once, after it has drawn: the pins of those on it, and in comment
     /// mode a click on it. `response` is the view's own.
     pub(crate) fn comments_over(&mut self, ui: &Ui, response: &Response, view: &ViewKey, scene: &dyn Scene) {
-        if !self.comments.placing && self.comments.list.is_empty() && self.comments.show.is_none() {
-            return;
-        }
         let rect = response.rect;
         if !self.passive {
             self.bring_on_screen(ui, rect, view, scene);
@@ -88,14 +97,15 @@ impl BimApp {
 
     /// The comment being shown, where its view's camera did not put it: a view that does not have it on screen moves to it.
     fn bring_on_screen(&mut self, ui: &Ui, rect: Rect, view: &ViewKey, scene: &dyn Scene) {
-        let Some(place) = self.comments.show.take() else { return };
-        if !place.view.is(view) || scene.to_screen(place.at).is_some_and(|p| rect.contains(p)) {
+        let Some(comment) = self.comments.show.take() else { return };
+        let at = comment.place.at;
+        if !shows(view, &comment) || scene.to_screen(at).is_some_and(|p| rect.contains(p)) {
             return;
         }
-        let [x, y, _] = place.at;
+        let [x, y, _] = at;
         if view.kind == Kind::ThreeD {
             if let Some(camera) = &mut self.orbit.camera {
-                camera.target = place.at;
+                camera.target = at;
             }
         } else if let Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) | Sheet::Paper(id) = self.sheet
             && let Some(v) = self.canvas.view(id)
@@ -118,7 +128,7 @@ impl BimApp {
             azimuth: c.azimuth,
             elevation: c.elevation,
             target: c.target.map(f64::round),
-            scale: c.scale,
+            span: f64::from(c.width) / c.scale,
             lens: c.lens,
         });
         let place = Place { view: PlaceView::of(view), at, guid: on.first().and_then(|o| o.guid.clone()), on, camera, items: Vec::new() };
@@ -132,7 +142,7 @@ impl BimApp {
             .comments
             .list
             .iter()
-            .filter(|c| shows(view, &c.place.view))
+            .filter(|c| shows(view, c))
             .filter_map(|c| {
                 let at = scene.to_screen(c.place.at).filter(|at| rect.expand(RADIUS * 2.0).contains(*at))?;
                 Some((c, at, self.comments.chosen.as_deref() == Some(c.id.as_str())))
@@ -140,7 +150,7 @@ impl BimApp {
             .collect();
         // The one open is drawn last, over the others.
         shown.sort_by_key(|(.., chosen)| *chosen);
-        let shown: Vec<(Comment, Pos2, bool)> = shown.into_iter().map(|(c, at, chosen)| (c.clone(), at, chosen)).collect();
+        let mut opened = Vec::new();
         for (comment, at, chosen) in shown {
             let ink = Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2]);
             let Some(number) = comment.number else {
@@ -153,7 +163,7 @@ impl BimApp {
             let middle = at - vec2(0.0, RISE);
             let hit = Rect::from_center_size(middle, vec2(RADIUS, RADIUS) * 2.0).intersect(rect);
             // A pin is clicked in comment mode too, so it is not a control that goes by `hand_sense`.
-            self.control_rect(ui, hit);
+            self.canvas.controls.add(ui.ctx().cumulative_pass_nr(), hit);
             let response = ui.interact(hit, ui.id().with(("comment", &comment.id)), Sense::click_and_drag());
             let state = match comment.state {
                 State::Open => "",
@@ -178,9 +188,10 @@ impl BimApp {
                 ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             }
             if response.clicked() {
-                self.comments.asks.push(json!({"open": comment.id}));
+                opened.push(json!({"open": comment.id}));
             }
         }
+        self.comments.asks.append(&mut opened);
     }
 }
 

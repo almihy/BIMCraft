@@ -5,18 +5,20 @@
 
 mod pins;
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use bimcraft_core::geom::MAX_COORD;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id};
-use bimcraft_core::view3d::{Camera, P3};
+use bimcraft_core::view3d::{Camera, MAX_LENS, MIN_LENS, P3};
 use egui::{Rect, Response, Sense, Ui};
 
 use crate::{BimApp, SCHEDULES, Sheet};
 
-pub(crate) use pins::{Flat, Scene};
+pub(crate) use pins::{Flat, Scene, Seen};
 
 /// How many comments the page may give, and what one may hold.
 const MAX_COMMENTS: usize = 2000;
@@ -24,6 +26,17 @@ const MAX_ON: usize = 20;
 const MAX_ITEMS: usize = 500;
 const MAX_POINTS: usize = 10_000;
 const MAX_TEXT: usize = 4096;
+/// The longest an id, a shape or a name may be, in characters.
+const MAX_NAME: usize = 200;
+
+/// `text` up to [`MAX_NAME`] characters.
+fn cut(text: &str) -> &str {
+    text.char_indices().nth(MAX_NAME).map_or(text, |(end, _)| &text[..end])
+}
+
+fn shorten(text: &mut String) {
+    text.truncate(cut(text).len());
+}
 
 /// The kind of view a comment is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,10 +84,10 @@ impl PlaceView {
     fn is(&self, key: &ViewKey) -> bool {
         self.kind == key.kind
             && match self.kind {
-                Kind::Plan | Kind::Ceiling => self.level == key.level,
+                Kind::Plan | Kind::Ceiling => self.level.as_deref() == key.level.as_deref().map(cut),
                 _ => {
                     self.guid == key.guid.map(|g| g.to_string())
-                        && (self.guid.is_some() || self.kind == Kind::ThreeD || self.name == key.name)
+                        && (self.guid.is_some() || self.kind == Kind::ThreeD || self.name == cut(&key.name))
                 }
             }
     }
@@ -89,15 +102,32 @@ struct On {
     how: String,
 }
 
-/// Where a 3D view looked from, in the terms of `host_camera` (`hostview.rs`).
+/// Where a 3D view looked from, in the terms of `host_camera` (`hostview.rs`), but for how near it was.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct CameraAt {
     azimuth: f64,
     elevation: f64,
     target: P3,
-    scale: f64,
+    /// The millimetres the view's width shows at its target, which another window or display shows too.
+    span: f64,
     #[serde(default)]
     lens: Option<f64>,
+}
+
+impl CameraAt {
+    /// Held to what a 3D view allows; none when it shows no width of the model or looks nowhere.
+    fn held(self) -> Option<CameraAt> {
+        if !(self.span.is_finite() && self.span > 0.0 && self.target.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)) {
+            return None;
+        }
+        let around = self.azimuth.rem_euclid(360.0);
+        Some(CameraAt {
+            azimuth: if around > 180.0 { around - 360.0 } else { around },
+            elevation: self.elevation.clamp(-89.0, 89.0),
+            lens: self.lens.map(|l| l.clamp(MIN_LENS, MAX_LENS)),
+            ..self
+        })
+    }
 }
 
 /// A drawing of a comment: its points are in its view's own terms.
@@ -130,7 +160,27 @@ impl Place {
     fn too_much(&self) -> bool {
         self.on.len() > MAX_ON
             || self.items.len() > MAX_ITEMS
-            || self.items.iter().any(|i| i.points.len() > MAX_POINTS || i.text.as_ref().is_some_and(|t| t.len() > MAX_TEXT))
+            || self.items.iter().any(|i| {
+                i.shape.chars().count() > MAX_NAME
+                    || i.points.len() > MAX_POINTS
+                    || i.points.iter().any(|p| !(2..=3).contains(&p.len()))
+                    || i.text.as_ref().is_some_and(|t| t.len() > MAX_TEXT)
+            })
+    }
+
+    /// Its names cut to length and its camera held to what a view allows.
+    fn hold(&mut self) {
+        let PlaceView { guid, name, level, .. } = &mut self.view;
+        for text in [guid, level, &mut self.guid].into_iter().flatten() {
+            shorten(text);
+        }
+        shorten(name);
+        for on in &mut self.on {
+            for text in [&mut on.category, &mut on.name, &mut on.how].into_iter().chain(&mut on.guid) {
+                shorten(text);
+            }
+        }
+        self.camera = self.camera.and_then(CameraAt::held);
     }
 }
 
@@ -168,8 +218,8 @@ pub(crate) struct Comments {
     /// Comment mode: a click on a view places a comment.
     pub(crate) placing: bool,
     asks: Vec<Value>,
-    /// The place to be shown, until its view is drawn.
-    show: Option<Place>,
+    /// The comment whose place is to be shown, until its view is drawn.
+    show: Option<Comment>,
 }
 
 impl BimApp {
@@ -186,10 +236,18 @@ impl BimApp {
         if comments.len() > MAX_COMMENTS {
             return Err(format!("{} comments are more than the {MAX_COMMENTS} a view shows", comments.len()));
         }
-        if let Some(c) = comments.iter().find(|c| c.place.too_much()) {
-            return Err(format!("comment {} holds more than a comment may", c.id));
+        if let Some(c) = comments.iter().find(|c| c.id.chars().count() > MAX_NAME || c.place.too_much()) {
+            return Err(format!("comment {} holds more than a comment may", cut(&c.id)));
         }
-        self.comments.list = comments.into_iter().filter(|c| c.place.at.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)).collect();
+        let mut seen = HashSet::new();
+        self.comments.list = comments
+            .into_iter()
+            .filter(|c| c.place.at.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD) && seen.insert(c.id.clone()))
+            .map(|mut c| {
+                c.place.hold();
+                c
+            })
+            .collect();
         self.comments.chosen = chosen;
         Ok(())
     }
@@ -206,15 +264,19 @@ impl BimApp {
         std::mem::take(&mut self.comments.asks)
     }
 
-    /// Shows where comment `id` is: opens its view if another is up, puts a 3D view's camera back where it looked from, and
-    /// otherwise moves the view only as far as brings the comment on screen. Selects nothing. False when there is no such
+    /// Shows where comment `id` is: opens its view unless the one up shows its pin, puts a 3D view's camera back where it
+    /// looked from, and otherwise moves the view only as far as brings the comment on screen. Selects nothing. False when there is no such
     /// comment or its view is gone.
     pub fn show_comment(&mut self, id: &str) -> bool {
-        let Some(place) = self.comments.list.iter().find(|c| c.id == id).map(|c| c.place.clone()) else { return false };
-        if !self.view_key().is_some_and(|key| place.view.is(&key)) && !self.open_view_of(&place.view) {
+        let Some(comment) = self.comments.list.iter().find(|c| c.id == id).cloned() else { return false };
+        // A camera of another view than the one up is that view's to be seen through.
+        let here = self
+            .view_key()
+            .is_some_and(|key| comment.place.view.is(&key) || (comment.place.camera.is_none() && pins::shows(&key, &comment)));
+        if !here && !self.open_view_of(&comment.place.view) {
             return false;
         }
-        self.comments.show = Some(place);
+        self.comments.show = Some(comment);
         true
     }
 
@@ -240,7 +302,7 @@ impl BimApp {
             Kind::Plan | Kind::Ceiling => {
                 let plan = id.filter(|_| matches!(element, Some(Element::Level(_) | Element::PlanView(_)))).or_else(|| {
                     let level = view.level.as_deref().filter(|_| id.is_none())?;
-                    m.levels().into_iter().map(|(id, _)| id).find(|id| m.view_name(*id) == Some(level))
+                    m.levels().into_iter().map(|(id, _)| id).find(|id| m.view_name(*id).map(cut) == Some(level))
                 });
                 plan.map(if view.kind == Kind::Plan { Sheet::Plan } else { Sheet::Ceiling })
             }
@@ -250,7 +312,7 @@ impl BimApp {
             Kind::Sheet => id.filter(|_| matches!(element, Some(Element::Sheet(_)))).map(Sheet::Paper),
             Kind::Schedule => match id {
                 Some(id) => matches!(element, Some(Element::Schedule(_) | Element::PanelSchedule(_))).then_some(Sheet::Table(id)),
-                None => SCHEDULES.iter().map(|(cat, _)| Sheet::Schedule(cat)).find(|s| self.view_name(*s) == view.name),
+                None => SCHEDULES.iter().map(|(cat, _)| Sheet::Schedule(cat)).find(|s| cut(&self.view_name(*s)) == view.name),
             },
         };
         match sheet {
@@ -280,6 +342,13 @@ impl BimApp {
         Some(ViewKey { kind, guid: id.and_then(|id| m.elements.guid(id)), name: self.view_name(self.sheet), level })
     }
 
+    /// The active view, when there are comments to draw on it, one to show or one to place: what each view asks before it
+    /// acts, as what it does may open another.
+    pub(crate) fn comment_view(&self) -> Option<ViewKey> {
+        let c = &self.comments;
+        (c.show.is_some() || c.placing || !c.list.is_empty()).then(|| self.view_key()).flatten()
+    }
+
     /// What a view's own hand goes by: `response`, or in comment mode one that senses nothing, so that no drag or double
     /// click on the view picks, boxes, moves or opens anything. The wheel and the middle button, which go by `response`
     /// itself, still move the view.
@@ -295,21 +364,16 @@ impl BimApp {
         if self.comments.placing { Sense::hover() } else { sense }
     }
 
-    /// Puts a 3D view's camera where the comment being shown looked from, the picture `from`'s size; none when there is none
-    /// to show.
-    pub(crate) fn shown_camera(&mut self, from: Camera) -> Option<Camera> {
-        if self.passive || !self.view_key().is_some_and(|key| self.comments.show.as_ref().is_some_and(|p| p.view.is(&key))) {
-            return None;
-        }
-        let at = self.comments.show.as_ref()?.camera?;
-        self.comments.show = None;
+    /// The camera of the comment being shown on the 3D view `key` names, for the picture as `now` has it; none when there
+    /// is none to show.
+    pub(crate) fn shown_camera(&self, key: &ViewKey, now: Camera) -> Option<Camera> {
+        let at = self.comments.show.as_ref().filter(|c| !self.passive && c.place.view.is(key))?.place.camera?;
         Some(Camera {
             azimuth: at.azimuth,
-            elevation: at.elevation.clamp(-89.0, 89.0),
-            target: at.target.map(|v| v.clamp(-MAX_COORD, MAX_COORD)),
-            scale: at.scale.clamp(1e-6, 50.0),
-            lens: at.lens,
-            ..from
+            elevation: at.elevation,
+            target: at.target,
+            scale: (f64::from(now.width) / at.span).clamp(1e-6, 50.0),
+            ..now
         })
     }
 

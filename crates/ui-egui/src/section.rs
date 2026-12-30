@@ -14,7 +14,7 @@ use egui::{Color32, ColorImage, Context, Pos2, Rect, TextureHandle, TextureOptio
 use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
-use crate::comments::Flat;
+use crate::comments::{Flat, Seen};
 use crate::orbit::rgb;
 use crate::section_worker::{Frame, Renderer, Request};
 use crate::style::canvas_pal;
@@ -229,16 +229,19 @@ impl BimApp {
         let (rect, own) = ui.allocate_exact_size(ui.available_size(), self.canvas.sense());
         let response = self.view_hand(ui, &own);
         // Taken before the view acts: a double click in it may open another.
-        let key = self.view_key();
-        if let Some(scene) = self.section_body(ui, rect, &own, &response, id)
-            && let Some(key) = key
-        {
+        let key = self.comment_view();
+        let Some((scene, navigates)) = self.section_body(ui, rect, &own, &response, id) else { return };
+        if let Some(key) = key {
             self.comments_over(ui, &own, &key, &scene);
+        }
+        // Over the pins.
+        if navigates {
+            self.nav_bar(ui, rect, id);
         }
     }
 
     /// The view in `rect`, whose widget is `own` and whose hand goes by `response` ([`BimApp::view_hand`]). What the
-    /// comments over it need, once it has a picture's framing.
+    /// comments over it need, once it has a picture's framing, and whether its navigation bar is to be drawn over them.
     fn section_body(
         &mut self,
         ui: &mut Ui,
@@ -246,7 +249,7 @@ impl BimApp {
         own: &egui::Response,
         response: &egui::Response,
         id: Id,
-    ) -> Option<Flat<impl Fn(Pos2) -> Option<Id> + use<>>> {
+    ) -> Option<Seen<impl Fn(Pos2) -> Option<Id> + use<>>> {
         let model = self.view_model();
         let ground = color(render::PAPER);
         let grid_background = self.background_grid().shown();
@@ -421,8 +424,7 @@ impl BimApp {
             p.extend(crop);
             p.extend(datum);
             self.note_canvas(ui, response, &p, place, &d);
-            self.nav_bar(ui, rect, id);
-            return Some(seen);
+            return Some((seen, true));
         }
         p.extend(crop);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
@@ -469,7 +471,7 @@ impl BimApp {
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
         {
             self.edit_note(note);
-            return Some(seen);
+            return Some((seen, false));
         }
         if let Tool::ExportRegion(first) = self.tool {
             let cursor = ui.input(|i| i.pointer.latest_pos()).filter(|c| rect.contains(*c));
@@ -480,7 +482,7 @@ impl BimApp {
             if let Some(q) = clicked {
                 self.export_region_at(view.mm(q));
             }
-            return Some(seen);
+            return Some((seen, false));
         }
         match (clicked, &self.tool) {
             (Some(q), Tool::Modify) => {
@@ -527,8 +529,7 @@ impl BimApp {
             self.curtain_over(ui, &p, &over);
         }
         self.context_menu(response);
-        self.nav_bar(ui, rect, id);
-        Some(seen)
+        Some((seen, true))
     }
 }
 

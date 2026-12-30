@@ -54,8 +54,10 @@ the editor takes while its canvas has the keyboard, and the web app keeps the br
 D, K, O, P, S, Y, Z, F1 to F4 and F6 to F10; never F5, F11, F12, or Ctrl+C, V, X, whose browser events carry the clipboard).
 
 A hosting page's comments are pins over the views they are on (`comments/`, `tests/comments.rs`): plans, ceiling plans,
-sections, elevations, sheets and 3D views. The page gives them (`set_comments`), a click on one asks the page to open it, and
-`show_comment` brings one's place on screen. In comment mode (`set_commenting`) a view's hand senses nothing (`view_hand`), so a
+sections, elevations, sheets and 3D views (every 3D view shows the 3D ones and the plans' bare pins, not the plans' drawings).
+The page gives them (`set_comments`), a click on one asks the page to open it, and
+`show_comment` brings one's place on screen, staying in a view that shows its pin and putting back a 3D comment's camera,
+kept as the width of the model it showed (`span`) so another window shows the same. In comment mode (`set_commenting`) a view's hand senses nothing (`view_hand`), so a
 click says where the next one goes and on what element and picks or moves nothing; the wheel and the middle button still move the
 view. The model holds nothing of them.
 
