@@ -8292,6 +8292,7 @@ mod chinese;
 mod clipboard;
 mod clouds;
 mod codes;
+mod comments;
 mod control;
 mod coordinates;
 mod curtain;

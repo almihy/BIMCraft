@@ -2985,6 +2985,7 @@ impl BimApp {
         self.wall_neighbour_dimensions(ui, &model, &view, rect, key);
         self.dimension_overlays(ui, &model, &view, rect, key);
         self.locks(ui, &model, &view, rect, key);
+        self.comments_on_plan(ui, &response, &model, &view, level, &|at| d.pick((at.x - rect.min.x, at.y - rect.min.y), PICK));
         self.context_menu(&response);
         self.plan_cursor(ui, &view, local, hovered);
         Self::keep_arrows(ui, &response);

@@ -27,6 +27,7 @@ mod checks;
 mod clipboard;
 mod clouds;
 mod codes;
+mod comments;
 mod context;
 pub mod control;
 mod coordinates;
@@ -1285,6 +1286,8 @@ pub struct BimApp {
     realistic: realistic::Realistic,
     /// The page has Visualise, where a shot is framed ([`BimApp::visualise_here`]).
     visualise: bool,
+    /// The hosting page's comments, drawn as pins over the views (`comments.rs`).
+    comments: comments::Comments,
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
@@ -2123,6 +2126,7 @@ impl BimApp {
             render_asked: None,
             realistic: realistic::Realistic::default(),
             visualise: false,
+            comments: comments::Comments::default(),
         }
     }
 
@@ -2852,7 +2856,7 @@ impl BimApp {
             self.run("undo", json!({}));
         }
         // Esc while a custom fill pattern is picked brings its dialog back.
-        if pressed(Modifiers::NONE, Key::Escape) && !self.cancel_pattern_pick() {
+        if pressed(Modifiers::NONE, Key::Escape) && !self.leave_commenting() && !self.cancel_pattern_pick() {
             self.escape();
         }
         // Enter ends the 3D view's measured chain where it is.

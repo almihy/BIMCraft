@@ -53,6 +53,10 @@ ID with its zoom, the Project Browser's open): no command runs and the model doe
 the editor takes while its canvas has the keyboard, and the web app keeps the browser from acting on them (Tab, Space, Backspace, Delete, arrows, Home/End/Page Up/Down, Ctrl+A,
 D, K, O, P, S, Y, Z, F1 to F4 and F6 to F10; never F5, F11, F12, or Ctrl+C, V, X, whose browser events carry the clipboard).
 
+A hosting page's comments are pins over the plans and the 3D view (`comments.rs`, `tests/comments.rs`): the page gives them
+(`set_comments`), a click on one asks the page to open it, and in comment mode (`set_commenting`) the whole view is a control, so a
+click says where the next one goes and on what element and picks or moves nothing. The model holds nothing of them.
+
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render
 opens its dialog: a hosted window's Project Browser has Render… on every 3D view and camera (the default `{3D}` too, made or
 not), and its View tab a Presentation panel with Render, enabled while a 3D view is in front. Each asks the page to render that

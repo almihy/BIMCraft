@@ -2592,6 +2592,8 @@ impl BimApp {
         }
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+        // In comment mode a click places a comment (`comments_in_3d`) and picks nothing.
+        let click = click.filter(|_| !self.comments.placing);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
         let patched = click.is_some_and(|at| on_patch(&o.picker, at));
@@ -2792,6 +2794,12 @@ impl BimApp {
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true },
             }
         }
+        self.comments_in_3d(ui, &response, &model, &cam, ppp, &|app, at| {
+            let o = &app.orbit;
+            let scene = o.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, s)| &**s);
+            let s = o.picker.as_ref()?.surface(scene, &cam, px(at))?;
+            Some((s.id, s.at))
+        });
         self.nav_bar3d(ui, &p, rect);
         // The navigation triad, over the picture whichever painter made it; Alt and a click on it sets the work plane.
         self.orbit.triad_draw(&p, rect, self.nav_corner(rect), &cam);

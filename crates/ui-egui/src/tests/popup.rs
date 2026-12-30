@@ -75,7 +75,7 @@ fn popup_corner_close_discards_type_and_nested_vg_drafts() {
 
 #[test]
 fn popup_actions_and_close_stay_visible_in_a_short_window_even_with_a_type_error() {
-    let mut h = app(BOX);
+    let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     h.set_size(vec2(1000.0, 400.0));
     shortcut(&mut h, "VG");
     let screen = h.ctx.content_rect();
@@ -84,8 +84,9 @@ fn popup_actions_and_close_stay_visible_in_a_short_window_even_with_a_type_error
     }
     assert!(screen.contains_rect(area(&h, "visibility-graphics")));
     close(&mut h, "visibility-graphics");
-    let wall = ids(&h, "wall")[0];
-    h.state_mut().selection = vec![wall];
+    // A door's type: a wall's Width is its layers', and is not typed.
+    let door = ids(&h, "door")[0];
+    h.state_mut().selection = vec![door];
     h.state_mut().edit_type();
     h.run();
     type_role(&mut h, Role::TextInput, "Width", "invalid");
