@@ -283,11 +283,10 @@ impl BimApp {
     /// What a view's own hand goes by: `response`, or in comment mode one that senses nothing, so that no drag or double
     /// click on the view picks, boxes, moves or opens anything. The wheel and the middle button, which go by `response`
     /// itself, still move the view.
-    pub(crate) fn view_hand(&mut self, ui: &Ui, response: &Response) -> Response {
+    pub(crate) fn view_hand(&self, ui: &Ui, response: &Response) -> Response {
         if !self.comments.placing || self.passive {
             return response.clone();
         }
-        self.control_rect(ui, response.rect);
         ui.interact(Rect::NOTHING, response.id.with("commenting"), Sense::hover())
     }
 

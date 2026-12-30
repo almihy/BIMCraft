@@ -384,11 +384,19 @@ fn in_comment_mode_the_middle_button_still_moves_each_view() {
             Sheet::View3D => h.state().orbit.camera.map(|c| (c.target[0], c.target[1], c.target[2])),
             _ => Some((h.state().screen(P2(0.0, 0.0)).x.into(), h.state().screen(P2(0.0, 0.0)).y.into(), 0.0)),
         };
+        // After a click has placed one, as after none.
+        click_at(&mut h, pos2(700.0, 400.0));
+        asks(&mut h);
         let before = seen(&h);
         drag_screen(&mut h, pos2(700.0, 400.0), pos2(760.0, 430.0), PointerButton::Middle);
         assert_ne!(seen(&h), before, "{:?}", h.state().sheet);
         assert!(asks(&mut h).is_empty());
     }
+    // And once comment mode is left, before the next primary click.
+    key(&mut h, Key::Escape);
+    let before = h.state().orbit.camera.unwrap().target;
+    drag_screen(&mut h, pos2(700.0, 400.0), pos2(640.0, 370.0), PointerButton::Middle);
+    assert_ne!(h.state().orbit.camera.unwrap().target, before);
 }
 
 #[test]

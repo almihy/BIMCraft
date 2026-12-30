@@ -1280,7 +1280,7 @@ pub struct BimApp {
     /// A 3D view the person asked to render while hosted: the page takes it and opens its Render dialog
     /// ([`BimApp::take_render_request`]).
     render_asked: Option<host::RenderRequest>,
-    /// The hosting page's comments, drawn as pins over the views (`comments.rs`).
+    /// The hosting page's comments, drawn as pins over the views (`comments/`).
     comments: comments::Comments,
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,

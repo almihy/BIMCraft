@@ -2553,7 +2553,7 @@ impl BimApp {
         }
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
-        // In comment mode a click places a comment (`comments_in_3d`) and picks nothing.
+        // In comment mode a click places a comment (`comments_over`) and picks nothing.
         let click = click.filter(|_| !self.comments.placing);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
