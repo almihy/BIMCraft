@@ -7823,7 +7823,10 @@ impl BimApp {
         Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             let ground = ui.interact(ui.max_rect(), ui.id().with("schedule menu"), egui::Sense::click());
-            context::menu(&ground, &groups, &mut chosen);
+            // With a comment tool in hand it opens no menu, as the rows don't.
+            if !self.commenting() {
+                context::menu(&ground, &groups, &mut chosen);
+            }
             let name = self.view_name(self.sheet);
             // The schedule's own lettering is its drawing's, Plex, as on a sheet; what the window says of it is the interface's.
             ui.label(RichText::new(&name).font(style::drawing(15.0)));
@@ -7850,7 +7853,7 @@ impl BimApp {
                         _ => (row % 2 == 1).then_some(style.visuals.faint_bg_color),
                     };
                     let mut picked = None;
-                    let mut comments = self.row_comments(ui, &table.ids);
+                    let mut comments = self.row_comments(table.ids.iter().map(Vec::as_slice));
                     ScrollArea::both().show(ui, |ui| {
                         // With a column for the comments its columns are not where they were, so it is another grid.
                         let grid = Grid::new(("schedule", &sc.name, comments.is_some())).with_row_color(row_color);
@@ -7898,7 +7901,7 @@ impl BimApp {
                             }
                         });
                         if let Some(comments) = comments {
-                            self.comments_on_rows(ui, comments, grid.response.rect);
+                            self.comments_on_rows(ui, comments, grid.response.rect, |n| table.ids.get(n).map(Vec::as_slice));
                         }
                     });
                     if let Some((ids, mods)) = picked {

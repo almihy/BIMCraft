@@ -838,7 +838,10 @@ fn a_row_shows_its_pins() {
     assert_eq!(row.width(), before.width());
     let heading = cell(&h, "Mark");
     assert!(pins[1].right() < heading.left(), "before the table's own first column: {pins:?} {heading:?}");
-    // The draft is its dot on its row.
+    // The draft is its dot on its row, in the first pin's place.
+    let dot = circles(&h, egui::Color32::from_rgb(229, 72, 77), 4.5);
+    let words = cell(&h, WIDE).center();
+    assert!(dot.len() == 1 && (dot[0].x - pins[0].center().x).abs() < 1.0 && (dot[0].y - words.y).abs() < 2.0, "{dot:?} {words:?}");
     click_at(&mut h, pins[0].center());
     assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
     assert!(h.state().selection.is_empty());
@@ -847,11 +850,6 @@ fn a_row_shows_its_pins() {
     let pin = h.get_by_label("Comment 2").rect().center();
     click_at(&mut h, pin);
     assert_eq!(asks(&mut h), [json!({"open": "mk_2"})]);
-    // The draft is its dot on its row, whose middle the row's light shows.
-    h.hover_at(beside(&h, WIDE));
-    h.run();
-    let dot = pos2(pins[0].center().x, lights(&h)[0].center().y);
-    assert!(dot_at(&h, dot, egui::Color32::from_rgb(229, 72, 77)), "{dot:?}");
 }
 
 #[test]
@@ -946,4 +944,158 @@ fn pictures_of_a_schedules_pins() {
     h.hover_at(beside(&h, WIDE));
     h.run_steps(3);
     h.render().unwrap().save(std::path::Path::new(&folder).join("schedule-pins.png")).unwrap();
+}
+
+/// Where the filled circles of `colour` and `radius` were painted.
+fn circles(h: &Harness<BimApp>, colour: egui::Color32, radius: f32) -> Vec<Pos2> {
+    fn found(s: &egui::Shape, colour: egui::Color32, radius: f32, out: &mut Vec<Pos2>) {
+        match s {
+            egui::Shape::Circle(c) if c.fill == colour && c.radius == radius => out.push(c.center),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| found(s, colour, radius, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    h.output().shapes.iter().for_each(|c| found(&c.shape, colour, radius, &mut out));
+    out
+}
+
+/// Comment 1 on the narrow door's row of the door schedule, placed by a click there.
+fn placed_on_the_door(h: &mut Harness<BimApp>) -> Value {
+    commenting(h);
+    let pos = cell(h, NARROW).center();
+    let place = placed_at(h, pos);
+    key(h, Key::Escape);
+    asks(h);
+    let mut c = comment(1, three_d(), [0.0, 0.0, 0.0]);
+    c["place"] = place;
+    c
+}
+
+/// Shows comment 1 from a plan, and says its pin is there.
+fn shows_its_pin(h: &mut Harness<BimApp>) {
+    let level = ids(h, "level")[0];
+    open(h, Sheet::Plan(level));
+    assert!(h.state_mut().show_comment("mk_1"));
+    h.run();
+    assert!(h.query_by_label("Comment 1").is_some(), "{:?}", h.state().sheet);
+}
+
+fn sorted_doors(h: &mut Harness<BimApp>) {
+    h.state_mut().session.execute("schedule", &json!({"category": "doors", "sort": ["Mark"], "grouped": false})).unwrap();
+    h.run();
+}
+
+#[test]
+fn a_comment_on_a_standard_schedule_stays_when_the_project_changes_it() {
+    let mut h = scheduled();
+    let before = placed_on_the_door(&mut h);
+    assert_eq!(before["place"]["view"]["guid"], Value::Null);
+    give(&mut h, vec![before.clone()]);
+    sorted_doors(&mut h);
+    assert!(h.query_by_label("Comment 1").is_some(), "on the project's copy, which is up");
+    shows_its_pin(&mut h);
+    // One placed on the copy has its GUID, and stays when the project goes back to the standard schedule.
+    give(&mut h, Vec::new());
+    let on_copy = placed_on_the_door(&mut h);
+    assert!(on_copy["place"]["view"]["guid"].is_string(), "{on_copy}");
+    give(&mut h, vec![on_copy]);
+    h.state_mut().session.execute("undo", &json!({})).unwrap();
+    assert!(ids(&h, "schedule").is_empty());
+    shows_its_pin(&mut h);
+}
+
+#[test]
+fn a_standard_schedule_is_the_same_in_another_language() {
+    let mut h = scheduled();
+    let english = placed_on_the_door(&mut h);
+    let mut german = english.clone();
+    german["place"]["view"]["name"] = json!("Türtabelle");
+    h.state_mut().lang = crate::lang::Lang::German;
+    give(&mut h, vec![english]);
+    shows_its_pin(&mut h);
+    sorted_doors(&mut h);
+    shows_its_pin(&mut h);
+    h.state_mut().lang = crate::lang::Lang::English;
+    give(&mut h, vec![german]);
+    shows_its_pin(&mut h);
+}
+
+#[test]
+fn many_pins_on_a_row_overlap_and_each_can_still_be_clicked() {
+    let mut h = scheduled();
+    let four: Vec<Value> = (1..=4).map(|n| on_door(&h, n, 1)).collect();
+    give(&mut h, four);
+    h.run();
+    let four = cell(&h, NARROW).left();
+    let given: Vec<Value> = (1..=9).map(|n| on_door(&h, n, 1)).collect();
+    for chosen in [None, Some(5)] {
+        let id = chosen.map(|n| format!("mk_{n}"));
+        h.state_mut().set_comments(&json!({"comments": given, "chosen": id}).to_string()).unwrap();
+        h.run();
+        assert_eq!(cell(&h, NARROW).left(), four, "the column is no wider than four need");
+        let pins: Vec<egui::Rect> = (1..=9).map(|n| h.get_by_label(&format!("Comment {n}")).rect()).collect();
+        for (n, pin) in (1..).zip(&pins) {
+            // The part its neighbours leave of it: its left edge before the one on top, its right after.
+            let right = chosen.is_some_and(|c| n > c);
+            let x = if right { pin.right() - 1.0 } else { pin.left() + 1.0 };
+            click_at(&mut h, pos2(x, pin.center().y));
+            assert_eq!(asks(&mut h), [json!({"open": format!("mk_{n}")})], "chosen {chosen:?}");
+        }
+        if let Some(c) = chosen {
+            let pin = pins[c as usize - 1];
+            for x in [pin.left() + 1.0, pin.center().x, pin.right() - 1.0] {
+                click_at(&mut h, pos2(x, pin.center().y));
+                assert_eq!(asks(&mut h), [json!({"open": format!("mk_{c}")})], "the chosen one is on top");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_schedule_s_first_pass_keeps_the_comment_to_be_shown() {
+    let mut h = scheduled();
+    let c = on_door(&h, 1, 1);
+    let ctx = h.ctx.clone();
+    let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+    let input = || egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+    let frame = |h: &mut Harness<BimApp>| {
+        let mut discarded = Vec::new();
+        let mut out = ctx.run_ui(input(), |ui| {
+            h.state_mut().show(ui);
+            if ui.ctx().will_discard() {
+                discarded.push(h.state().pending_show());
+            }
+        });
+        // Nothing here draws them.
+        out.textures_delta.clear();
+        discarded
+    };
+    // The schedule as it is with no comments; its column for them is then new, and the pass that lays it first is drawn again.
+    for _ in 0..3 {
+        frame(&mut h);
+    }
+    give(&mut h, vec![c]);
+    assert!(h.state_mut().show_comment("mk_1"));
+    let discarded = frame(&mut h);
+    assert!(!discarded.is_empty() && discarded.iter().all(|pending| *pending), "{discarded:?}");
+    assert!(!h.state().pending_show());
+}
+
+#[test]
+fn a_right_click_beside_the_table_opens_no_menu_with_a_tool_in_hand() {
+    let mut h = scheduled();
+    let pos = cell(&h, WIDE).center() + vec2(0.0, 200.0);
+    let right = |h: &mut Harness<BimApp>| {
+        for pressed in [true, false] {
+            h.hover_at(pos);
+            h.event(Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            h.run();
+        }
+        egui::Popup::is_any_open(&h.ctx)
+    };
+    commenting(&mut h);
+    assert!(!right(&mut h));
+    key(&mut h, Key::Escape);
+    assert!(right(&mut h), "the menu is there with no tool");
 }

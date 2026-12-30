@@ -74,7 +74,8 @@ stroke met, facing the camera. The model holds nothing of them.
 A schedule is a table, so there is nothing to draw on (`comments/rows.rs`, a panel schedule too, by each slot's circuit): a
 comment is on a row's element. With any comment tool in hand a click on a row of one element asks for its place, over the
 cells so that none is picked or written in; other lines say to choose one. Pins stand in a column of their own at the
-table's start, there only while the schedule has comments or a tool is in hand. `show_comment` scrolls to the row and lights
+table's start, there only while the schedule has comments or a tool is in hand; more than four on a row overlap. A schedule
+every project has is the same to a comment before and after the project changes it. `show_comment` scrolls to the row and lights
 it for a moment; a comment whose element has gone into a grouped row shows on that row.
 
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render

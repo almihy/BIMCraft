@@ -2637,7 +2637,7 @@ msgstr ""
 msgid "Choose a map system"
 msgstr ""
 
-#: crates/ui-egui/src/comments/rows.rs:129
+#: crates/ui-egui/src/comments/rows.rs:153
 msgid "Choose a row of one element"
 msgstr ""
 

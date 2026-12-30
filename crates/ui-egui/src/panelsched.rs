@@ -109,8 +109,7 @@ impl BimApp {
         });
         ui.add_space(6.0);
         // A row whose slot has a circuit is that circuit's.
-        let ids: Vec<Vec<Id>> = layout.rows.iter().map(|r| r.circuit.into_iter().collect()).collect();
-        let mut comments = self.row_comments(ui, &ids);
+        let mut comments = self.row_comments(layout.rows.iter().map(|r| r.circuit.as_slice()));
         ScrollArea::both().show(ui, |ui| {
             for pair in layout.header.chunks(3) {
                 ui.horizontal(|ui| {
@@ -197,7 +196,7 @@ impl BimApp {
                 }
             });
             if let Some(comments) = comments {
-                self.comments_on_rows(ui, comments, grid.response.rect);
+                self.comments_on_rows(ui, comments, grid.response.rect, |n| layout.rows.get(n).map(|r| r.circuit.as_slice()));
             }
             ui.add_space(10.0);
             for (title, rows) in &layout.summary_tables {

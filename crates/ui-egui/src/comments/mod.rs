@@ -18,9 +18,11 @@ use serde_json::{Value, json};
 use bimcraft_core::geom::MAX_COORD;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::schedule;
 use bimcraft_core::view3d::{Camera, MAX_LENS, MIN_LENS, P3};
 use egui::{Context, Event, Key, Rect, Response, Sense, Ui};
 
+use crate::lang::{self, Lang};
 use crate::{BimApp, SCHEDULES, Sheet};
 
 pub(crate) use pins::{Boxed, Flat, Scene, Seen};
@@ -136,12 +138,24 @@ impl PlaceView {
         self.kind == key.kind
             && match self.kind {
                 Kind::Plan | Kind::Ceiling => self.level.as_deref() == key.level.as_deref().map(cut),
+                // A schedule every project has gains a GUID when the project changes it, and loses it going back.
+                Kind::Schedule if self.guid.is_none() || key.guid.is_none() => standard_category(&key.name)
+                    .is_some_and(|cat| self.name == cut(&key.name) || standard_category(&self.name) == Some(cat)),
                 _ => {
                     self.guid == key.guid.map(|g| g.to_string())
                         && (self.guid.is_some() || self.kind == Kind::ThreeD || self.name == cut(&key.name))
                 }
             }
     }
+}
+
+/// The category of the schedule every project has that `name` is: in a project's language, as the project's own copy is
+/// named, or in one of the interface's, as an unchanged one shows.
+fn standard_category(name: &str) -> Option<&'static str> {
+    schedule::builtin(Some(name), None).map(|(cat, _)| cat).or_else(|| {
+        let shown = |english| Lang::ALL.iter().any(|l| lang::translated_in(*l, english) == Some(name));
+        SCHEDULES.iter().find(|(_, english)| shown(english)).map(|(cat, _)| *cat)
+    })
 }
 
 /// An element a comment's drawings are on.
@@ -346,6 +360,12 @@ impl BimApp {
         Ok(())
     }
 
+    /// Whether a comment is still to be shown.
+    #[cfg(test)]
+    pub(crate) fn pending_show(&self) -> bool {
+        self.comments.show.is_some()
+    }
+
     /// Whether a comment tool is in hand.
     pub(crate) fn commenting(&self) -> bool {
         self.comments.tool.is_some()
@@ -381,6 +401,8 @@ impl BimApp {
         let id: Option<Id> = match &view.guid {
             Some(guid) => match Guid::parse(guid).and_then(|g| m.elements.id(g)) {
                 Some(id) => Some(id),
+                // The project's copy of a schedule every project has may be gone, and the schedule there still.
+                None if view.kind == Kind::Schedule => None,
                 None => return false,
             },
             None => None,
@@ -407,7 +429,10 @@ impl BimApp {
             Kind::Sheet => id.filter(|_| matches!(element, Some(Element::Sheet(_)))).map(Sheet::Paper),
             Kind::Schedule => match id {
                 Some(id) => matches!(element, Some(Element::Schedule(_) | Element::PanelSchedule(_))).then_some(Sheet::Table(id)),
-                None => SCHEDULES.iter().map(|(cat, _)| Sheet::Schedule(cat)).find(|s| cut(&self.view_name(*s)) == view.name),
+                // With a GUID that is gone, only when the project has gone back to the standard one.
+                None => standard_category(&view.name)
+                    .filter(|cat| view.guid.is_none() || schedule::standard(m, cat).0.is_none())
+                    .map(Sheet::Schedule),
             },
         };
         match sheet {

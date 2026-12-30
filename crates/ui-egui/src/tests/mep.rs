@@ -1014,3 +1014,27 @@ fn a_panel_schedule_row_takes_a_comment_on_its_circuit_and_shows_its_pin() {
     let field = h.get_by_role_and_label(Role::TextInput, "Description").rect();
     assert!((pin.center().y - field.center().y).abs() < 2.0 && pin.right() < field.left(), "{pin:?} {field:?}");
 }
+
+#[test]
+fn a_panel_schedule_slot_with_no_circuit_takes_no_comment_and_a_drag_does_nothing() {
+    let mut h = app(BOX);
+    let (_, _, view) = board_with_a_circuit(&mut h);
+    h.state_mut().open_sheet(Sheet::Table(view));
+    h.state_mut().set_comment_tool(r#"{"tool": "pin"}"#).unwrap();
+    h.run();
+    let model = Arc::clone(&h.state().session.model);
+    let empty = h.get_by_label("5").rect().center();
+    click_at(&mut h, empty);
+    assert!(h.state_mut().take_comment_asks().is_empty());
+    assert_eq!(h.state().status.text, "Choose a row of one element");
+    // Its description is a field: a press, a drag and a release there focus and change nothing.
+    let field = h.get_by_role_and_label(Role::TextInput, "Description").rect();
+    let focused = h.ctx.memory(|m| m.focused());
+    drag_screen(&mut h, field.center(), field.center() + vec2(60.0, 0.0), PointerButton::Primary);
+    assert_eq!(h.ctx.memory(|m| m.focused()), focused);
+    h.event(Event::Text("x".into()));
+    h.key_press(Key::Enter);
+    h.run();
+    assert!(h.state_mut().take_comment_asks().iter().all(|a| a.get("placed").is_none()));
+    assert!(Arc::ptr_eq(&model, &h.state().session.model) && h.state().selection.len() == 1);
+}
