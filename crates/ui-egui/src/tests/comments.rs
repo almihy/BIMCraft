@@ -2,6 +2,7 @@
 //! mode, where a click says where the next goes and moves or picks nothing, and showing a comment's place.
 
 use super::*;
+use crate::dock::Palette;
 
 const VIEWS: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
 section {"start": [-1000,3000], "end": [9000,3000]}
@@ -1121,6 +1122,15 @@ fn the_page_is_told_where_the_view_is_and_when_it_changes() {
     // Not again while nothing changes.
     h.run();
     assert!(asks(&mut h).is_empty());
+    // Clear of the palettes docked beside it, and wider once they are closed.
+    let palettes = h.query_all_by_label("Properties").chain(h.query_all_by_label("Project Browser"));
+    assert!(palettes.map(|n| f64::from(n.rect().right())).all(|right| right <= left), "{left}");
+    for palette in [Palette::Properties, Palette::Browser] {
+        h.state_mut().show_palette(palette, false);
+    }
+    h.run();
+    let [closed, _, opened, _] = told(&asks(&mut h));
+    assert!(closed < left - 200.0 && opened > width + 200.0, "{closed} {opened}");
     // A wider window widens the view.
     h.set_size(egui::vec2(1500.0, 800.0));
     h.run();
