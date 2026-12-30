@@ -1099,3 +1099,35 @@ fn a_right_click_beside_the_table_opens_no_menu_with_a_tool_in_hand() {
     key(&mut h, Key::Escape);
     assert!(right(&mut h), "the menu is there with no tool");
 }
+
+/// Where the last `{"view"}` ask of `asks` put the view; there is exactly one.
+fn told(asks: &[Value]) -> [f64; 4] {
+    assert_eq!(asks.len(), 1, "{asks:?}");
+    std::array::from_fn(|i| asks[0]["view"][i].as_f64().unwrap())
+}
+
+#[test]
+fn the_page_is_told_where_the_view_is_and_when_it_changes() {
+    let mut h = hosted();
+    h.run();
+    assert!(asks(&mut h).is_empty(), "only when the page asks");
+    h.state_mut().tell_comment_view();
+    h.run();
+    let [left, top, width, height] = told(&asks(&mut h));
+    let view = h.state().view_rect;
+    assert!((left - f64::from(view.left())).abs() <= 1.0 && (width - f64::from(view.width())).abs() <= 1.0, "{left} {width} {view:?}");
+    // Under the view's tabs, which float over its top.
+    assert!(top > f64::from(view.top()) + 10.0 && (top + height - f64::from(view.bottom())).abs() <= 1.0, "{top} {height} {view:?}");
+    // Not again while nothing changes.
+    h.run();
+    assert!(asks(&mut h).is_empty());
+    // A wider window widens the view.
+    h.set_size(egui::vec2(1500.0, 800.0));
+    h.run();
+    let [_, _, wider, _] = told(&asks(&mut h));
+    assert!(wider > width + 50.0, "{wider} {width}");
+    // Asked again, it is said again.
+    h.state_mut().tell_comment_view();
+    h.run();
+    assert_eq!(told(&asks(&mut h))[2], wider);
+}

@@ -1446,3 +1446,31 @@ fn a_familys_element_is_named_by_its_family_and_type() {
     assert!(door["family"].is_null());
     assert_eq!(ask["placed"]["on"][0]["name"], door["type"]);
 }
+
+#[test]
+fn in_3d_a_drawing_with_a_camera_of_its_own_is_laid_out_by_it() {
+    let mut h = in_3d("box");
+    let (a, b) = (h.state().screen3([2000.0, 0.0, 2500.0]), h.state().screen3([6000.0, 0.0, 500.0]));
+    let mut place = drawn(&mut h, &[a, b])["placed"].clone();
+    h.state_mut().set_comment_tool("null").unwrap();
+    // As after an orbit: the place keeps the first drawing's camera, this one's was another.
+    let own = place["camera"].clone();
+    place["camera"]["azimuth"] = json!(own["azimuth"].as_f64().unwrap() + 70.0);
+    let given = |h: &mut Harness<BimApp>, place: &Value| {
+        give(h, vec![json!({"id": "mk_1", "number": 1, "colour": [229, 72, 77], "state": "", "place": place})]);
+        h.run();
+        let round = lines(h, RED).into_iter().find(|p| p.len() == 4).expect("the box");
+        egui::Rect::from_points(&round)
+    };
+    let drawn_as = egui::Rect::from_two_pos(a, b);
+    let as_drawn = |r: egui::Rect| r.min.distance(drawn_as.min) < 2.0 && r.max.distance(drawn_as.max) < 2.0;
+    let got = given(&mut h, &place);
+    assert!(!as_drawn(got), "laid out by the place's camera: {got:?}");
+    place["items"][0]["camera"] = own.clone();
+    let got = given(&mut h, &place);
+    assert!(as_drawn(got), "{got:?} {drawn_as:?}");
+    // Held as the place's is: one that shows no width of the model is none.
+    place["items"][0]["camera"]["span"] = json!(0.0);
+    let got = given(&mut h, &place);
+    assert!(!as_drawn(got), "{got:?}");
+}

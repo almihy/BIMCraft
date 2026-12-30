@@ -516,6 +516,7 @@ impl BimApp {
             shape: hand.name().into(),
             points: points.iter().map(|p| p[..if three_d { 3 } else { 2 }].to_vec()).collect(),
             text: (hand == Hand::Text).then(String::new),
+            camera: None,
         };
         let place = Place { view: PlaceView::of(view), at, guid, on, camera, items: vec![item] };
         let zoom = ui.ctx().zoom_factor();
@@ -635,7 +636,8 @@ impl BimApp {
             for item in &place.items {
                 let Some(hand) = Hand::of(&item.shape) else { continue };
                 let points = item_points(item, view.kind == Kind::ThreeD, place.at[2]);
-                let outline = outline(hand, &points, axes(scene, place.camera, rect));
+                // A 3D drawing is laid out by the camera it was made through.
+                let outline = outline(hand, &points, axes(scene, item.camera.or(place.camera), rect));
                 let runs = pieces(scene, &outline);
                 // A line keeps both its ends and a box its corners, or is not drawn; a pen line is drawn where it can be.
                 if hand != Hand::Pen && runs.iter().map(Vec::len).sum::<usize>() != outline.len() {

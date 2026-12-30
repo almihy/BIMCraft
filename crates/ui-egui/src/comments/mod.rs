@@ -203,6 +203,9 @@ struct Item {
     points: Vec<Vec<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+    /// Where a 3D view looked from when this one was drawn, when that is not where the place's camera looks from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera: Option<CameraAt>,
 }
 
 /// Where a comment is, in millimetres: the format the editor, the page and the server speak.
@@ -249,6 +252,9 @@ impl Place {
             }
         }
         self.camera = self.camera.and_then(CameraAt::held);
+        for item in &mut self.items {
+            item.camera = item.camera.and_then(CameraAt::held);
+        }
     }
 }
 
@@ -309,6 +315,8 @@ pub(crate) struct Comments {
     lit: Option<(String, f64)>,
     /// The pictures of comments the page asks for.
     pictures: picture::Pictures,
+    /// Where the page was last told the view is, once it asked to be ([`BimApp::tell_comment_view`]).
+    view_told: Option<Option<[f32; 4]>>,
 }
 
 impl BimApp {
@@ -363,6 +371,25 @@ impl BimApp {
         Ok(())
     }
 
+    /// From now on the page is told where the view is (`{"view"}`, [`BimApp::take_comment_asks`]): at the next frame, and
+    /// whenever it changes.
+    pub fn tell_comment_view(&mut self) {
+        self.comments.view_told = Some(None);
+    }
+
+    /// The part of the window the views are in, under their tabs and clear of the docked palettes and bars, for a page that
+    /// lays its own controls over it.
+    pub(crate) fn note_comment_view(&mut self, ctx: &Context) {
+        let Some(told) = self.comments.view_told else { return };
+        let zoom = ctx.zoom_factor();
+        let r = self.work;
+        let now = [r.left(), r.top(), r.width(), r.height()].map(|v| (v * zoom).round());
+        if told != Some(now) && r.is_positive() {
+            self.comments.view_told = Some(Some(now));
+            self.comments.asks.push(json!({"view": now}));
+        }
+    }
+
     /// Whether a comment is still to be shown.
     #[cfg(test)]
     pub(crate) fn pending_show(&self) -> bool {
@@ -377,7 +404,8 @@ impl BimApp {
     /// What the person did with the comments since the last call, in order: `{"open": id}` a pin or a drawing clicked;
     /// `{"placed": Place, "screen": [left, top, width, height]}` a place clicked with the pin or a stroke finished, and where
     /// on the canvas, in the page's pixels; `{"tool": name}` a tool's letter; `{"undo": true}` Ctrl+Z with a draft;
-    /// `{"cancel": true}` Esc with a tool in hand, which is put down.
+    /// `{"cancel": true}` Esc with a tool in hand, which is put down; `{"view": [left, top, width, height]}` where the view
+    /// is, as `screen`.
     pub fn take_comment_asks(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.comments.asks)
     }
