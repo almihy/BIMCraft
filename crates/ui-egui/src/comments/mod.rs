@@ -8,13 +8,14 @@ mod pins;
 mod under;
 
 use std::collections::HashSet;
+use std::sync::{Arc, Weak};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use bimcraft_core::geom::MAX_COORD;
 use bimcraft_core::ids::Guid;
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::view3d::{Camera, MAX_LENS, MIN_LENS, P3};
 use egui::{Context, Event, Key, Rect, Response, Sense, Ui};
 
@@ -268,6 +269,8 @@ pub(crate) struct Comments {
     colour: [u8; 3],
     /// The stroke being drawn.
     pencil: Option<draw::Pencil>,
+    /// A plan's rooms, of the model and the plan they were found for.
+    rooms: Option<(Weak<Model>, Id, Arc<Vec<under::Room>>)>,
     /// Where the lines lay when last drawn.
     lines: draw::Lines,
     /// Whether a finger was down last frame, and whether a second one has been since none was.

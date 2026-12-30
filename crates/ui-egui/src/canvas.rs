@@ -691,7 +691,8 @@ impl Canvas {
         if pressed {
             self.controls.pressed = ui.input(|i| i.pointer.press_origin()).is_some_and(|at| self.controls.over(at));
         }
-        if pressed && response.is_pointer_button_down_on() {
+        // A press on a control (a comment's pin takes the click alone, and the view the drag) begins no click of the view's.
+        if pressed && !self.controls.pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
         }
         self.lifted = if released { self.press.take().map(|(at, began)| (at, now - began <= QUICK)) } else { None };

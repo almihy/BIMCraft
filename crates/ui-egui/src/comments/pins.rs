@@ -53,6 +53,10 @@ pub(crate) trait Scene {
         let _ = (a, b, crossing);
         None
     }
+    /// How many primitives the view's drawing holds, which is what a look under it costs.
+    fn size(&self) -> usize {
+        0
+    }
     /// Those of `of` that the view's drawing has lines or fills of.
     fn runs(&self, of: &[Id]) -> Runs {
         let _ = of;
@@ -118,6 +122,10 @@ impl<F: Fn(Pos2) -> Vec<Id>> Scene for Flat<'_, F> {
 
     fn in_box(&self, a: Pos2, b: Pos2, crossing: bool) -> Option<Vec<Id>> {
         self.boxed.as_ref().map(|boxed| boxed(a, b, crossing))
+    }
+
+    fn size(&self) -> usize {
+        self.drawn.as_ref().map_or(0, |(d, ..)| d.prims.len())
     }
 
     fn runs(&self, of: &[Id]) -> Runs {
@@ -197,7 +205,7 @@ impl BimApp {
     fn comment_placed(&mut self, ui: &Ui, view: &ViewKey, pos: Pos2, at: P3, scene: &dyn Scene) {
         // Named as a drawing names it: on a sheet, the view placed there. An element of a link is the linked file's, and the
         // comment then stands at the point.
-        let under = Under { model: &self.session.model, view, scene, level: None };
+        let under = Under { model: &self.session.model, view, scene, rooms: &[] };
         let on: Vec<On> = scene.under(pos).and_then(|id| under.one(id)).into_iter().collect();
         let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(camera_at);
         let place = Place { view: PlaceView::of(view), at, guid: on.first().and_then(|o| o.guid.clone()), on, camera, items: Vec::new() };

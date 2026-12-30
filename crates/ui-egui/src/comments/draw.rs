@@ -1,6 +1,8 @@
 //! The drawings of comments: the stroke in the person's hand, the place a finished one asks for, and every comment's
 //! drawings on its views, clickable along their lines.
 
+use std::sync::Arc;
+
 use serde_json::json;
 
 use bimcraft_core::geom::{MAX_COORD, P2};
@@ -9,7 +11,7 @@ use bimcraft_core::view3d::{Camera, P3};
 use egui::{Align2, Color32, Event, FontId, PointerButton, Pos2, Rect, Response, Shape, Stroke, TouchPhase, Ui, vec2};
 
 use super::pins::{Scene, shows};
-use super::under::{Under, samples};
+use super::under::{Room, Under, rooms_of, samples};
 use super::{CameraAt, Comment, Hand, Item, Kind, Place, PlaceView, State, ViewKey};
 use crate::{BimApp, Sheet, Tool};
 
@@ -30,7 +32,7 @@ const PEN_POINTS: usize = 2000;
 /// How long a finished stroke is still drawn while the page has not given it back, in seconds.
 const KEPT: f64 = 0.5;
 /// The most points a stroke's plane is looked for at.
-const PLANE_PICKS: usize = 120;
+const PLANE_PICKS: usize = 30;
 
 /// Where the comments' lines lay on the view when it was last drawn, for the next click to be asked about.
 #[derive(Clone, Debug, Default)]
@@ -500,8 +502,9 @@ impl BimApp {
         if path.is_empty() {
             return;
         }
-        let model = std::sync::Arc::clone(&self.session.model);
-        let under = Under { model: &model, view, scene, level: self.comment_level() };
+        let model = Arc::clone(&self.session.model);
+        let rooms = self.comment_rooms();
+        let under = Under { model: &model, view, scene, rooms: &rooms };
         let on = under.on(hand, &path);
         let guid = match hand {
             Hand::Line | Hand::Arrow => on.iter().find(|o| o.how == "from").and_then(|o| o.guid.clone()),
@@ -531,6 +534,21 @@ impl BimApp {
             _ => id,
         };
         m.elements.guid(id).map(|g| g.to_string())
+    }
+
+    /// The rooms of the plan on screen, found once for a model however many strokes are drawn on it.
+    fn comment_rooms(&mut self) -> Arc<Vec<Room>> {
+        let Some((level, plan)) = self.comment_level() else { return Arc::default() };
+        let model = Arc::as_ptr(&self.session.model);
+        if let Some((of, key, rooms)) = &self.comments.rooms
+            && of.as_ptr() == model
+            && *key == plan
+        {
+            return Arc::clone(rooms);
+        }
+        let rooms = Arc::new(rooms_of(&self.session.model, level, plan));
+        self.comments.rooms = Some((Arc::downgrade(&self.session.model), plan, Arc::clone(&rooms)));
+        rooms
     }
 
     /// The level and the key of the plan on screen.

@@ -1245,3 +1245,47 @@ fn nothing_under_the_pointer_is_lit_with_a_tool_in_hand() {
         assert!(!lit(&h), "{view:?}");
     }
 }
+
+#[test]
+fn a_press_on_a_pin_is_the_pin_s_in_every_view() {
+    let mut h = hosted();
+    // In 3D a click on a pin over a wall opens it and picks nothing.
+    give(&mut h, vec![comment(1, three_d(), [4000.0, 0.0, 1500.0])]);
+    open(&mut h, Sheet::View3D);
+    let pin = h.get_by_label("Comment 1").rect().center();
+    click_at(&mut h, pin);
+    assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
+    assert!(h.state().selection.is_empty(), "3D: {:?}", h.state().selection);
+    // On a sheet a drag from a pin over a placed view moves nothing.
+    let sheet = the(&h, "sheet");
+    let on_sheet = comment(1, view_of(&h, "sheet", "sheet"), [400.0, 300.0, 0.0]);
+    give(&mut h, vec![on_sheet]);
+    open(&mut h, Sheet::Paper(sheet));
+    let before = Arc::clone(&h.state().session.model);
+    let pin = h.get_by_label("Comment 1").rect().center();
+    drag_screen(&mut h, pin, pin + vec2(60.0, 30.0), PointerButton::Primary);
+    assert!(Arc::ptr_eq(&before, &h.state().session.model), "the sheet");
+    assert!(h.state().selection.is_empty(), "the sheet: {:?}", h.state().selection);
+    // In a section it boxes nothing.
+    let section = the(&h, "section");
+    let on_section = comment(1, view_of(&h, "section", "section"), [5000.0, 1500.0, 0.0]);
+    give(&mut h, vec![on_section]);
+    open(&mut h, Sheet::Section(section));
+    let pin = h.get_by_label("Comment 1").rect().center();
+    drag_screen(&mut h, pin, pin + vec2(-500.0, 250.0), PointerButton::Primary);
+    assert!(h.state().selection.is_empty(), "the section: {:?}", h.state().selection);
+}
+
+#[test]
+fn a_letter_typed_in_the_browser_s_search_is_the_search_s() {
+    let mut h = hosted();
+    take(&mut h, "pen");
+    h.get_all_by_role(egui::accesskit::Role::TextInput).last().unwrap().click();
+    h.run();
+    assert!(h.ctx.egui_wants_keyboard_input(), "a field has the keys");
+    h.input_mut().events.push(Event::Text("l".into()));
+    h.run();
+    assert!(asks(&mut h).is_empty());
+    let typed = h.get_all_by_role(egui::accesskit::Role::TextInput).any(|n| n.value().as_deref() == Some("l"));
+    assert!(typed, "the field got the letter");
+}

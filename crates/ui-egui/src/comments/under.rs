@@ -11,7 +11,6 @@ use bimcraft_core::prim::DENSITY;
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::sheet;
 use egui::{Pos2, Rect, vec2};
-use web_time::{Duration, Instant};
 
 use super::pins::Scene;
 use super::{Hand, Kind, MAX_ON, On, ViewKey};
@@ -22,8 +21,8 @@ const BY_WALL: f32 = 10.0;
 /// plane, about 150 picks a stroke at the most.
 const ALONG: usize = 120;
 const ACROSS: usize = 11;
-/// How long a pen line is looked under once [`FEW`] points along it have been.
-const LOOKING: Duration = Duration::from_millis(60);
+/// A pen line's points times a large drawing's primitives, at the most; and the fewest points however large it is.
+const LOOKS: usize = 400_000;
 const FEW: usize = 8;
 
 /// How a drawing is on an element, in the order a place lists them.
@@ -41,11 +40,12 @@ pub(super) struct Under<'a> {
     pub view: &'a ViewKey,
     pub scene: &'a dyn Scene,
     /// A plan's level, and the plan's key, whose graphics say which rooms it shows.
-    pub level: Option<(Id, Id)>,
+    pub rooms: &'a [Room],
 }
 
 /// A room as the plan shows it: its boundary in the model.
-struct Room {
+#[derive(Clone, Debug)]
+pub(super) struct Room {
     id: Id,
     ring: Vec<P2>,
 }
@@ -99,16 +99,16 @@ impl Under<'_> {
     }
 
     fn elements_on(&self, hand: Hand, path: &[Pos2]) -> Vec<(How, Id)> {
-        let rooms = self.rooms();
+        let rooms = self.rooms;
         match (hand, path) {
             (Hand::Line | Hand::Arrow, [a, b]) => {
-                let from = self.at_end(*a, &rooms).map(|id| (How::From, id));
-                from.into_iter().chain(self.at_end(*b, &rooms).map(|id| (How::To, id))).collect()
+                let from = self.at_end(*a, rooms).map(|id| (How::From, id));
+                from.into_iter().chain(self.at_end(*b, rooms).map(|id| (How::To, id))).collect()
             }
-            (Hand::Pen, _) if !closes(path) => self.along(path, &rooms),
-            (Hand::Text | Hand::Pin, _) => path.first().and_then(|p| self.at_end(*p, &rooms)).map(|id| (How::In, id)).into_iter().collect(),
-            (Hand::Box, _) => self.within(path, false, &rooms),
-            _ => self.within(path, true, &rooms),
+            (Hand::Pen, _) if !closes(path) => self.along(path, rooms),
+            (Hand::Text | Hand::Pin, _) => path.first().and_then(|p| self.at_end(*p, rooms)).map(|id| (How::In, id)).into_iter().collect(),
+            (Hand::Box, _) => self.within(path, false, rooms),
+            _ => self.within(path, true, rooms),
         }
     }
 
@@ -155,25 +155,13 @@ impl Under<'_> {
 
     /// What an open pen line runs over, looked under at points along it.
     fn along(&self, path: &[Pos2], rooms: &[Room]) -> Vec<(How, Id)> {
-        let at = samples(path, ALONG);
-        let began = Instant::now();
-        let mut found: Vec<(usize, Id)> = Vec::new();
-        // Coarse first and then between, so that a large plan, where a look takes long, is still looked under all along.
-        let mut looked = 0;
-        for stride in [16, 8, 4, 2, 1] {
-            for (i, &p) in at.iter().enumerate().step_by(stride) {
-                if stride < 16 && i % (stride * 2) == 0 {
-                    continue;
-                }
-                if looked >= FEW && began.elapsed() > LOOKING {
-                    break;
-                }
-                looked += 1;
-                found.extend(self.thing(p).or_else(|| self.room_at(p, rooms)).map(|id| (i, id)));
-            }
-        }
-        found.sort_by_key(|(i, _)| *i);
-        found.into_iter().map(|(_, id)| (How::Touches, id)).collect()
+        // A look costs as the drawing is large: a large plan's pen line is looked under at fewer points.
+        let most = (LOOKS / self.scene.size().max(1)).clamp(FEW, ALONG);
+        samples(path, most)
+            .into_iter()
+            .filter_map(|p| self.thing(p).or_else(|| self.room_at(p, rooms)))
+            .map(|id| (How::Touches, id))
+            .collect()
     }
 
     /// What lies in a closed shape, and what it only crosses. A view with no drawing to box (3D) is looked under on a grid.
@@ -234,25 +222,6 @@ impl Under<'_> {
             .collect()
     }
 
-    /// The rooms of a plan's level that it shows and that are enclosed.
-    fn rooms(&self) -> Vec<Room> {
-        let Some((level, plan)) = self.level else { return Vec::new() };
-        let m = self.model;
-        let guid = m.elements.guid(level);
-        let look = Look::of(m, plan);
-        let rooms = Rooms::new(m);
-        m.elements
-            .iter()
-            .filter_map(|(&id, e)| match e {
-                Element::Room(r) if Some(r.level) == guid && look.shows(id) => {
-                    let (ring, bounded) = rooms.outline(r);
-                    bounded.then_some(Room { id, ring })
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The views placed on the sheet under a drawing: at a line's ends, under a closed shape's middle or reached by it, under
     /// a pen line or text.
     fn views_on(&self, hand: Hand, path: &[Pos2]) -> Vec<(How, Id)> {
@@ -290,6 +259,23 @@ impl Under<'_> {
         }
         found
     }
+}
+
+/// The rooms of a plan's level that it shows and that are enclosed: `plan` is its key, whose graphics say which it shows.
+pub(super) fn rooms_of(m: &Model, level: Id, plan: Id) -> Vec<Room> {
+    let guid = m.elements.guid(level);
+    let look = Look::of(m, plan);
+    let rooms = Rooms::new(m);
+    m.elements
+        .iter()
+        .filter_map(|(&id, e)| match e {
+            Element::Room(r) if Some(r.level) == guid && look.shows(id) => {
+                let (ring, bounded) = rooms.outline(r);
+                bounded.then_some(Room { id, ring })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The screen's points as the plane geometry has them.
