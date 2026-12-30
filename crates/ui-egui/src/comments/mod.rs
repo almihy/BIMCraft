@@ -1,10 +1,12 @@
 //! The hosting page's comments (`host.rs`): the page gives them ([`BimApp::set_comments`]) and the window draws each one's
-//! drawings (`draw.rs`) and numbered pin (`pins.rs`) on the views it is on, says which was clicked and, with a comment tool
-//! in hand ([`BimApp::set_comment_tool`]), where the next one goes and on what (`under.rs`) ([`BimApp::take_comment_asks`]),
-//! and shows a comment's place ([`BimApp::show_comment`]). They are the page's: nothing of them is in the model.
+//! drawings (`draw.rs`) and numbered pin (`pins.rs`; on a schedule's row, `rows.rs`) on the views it is on, says which was
+//! clicked and, with a comment tool in hand ([`BimApp::set_comment_tool`]), where the next one goes and on what (`under.rs`)
+//! ([`BimApp::take_comment_asks`]), and shows a comment's place ([`BimApp::show_comment`]). They are the page's: nothing of
+//! them is in the model.
 
 mod draw;
 mod pins;
+mod rows;
 mod under;
 
 use std::collections::HashSet;
@@ -22,6 +24,9 @@ use egui::{Context, Event, Key, Rect, Response, Sense, Ui};
 use crate::{BimApp, SCHEDULES, Sheet};
 
 pub(crate) use pins::{Boxed, Flat, Scene, Seen};
+
+/// How strongly the accent lights a schedule's row under the pointer, or one being shown.
+pub(crate) const ROW_LIGHT: f32 = 0.1;
 
 /// How many comments the page may give, and what one may hold.
 const MAX_COMMENTS: usize = 2000;
@@ -285,6 +290,8 @@ pub(crate) struct Comments {
     asks: Vec<Value>,
     /// The comment whose place is to be shown, until its view is drawn.
     show: Option<Comment>,
+    /// The comment whose row of a schedule is lit, and until when.
+    lit: Option<(String, f64)>,
 }
 
 impl BimApp {

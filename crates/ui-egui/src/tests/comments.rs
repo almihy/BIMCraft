@@ -714,3 +714,236 @@ fn pins_are_under_the_navigation_bar() {
         assert!(asks(&mut h).is_empty(), "{kind}: the bar's button took the pin's click");
     }
 }
+
+/// Two doors, the second of another width, so that the door schedule's rows are told apart by their type; four walls.
+const DOORS: &str = r#"door {"at": [2000, 0]}
+door {"at": [6000, 0], "type": "Single 800 x 2100"}"#;
+const NARROW: &str = "Single 800 x 2100";
+const WIDE: &str = "Single 900 x 2100";
+
+fn scheduled() -> Harness<'static, BimApp> {
+    let mut h = hosted();
+    h.state_mut().session.script(DOORS).unwrap();
+    open(&mut h, Sheet::Schedule("door"));
+    h
+}
+
+/// The `view` of a place on a schedule every project has, not yet the project's.
+fn standard(name: &str) -> Value {
+    json!({"kind": "schedule", "guid": null, "name": name, "level": null})
+}
+
+fn on_door(h: &Harness<BimApp>, number: u32, door: usize) -> Value {
+    let mut c = comment(number, standard("Door Schedule"), [0.0, 0.0, 0.0]);
+    c["place"]["guid"] = json!(h.state().session.model.guid(ids(h, "door")[door]).to_string());
+    c
+}
+
+fn cell(h: &Harness<BimApp>, text: &str) -> egui::Rect {
+    h.get_by_label(text).rect()
+}
+
+/// A point of the row `text` is in that no words are under.
+fn beside(h: &Harness<BimApp>, text: &str) -> Pos2 {
+    let r = cell(h, text);
+    pos2(r.right() + 14.0, r.center().y)
+}
+
+#[test]
+fn in_comment_mode_a_row_takes_a_comment_on_its_element() {
+    let mut h = scheduled();
+    let door = ids(&h, "door")[1];
+    let guid = h.state().session.model.guid(door).to_string();
+    let name = bimcraft_core::inquiry::names(&h.state().session.model, door).unwrap();
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(2.0);
+    h.ctx.set_zoom_factor(1.25);
+    for tool in ["pin", "box", "text"] {
+        h.state_mut().set_comment_tool(&json!({"tool": tool}).to_string()).unwrap();
+        h.run();
+        for pos in [cell(&h, NARROW).center(), beside(&h, NARROW)] {
+            click_at(&mut h, pos);
+            let got = asks(&mut h);
+            assert_eq!(got.len(), 1, "{tool}: {got:?}");
+            let place = &got[0]["placed"];
+            assert_eq!(place["view"], standard("Door Schedule"));
+            assert_eq!((&place["at"], &place["guid"]), (&json!([0.0, 0.0, 0.0]), &json!(guid)));
+            assert_eq!(place["on"], json!([{"guid": guid, "category": name.category, "name": name.name, "how": "in"}]));
+            assert_eq!((&place["items"], &place["camera"]), (&json!([]), &Value::Null));
+            let screen: Vec<f64> = serde_json::from_value(got[0]["screen"].clone()).unwrap();
+            let zoom = f64::from(h.ctx.zoom_factor());
+            let [left, top, width, height] = screen[..] else { panic!("{screen:?}") };
+            let words = cell(&h, NARROW);
+            assert!(left <= f64::from(words.left()) * zoom && left + width >= f64::from(words.right()) * zoom, "{screen:?}");
+            assert!(top <= f64::from(words.top()) * zoom && top + height >= f64::from(words.bottom()) * zoom, "{screen:?}");
+            assert!(height < f64::from(words.height() + 10.0) * zoom, "one row: {screen:?} {words:?}");
+        }
+        assert!(h.state().selection.is_empty(), "nothing is picked");
+    }
+    // A right click opens no menu.
+    let pos = cell(&h, NARROW).center();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.run();
+    assert!(!egui::Popup::is_any_open(&h.ctx) && asks(&mut h).is_empty());
+    // The row under the pointer is lit, and no other.
+    h.hover_at(beside(&h, NARROW));
+    h.run();
+    let lit = lights(&h);
+    assert_eq!(lit.len(), 1, "{lit:?}");
+    assert!(lit[0].y_range().contains(cell(&h, NARROW).center().y) && !lit[0].y_range().contains(cell(&h, WIDE).center().y));
+}
+
+/// The rows lit, by the fill they are lit with.
+fn lights(h: &Harness<BimApp>) -> Vec<egui::Rect> {
+    let fill = crate::style::pal().accent.gamma_multiply(crate::comments::ROW_LIGHT);
+    h.output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == fill => Some(r.rect),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_row_shows_its_pins() {
+    let mut h = scheduled();
+    let before = cell(&h, NARROW);
+    // A comment of another view, on the same door, is not the schedule's, and moves nothing in it.
+    let mut elsewhere = on_door(&h, 3, 1);
+    elsewhere["place"]["view"] = plan_of(&h, "plan");
+    give(&mut h, vec![elsewhere.clone()]);
+    h.run();
+    assert!(shown(&h).is_empty());
+    assert_eq!(cell(&h, NARROW), before);
+    let mut ready = on_door(&h, 1, 1);
+    ready["state"] = json!("ready");
+    let mut draft = on_door(&h, 4, 0);
+    draft["number"] = Value::Null;
+    let second = on_door(&h, 2, 1);
+    give(&mut h, vec![ready, second, elsewhere, draft]);
+    h.run();
+    let row = cell(&h, NARROW);
+    let pins = ["Comment 1, ready to check", "Comment 2"].map(|label| h.get_by_label(label).rect());
+    assert!(h.query_by_label("Comment 3").is_none() && h.query_by_label("Comment 4").is_none());
+    for pin in pins {
+        assert!((pin.center().y - row.center().y).abs() < 1.0, "on its row: {pin:?} {row:?}");
+    }
+    assert!(pins[0].right() <= pins[1].left(), "side by side: {pins:?}");
+    // The column is as wide as they need, so they are over no words.
+    let moved = row.left() - before.left();
+    assert!(moved >= pins[1].right() - pins[0].left(), "{moved} {pins:?}");
+    assert_eq!(row.width(), before.width());
+    let heading = cell(&h, "Mark");
+    assert!(pins[1].right() < heading.left(), "before the table's own first column: {pins:?} {heading:?}");
+    // The draft is its dot on its row.
+    click_at(&mut h, pins[0].center());
+    assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
+    assert!(h.state().selection.is_empty());
+    // With a tool in hand a pin still opens its comment, and places none.
+    commenting(&mut h);
+    let pin = h.get_by_label("Comment 2").rect().center();
+    click_at(&mut h, pin);
+    assert_eq!(asks(&mut h), [json!({"open": "mk_2"})]);
+    // The draft is its dot on its row, whose middle the row's light shows.
+    h.hover_at(beside(&h, WIDE));
+    h.run();
+    let dot = pos2(pins[0].center().x, lights(&h)[0].center().y);
+    assert!(dot_at(&h, dot, egui::Color32::from_rgb(229, 72, 77)), "{dot:?}");
+}
+
+#[test]
+fn a_total_or_a_group_of_many_takes_none() {
+    let mut h = hosted();
+    let made = h.state_mut().session.execute(
+        "schedule",
+        &json!({"name": "Walls by Type", "category": "walls", "fields": ["Type", {"name": "Length", "total": true}], "sort": ["Type"],
+            "grouped": true}),
+    );
+    let walls = made.unwrap();
+    assert_eq!(walls["rows"].as_array().unwrap().len(), 1, "{walls}");
+    open(&mut h, Sheet::Table(walls["id"].as_u64().unwrap()));
+    commenting(&mut h);
+    let said = |h: &Harness<BimApp>| h.state().status.text.clone();
+    let heading = cell(&h, "Type");
+    let total = cell(&h, "Total");
+    let row = pos2(total.center().x, (heading.center().y + total.center().y) / 2.0);
+    for pos in [heading.center(), row, total.center()] {
+        h.state_mut().status = Default::default();
+        click_at(&mut h, pos);
+        assert!(asks(&mut h).is_empty(), "{pos:?}");
+        assert_eq!(said(&h), "Choose a row of one element", "{pos:?}");
+        assert!(h.state().selection.is_empty(), "{pos:?}");
+    }
+    h.hover_at(row);
+    h.run();
+    assert!(lights(&h).is_empty(), "a row that takes none is not lit");
+}
+
+#[test]
+fn esc_and_the_letters_work_on_a_schedule() {
+    let mut h = scheduled();
+    commenting(&mut h);
+    key(&mut h, Key::B);
+    assert_eq!(asks(&mut h), [json!({"tool": "box"})]);
+    key(&mut h, Key::Escape);
+    assert_eq!(asks(&mut h), [json!({"cancel": true})]);
+    // A click then picks the row's door again.
+    let pos = cell(&h, NARROW).center();
+    click_at(&mut h, pos);
+    assert!(asks(&mut h).is_empty());
+    assert_eq!(h.state().selection, [ids(&h, "door")[1]]);
+}
+
+#[test]
+fn showing_a_comment_opens_its_schedule_at_its_row() {
+    let mut h = hosted();
+    for n in 0..60 {
+        h.state_mut().session.execute("level", &json!({"elevation": 10_000 + n * 3000})).unwrap();
+    }
+    let rows = h.state_mut().session.execute("schedule", &json!({"category": "levels"})).unwrap();
+    let last = rows["elements"].as_array().unwrap().last().unwrap()[0].as_u64().unwrap();
+    let mut c = comment(1, standard("Level Schedule"), [0.0, 0.0, 0.0]);
+    c["place"]["guid"] = json!(h.state().session.model.guid(last).to_string());
+    let mut gone = comment(2, standard("Level Schedule"), [0.0, 0.0, 0.0]);
+    gone["place"]["guid"] = json!("not there");
+    give(&mut h, vec![c, gone]);
+    h.run();
+    assert!(h.state_mut().show_comment("mk_1"));
+    h.run_steps(20);
+    assert_eq!(h.state().sheet, Sheet::Schedule("level"));
+    let (pin, view) = (h.get_by_label("Comment 1").rect(), h.state().view_rect);
+    assert!(view.contains_rect(pin), "scrolled to: {pin:?} {view:?}");
+    let lit = lights(&h);
+    assert!(lit.len() == 1 && lit[0].y_range().contains(pin.center().y), "{lit:?} {pin:?}");
+    // For a moment only.
+    h.run_steps(40);
+    assert!(lights(&h).is_empty());
+    // Its row gone, the schedule is still where it was.
+    let level = ids(&h, "level")[0];
+    open(&mut h, Sheet::Plan(level));
+    assert!(h.state_mut().show_comment("mk_2"));
+    h.run();
+    assert_eq!(h.state().sheet, Sheet::Schedule("level"));
+    assert!(lights(&h).is_empty());
+}
+
+/// A picture of a schedule with two pins, to look at: `BIMCRAFT_SHOTS=<folder>`.
+#[test]
+fn pictures_of_a_schedules_pins() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let mut h = scheduled();
+    let mut ready = on_door(&h, 1, 1);
+    ready["state"] = json!("ready");
+    let mut asked = on_door(&h, 2, 1);
+    asked["state"] = json!("question");
+    asked["colour"] = json!([37, 99, 235]);
+    let third = on_door(&h, 3, 0);
+    h.state_mut().set_comments(&json!({"comments": [ready, asked, third], "chosen": "mk_3"}).to_string()).unwrap();
+    commenting(&mut h);
+    h.hover_at(beside(&h, WIDE));
+    h.run_steps(3);
+    h.render().unwrap().save(std::path::Path::new(&folder).join("schedule-pins.png")).unwrap();
+}

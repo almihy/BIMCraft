@@ -34,6 +34,31 @@ enum How {
     Touches,
 }
 
+/// What a pin stands on, or a schedule's row is of: `id`, as a drawing names it.
+pub(super) fn one(m: &Model, kind: Kind, id: Id) -> Option<On> {
+    named(m, kind, How::In, id)
+}
+
+/// Element `id` as a drawing on a view of `kind` names what it is on.
+fn named(m: &Model, kind: Kind, how: How, id: Id) -> Option<On> {
+    // On a sheet it is the view placed, which its own name says.
+    let id = match m.elements.get(id) {
+        Some(Element::Viewport(v)) => m.elements.id(v.view)?,
+        _ => id,
+    };
+    // An element of a link is the linked file's: it has no GUID here.
+    m.elements.guid(id)?;
+    let n = inquiry::names(m, id)?;
+    let name = if kind == Kind::Sheet { m.view_name(id).map_or(n.name, String::from) } else { n.name };
+    let how = match how {
+        How::From => "from",
+        How::To => "to",
+        How::In => "in",
+        How::Touches => "touches",
+    };
+    Some(On { guid: Some(n.guid.to_string()), category: n.category, name, how: how.into() })
+}
+
 /// A view as a drawing on it is looked under.
 pub(super) struct Under<'a> {
     pub model: &'a Model,
@@ -64,38 +89,13 @@ impl Under<'_> {
         found.sort_by_key(|(how, id)| (*how, !(*how == How::In && room(*id))));
         let mut seen = HashSet::new();
         found.retain(|(_, id)| seen.insert(*id));
-        found.into_iter().filter_map(|(how, id)| self.named(how, id)).take(MAX_ON).collect()
+        found.into_iter().filter_map(|(how, id)| named(self.model, self.view.kind, how, id)).take(MAX_ON).collect()
     }
 
     /// The element a point of the screen is on: a thing before a mark.
     pub(super) fn thing(&self, at: Pos2) -> Option<Id> {
         let all = self.scene.under_all(at);
         all.iter().copied().find(|id| !is_mark(self.model, *id)).or_else(|| all.first().copied())
-    }
-
-    /// What a pin stands on, `id`, as a drawing names it.
-    pub(super) fn one(&self, id: Id) -> Option<On> {
-        self.named(How::In, id)
-    }
-
-    fn named(&self, how: How, id: Id) -> Option<On> {
-        let m = self.model;
-        // On a sheet it is the view placed, which its own name says.
-        let id = match m.elements.get(id) {
-            Some(Element::Viewport(v)) => m.elements.id(v.view)?,
-            _ => id,
-        };
-        // An element of a link is the linked file's: it has no GUID here.
-        m.elements.guid(id)?;
-        let n = inquiry::names(m, id)?;
-        let name = if self.view.kind == Kind::Sheet { m.view_name(id).map_or(n.name, String::from) } else { n.name };
-        let how = match how {
-            How::From => "from",
-            How::To => "to",
-            How::In => "in",
-            How::Touches => "touches",
-        };
-        Some(On { guid: Some(n.guid.to_string()), category: n.category, name, how: how.into() })
     }
 
     fn elements_on(&self, hand: Hand, path: &[Pos2]) -> Vec<(How, Id)> {

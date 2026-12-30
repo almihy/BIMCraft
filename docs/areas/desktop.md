@@ -71,6 +71,12 @@ The tools' letters and, with a draft, Ctrl+Z are then the page's to hear. A draw
 model millimetres, a section's along and up, a sheet's paper, and in 3D points on one plane through the first of the model the
 stroke met, facing the camera. The model holds nothing of them.
 
+A schedule is a table, so there is nothing to draw on (`comments/rows.rs`, a panel schedule too, by each slot's circuit): a
+comment is on a row's element. With any comment tool in hand a click on a row of one element asks for its place, over the
+cells so that none is picked or written in; other lines say to choose one. Pins stand in a column of their own at the
+table's start, there only while the schedule has comments or a tool is in hand. `show_comment` scrolls to the row and lights
+it for a moment; a comment whose element has gone into a grouped row shows on that row.
+
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render
 opens its dialog: a hosted window's Project Browser has Render… on every 3D view and camera (the default `{3D}` too, made or
 not), and its View tab a Presentation panel with Render, enabled while a 3D view is in front. Each asks the page to render that

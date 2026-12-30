@@ -2637,6 +2637,10 @@ msgstr ""
 msgid "Choose a map system"
 msgstr ""
 
+#: crates/ui-egui/src/comments/rows.rs:129
+msgid "Choose a row of one element"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:5424
 msgid "Choose a theme, including a dark interface with a light canvas"
 msgstr "Zvolte motiv včetně tmavého rozhraní se světlou kreslicí plochou"

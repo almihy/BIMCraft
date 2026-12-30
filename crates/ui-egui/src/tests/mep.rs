@@ -989,3 +989,28 @@ fn the_panel_schedule_edits_its_circuits_in_place_and_marks_slots_as_spares_and_
     h.run();
     assert_eq!(circuit_of(&h, circuit).map(|c| c.number), Some(1));
 }
+
+#[test]
+fn a_panel_schedule_row_takes_a_comment_on_its_circuit_and_shows_its_pin() {
+    let mut h = app(BOX);
+    let (_, circuit, view) = board_with_a_circuit(&mut h);
+    h.state_mut().open_sheet(Sheet::Table(view));
+    h.state_mut().set_comment_tool(r#"{"tool": "pin"}"#).unwrap();
+    h.run();
+    let model = Arc::clone(&h.state().session.model);
+    // Its description is a field: the click places a comment and writes in nothing.
+    let field = h.get_by_role_and_label(Role::TextInput, "Description").rect().center();
+    click_at(&mut h, field);
+    let got = h.state_mut().take_comment_asks();
+    assert_eq!(got.len(), 1, "{got:?}");
+    let place = got[0]["placed"].clone();
+    assert_eq!((&place["view"]["kind"], &place["view"]["guid"]), (&json!("schedule"), &json!(model.guid(view).to_string())));
+    assert_eq!((&place["guid"], &place["on"][0]["how"]), (&json!(model.guid(circuit).to_string()), &json!("in")));
+    assert!(h.ctx.memory(|m| m.focused()).is_none() && Arc::ptr_eq(&model, &h.state().session.model));
+    let comments = json!({"comments": [{"id": "a", "number": 1, "colour": [229, 72, 77], "place": place}]});
+    h.state_mut().set_comments(&comments.to_string()).unwrap();
+    h.run();
+    let pin = h.get_by_label("Comment 1").rect();
+    let field = h.get_by_role_and_label(Role::TextInput, "Description").rect();
+    assert!((pin.center().y - field.center().y).abs() < 2.0 && pin.right() < field.left(), "{pin:?} {field:?}");
+}

@@ -7850,14 +7850,23 @@ impl BimApp {
                         _ => (row % 2 == 1).then_some(style.visuals.faint_bg_color),
                     };
                     let mut picked = None;
+                    let mut comments = self.row_comments(ui, &table.ids);
                     ScrollArea::both().show(ui, |ui| {
-                        Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
+                        // With a column for the comments its columns are not where they were, so it is another grid.
+                        let grid = Grid::new(("schedule", &sc.name, comments.is_some())).with_row_color(row_color);
+                        let grid = grid.spacing(vec2(28.0, 6.0)).show(ui, |ui| {
+                            if let Some(comments) = &mut comments {
+                                comments.line(ui, None);
+                            }
                             for c in &table.columns {
                                 let heading = schedule::Column { heading: t(&c.heading).to_string(), kind: c.kind };
                                 ui.label(RichText::new(schedule::heading(units, &heading)).font(style::drawing(13.0)).strong());
                             }
                             ui.end_row();
-                            for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
+                            for (n, ((row, ids), &selected)) in table.rows.iter().zip(&table.ids).zip(&selected).enumerate() {
+                                if let Some(comments) = &mut comments {
+                                    comments.line(ui, Some(n));
+                                }
                                 for (v, c) in row.iter().zip(&table.columns) {
                                     let said = said(c, v);
                                     let text = RichText::new(&said).font(if v.is_number() {
@@ -7876,6 +7885,9 @@ impl BimApp {
                                 ui.end_row();
                             }
                             if let Some(totals) = &table.totals {
+                                if let Some(comments) = &mut comments {
+                                    comments.line(ui, None);
+                                }
                                 for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
                                     match v {
                                         Value::Null if i == 0 => ui.label(RichText::new(t("Total")).font(style::drawing(13.0)).strong()),
@@ -7885,6 +7897,9 @@ impl BimApp {
                                 ui.end_row();
                             }
                         });
+                        if let Some(comments) = comments {
+                            self.comments_on_rows(ui, comments, grid.response.rect);
+                        }
                     });
                     if let Some((ids, mods)) = picked {
                         self.pick_up(ids, mods);

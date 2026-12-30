@@ -14,13 +14,13 @@ use bimcraft_core::view3d::P3;
 use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};
 
 use super::draw::camera_at;
-use super::under::Under;
+use super::under;
 use super::{Comment, Hand, Kind, On, Place, PlaceView, State, ViewKey};
 use crate::style::pal;
 use crate::{BimApp, Sheet};
 
 /// A pin's radius, and how far its middle stands over the point it marks, in points.
-const RADIUS: f32 = 11.0;
+pub(super) const RADIUS: f32 = 11.0;
 const RISE: f32 = 17.0;
 /// The radius of the mark of its state, at its upper right.
 const BADGE: f32 = 5.5;
@@ -205,8 +205,8 @@ impl BimApp {
     fn comment_placed(&mut self, ui: &Ui, view: &ViewKey, pos: Pos2, at: P3, scene: &dyn Scene) {
         // Named as a drawing names it: on a sheet, the view placed there. An element of a link is the linked file's, and the
         // comment then stands at the point.
-        let under = Under { model: &self.session.model, view, scene, rooms: &[] };
-        let on: Vec<On> = scene.under(pos).and_then(|id| under.one(id)).into_iter().collect();
+        let model = &self.session.model;
+        let on: Vec<On> = scene.under(pos).and_then(|id| under::one(model, view.kind, id)).into_iter().collect();
         let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(camera_at);
         let place = Place { view: PlaceView::of(view), at, guid: on.first().and_then(|o| o.guid.clone()), on, camera, items: Vec::new() };
         let zoom = ui.ctx().zoom_factor();
@@ -229,11 +229,9 @@ impl BimApp {
         shown.sort_by_key(|(.., chosen)| *chosen);
         let mut opened = Vec::new();
         for (comment, at, chosen) in shown {
-            let ink = Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2]);
             let Some(number) = comment.number else {
                 if comment.place.items.is_empty() {
-                    painter.circle_filled(at, 6.0, Color32::WHITE);
-                    painter.circle_filled(at, 4.5, ink);
+                    dot(&painter, at, comment);
                 }
                 continue;
             };
@@ -241,36 +239,66 @@ impl BimApp {
             let hit = Rect::from_center_size(middle, vec2(RADIUS, RADIUS) * 2.0).intersect(rect);
             // A pin is clicked in comment mode too, so it is not a control that goes by `hand_sense`.
             self.canvas.controls.add_pin(ui.ctx().cumulative_pass_nr(), hit);
-            // It takes the click alone, so the wheel, the middle button and a drag go on to the view.
-            let response = ui.interact(hit, ui.id().with(("comment", &comment.id)), Sense::click());
-            let state = match comment.state {
-                State::Open => "",
-                State::Working => ", working",
-                State::Ready => ", ready to check",
-                State::Question => ", has a question",
-            };
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Comment {number}{state}")));
-            let big = if chosen || response.hovered() { 1.15 } else { 1.0 };
-            let r = RADIUS * big;
-            // A ring round the whole of it keeps it off what is drawn under it: the accent on the one open.
-            let (wide, ring) = if chosen { (2.5, pal().accent) } else { (1.5, Color32::WHITE) };
-            let tail = vec![middle + vec2(-r * 0.62, r * 0.7), middle + vec2(r * 0.62, r * 0.7), at];
-            painter.circle_filled(middle, r + wide, ring);
-            painter.add(Shape::convex_polygon(tail.clone(), ring, Stroke::new(wide * 2.0, ring)));
-            painter.circle_filled(middle, r, ink);
-            painter.add(Shape::convex_polygon(tail, ink, Stroke::NONE));
-            let size = if number < 100 { 12.0 } else { 10.0 };
-            painter.text(middle, Align2::CENTER_CENTER, number, FontId::proportional(size), Color32::WHITE);
-            state_mark(ui, &painter, comment.state, middle, r + wide);
-            if response.hovered() {
-                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            }
-            if response.clicked() {
+            if pin(ui, &painter, comment, number, middle, Some(at), hit, chosen) {
                 opened.push(json!({"open": comment.id}));
             }
         }
         self.comments.asks.append(&mut opened);
     }
+}
+
+fn ink(comment: &Comment) -> Color32 {
+    Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2])
+}
+
+/// The draft's dot, where its pin will mark.
+pub(super) fn dot(painter: &egui::Painter, at: Pos2, comment: &Comment) {
+    painter.circle_filled(at, 6.0, Color32::WHITE);
+    painter.circle_filled(at, 4.5, ink(comment));
+}
+
+/// A comment's pin with its head at `middle`, and its tail down to `tail` where it marks a point. It takes the clicks
+/// within `hit`; true when it was clicked.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn pin(
+    ui: &Ui,
+    painter: &egui::Painter,
+    comment: &Comment,
+    number: u32,
+    middle: Pos2,
+    tail: Option<Pos2>,
+    hit: Rect,
+    chosen: bool,
+) -> bool {
+    // It takes the click alone, so the wheel, the middle button and a drag go on to the view.
+    let response = ui.interact(hit, ui.id().with(("comment", &comment.id)), Sense::click());
+    let state = match comment.state {
+        State::Open => "",
+        State::Working => ", working",
+        State::Ready => ", ready to check",
+        State::Question => ", has a question",
+    };
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Comment {number}{state}")));
+    let big = if chosen || response.hovered() { 1.15 } else { 1.0 };
+    let r = RADIUS * big;
+    // A ring round the whole of it keeps it off what is drawn under it: the accent on the one open.
+    let (wide, ring) = if chosen { (2.5, pal().accent) } else { (1.5, Color32::WHITE) };
+    let tail = tail.map(|at| vec![middle + vec2(-r * 0.62, r * 0.7), middle + vec2(r * 0.62, r * 0.7), at]);
+    painter.circle_filled(middle, r + wide, ring);
+    if let Some(tail) = &tail {
+        painter.add(Shape::convex_polygon(tail.clone(), ring, Stroke::new(wide * 2.0, ring)));
+    }
+    painter.circle_filled(middle, r, ink(comment));
+    if let Some(tail) = tail {
+        painter.add(Shape::convex_polygon(tail, ink(comment), Stroke::NONE));
+    }
+    let size = if number < 100 { 12.0 } else { 10.0 };
+    painter.text(middle, Align2::CENTER_CENTER, number, FontId::proportional(size), Color32::WHITE);
+    state_mark(ui, painter, comment.state, middle, r + wide);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    response.clicked()
 }
 
 /// The mark of a comment's state round its pin's middle, `out` from it to the pin's edge: ready a green tick, a question an

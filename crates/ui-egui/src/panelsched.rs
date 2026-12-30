@@ -108,6 +108,9 @@ impl BimApp {
             }
         });
         ui.add_space(6.0);
+        // A row whose slot has a circuit is that circuit's.
+        let ids: Vec<Vec<Id>> = layout.rows.iter().map(|r| r.circuit.into_iter().collect()).collect();
+        let mut comments = self.row_comments(ui, &ids);
         ScrollArea::both().show(ui, |ui| {
             for pair in layout.header.chunks(3) {
                 ui.horizontal(|ui| {
@@ -128,10 +131,17 @@ impl BimApp {
             let mut picked: Option<(u32, Option<Id>)> = None;
             let trip = layout.columns.iter().position(|c| *c == t_core(&self.session.model, "Trip"));
             let factor = layout.columns.iter().position(|c| *c == t_core(&self.session.model, "Demand Factor"));
-            Grid::new(("panel-schedule", id)).with_row_color(row_color).spacing(vec2(20.0, 5.0)).show(ui, |ui| {
+            let grid = Grid::new(("panel-schedule", id, comments.is_some())).with_row_color(row_color);
+            let grid = grid.spacing(vec2(20.0, 5.0)).show(ui, |ui| {
+                if let Some(comments) = &mut comments {
+                    comments.line(ui, None);
+                }
                 let labels: Vec<egui::Id> = layout.columns.iter().map(|c| ui.label(RichText::new(c).strong()).id).collect();
                 ui.end_row();
-                for row in &layout.rows {
+                for (n, row) in layout.rows.iter().enumerate() {
+                    if let Some(comments) = &mut comments {
+                        comments.line(ui, Some(n));
+                    }
                     let grey = matches!(row.kind, Kind::Spare | Kind::Space);
                     for (i, cell) in row.cells.iter().enumerate() {
                         let editable = row.circuit.filter(|_| matches!(row.kind, Kind::Circuit | Kind::Spare));
@@ -186,6 +196,9 @@ impl BimApp {
                     ui.end_row();
                 }
             });
+            if let Some(comments) = comments {
+                self.comments_on_rows(ui, comments, grid.response.rect);
+            }
             ui.add_space(10.0);
             for (title, rows) in &layout.summary_tables {
                 ui.label(RichText::new(title).strong());
