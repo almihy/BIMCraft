@@ -565,12 +565,27 @@ impl BimApp {
     pub(crate) fn comment_on_line(&self, at: Pos2, pass: u64) -> Option<&str> {
         let takes = match self.comments.tool {
             Some(hand) => hand == Hand::Pin,
-            None => self.tool == Tool::Modify,
+            // Modify, and none of the modes that take clicks while the tool reads so.
+            None => self.tool == Tool::Modify && !self.click_spoken_for(),
         };
         if !takes || self.passive || self.canvas.controls.pressed() {
             return None;
         }
         self.comments.lines.at(at, pass)
+    }
+
+    /// Whether something other than picking waits for the next click: a tool for its elements, Edit Dimension References,
+    /// a sketch, a pick a dialog asked for (a work plane, coordinates, a pattern's lines, an export's region), or a note
+    /// being written, which a click outside finishes.
+    fn click_spoken_for(&self) -> bool {
+        self.flow.pending.is_some()
+            || self.dimension_refs_edit.is_some()
+            || self.sketch.is_some()
+            || self.note_edit.is_some()
+            || self.work_plane_picking().is_some()
+            || self.coordinates_dialog.as_ref().is_some_and(|d| d.picking())
+            || self.fill_patterns_dialog.as_ref().is_some_and(|d| d.picking.is_some())
+            || self.export_dialog.as_ref().is_some_and(|d| d.picking)
     }
 
     /// Every comment's drawings on a view, the draft's and the stroke in hand over them.

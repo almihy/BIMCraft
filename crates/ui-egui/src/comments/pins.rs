@@ -155,10 +155,10 @@ impl BimApp {
         if !self.passive {
             self.bring_on_screen(ui, rect, view, scene);
         }
-        // Asked of the lines as they were last drawn, as the view's own click was.
+        // Decided before the view acted ([`BimApp::view_hand`]), for the view that has the hand.
         let pass = ui.ctx().cumulative_pass_nr();
         let clicked = response.clicked().then(|| response.interact_pointer_pos()).flatten();
-        let opened = clicked.and_then(|at| self.comment_on_line(at, pass)).map(String::from);
+        let opened = if self.passive { None } else { self.comments.click.take() };
         let on_line = response.hovered() && ui.ctx().pointer_hover_pos().is_some_and(|at| self.comment_on_line(at, pass).is_some());
         if let Some(hand) = self.comments.tool.filter(|_| !self.passive) {
             if response.hovered() {
@@ -240,7 +240,7 @@ impl BimApp {
             let middle = at - vec2(0.0, RISE);
             let hit = Rect::from_center_size(middle, vec2(RADIUS, RADIUS) * 2.0).intersect(rect);
             // A pin is clicked in comment mode too, so it is not a control that goes by `hand_sense`.
-            self.canvas.controls.add(ui.ctx().cumulative_pass_nr(), hit);
+            self.canvas.controls.add_pin(ui.ctx().cumulative_pass_nr(), hit);
             // It takes the click alone, so the wheel, the middle button and a drag go on to the view.
             let response = ui.interact(hit, ui.id().with(("comment", &comment.id)), Sense::click());
             let state = match comment.state {

@@ -62,7 +62,9 @@ kept as the width of the model it showed (`span`) so another window shows the sa
 (`set_comment_tool`) a view's hand senses nothing (`view_hand`), so it picks or moves nothing; the wheel and the middle button
 still move the view, and nothing under the pointer is lit. A drawing's line is no widget: a click on it opens its comment
 only with the pin in hand, or with none and Modify (`comment_on_line`), so the wheel, a drag and every other tool pass it, and
-a pin takes the click alone. Two fingers draw nothing. The pin's click says where the next comment goes; pen, line, arrow, box, ellipse, cloud and text draw
+a pin takes the click alone, and a drag that starts
+on one moves nothing. The line's click is decided before the view acts (`view_hand`), and not while something else waits
+for a click (a tool for its elements, a sketch, a dialog's pick). Two fingers draw nothing. The pin's click says where the next comment goes; pen, line, arrow, box, ellipse, cloud and text draw
 (`draw.rs`), Shift holding a line straight and a box square, and a finished stroke asks the page for its place, what it is on
 (`under.rs`: elements, rooms, and on a sheet the views placed there) included, and stays on show until the page gives it back.
 The tools' letters and, with a draft, Ctrl+Z are then the page's to hear. A drawing's points are its view's own: a plan's

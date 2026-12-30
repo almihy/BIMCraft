@@ -271,6 +271,8 @@ pub(crate) struct Comments {
     pencil: Option<draw::Pencil>,
     /// A plan's rooms, of the model and the plan they were found for.
     rooms: Option<(Weak<Model>, Id, Arc<Vec<under::Room>>)>,
+    /// The comment the click of this frame opens by its line, decided before the view acts.
+    pub(crate) click: Option<String>,
     /// Where the lines lay when last drawn.
     lines: draw::Lines,
     /// Whether a finger was down last frame, and whether a second one has been since none was.
@@ -435,11 +437,22 @@ impl BimApp {
         (c.show.is_some() || c.tool.is_some() || c.kept.is_some() || !c.list.is_empty()).then(|| self.view_key()).flatten()
     }
 
-    /// What a view's own hand goes by: `response`, or in comment mode one that senses nothing, so that no drag or double
-    /// click on the view picks, boxes, moves or opens anything. The wheel and the middle button, which go by `response`
-    /// itself, still move the view.
-    pub(crate) fn view_hand(&self, ui: &Ui, response: &Response) -> Response {
-        if !self.commenting() || self.passive {
+    /// What a view's own hand goes by, asked once before the view acts: `response`, or one that senses nothing, so that no
+    /// drag or double click on the view picks, boxes, moves or opens anything. That is in comment mode, when the press is a
+    /// pin's, and when the click is a comment's by its line, which is decided here: the click may end the editor's tool,
+    /// and would read as Modify's after. The wheel and the middle button, which go by `response` itself, still move the view.
+    pub(crate) fn view_hand(&mut self, ui: &Ui, response: &Response) -> Response {
+        if self.passive {
+            return response.clone();
+        }
+        let pass = ui.ctx().cumulative_pass_nr();
+        let clicked = response.clicked().then(|| response.interact_pointer_pos()).flatten();
+        // A flick is a click to the editor, so it is one here; its drag stays the view's, to end as a flick's does.
+        let at = clicked.or_else(|| self.canvas.flicked(ui));
+        self.comments.click = at.and_then(|at| self.comment_on_line(at, pass)).map(String::from);
+        let controls = &self.canvas.controls;
+        let on_pin = controls.on_pin() || ui.input(|i| i.pointer.press_origin()).is_some_and(|at| controls.over_pin(at));
+        if !self.commenting() && !on_pin && (clicked.is_none() || self.comments.click.is_none()) {
             return response.clone();
         }
         ui.interact(Rect::NOTHING, response.id.with("commenting"), Sense::hover())

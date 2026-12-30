@@ -539,6 +539,12 @@ pub(crate) struct Controls {
     shown: Vec<Rect>,
     /// Whether the primary button last went down on one.
     pressed: bool,
+    /// The comments' pins among them, of this pass and the one before: a pin takes the click alone, and what else the press
+    /// does goes to the view, which is to leave it.
+    pins: Vec<Rect>,
+    pins_shown: Vec<Rect>,
+    /// Whether the primary button last went down on a pin.
+    on_pin: bool,
 }
 
 impl Controls {
@@ -546,6 +552,7 @@ impl Controls {
     fn turn(&mut self, pass: u64) {
         if pass != self.pass {
             self.shown = std::mem::take(&mut self.now);
+            self.pins_shown = std::mem::take(&mut self.pins);
             self.pass = pass;
         }
     }
@@ -554,6 +561,22 @@ impl Controls {
     pub(crate) fn add(&mut self, pass: u64, r: Rect) {
         self.turn(pass);
         self.now.push(r);
+    }
+
+    /// A comment's pin at `r` in pass `pass`.
+    pub(crate) fn add_pin(&mut self, pass: u64, r: Rect) {
+        self.add(pass, r);
+        self.pins.push(r);
+    }
+
+    /// Whether a pin was drawn at `at`, asked before or after this pass has begun.
+    pub(crate) fn over_pin(&self, at: Pos2) -> bool {
+        self.pins.iter().chain(&self.pins_shown).any(|r| r.contains(at))
+    }
+
+    /// Whether the primary button last went down on a pin.
+    pub(crate) fn on_pin(&self) -> bool {
+        self.on_pin
     }
 
     /// Whether a control was drawn at `at`.
@@ -683,16 +706,28 @@ impl Canvas {
         self.quick_press().is_some()
     }
 
+    /// Where the press held on a view began, when this frame's release of it is a quick one: [`Canvas::quick_press`] as it
+    /// will be, asked before the view notes the frame.
+    pub(crate) fn flicked(&self, ui: &Ui) -> Option<Pos2> {
+        let (released, now) = ui.input(|i| (i.pointer.primary_released(), i.time));
+        self.press.filter(|(_, began)| released && now - began <= QUICK).map(|(at, _)| at)
+    }
+
     /// Note this frame's primary press or release over a view's `response`: where it went down and
     /// when, and on a release, whether it came up within [`QUICK`].
     pub(crate) fn track(&mut self, ui: &Ui, response: &Response) {
-        let (pressed, released, now) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.time));
+        let (pressed, released, down, now) =
+            ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_released(), i.pointer.primary_down(), i.time));
         self.controls.turn(ui.ctx().cumulative_pass_nr());
         if pressed {
-            self.controls.pressed = ui.input(|i| i.pointer.press_origin()).is_some_and(|at| self.controls.over(at));
+            let origin = ui.input(|i| i.pointer.press_origin());
+            self.controls.pressed = origin.is_some_and(|at| self.controls.over(at));
+            self.controls.on_pin = origin.is_some_and(|at| self.controls.over_pin(at));
+        } else if !down && !released {
+            // A control's press is over with its release: the middle button then moves the view again.
+            (self.controls.pressed, self.controls.on_pin) = (false, false);
         }
-        // A press on a control (a comment's pin takes the click alone, and the view the drag) begins no click of the view's.
-        if pressed && !self.controls.pressed && response.is_pointer_button_down_on() {
+        if pressed && response.is_pointer_button_down_on() {
             self.press = ui.input(|i| i.pointer.press_origin()).map(|at| (at, now));
         }
         self.lifted = if released { self.press.take().map(|(at, began)| (at, now - began <= QUICK)) } else { None };
@@ -1859,15 +1894,17 @@ impl BimApp {
     /// every other tool, since fast drawing clicks on the move and no tool has a use for a drag,
     /// and for Modify when the button came up quickly ([`QUICK`]).
     pub(crate) fn clicked_at(&self, response: &Response) -> Option<Pos2> {
+        // A click a comment's line takes is the comment's alone ([`BimApp::view_hand`]).
+        if self.comments.click.is_some() {
+            return None;
+        }
         // A view drawn as it is takes no clicks: the first makes it the active view. A click on a control is the control's.
         // In comment mode a click places a comment and does nothing else.
         if self.passive || self.commenting() || self.canvas.controls.pressed() {
             return None;
         }
         if response.clicked() {
-            // On a comment's line it is the comment's ([`BimApp::comment_on_line`]).
-            let pass = response.ctx.cumulative_pass_nr();
-            return response.interact_pointer_pos().filter(|at| self.comment_on_line(*at, pass).is_none());
+            return response.interact_pointer_pos();
         }
         self.canvas.lifted.filter(|(_, quick)| *quick || self.tool != Tool::Modify || self.sketch.is_some()).map(|(at, _)| at)
     }

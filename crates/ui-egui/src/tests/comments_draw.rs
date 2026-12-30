@@ -1289,3 +1289,139 @@ fn a_letter_typed_in_the_browser_s_search_is_the_search_s() {
     let typed = h.get_all_by_role(egui::accesskit::Role::TextInput).any(|n| n.value().as_deref() == Some("l"));
     assert!(typed, "the field got the letter");
 }
+
+/// A press, one move and a release within a fifth of a second: a flick.
+fn flick(h: &mut Harness<BimApp>, from: Pos2, to: Pos2) {
+    h.run_steps(15);
+    h.hover_at(from);
+    h.step();
+    h.event(button(from, true, Modifiers::NONE));
+    h.step();
+    h.hover_at(to);
+    h.step();
+    h.event(button(to, false, Modifiers::NONE));
+    h.run();
+}
+
+#[test]
+fn a_flick_on_a_grip_changes_nothing() {
+    let mut h = hosted();
+    let south = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![south];
+    h.run();
+    let before = walls(&h);
+    let end = at(&h, 8000.0, 0.0);
+    flick(&mut h, end, end + vec2(40.0, 30.0));
+    assert_eq!(walls(&h), before, "the wall's end");
+    let level = ids(&h, "level")[0];
+    h.state_mut().selection.clear();
+    h.state_mut().session.execute("crop", &json!({"view": level, "region": [[-2000, -1000], [10000, 7000]]})).unwrap();
+    let crop = ids(&h, "level")[0];
+    h.state_mut().selection = vec![crop];
+    h.run();
+    let model = Arc::clone(&h.state().session.model);
+    let edge = at(&h, 10000.0, 3000.0);
+    flick(&mut h, edge, edge + vec2(40.0, 0.0));
+    assert!(Arc::ptr_eq(&model, &h.state().session.model), "the crop's edge");
+}
+
+#[test]
+fn a_click_that_ends_a_tool_is_not_also_a_comment_s() {
+    let mut h = lined();
+    let south = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![south];
+    h.run();
+    let before = walls(&h);
+    shortcut(&mut h, "MV");
+    for p in [at(&h, 4000.0, 2000.0), at(&h, 4000.0, 0.0)] {
+        h.run_steps(15);
+        click_at(&mut h, p);
+    }
+    assert_ne!(walls(&h), before, "the wall moved");
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(asks(&mut h).is_empty());
+}
+
+#[test]
+fn after_a_click_on_a_pin_the_middle_button_moves_a_3d_view() {
+    let mut h = hosted();
+    give(&mut h, vec![comment(1, three_d(), [4000.0, 0.0, 1500.0])]);
+    open(&mut h, Sheet::View3D);
+    let pin = h.get_by_label("Comment 1").rect().center();
+    click_at(&mut h, pin);
+    let before = standing(&h);
+    let from = h.state().view_rect.center();
+    drag_screen(&mut h, from, from + vec2(80.0, 40.0), PointerButton::Middle);
+    assert_ne!(standing(&h), before, "panned");
+    let before = standing(&h);
+    orbit_screen(&mut h, from, from + vec2(80.0, 40.0));
+    assert_ne!(standing(&h), before, "orbited");
+}
+
+#[test]
+fn a_tool_waiting_for_its_elements_has_the_click_on_a_line() {
+    let mut h = lined();
+    shortcut(&mut h, "MV");
+    assert!(h.state().flow.pending.is_some());
+    let on_line = at(&h, 5000.0, 0.0);
+    click_at(&mut h, on_line);
+    assert!(asks(&mut h).is_empty());
+    assert_eq!(h.state().selection.len(), 1, "the wall was taken");
+}
+
+#[test]
+fn a_flick_that_starts_on_a_line_opens_its_comment() {
+    let mut h = lined();
+    let from = at(&h, 5000.0, 0.0);
+    let before = walls(&h);
+    flick(&mut h, from, from + vec2(20.0, 30.0));
+    assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
+    assert!(h.state().selection.is_empty(), "{:?}", h.state().selection);
+    assert_eq!(walls(&h), before);
+}
+
+#[test]
+fn a_drag_that_starts_on_a_pin_moves_nothing_under_it() {
+    let mut h = hosted();
+    let south = h.state().session.model.elements.iter().find(|(_, e)| e.category() == "wall").map(|(id, _)| *id).unwrap();
+    h.state_mut().selection = vec![south];
+    h.run();
+    // Its pin stands over the selected wall's end grip.
+    let per_mm = f64::from(at(&h, 1000.0, 0.0).x - at(&h, 0.0, 0.0).x) / 1000.0;
+    let over = comment(1, plan_of(&h, "plan"), [8000.0, -17.0 / per_mm, 0.0]);
+    give(&mut h, vec![over]);
+    h.run();
+    let before = walls(&h);
+    let end = at(&h, 8000.0, 0.0);
+    assert!(h.get_by_label("Comment 1").rect().contains(end));
+    drag_screen(&mut h, end, end + vec2(60.0, 40.0), PointerButton::Primary);
+    assert_eq!(walls(&h), before);
+    assert_eq!(h.state().selection, [south]);
+}
+
+#[test]
+fn a_double_click_on_a_line_opens_the_comment_only() {
+    let mut h = hosted();
+    let c = with_line(plan_of(&h, "plan"), json!([[-900, 3000], [-200, 3000]]));
+    give(&mut h, vec![c]);
+    h.run();
+    let sheet = h.state().sheet;
+    let on_mark = at(&h, -500.0, 3000.0);
+    h.run_steps(15);
+    h.hover_at(on_mark);
+    h.run();
+    for pressed in [true, false, true, false] {
+        h.event(button(on_mark, pressed, Modifiers::NONE));
+    }
+    h.run();
+    assert_eq!(h.state().sheet, sheet, "the section was not opened");
+    assert!(asks(&mut h).contains(&json!({"open": "mk_1"})));
+    // Without the line it is the mark's, as ever.
+    give(&mut h, Vec::new());
+    h.run_steps(15);
+    for pressed in [true, false, true, false] {
+        h.event(button(on_mark, pressed, Modifiers::NONE));
+    }
+    h.run();
+    assert_ne!(h.state().sheet, sheet);
+}

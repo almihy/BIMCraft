@@ -1690,9 +1690,6 @@ impl BimApp {
         // Taken before the view acts, which may open another.
         let commented = self.comment_view();
         self.canvas.track(ui, &own);
-        // A click on a comment's line is the comment's (`comments_over`).
-        let pass = ui.ctx().cumulative_pass_nr();
-        let on_line = own.clicked() && own.interact_pointer_pos().is_some_and(|at| self.comment_on_line(at, pass).is_some());
         // What the hand, the wheel, the 3D mouse and the navigation triad did; what the triad asks for is done below. The 3D
         // mouse's cap, while it is held off rest (`spacemouse.rs`), moves the camera when this is the active view and the window
         // has focus; a 3D view drawn beside the active one it leaves alone, as the hand does.
@@ -2570,9 +2567,11 @@ impl BimApp {
             }
         }
         // A click on a grip picks nothing behind it.
-        let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+        let click = response.clicked().then(|| response.interact_pointer_pos()).flatten();
+        // A quick press on a comment's pin is the pin's.
+        let click = click.or(self.canvas.quick_press().filter(|_| !self.canvas.controls.on_pin()));
         // In comment mode a click places a comment (`comments_over`) and picks nothing.
-        let click = click.filter(|_| !commenting && !on_line);
+        let click = click.filter(|_| !commenting && self.comments.click.is_none());
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
         let patched = click.is_some_and(|at| on_patch(&o.picker, at));

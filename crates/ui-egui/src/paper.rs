@@ -102,7 +102,6 @@ impl BimApp {
         // A view dragged moves by the paper between where it was pressed and where it's let go.
         if response.drag_started_by(PointerButton::Primary)
             && modify
-            && !self.canvas.controls.pressed()
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
             && let Some(vp) =
                 pick(o).filter(|v| matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Image(_))))
