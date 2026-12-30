@@ -6,7 +6,6 @@ use egui::{ColorImage, Context, Event, Popup, Pos2, Rect, UserData, Vec2, Viewpo
 
 use bimcraft_core::raster::rgb_png;
 
-use super::pins;
 use crate::BimApp;
 
 /// The least of the canvas a picture shows, in points.
@@ -109,7 +108,8 @@ impl BimApp {
     /// Asks for a picture of comment `id` on the view shown, answered by [`BimApp::take_comment_pictures`] with the ticket
     /// given. One asked for before and not yet taken is answered with none.
     pub fn comment_picture(&mut self, id: &str) -> u64 {
-        let on_view = self.view_key().is_some_and(|key| self.comments.list.iter().any(|c| c.id == id && pins::shows(&key, c)));
+        // The view it is on, not one that shows its pin too, as the 3D view does a plan's.
+        let on_view = self.view_key().is_some_and(|key| self.comments.list.iter().any(|c| c.id == id && c.place.view.is(&key)));
         let pictures = &mut self.comments.pictures;
         pictures.answer(None);
         pictures.tickets += 1;
@@ -167,7 +167,7 @@ impl BimApp {
             })
         });
         if let Some(image) = image {
-            let screen = ctx.content_rect().max.to_vec2();
+            let screen = ctx.viewport_rect().max.to_vec2();
             let png = asked.framed.and_then(|(view, around)| picture(&image, screen, view, around));
             return self.comments.pictures.answer(png);
         }

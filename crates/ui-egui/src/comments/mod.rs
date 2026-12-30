@@ -1,8 +1,8 @@
 //! The hosting page's comments (`host.rs`): the page gives them ([`BimApp::set_comments`]) and the window draws each one's
 //! drawings (`draw.rs`) and numbered pin (`pins.rs`; on a schedule's row, `rows.rs`) on the views it is on, says which was
 //! clicked and, with a comment tool in hand ([`BimApp::set_comment_tool`]), where the next one goes and on what (`under.rs`)
-//! ([`BimApp::take_comment_asks`]), and shows a comment's place ([`BimApp::show_comment`]). They are the page's: nothing of
-//! them is in the model.
+//! ([`BimApp::take_comment_asks`]), shows a comment's place ([`BimApp::show_comment`]) and takes its picture (`picture.rs`,
+//! [`BimApp::comment_picture`]). They are the page's: nothing of them is in the model.
 
 mod draw;
 pub(crate) mod picture;

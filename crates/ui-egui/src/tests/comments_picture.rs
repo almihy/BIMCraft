@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Color32, ColorImage, Pos2, Rect, Shape, Vec2};
 
-use super::comments::{comment, give, open, plan_of, view_of};
+use super::comments::{comment, give, open, plan_of, three_d, view_of};
 use super::*;
 use crate::comments::picture::picture;
 
@@ -250,6 +250,19 @@ fn no_picture_of_a_comment_that_is_not_on_the_view_shown() {
     let got = answers(&mut h, 4);
     assert_eq!(got[0].0, ticket);
     assert!(got[0].1.is_some(), "on the view it is on");
+
+    // The 3D view shows a plan's bare pin too, which is not the view it is on.
+    open(&mut h, Sheet::View3D);
+    let pin = comment(4, plan_of(&h, "plan"), [0.0; 3]);
+    let there = comment(5, three_d(), [0.0; 3]);
+    give(&mut h, vec![pin, there]);
+    h.run();
+    let ticket = h.state_mut().comment_picture("mk_4");
+    assert_eq!(h.state_mut().take_comment_pictures(), vec![(ticket, None)], "a plan's pin in 3D");
+    let ticket = h.state_mut().comment_picture("mk_5");
+    let got = answers(&mut h, 4);
+    assert_eq!(got[0].0, ticket);
+    assert!(got[0].1.is_some(), "a 3D comment in 3D");
 }
 
 #[test]
