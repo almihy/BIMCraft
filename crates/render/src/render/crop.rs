@@ -112,6 +112,7 @@ impl Drawing {
         d.k = self.k;
         let mut from = Vec::new();
         let shift = |p: (f32, f32)| (p.0 - lo.0, p.1 - lo.1);
+        d.take_said(self.said.iter().cloned().map(|s| super::said::Said { foot: shift(s.foot), ..s }).collect());
         let mut keep = |d: &mut Drawing, i: usize, p: Prim| {
             d.prims.push(p);
             d.owners.push(self.owners.get(i).copied().flatten());
