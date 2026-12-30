@@ -65,6 +65,7 @@ impl BimApp {
         // Where the pointer is on the paper, for the others in a Co-Work session.
         self.cowork_seen.pointer = local.map(|q| (id, view.mm(q)));
         let writing = self.writing();
+        let still = self.commenting() && !self.passive;
         let papers = &mut self.paper;
         if !matches!(&papers.drawn, Some((m, s, _)) if Arc::ptr_eq(m, &model) && *s == id) {
             let d = sheet::draw(&model, id).unwrap_or_else(|| Drawing::new(view));
@@ -95,7 +96,9 @@ impl BimApp {
         let drawn = |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
         let pick = |q: Pos2| d.pick(drawn(q), PICK / at.k);
         let modify = self.tool == Tool::Modify;
-        let hovered = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && papers.drag.is_none()).and_then(pick);
+        // With a comment tool in hand nothing under the pointer is lit.
+        let pointed = local.map(|(x, y)| rect.min + vec2(x, y)).filter(|_| modify && !still && papers.drag.is_none());
+        let hovered = pointed.and_then(pick);
         // A view dragged moves by the paper between where it was pressed and where it's let go.
         if response.drag_started_by(PointerButton::Primary)
             && modify
@@ -128,6 +131,7 @@ impl BimApp {
             },
             // A sheet's drawings are on the views placed there, found by their frames.
             boxed: None,
+            drawn: None,
         };
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {

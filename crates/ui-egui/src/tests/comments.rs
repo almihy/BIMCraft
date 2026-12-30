@@ -326,14 +326,16 @@ fn a_place_in_a_section_is_along_and_up() {
 #[test]
 fn a_place_on_a_sheet_is_on_the_paper() {
     let mut h = hosted();
-    let viewport = the(&h, "viewport");
     let sheet = the(&h, "sheet");
     open(&mut h, Sheet::Paper(sheet));
     commenting(&mut h);
     let pos = h.state().screen(P2(400.0, 300.0));
     let place = placed_at(&mut h, pos);
     assert_eq!((&place["view"]["kind"], &place["view"]["guid"]), (&json!("sheet"), &json!(guid_of(&h, "sheet"))));
-    assert_eq!(place["guid"], json!(h.state().session.model.guid(viewport).to_string()));
+    // Of the view placed there, as a stroke's.
+    let placed = guid_of(&h, "level");
+    assert_eq!((&place["guid"], &place["on"][0]["guid"]), (&json!(placed), &json!(placed)), "{place}");
+    assert_eq!(place["on"][0]["name"], json!(level_name(&h, 0)));
     let at: Vec<f64> = serde_json::from_value(place["at"].clone()).unwrap();
     assert!((at[0] - 400.0).abs() < 5.0 && (at[1] - 300.0).abs() < 5.0, "{at:?}");
 }

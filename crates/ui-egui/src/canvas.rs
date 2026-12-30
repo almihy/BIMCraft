@@ -1864,7 +1864,9 @@ impl BimApp {
             return None;
         }
         if response.clicked() {
-            return response.interact_pointer_pos();
+            // On a comment's line it is the comment's ([`BimApp::comment_on_line`]).
+            let pass = response.ctx.cumulative_pass_nr();
+            return response.interact_pointer_pos().filter(|at| self.comment_on_line(*at, pass).is_none());
         }
         self.canvas.lifted.filter(|(_, quick)| *quick || self.tool != Tool::Modify || self.sketch.is_some()).map(|(at, _)| at)
     }
@@ -2329,7 +2331,9 @@ impl BimApp {
         let pipeline = self.card.canvas();
         let look = crate::retained::Look::now(ui.ctx(), &ui.painter_at(rect), rect.min, self.writing(), self.thin);
         // Over a control, the control is what the cursor is on: nothing under it is lit or taken.
-        let picking = local.filter(|q| !self.canvas.controls.over(pos(rect.min, *q)));
+        // With a comment tool in hand nothing under it is lit either.
+        let still = self.commenting() && !self.passive;
+        let picking = local.filter(|q| !still && !self.canvas.controls.over(pos(rect.min, *q)));
         let c = &mut self.canvas;
         c.cursor = local.map(|q| view.mm(q));
         let d = match &pipeline {
@@ -2997,7 +3001,9 @@ impl BimApp {
             let local = |at: Pos2| (at.x - rect.min.x, at.y - rect.min.y);
             let under = |at: Pos2| d.pick_all(local(at), PICK);
             let boxed: crate::comments::Boxed = Box::new(|a, b, crossing| d.in_box(local(a), local(b), crossing));
-            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under, boxed: Some(boxed) });
+            let drawn = Some((Arc::clone(&d.drawing), rect.min + d.offset, d.place.k));
+            let seen = crate::comments::Flat { view, origin: rect.min, z, under, boxed: Some(boxed), drawn };
+            self.comments_over(ui, &own, &key, &seen);
         }
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.

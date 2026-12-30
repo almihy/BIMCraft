@@ -385,6 +385,8 @@ impl BimApp {
             (_, Some(q)) if curtain_tool => on_wall(q).map(|x| x.wall),
             _ => None,
         };
+        // With a comment tool in hand nothing under the pointer is lit.
+        let hovered = hovered.filter(|_| !self.commenting() || self.passive);
         self.canvas.hovered = hovered;
         let tints: Vec<(Id, Rgb)> = self
             .selection
@@ -453,6 +455,7 @@ impl BimApp {
                     box_in(&d, image.as_deref(), offset, k, source_ppp, local(a), local(b), crossing)
                 }))
             },
+            drawn: Some((Arc::clone(&d), rect.min + egui::vec2(offset.0, offset.1), k)),
         };
         // While a note is written here, the pointer is its editor's.
         if self.writing_in(id) {

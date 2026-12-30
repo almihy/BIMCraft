@@ -1,6 +1,8 @@
 //! What a comment's drawing is on: the elements at a line's ends, in and across a closed shape and along a pen line, as a
 //! view shows them ([`Scene`]), the rooms by the core's own outlines, and on a sheet the views placed there.
 
+use std::collections::HashSet;
+
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::Look;
 use bimcraft_core::inquiry;
@@ -9,6 +11,7 @@ use bimcraft_core::prim::DENSITY;
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::sheet;
 use egui::{Pos2, Rect, vec2};
+use web_time::{Duration, Instant};
 
 use super::pins::Scene;
 use super::{Hand, Kind, MAX_ON, On, ViewKey};
@@ -19,6 +22,9 @@ const BY_WALL: f32 = 10.0;
 /// plane, about 150 picks a stroke at the most.
 const ALONG: usize = 120;
 const ACROSS: usize = 11;
+/// How long a pen line is looked under once [`FEW`] points along it have been.
+const LOOKING: Duration = Duration::from_millis(60);
+const FEW: usize = 8;
 
 /// How a drawing is on an element, in the order a place lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,13 +59,11 @@ impl Under<'_> {
         if found.iter().any(|(_, id)| !is_mark(self.model, *id)) {
             found.retain(|(_, id)| !is_mark(self.model, *id));
         }
-        found.sort_by_key(|(how, _)| *how);
-        let mut seen = Vec::new();
-        found.retain(|(_, id)| {
-            let fresh = !seen.contains(id);
-            seen.push(*id);
-            fresh
-        });
+        // Rooms first of what is in.
+        let room = |id: Id| matches!(self.model.elements.get(id), Some(Element::Room(_)));
+        found.sort_by_key(|(how, id)| (*how, !(*how == How::In && room(*id))));
+        let mut seen = HashSet::new();
+        found.retain(|(_, id)| seen.insert(*id));
         found.into_iter().filter_map(|(how, id)| self.named(how, id)).take(MAX_ON).collect()
     }
 
@@ -67,6 +71,11 @@ impl Under<'_> {
     pub(super) fn thing(&self, at: Pos2) -> Option<Id> {
         let all = self.scene.under_all(at);
         all.iter().copied().find(|id| !is_mark(self.model, *id)).or_else(|| all.first().copied())
+    }
+
+    /// What a pin stands on, `id`, as a drawing names it.
+    pub(super) fn one(&self, id: Id) -> Option<On> {
+        self.named(How::In, id)
     }
 
     fn named(&self, how: How, id: Id) -> Option<On> {
@@ -98,7 +107,8 @@ impl Under<'_> {
             }
             (Hand::Pen, _) if !closes(path) => self.along(path, &rooms),
             (Hand::Text | Hand::Pin, _) => path.first().and_then(|p| self.at_end(*p, &rooms)).map(|id| (How::In, id)).into_iter().collect(),
-            _ => self.within(path, &rooms),
+            (Hand::Box, _) => self.within(path, false, &rooms),
+            _ => self.within(path, true, &rooms),
         }
     }
 
@@ -114,6 +124,11 @@ impl Under<'_> {
     }
 
     fn wall_by(&self, at: Pos2) -> Option<Id> {
+        // One look in a box round the point where the drawing can be boxed; else picks round it.
+        let reach = vec2(BY_WALL, BY_WALL);
+        if let Some(met) = self.scene.in_box(at - reach, at + reach, true) {
+            return met.into_iter().find(|id| self.model.wall(*id).is_some());
+        }
         [BY_WALL / 2.0, BY_WALL].into_iter().find_map(|reach| {
             (0..8).find_map(|i| {
                 let by = at + egui::Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4) * reach;
@@ -140,35 +155,83 @@ impl Under<'_> {
 
     /// What an open pen line runs over, looked under at points along it.
     fn along(&self, path: &[Pos2], rooms: &[Room]) -> Vec<(How, Id)> {
-        samples(path, ALONG)
-            .into_iter()
-            .filter_map(|p| self.thing(p).or_else(|| self.room_at(p, rooms)))
-            .map(|id| (How::Touches, id))
-            .collect()
+        let at = samples(path, ALONG);
+        let began = Instant::now();
+        let mut found: Vec<(usize, Id)> = Vec::new();
+        // Coarse first and then between, so that a large plan, where a look takes long, is still looked under all along.
+        let mut looked = 0;
+        for stride in [16, 8, 4, 2, 1] {
+            for (i, &p) in at.iter().enumerate().step_by(stride) {
+                if stride < 16 && i % (stride * 2) == 0 {
+                    continue;
+                }
+                if looked >= FEW && began.elapsed() > LOOKING {
+                    break;
+                }
+                looked += 1;
+                found.extend(self.thing(p).or_else(|| self.room_at(p, rooms)).map(|id| (i, id)));
+            }
+        }
+        found.sort_by_key(|(i, _)| *i);
+        found.into_iter().map(|(_, id)| (How::Touches, id)).collect()
     }
 
     /// What lies in a closed shape, and what it only crosses. A view with no drawing to box (3D) is looked under on a grid.
-    fn within(&self, path: &[Pos2], rooms: &[Room]) -> Vec<(How, Id)> {
+    fn within(&self, path: &[Pos2], by_outline: bool, rooms: &[Room]) -> Vec<(How, Id)> {
         let bounds = Rect::from_points(path);
         let Some(inside) = self.scene.in_box(bounds.min, bounds.max, false) else {
-            let step = vec2(bounds.width(), bounds.height()) / ACROSS as f32;
-            let outline: Vec<P2> = path.iter().map(|p| P2(p.x.into(), p.y.into())).collect();
-            return (0..ACROSS * ACROSS)
-                .map(|i| bounds.min + vec2((i % ACROSS) as f32 + 0.5, (i / ACROSS) as f32 + 0.5) * step)
-                .filter(|p| geom::contains(&outline, P2(p.x.into(), p.y.into())))
-                .filter_map(|p| self.thing(p))
-                .map(|id| (How::In, id))
-                .collect();
+            return grid(path).into_iter().filter_map(|p| self.thing(p)).map(|id| (How::In, id)).collect();
         };
         let crossed = self.scene.in_box(bounds.min, bounds.max, true).unwrap_or_default();
         // A room is in by how much of it the shape covers, not by what of its marks the box holds.
         let not_room = |id: &Id| !matches!(self.model.elements.get(*id), Some(Element::Room(_)));
         let mut found: Vec<(How, Id)> = inside.iter().copied().filter(not_room).map(|id| (How::In, id)).collect();
-        found.extend(crossed.into_iter().filter(|id| not_room(id) && !inside.contains(id)).map(|id| (How::Touches, id)));
+        let held: HashSet<Id> = inside.iter().copied().collect();
+        found.extend(crossed.into_iter().filter(|id| not_room(id) && !held.contains(id)).map(|id| (How::Touches, id)));
+        // The box is the first pass; a shape that does not fill its box then asks its outline.
+        if by_outline {
+            found = self.by_outline(path, found);
+        }
         let shape: Vec<P2> = path.iter().map(|p| self.point(*p)).collect();
         let middle = self.point(bounds.center());
-        found.extend(rooms.iter().filter(|r| geom::contains(&r.ring, middle) || covered(&r.ring, &shape) >= 0.25).map(|r| (How::In, r.id)));
+        let holds_middle = geom::contains(&shape, middle);
+        let in_shape = |r: &&Room| (holds_middle && geom::contains(&r.ring, middle)) || covered(&r.ring, &shape) >= 0.25;
+        found.extend(rooms.iter().filter(in_shape).map(|r| (How::In, r.id)));
         found
+    }
+
+    /// What of `found`, taken by the shape's box, the shape itself holds or crosses: by the element's drawing, or where it has
+    /// none (a section's picture) by a grid of picks within the outline.
+    fn by_outline(&self, path: &[Pos2], found: Vec<(How, Id)>) -> Vec<(How, Id)> {
+        let outline = plane(path);
+        let ids: Vec<Id> = found.iter().map(|(_, id)| *id).collect();
+        let runs = self.scene.runs(&ids);
+        let mut picked: Option<HashSet<Id>> = None;
+        let mut held = 0;
+        found
+            .into_iter()
+            .filter_map(|(how, id)| {
+                // Enough things in it for a place to list: the rest of a large plan is left.
+                if held >= MAX_ON {
+                    return None;
+                }
+                let how = match runs.get(&id) {
+                    Some(runs) => {
+                        let (all, any) = runs.iter().fold((true, false), |(all, any), (points, closed)| {
+                            let (inside, met) = meets(&plane(points), *closed, &outline);
+                            (all && inside, any || met)
+                        });
+                        any.then_some(if all { How::In } else { How::Touches })
+                    }
+                    None => {
+                        let picked = picked.get_or_insert_with(|| grid(path).into_iter().flat_map(|p| self.scene.under_all(p)).collect());
+                        picked.contains(&id).then_some(how)
+                    }
+                };
+                held += usize::from(how == Some(How::In) && !is_mark(self.model, id));
+                how.map(|how| (how, id))
+            })
+            .collect()
     }
 
     /// The rooms of a plan's level that it shows and that are enclosed.
@@ -216,11 +279,10 @@ impl Under<'_> {
                     }
                 }
                 (_, points) => {
-                    let a = points.iter().fold(P2(f64::MAX, f64::MAX), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
-                    let b = points.iter().fold(P2(f64::MIN, f64::MIN), |b, p| P2(b.0.max(p.0), b.1.max(p.1)));
+                    let view = [lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)];
                     if holds(middle) {
                         found.push((How::In, id));
-                    } else if a.0 <= hi.0 && b.0 >= lo.0 && a.1 <= hi.1 && b.1 >= lo.1 {
+                    } else if meets(&view, true, points).1 || points.iter().any(|p| holds(*p)) {
                         found.push((How::Touches, id));
                     }
                 }
@@ -228,6 +290,36 @@ impl Under<'_> {
         }
         found
     }
+}
+
+/// The screen's points as the plane geometry has them.
+fn plane(points: &[Pos2]) -> Vec<P2> {
+    points.iter().map(|p| P2(p.x.into(), p.y.into())).collect()
+}
+
+/// Whether a run of points lies wholly in `outline`, and whether any of it does or crosses it.
+fn meets(run: &[P2], closed: bool, outline: &[P2]) -> (bool, bool) {
+    let crosses = |a: P2, b: P2| {
+        geom::ring_edges(outline).any(|(c, d)| {
+            let side = |p: P2, q: P2, r: P2| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+            side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+        })
+    };
+    let last = run.last().zip(run.first()).filter(|_| closed).map(|(a, b)| (*a, *b));
+    let crossed = run.windows(2).map(|w| (w[0], w[1])).chain(last).any(|(a, b)| crosses(a, b));
+    let inside = run.iter().filter(|p| geom::contains(outline, **p)).count();
+    (inside == run.len() && !crossed, inside > 0 || crossed)
+}
+
+/// Points spread over the inside of a shape, up to [`ACROSS`] each way.
+fn grid(path: &[Pos2]) -> Vec<Pos2> {
+    let bounds = Rect::from_points(path);
+    let step = vec2(bounds.width(), bounds.height()) / ACROSS as f32;
+    let outline = plane(path);
+    (0..ACROSS * ACROSS)
+        .map(|i| bounds.min + vec2((i % ACROSS) as f32 + 0.5, (i / ACROSS) as f32 + 0.5) * step)
+        .filter(|p| geom::contains(&outline, P2(p.x.into(), p.y.into())))
+        .collect()
 }
 
 /// Where viewport `id` stands on its sheet, in the paper's millimetres: its lower left and upper right.
@@ -270,7 +362,7 @@ fn closes(path: &[Pos2]) -> bool {
 }
 
 /// Up to `most` points along a line on screen, 8 points apart or as far as its length asks.
-fn samples(path: &[Pos2], most: usize) -> Vec<Pos2> {
+pub(super) fn samples(path: &[Pos2], most: usize) -> Vec<Pos2> {
     let length: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
     let step = (length / (most - 1) as f32).max(8.0);
     let mut out: Vec<Pos2> = path.first().copied().into_iter().collect();

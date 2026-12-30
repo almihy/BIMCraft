@@ -6,12 +6,12 @@ use serde_json::json;
 use bimcraft_core::geom::{MAX_COORD, P2};
 use bimcraft_core::model::Id;
 use bimcraft_core::view3d::{Camera, P3};
-use egui::{Align2, Color32, CursorIcon, Event, FontId, PointerButton, Pos2, Rect, Response, Sense, Shape, Stroke, TouchPhase, Ui, vec2};
+use egui::{Align2, Color32, Event, FontId, PointerButton, Pos2, Rect, Response, Shape, Stroke, TouchPhase, Ui, vec2};
 
 use super::pins::{Scene, shows};
-use super::under::Under;
-use super::{CameraAt, Comment, Hand, Item, Kind, MAX_POINTS, Place, PlaceView, State, ViewKey};
-use crate::{BimApp, Sheet};
+use super::under::{Under, samples};
+use super::{CameraAt, Comment, Hand, Item, Kind, Place, PlaceView, State, ViewKey};
+use crate::{BimApp, Sheet, Tool};
 
 /// A drawing's width in points, whatever the zoom.
 const WIDTH: f32 = 2.5;
@@ -30,7 +30,39 @@ const PEN_POINTS: usize = 2000;
 /// How long a finished stroke is still drawn while the page has not given it back, in seconds.
 const KEPT: f64 = 0.5;
 /// The most points a stroke's plane is looked for at.
-const PLANE_PICKS: usize = 20;
+const PLANE_PICKS: usize = 120;
+
+/// Where the comments' lines lay on the view when it was last drawn, for the next click to be asked about.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Lines {
+    pass: u64,
+    rect: Option<Rect>,
+    of: Vec<(String, Line)>,
+}
+
+/// A drawing as the pointer meets it: its lines, or its words' box.
+#[derive(Clone, Debug)]
+enum Line {
+    Along(Vec<Pos2>, bool),
+    Words(Rect),
+}
+
+impl Lines {
+    /// The comment whose line `at` is on, the one drawn on top first; `pass` is the one now running.
+    fn at(&self, at: Pos2, pass: u64) -> Option<&str> {
+        if pass > self.pass + 1 || !self.rect.is_some_and(|r| r.contains(at)) {
+            return None;
+        }
+        let near = |line: &Line| match line {
+            Line::Words(words) => words.distance_to_pos(at) <= REACH,
+            Line::Along(path, closed) => {
+                let last = path.last().zip(path.first()).filter(|_| *closed).map(|(a, b)| (*a, *b));
+                path.windows(2).map(|w| (w[0], w[1])).chain(last).any(|(a, b)| distance(at, a, b) <= REACH)
+            }
+        };
+        self.of.iter().rev().find(|(_, line)| near(line)).map(|(id, _)| id.as_str())
+    }
+}
 
 /// A stroke being drawn: its points in the view's own terms (in 3D, on the plane through the camera's target), so that the
 /// view may zoom or move under it.
@@ -57,11 +89,25 @@ impl Pencil {
         if self.hand != Hand::Pen {
             self.points.truncate(1);
             self.points.push(point);
-        } else if self.points.len() < MAX_POINTS
-            && self.points.last().and_then(|p| scene.to_screen(*p)).is_none_or(|p| p.distance(at) >= THIN)
-        {
+        } else if self.points.last().and_then(|p| scene.to_screen(*p)).is_none_or(|p| p.distance(at) >= THIN) {
             self.points.push(point);
+            if self.points.len() >= 2 * PEN_POINTS {
+                self.thin(scene);
+            }
         }
+    }
+
+    /// A long pen line thinned as it is drawn, so that it never has to stop growing.
+    fn thin(&mut self, scene: &dyn Scene) {
+        let (points, screen): (Vec<P3>, Vec<Pos2>) =
+            self.points.iter().filter_map(|p| scene.to_screen(*p).filter(|s| s.is_finite()).map(|s| (*p, s))).unzip();
+        let mut tolerance = THIN;
+        let mut kept = keeps(&screen, tolerance);
+        while kept.iter().filter(|k| **k).count() > PEN_POINTS {
+            tolerance *= 2.0;
+            kept = keeps(&screen, tolerance);
+        }
+        self.points = points.into_iter().zip(kept).filter(|(_, kept)| *kept).map(|(p, _)| p).collect();
     }
 
     /// Its points on screen as they are held: Shift keeps a line and an arrow level or upright, and a box, an ellipse and a
@@ -190,6 +236,11 @@ fn smooth(points: &[Pos2]) -> Vec<Pos2> {
 
 /// `points` without those within `tolerance` of the line through their neighbours that stay.
 fn simplify(points: &[Pos2], tolerance: f32) -> Vec<Pos2> {
+    points.iter().zip(keeps(points, tolerance)).filter(|(_, keep)| *keep).map(|(p, _)| *p).collect()
+}
+
+/// Which of `points` [`simplify`] keeps.
+fn keeps(points: &[Pos2], tolerance: f32) -> Vec<bool> {
     let mut keep = vec![false; points.len()];
     let mut spans = vec![(0, points.len().saturating_sub(1))];
     while let Some((from, to)) = spans.pop() {
@@ -202,7 +253,14 @@ fn simplify(points: &[Pos2], tolerance: f32) -> Vec<Pos2> {
             spans.extend([(from, i), (i, to)]);
         }
     }
-    points.iter().zip(keep).filter(|(_, keep)| *keep).map(|(p, _)| *p).collect()
+    keep
+}
+
+/// The line through `points` of a view as it shows, in as many pieces as what of it has no place on screen (behind a 3D
+/// view's eye) splits it into.
+fn pieces(scene: &dyn Scene, points: &[P3]) -> Vec<Vec<Pos2>> {
+    let shown: Vec<Option<Pos2>> = points.iter().map(|p| scene.to_screen(*p).filter(|s| s.is_finite())).collect();
+    shown.split(Option::is_none).map(|run| run.iter().flatten().copied().collect()).filter(|run: &Vec<Pos2>| !run.is_empty()).collect()
 }
 
 /// How far `p` is from the segment from `a` to `b`.
@@ -311,24 +369,32 @@ fn paint(painter: &egui::Painter, hand: Hand, path: &[Pos2], text: Option<&str>,
     }
 }
 
-/// How far `p` is from the drawing's lines, or from its words.
-fn near(painter: &egui::Painter, hand: Hand, path: &[Pos2], text: Option<&str>, p: Pos2) -> f32 {
+/// A drawing as the pointer meets it.
+fn line_of(painter: &egui::Painter, hand: Hand, path: &[Pos2], text: Option<&str>) -> Line {
     if let (Hand::Text, &[at]) = (hand, path) {
         let galley = painter.layout_no_wrap(text.unwrap_or_default().to_string(), FontId::proportional(17.0), Color32::WHITE);
-        return Align2::LEFT_BOTTOM.anchor_size(at, galley.size()).distance_to_pos(p);
+        return Line::Words(Align2::LEFT_BOTTOM.anchor_size(at, galley.size()));
     }
-    let closed = matches!(hand, Hand::Box | Hand::Ellipse | Hand::Cloud);
-    let last = path.last().zip(path.first()).filter(|_| closed).map(|(a, b)| (*a, *b));
-    path.windows(2).map(|w| (w[0], w[1])).chain(last).map(|(a, b)| distance(p, a, b)).fold(f32::MAX, f32::min)
+    Line::Along(path.to_vec(), matches!(hand, Hand::Box | Hand::Ellipse | Hand::Cloud))
 }
 
 impl BimApp {
     /// The hand on a view with a drawing tool: a press begins a stroke, which follows the pointer and ends at its release;
     /// with the text tool a click places one. It is read from the events, so that nothing of a fast one is lost.
     pub(super) fn comment_strokes(&mut self, ui: &Ui, response: &Response, view: &ViewKey, scene: &dyn Scene) {
+        // Two fingers move the view: nothing is drawn from the second one down until every one is up.
+        let (several, any) = ui.input(|i| (i.multi_touch().is_some(), i.any_touches()));
+        let second =
+            ui.input(|i| i.events.iter().any(|e| matches!(e, Event::Touch { phase: TouchPhase::Start, .. }) && self.comments.touching));
+        self.comments.pinched = several || second || (self.comments.pinched && any);
+        self.comments.touching = any;
         let Some(hand) = self.comments.tool.filter(|h| *h != Hand::Pin) else { return };
         let rect = response.rect;
         let inside = |p: Pos2| p.clamp(rect.min, rect.max);
+        if self.comments.pinched {
+            self.comments.pencil = None;
+            return;
+        }
         if hand == Hand::Text {
             if let Some(at) = response.clicked().then(|| response.interact_pointer_pos()).flatten() {
                 let pencil = Pencil::begin(view, hand, scene, at);
@@ -337,14 +403,22 @@ impl BimApp {
             return;
         }
         let mut pencil = self.comments.pencil.take().filter(|p| p.view == *view);
-        // The press is the view's: not a pin's, a button's or a window's over it.
-        let mine = response.is_pointer_button_down_on() || response.clicked() || response.drag_stopped_by(PointerButton::Primary);
         let (events, mut shift, down) = ui.input(|i| (i.events.clone(), i.modifiers.shift, i.pointer.primary_down()));
+        // The press is the view's: not a pin's, a button's or a window's over it. A press and its release in one frame are never
+        // held on the view, yet are its own where the pointer is on it.
+        let at_once = |pressed: bool| {
+            events.iter().any(|e| matches!(e, Event::PointerButton { button: PointerButton::Primary, pressed: p, .. } if *p == pressed))
+        };
+        let mine = response.is_pointer_button_down_on()
+            || response.clicked()
+            || response.drag_stopped_by(PointerButton::Primary)
+            || (at_once(true) && at_once(false) && response.contains_pointer());
         let mut done = Vec::new();
-        for event in events {
-            match event {
+        for event in &events {
+            match *event {
+                // A press with a stroke still in hand means its release was lost: the new one is the stroke.
                 Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, .. }
-                    if pencil.is_none() && mine && rect.contains(pos) =>
+                    if mine && rect.contains(pos) && !self.canvas.controls.over(pos) =>
                 {
                     pencil = Some(Pencil::begin(view, hand, scene, pos));
                 }
@@ -360,7 +434,7 @@ impl BimApp {
                         done.push(p);
                     }
                 }
-                Event::Touch { phase: TouchPhase::Cancel, .. } => pencil = None,
+                Event::Touch { phase: TouchPhase::Cancel, .. } | Event::WindowFocused(false) => pencil = None,
                 _ => {}
             }
         }
@@ -389,18 +463,21 @@ impl BimApp {
                 drawn = simplify(&drawn, tolerance);
             }
         }
+        if hand != Hand::Pen && matches!(drawn.as_slice(), &[a, b] if a.distance(b) < TRAVEL) {
+            return;
+        }
         // In 3D the drawing lies on one plane: through the first point of the model it meets, facing the camera.
         let closed = matches!(hand, Hand::Box | Hand::Ellipse | Hand::Cloud);
-        let sampled: Vec<Pos2> = match drawn.as_slice() {
-            &[a, b] if closed => {
-                let corners = [a, egui::pos2(b.x, a.y), b, egui::pos2(a.x, b.y), a];
-                corners.windows(2).flat_map(|w| (0..4).map(|k| w[0].lerp(w[1], k as f32 / 4.0))).chain([a.lerp(b, 0.5)]).collect()
-            }
-            &[a, b] => (0..PLANE_PICKS).map(|k| a.lerp(b, k as f32 / (PLANE_PICKS - 1) as f32)).collect(),
-            points => points.iter().step_by(points.len().div_ceil(PLANE_PICKS).max(1)).copied().collect(),
-        };
         let three_d = view.kind == Kind::ThreeD;
-        let origin = three_d.then(|| sampled.iter().find_map(|p| scene.to_view(*p))).flatten();
+        // Looked for along what was drawn, in the order it was, not only at the points it keeps.
+        let origin = three_d.then(|| {
+            let path = match drawn.as_slice() {
+                &[a, b] if closed => vec![a, egui::pos2(b.x, a.y), b, egui::pos2(a.x, b.y), a, b],
+                _ => pencil.on_screen(scene, shift, rect),
+            };
+            samples(&path, PLANE_PICKS).into_iter().chain(path.last().copied()).find_map(|p| scene.to_view(p))
+        });
+        let origin = origin.flatten();
         let lay = |at: Pos2| {
             let p = match origin {
                 Some(origin) => scene.on_plane(at, origin),
@@ -428,6 +505,8 @@ impl BimApp {
         let on = under.on(hand, &path);
         let guid = match hand {
             Hand::Line | Hand::Arrow => on.iter().find(|o| o.how == "from").and_then(|o| o.guid.clone()),
+            // On a sheet, the view placed there, wherever on the paper the number stands.
+            _ if view.kind == Kind::Sheet => on.first().and_then(|o| o.guid.clone()),
             _ => scene.to_screen(at).and_then(|p| under.thing(p)).and_then(|id| self.placed_guid(id)),
         };
         let item = Item {
@@ -463,8 +542,20 @@ impl BimApp {
         Some((self.plan_level()?, key))
     }
 
-    /// Every comment's drawings on a view, the draft's and the stroke in hand over them; with no tool in hand, or the pin, a
-    /// click on a drawing's line opens its comment.
+    /// The comment a click at `at` opens by its drawing's line: with the pin in hand, or with none and the editor's Modify.
+    /// A line is no widget, so the wheel, a pinch, a drag and every other tool's click pass as ever.
+    pub(crate) fn comment_on_line(&self, at: Pos2, pass: u64) -> Option<&str> {
+        let takes = match self.comments.tool {
+            Some(hand) => hand == Hand::Pin,
+            None => self.tool == Tool::Modify,
+        };
+        if !takes || self.passive || self.canvas.controls.pressed() {
+            return None;
+        }
+        self.comments.lines.at(at, pass)
+    }
+
+    /// Every comment's drawings on a view, the draft's and the stroke in hand over them.
     pub(super) fn comment_drawings(&mut self, ui: &Ui, response: &Response, view: &ViewKey, scene: &dyn Scene) {
         let rect = response.rect;
         let painter = ui.painter_at(rect);
@@ -475,10 +566,6 @@ impl BimApp {
         if let Some((_, until)) = &self.comments.kept {
             ui.ctx().request_repaint_after(web_time::Duration::from_secs_f64((until - now).max(0.0)));
         }
-        let hover = (!self.passive && matches!(self.comments.tool, None | Some(Hand::Pin)))
-            .then(|| response.ctx.pointer_hover_pos())
-            .flatten()
-            .filter(|p| rect.contains(*p));
         let chosen = self.comments.chosen.as_deref();
         let is_chosen = |c: &Comment| chosen == Some(c.id.as_str());
         let mut shown: Vec<&Comment> =
@@ -498,7 +585,7 @@ impl BimApp {
                 crate::canvas::tag(&painter, a.lerp(b, 0.5) - vec2(0.0, 8.0), Align2::CENTER_BOTTOM, words);
             }
         };
-        let mut hit = None;
+        let mut hit = Vec::new();
         for comment in shown {
             let ink = Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2]);
             let ink = match () {
@@ -512,23 +599,24 @@ impl BimApp {
                 let Some(hand) = Hand::of(&item.shape) else { continue };
                 let points = item_points(item, view.kind == Kind::ThreeD, place.at[2]);
                 let outline = outline(hand, &points, axes(scene, place.camera, rect));
-                let path: Vec<Pos2> =
-                    outline.iter().filter_map(|p| scene.to_screen(*p)).filter(|p| p.x.is_finite() && p.y.is_finite()).collect();
-                // A line keeps both its ends and a box its corners, or is not drawn: a point behind the eye has no place.
-                if path.is_empty() || (hand != Hand::Pen && path.len() != outline.len()) {
-                    continue;
-                }
-                if hand != Hand::Text && !Rect::from_points(&path).expand(ARC).intersects(rect) {
+                let runs = pieces(scene, &outline);
+                // A line keeps both its ends and a box its corners, or is not drawn; a pen line is drawn where it can be.
+                if hand != Hand::Pen && runs.iter().map(Vec::len).sum::<usize>() != outline.len() {
                     continue;
                 }
                 let text = item.text.as_deref();
-                paint(&painter, hand, &path, text, ink);
-                if comment.number.is_none() {
-                    if matches!(hand, Hand::Line | Hand::Arrow) {
-                        say(&path, length(&points));
+                for path in &runs {
+                    if hand != Hand::Text && !Rect::from_points(path).expand(ARC).intersects(rect) {
+                        continue;
                     }
-                } else if hover.is_some_and(|p| near(&painter, hand, &path, text, p) <= REACH) {
-                    hit = Some((comment.id.clone(), comment.number));
+                    paint(&painter, hand, path, text, ink);
+                    if comment.number.is_none() {
+                        if matches!(hand, Hand::Line | Hand::Arrow) {
+                            say(path, length(&points));
+                        }
+                    } else {
+                        hit.push((comment.id.clone(), line_of(&painter, hand, path, text)));
+                    }
                 }
             }
         }
@@ -537,24 +625,17 @@ impl BimApp {
             let drawn = pencil.on_screen(scene, shift, rect);
             let points: Vec<P3> = drawn.iter().map(|p| scene.draw_at(*p)).collect();
             let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(camera_at);
-            let path: Vec<Pos2> =
-                outline(pencil.hand, &points, axes(scene, camera, rect)).iter().filter_map(|p| scene.to_screen(*p)).collect();
+            let runs = pieces(scene, &outline(pencil.hand, &points, axes(scene, camera, rect)));
             let [r, g, b] = self.comments.colour;
-            paint(&painter, pencil.hand, &path, None, Color32::from_rgb(r, g, b));
-            if matches!(pencil.hand, Hand::Line | Hand::Arrow) {
-                say(&path, length(&points));
+            for path in &runs {
+                paint(&painter, pencil.hand, path, None, Color32::from_rgb(r, g, b));
+                if matches!(pencil.hand, Hand::Line | Hand::Arrow) {
+                    say(path, length(&points));
+                }
             }
         }
-        if let (Some((id, number)), Some(at)) = (hit, hover) {
-            let hit = Rect::from_center_size(at, vec2(8.0, 8.0)).intersect(rect);
-            self.canvas.controls.add(ui.ctx().cumulative_pass_nr(), hit);
-            let response = ui.interact(hit, ui.id().with(("comment drawing", &id)), Sense::click_and_drag());
-            if response.hovered() {
-                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            }
-            if response.clicked() && number.is_some() {
-                self.comments.asks.push(json!({"open": id}));
-            }
+        if !self.passive {
+            self.comments.lines = Lines { pass: ui.ctx().cumulative_pass_nr(), rect: Some(rect), of: hit };
         }
     }
 }

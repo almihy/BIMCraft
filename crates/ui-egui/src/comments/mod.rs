@@ -213,8 +213,10 @@ impl Place {
             })
     }
 
-    /// Its names cut to length and its camera held to what a view allows.
+    /// Its names cut to length, its drawings held to a view's coordinates and its camera held to what a view allows.
     fn hold(&mut self) {
+        // A drawing with a point that is no point of a view is left out.
+        self.items.retain(|i| i.points.iter().flatten().all(|v| v.is_finite() && v.abs() <= MAX_COORD));
         let PlaceView { guid, name, level, .. } = &mut self.view;
         for text in [guid, level, &mut self.guid].into_iter().flatten() {
             shorten(text);
@@ -266,6 +268,13 @@ pub(crate) struct Comments {
     colour: [u8; 3],
     /// The stroke being drawn.
     pencil: Option<draw::Pencil>,
+    /// Where the lines lay when last drawn.
+    lines: draw::Lines,
+    /// Whether a finger was down last frame, and whether a second one has been since none was.
+    touching: bool,
+    pinched: bool,
+    /// The tools' letters taken and still held down.
+    held: Vec<Key>,
     /// The stroke last finished, drawn until the page gives its comments again or until the time given.
     kept: Option<(Comment, f64)>,
     asks: Vec<Value>,
@@ -454,7 +463,9 @@ impl BimApp {
     /// With a tool in hand, the tools' letters and, while there is a draft, Ctrl+Z are the comments': the page hears them and
     /// no shortcut of the editor's does.
     pub(crate) fn comment_keys(&mut self, ctx: &Context) {
-        if !self.commenting() {
+        let commanding = self.commenting();
+        let held = &mut self.comments.held;
+        if !commanding && held.is_empty() {
             return;
         }
         let draft = self.comments.kept.is_some() || self.comments.list.iter().any(|c| c.number.is_none());
@@ -463,24 +474,46 @@ impl BimApp {
         ctx.input_mut(|i| {
             let plain = !(i.modifiers.command || i.modifiers.ctrl || i.modifiers.alt || i.modifiers.shift);
             i.events.retain_mut(|e| match e {
-                Event::Key { key: Key::Z, pressed, modifiers, .. } if draft && modifiers.command && !modifiers.shift && !modifiers.alt => {
+                Event::Key { key: Key::Z, pressed, modifiers, .. }
+                    if commanding && draft && modifiers.command && !modifiers.shift && !modifiers.alt =>
+                {
                     undo |= *pressed;
+                    false
+                }
+                // A letter taken stays the comments' until it is let go, whatever tool is in hand by then.
+                Event::Key { key, pressed: false, .. } if held.contains(key) => {
+                    held.retain(|k| k != key);
                     false
                 }
                 Event::Key { key, pressed, repeat, modifiers, .. } if modifiers.is_none() => {
                     let Some((_, name)) = LETTERS.iter().find(|(k, _)| k == key) else { return true };
-                    if *pressed && !*repeat {
-                        keys.push(*name);
+                    if *repeat {
+                        return !(commanding || held.contains(key));
                     }
-                    false
+                    held.retain(|k| k != key);
+                    if commanding && *pressed {
+                        keys.push(*name);
+                        held.push(*key);
+                    }
+                    !commanding
                 }
                 Event::Text(typed) if plain => {
                     typed.retain(|ch| {
                         let letter = LETTERS.iter().find(|(k, _)| k.name().eq_ignore_ascii_case(ch.encode_utf8(&mut [0; 4])));
-                        text.extend(letter.map(|(_, name)| *name));
-                        letter.is_none()
+                        let Some((key, name)) = letter else { return true };
+                        if held.contains(key) {
+                            return false;
+                        }
+                        if commanding {
+                            text.push(*name);
+                        }
+                        !commanding
                     });
                     !typed.is_empty()
+                }
+                Event::WindowFocused(false) => {
+                    held.clear();
+                    true
                 }
                 _ => true,
             });

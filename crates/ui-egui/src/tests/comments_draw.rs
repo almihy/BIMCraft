@@ -276,7 +276,8 @@ fn the_tools_letters_are_the_comments_while_one_is_in_hand() {
         shortcut(&mut h, k.name());
         assert_eq!(asks(&mut h), [json!({"tool": name})], "{k:?}");
         let key = Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
-        h.input_mut().events.extend([key, Event::Text(k.name().to_ascii_lowercase())]);
+        let up = Event::Key { key: k, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::NONE };
+        h.input_mut().events.extend([key, Event::Text(k.name().to_ascii_lowercase()), up]);
         h.run();
         assert_eq!(asks(&mut h), [json!({"tool": name})], "{k:?}");
     }
@@ -694,4 +695,553 @@ fn pictures_of_each_shape() {
     c["place"]["items"] = json!([{"shape": "cloud", "points": [[380, 280], [430, 320]]}]);
     give(&mut h, vec![c]);
     save(&mut h, "sheet-cloud");
+}
+
+fn wheel(h: &mut Harness<BimApp>, pos: Pos2) {
+    h.hover_at(pos);
+    h.run();
+    h.event(Event::MouseWheel { unit: MouseWheelUnit::Line, delta: vec2(0.0, 2.0), phase: TouchPhase::Move, modifiers: Modifiers::NONE });
+    h.run();
+}
+
+/// Comment 1 on `view` with a line drawing through `points`; its pin at the first.
+fn with_line(view: Value, points: Value) -> Value {
+    let p: Vec<f64> = numbers(&points[0]);
+    let mut c = comment(1, view, [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]);
+    c["place"]["items"] = json!([{"shape": "line", "points": points}]);
+    c
+}
+
+/// Where a view stands: where two of its points show.
+fn standing(h: &Harness<BimApp>) -> String {
+    match h.state().sheet {
+        Sheet::View3D => format!("{:?}", h.state().orbit.camera),
+        _ => format!("{:?} {:?}", at(h, 0.0, 0.0), at(h, 1000.0, 1000.0)),
+    }
+}
+
+/// The wheel, the middle button and a click in Modify do the same on `sheet` with a comment's line under the pointer's way
+/// as with none; only a click on the line itself is the comment's. `line` is the line's ends in the view's terms.
+fn as_ever(sheet: impl Fn(&Harness<BimApp>) -> Sheet, view: impl Fn(&Harness<BimApp>) -> Value, line: Value) {
+    let make = |drawn: bool| {
+        let mut h = hosted();
+        let to = sheet(&h);
+        open(&mut h, to);
+        if drawn {
+            let c = with_line(view(&h), line.clone());
+            give(&mut h, vec![c]);
+        }
+        h.run();
+        h
+    };
+    let (mut bare, mut drawn) = (make(false), make(true));
+    let on_screen = |h: &Harness<BimApp>, p: &Value| {
+        let p = numbers(p);
+        match h.state().sheet {
+            Sheet::View3D => h.state().screen3([p[0], p[1], p[2]]),
+            _ => at(h, p[0], p[1]),
+        }
+    };
+    let (a, b) = (on_screen(&drawn, &line[0]), on_screen(&drawn, &line[1]));
+    let middle = a.lerp(b, 0.5);
+    let name = format!("{:?}", drawn.state().sheet);
+    for h in [&mut bare, &mut drawn] {
+        wheel(h, middle);
+    }
+    assert_eq!(standing(&bare), standing(&drawn), "{name}: the wheel over a line");
+    let middle = on_screen(&drawn, &line[0]).lerp(on_screen(&drawn, &line[1]), 0.5);
+    let before = standing(&drawn);
+    for h in [&mut bare, &mut drawn] {
+        drag_screen(h, middle, middle + vec2(60.0, 30.0), PointerButton::Middle);
+    }
+    assert_ne!(standing(&drawn), before, "{name}: the middle button moved it");
+    assert_eq!(standing(&bare), standing(&drawn), "{name}: the middle button from a line");
+    // A click beside the line is the editor's.
+    let beside = on_screen(&drawn, &line[0]).lerp(on_screen(&drawn, &line[1]), 0.5) + vec2(0.0, 40.0);
+    for h in [&mut bare, &mut drawn] {
+        click_at(h, beside);
+    }
+    assert_eq!(bare.state().selection, drawn.state().selection, "{name}: a click beside");
+    assert!(asks(&mut drawn).is_empty(), "{name}");
+    drawn.run_steps(15);
+    let on_line = on_screen(&drawn, &line[0]).lerp(on_screen(&drawn, &line[1]), 0.5);
+    let before = drawn.state().selection.clone();
+    click_at(&mut drawn, on_line);
+    assert_eq!(asks(&mut drawn), [json!({"open": "mk_1"})], "{name}: a click on the line");
+    assert_eq!(drawn.state().selection, before, "{name}: and picks nothing");
+}
+
+#[test]
+fn a_plan_is_as_ever_with_drawings_shown() {
+    as_ever(|h| Sheet::Plan(ids(h, "level")[0]), |h| plan_of(h, "plan"), json!([[2000, 0], [6000, 0]]));
+}
+
+#[test]
+fn a_ceiling_plan_is_as_ever_with_drawings_shown() {
+    as_ever(|h| Sheet::Ceiling(ids(h, "level")[0]), |h| plan_of(h, "ceiling"), json!([[2000, 0], [6000, 0]]));
+}
+
+#[test]
+fn a_section_is_as_ever_with_drawings_shown() {
+    as_ever(|h| Sheet::Section(the(h, "section")), |h| view_of(h, "section", "section"), json!([[2000, 1500], [7000, 1500]]));
+}
+
+#[test]
+fn an_elevation_is_as_ever_with_drawings_shown() {
+    as_ever(|h| Sheet::Section(the(h, "elevation")), |h| view_of(h, "elevation", "elevation"), json!([[2000, 1500], [6000, 1500]]));
+}
+
+#[test]
+fn a_sheet_is_as_ever_with_drawings_shown() {
+    as_ever(|h| Sheet::Paper(the(h, "sheet")), |h| view_of(h, "sheet", "sheet"), json!([[330, 300], [470, 300]]));
+}
+
+#[test]
+fn a_3d_view_is_as_ever_with_drawings_shown() {
+    as_ever(|_| Sheet::View3D, |_| three_d(), json!([[2000, 0, 1500], [6000, 0, 1500]]));
+}
+
+/// A plan with a comment's line along the south wall.
+fn lined() -> Harness<'static, BimApp> {
+    let mut h = hosted();
+    let c = with_line(plan_of(&h, "plan"), json!([[1000, 0], [7000, 0]]));
+    give(&mut h, vec![c]);
+    h.run();
+    h
+}
+
+#[test]
+fn a_wall_s_point_is_placed_on_a_drawing_s_line() {
+    let mut h = lined();
+    let walls = ids(&h, "wall").len();
+    shortcut(&mut h, "WA");
+    for p in [at(&h, 4000.0, 0.0), at(&h, 4000.0, 3000.0)] {
+        click_at(&mut h, p);
+        h.run_steps(15);
+    }
+    assert!(asks(&mut h).is_empty());
+    assert_eq!(ids(&h, "wall").len(), walls + 1);
+}
+
+#[test]
+fn a_tap_on_a_drawing_s_line_opens_its_comment() {
+    let mut h = lined();
+    let pos = at(&h, 5000.0, 0.0);
+    let touch = |phase| Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(1), phase, pos, force: None };
+    // A finger comes from nowhere: no pointer was there before it.
+    h.input_mut().events.extend([touch(TouchPhase::Start), Event::PointerMoved(pos), button(pos, true, Modifiers::NONE)]);
+    h.step();
+    h.input_mut().events.extend([touch(TouchPhase::End), button(pos, false, Modifiers::NONE), Event::PointerGone]);
+    h.run();
+    assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
+    assert!(h.state().selection.is_empty());
+}
+
+#[test]
+fn an_element_under_a_drawing_s_line_is_dragged_as_ever() {
+    let mut h = lined();
+    let from = at(&h, 5000.0, 0.0);
+    let before = walls(&h);
+    drag_screen(&mut h, from, from + vec2(0.0, 80.0), PointerButton::Primary);
+    assert_ne!(walls(&h), before);
+    assert!(asks(&mut h).is_empty());
+}
+
+#[test]
+fn a_pin_lets_the_wheel_and_the_middle_button_through() {
+    let mut h = hosted();
+    let c = comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    give(&mut h, vec![c]);
+    h.run();
+    let pin = h.get_by_label("Comment 1").rect().center();
+    let before = standing(&h);
+    wheel(&mut h, pin);
+    assert_ne!(standing(&h), before, "the wheel");
+    let pin = h.get_by_label("Comment 1").rect().center();
+    let before = standing(&h);
+    drag_screen(&mut h, pin, pin + vec2(60.0, 30.0), PointerButton::Middle);
+    assert_ne!(standing(&h), before, "the middle button");
+    assert!(asks(&mut h).is_empty());
+    let pin = h.get_by_label("Comment 1").rect().center();
+    h.run_steps(15);
+    click_at(&mut h, pin);
+    assert_eq!(asks(&mut h), [json!({"open": "mk_1"})]);
+}
+
+fn touch(h: &mut Harness<BimApp>, finger: u64, phase: TouchPhase, pos: Pos2) {
+    h.event(Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(finger), phase, pos, force: None });
+}
+
+#[test]
+fn a_pinch_draws_nothing() {
+    let mut h = hosted();
+    take(&mut h, "pen");
+    let a = at(&h, 2000.0, 1500.0);
+    let b = a + vec2(100.0, 0.0);
+    touch(&mut h, 1, TouchPhase::Start, a);
+    h.event(button(a, true, Modifiers::NONE));
+    h.run();
+    h.hover_at(a + vec2(20.0, 5.0));
+    h.run();
+    touch(&mut h, 2, TouchPhase::Start, b);
+    h.run();
+    h.hover_at(a + vec2(40.0, 25.0));
+    h.run();
+    assert!(lines(&h, RED).is_empty(), "dropped as the second finger came");
+    // The first finger lifts and comes down again, the second still there.
+    touch(&mut h, 1, TouchPhase::End, a);
+    h.event(button(a + vec2(40.0, 25.0), false, Modifiers::NONE));
+    h.run();
+    touch(&mut h, 3, TouchPhase::Start, a);
+    h.event(button(a, true, Modifiers::NONE));
+    h.run();
+    h.hover_at(a + vec2(60.0, 40.0));
+    h.run();
+    h.event(button(a + vec2(60.0, 40.0), false, Modifiers::NONE));
+    for finger in [2, 3] {
+        touch(&mut h, finger, TouchPhase::End, a);
+    }
+    h.run();
+    assert!(asks(&mut h).is_empty() && lines(&h, RED).is_empty());
+    stroke(&mut h, &[a, a + vec2(80.0, 40.0)]);
+    assert_eq!(asks(&mut h).len(), 1, "one finger draws again");
+}
+
+#[test]
+fn in_an_ellipse_and_a_lasso_is_by_the_outline() {
+    let mut h = furnished();
+    take(&mut h, "ellipse");
+    // The door is in the lower left corner of its bounds, outside it.
+    let ends = [at(&h, 1400.0, -400.0), at(&h, 7400.0, 5600.0)];
+    let ask = drawn(&mut h, &ends);
+    let got = on(&ask["placed"]);
+    assert!(!got.contains(&("in".into(), "door".into())), "{got:?}");
+    // A lasso along the diagonal, the door beside it and within its bounds.
+    take(&mut h, "pen");
+    let lasso = [(100.0, -300.0), (2000.0, 1500.0), (6000.0, 5500.0), (5600.0, 5900.0), (2000.0, 2300.0), (-100.0, 200.0), (100.0, -200.0)];
+    let path: Vec<Pos2> = lasso.iter().map(|&(x, y)| at(&h, x, y)).collect();
+    let ask = drawn(&mut h, &path);
+    let got = on(&ask["placed"]);
+    assert!(!got.iter().any(|(_, c)| c == "door"), "{got:?}");
+    // A lasso round the door takes it.
+    let round: Vec<Pos2> =
+        [(1200.0, -500.0), (2800.0, -500.0), (2800.0, 1400.0), (1200.0, 1400.0), (1200.0, -400.0)].map(|(x, y)| at(&h, x, y)).to_vec();
+    let ask = drawn(&mut h, &round);
+    assert!(on(&ask["placed"]).contains(&("in".into(), "door".into())), "{ask}");
+}
+
+#[test]
+fn an_ellipse_on_a_sheet_does_not_touch_a_view_in_the_corner_of_its_bounds() {
+    let mut h = hosted();
+    let sheet = the(&h, "sheet");
+    open(&mut h, Sheet::Paper(sheet));
+    let viewport = the(&h, "viewport");
+    let m = Arc::clone(&h.state().session.model);
+    let (view, (x, y)) = bimcraft_core::sheet::frame(&m, viewport).unwrap();
+    let height = bimcraft_core::model::paper("A3").unwrap().1;
+    let mm = |px: f32| f64::from(px) / bimcraft_core::prim::DENSITY;
+    let (left, top) = (mm(x), height - mm(y));
+    let bottom = top - f64::from(view.height) / bimcraft_core::prim::DENSITY;
+    take(&mut h, "ellipse");
+    // Its bounds reach 5 mm over the view's lower left corner; the ellipse itself stays clear.
+    let ends = [at(&h, left - 75.0, bottom - 55.0), at(&h, left + 5.0, bottom + 5.0)];
+    let ask = drawn(&mut h, &ends);
+    assert_eq!(ask["placed"]["on"], json!([]), "{ask}");
+}
+
+#[test]
+fn a_3d_stroke_whose_corners_are_off_the_model_lies_where_it_crosses_it() {
+    let mut h = in_3d("pen");
+    let on_wall = h.state().screen3([4000.0, 0.0, 1500.0]);
+    let rect = h.state().view_rect;
+    let ends = [pos2(rect.min.x + 60.0, on_wall.y), pos2(rect.max.x - 260.0, on_wall.y)];
+    let ask = drawn(&mut h, &ends);
+    let p = points(&ask["placed"]);
+    let target = h.state().orbit.camera.unwrap().target;
+    assert!(off_plane(&h, &p, target) > 100.0, "not the target's plane: {p:?}");
+    let (back, ..) = h.state().orbit.camera.unwrap().axes();
+    assert!(off_plane(&h, &p, [p[0][0], p[0][1], p[0][2]]) < 1.0, "{back:?}");
+}
+
+/// Every point of every line, polygon, circle and rectangle painted this frame is finite.
+fn all_finite(h: &Harness<BimApp>) -> bool {
+    fn ok(s: &egui::Shape) -> bool {
+        match s {
+            egui::Shape::Path(p) => p.points.iter().all(|p| p.x.is_finite() && p.y.is_finite()),
+            egui::Shape::Vec(v) => v.iter().all(ok),
+            egui::Shape::LineSegment { points, .. } => points.iter().all(|p| p.x.is_finite() && p.y.is_finite()),
+            egui::Shape::Circle(c) => c.center.x.is_finite() && c.center.y.is_finite(),
+            egui::Shape::Text(t) => t.pos.x.is_finite() && t.pos.y.is_finite(),
+            _ => true,
+        }
+    }
+    h.output().shapes.iter().all(|c| ok(&c.shape))
+}
+
+#[test]
+fn a_drawing_with_a_point_out_of_bounds_is_dropped() {
+    let mut h = hosted();
+    let mut c = comment(1, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    c["place"]["items"] = json!([
+        {"shape": "line", "points": [[1000, 1000], [1e12, 1000]]},
+        {"shape": "cloud", "points": [[-1e300, -1e300], [1e300, 1e300]]},
+        {"shape": "pen", "points": [[1000, 1000], [1e308, 1e308], [2000, 1000]]},
+        {"shape": "line", "points": [[2000, 2000], [3000, 2000]]}
+    ]);
+    give(&mut h, vec![c]);
+    h.run();
+    assert!(all_finite(&h));
+    assert_eq!(lines(&h, RED).len(), 1, "{:?}", lines(&h, RED));
+}
+
+#[test]
+fn a_held_letter_asks_once_and_stays_the_comments_until_it_is_let_go() {
+    let mut h = hosted();
+    take(&mut h, "pen");
+    let v = |pressed| Event::Key { key: Key::V, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    let typed = || Event::Text("v".into());
+    h.input_mut().events.extend([v(true), typed()]);
+    h.run();
+    for _ in 0..3 {
+        h.input_mut().events.extend([v(true), typed()]);
+        h.run();
+    }
+    assert_eq!(asks(&mut h), [json!({"tool": "select"})]);
+    // The page puts the tool down, the key still held: neither the editor nor the page hears it.
+    h.state_mut().set_comment_tool("null").unwrap();
+    h.run();
+    for _ in 0..2 {
+        h.input_mut().events.extend([v(true), typed()]);
+        h.run();
+    }
+    assert!(h.state().typed.is_empty(), "{:?}", h.state().typed);
+    assert!(asks(&mut h).is_empty());
+    h.input_mut().events.push(v(false));
+    h.run();
+    h.input_mut().events.extend([v(true), typed()]);
+    h.run();
+    assert!(!h.state().typed.is_empty(), "pressed anew it is the editor's");
+}
+
+#[test]
+fn a_letter_typed_in_a_field_is_the_field_s() {
+    let mut h = hosted();
+    let level = ids(&h, "level")[0];
+    take(&mut h, "pen");
+    h.state_mut().write_note(level, P2(3000.0, 3000.0));
+    h.run();
+    assert!(h.state().writing().is_some(), "the note is being written");
+    h.input_mut().events.push(Event::Text("v".into()));
+    h.run();
+    assert!(asks(&mut h).is_empty());
+}
+
+#[test]
+fn a_tool_or_a_view_changed_half_way_drops_the_stroke() {
+    let mut h = hosted();
+    let (a, b) = (at(&h, 2000.0, 1500.0), at(&h, 5000.0, 1500.0));
+    let begin = |h: &mut Harness<BimApp>| {
+        h.hover_at(a);
+        h.run();
+        h.event(button(a, true, Modifiers::NONE));
+        h.run();
+        h.hover_at(b);
+        h.run();
+    };
+    let end = |h: &mut Harness<BimApp>| {
+        h.event(button(b, false, Modifiers::NONE));
+        h.run();
+    };
+    take(&mut h, "line");
+    begin(&mut h);
+    take(&mut h, "arrow");
+    end(&mut h);
+    assert!(asks(&mut h).is_empty() && lines(&h, RED).is_empty(), "the tool");
+    begin(&mut h);
+    let section = the(&h, "section");
+    open(&mut h, Sheet::Section(section));
+    end(&mut h);
+    let level = ids(&h, "level")[0];
+    open(&mut h, Sheet::Plan(level));
+    assert!(asks(&mut h).is_empty() && lines(&h, RED).is_empty(), "the view");
+}
+
+#[test]
+fn a_release_that_never_came_ends_the_stroke() {
+    let mut h = hosted();
+    take(&mut h, "line");
+    let (a, b) = (at(&h, 2000.0, 1500.0), at(&h, 5000.0, 1500.0));
+    h.hover_at(a);
+    h.run();
+    h.event(button(a, true, Modifiers::NONE));
+    h.run();
+    h.hover_at(b);
+    h.run();
+    // The window lost the release: the button is pressed again with none between.
+    let (c, d) = (at(&h, 2000.0, 3000.0), at(&h, 5000.0, 3000.0));
+    h.hover_at(c);
+    h.run();
+    h.event(button(c, true, Modifiers::NONE));
+    h.run();
+    h.hover_at(d);
+    h.run();
+    h.event(button(d, false, Modifiers::NONE));
+    h.run();
+    let got = asks(&mut h);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let p = points(&got[0]["placed"]);
+    assert!((p[0][1] - 3000.0).abs() < 30.0, "the new stroke's start: {p:?}");
+    // And one whose window is left is dropped.
+    h.event(button(c, true, Modifiers::NONE));
+    h.run();
+    h.hover_at(d);
+    h.run();
+    h.event(Event::WindowFocused(false));
+    h.run();
+    h.event(button(d, false, Modifiers::NONE));
+    h.run();
+    assert!(asks(&mut h).is_empty());
+}
+
+#[test]
+fn a_pen_line_is_split_where_it_goes_behind_the_eye() {
+    let mut h = hosted();
+    let view = h.state_mut().session.execute("camera", &json!({"eye": [-9000, -9000, 6000], "target": [4000, 3000, 1000]}));
+    let view = view.unwrap()["id"].as_u64().unwrap();
+    h.state_mut().open_3d(Some(view));
+    h.run();
+    let camera = h.state().orbit.camera.unwrap();
+    // As far again behind the eye as the eye is from the target, and more.
+    let (back, ..) = camera.axes();
+    let far = camera.eye_distance().expect("a perspective view") * 3.0;
+    let behind: [f64; 3] = std::array::from_fn(|i| camera.target[i] + back[i] * far);
+    assert!(!camera.project(behind).0.is_finite(), "behind the eye");
+    let p = |x: f64| [x, 0.0, 1500.0];
+    let mut shown = three_d();
+    shown["guid"] = json!(h.state().session.model.guid(view).to_string());
+    let mut c = comment(1, shown, p(2000.0));
+    c["place"]["items"] = json!([{"shape": "pen", "points": [p(2000.0), p(3000.0), behind, p(5000.0), p(6000.0)]}]);
+    give(&mut h, vec![c]);
+    h.run();
+    assert_eq!(lines(&h, RED).len(), 2);
+    assert!(all_finite(&h));
+}
+
+#[test]
+fn a_place_is_on_twenty_things_at_most() {
+    let mut h = hosted();
+    for i in 0..30 {
+        let x = 1000.0 + f64::from(i % 6) * 900.0;
+        let y = 1000.0 + f64::from(i / 6) * 800.0;
+        h.state_mut().session.execute("column", &json!({"at": [x, y]})).unwrap();
+    }
+    h.run();
+    take(&mut h, "box");
+    let ends = [at(&h, 500.0, 500.0), at(&h, 7000.0, 5500.0)];
+    let ask = drawn(&mut h, &ends);
+    assert_eq!(on(&ask["placed"]).len(), 20);
+}
+
+#[test]
+fn a_two_point_shape_under_four_points_in_the_end_is_no_drawing() {
+    let mut h = hosted();
+    let a = at(&h, 2000.0, 1500.0);
+    for tool in ["line", "arrow", "box", "ellipse", "cloud"] {
+        take(&mut h, tool);
+        stroke(&mut h, &[a, a + vec2(40.0, 20.0), a + vec2(2.0, 1.0)]);
+        assert!(asks(&mut h).is_empty(), "{tool}");
+    }
+}
+
+#[test]
+fn a_press_a_move_and_a_release_in_one_frame_are_a_stroke() {
+    let mut h = hosted();
+    take(&mut h, "line");
+    let (a, b) = (at(&h, 2000.0, 1500.0), at(&h, 5000.0, 1500.0));
+    h.hover_at(a);
+    h.run();
+    h.input_mut().events.extend([button(a, true, Modifiers::NONE), Event::PointerMoved(b), button(b, false, Modifiers::NONE)]);
+    h.run();
+    assert_eq!(asks(&mut h).len(), 1);
+}
+
+#[test]
+fn a_long_pen_line_never_stops_growing() {
+    let mut h = hosted();
+    take(&mut h, "pen");
+    let a = at(&h, 500.0, 1500.0);
+    h.hover_at(a);
+    h.run();
+    h.event(button(a, true, Modifiers::NONE));
+    h.run();
+    let to = |i: u32| a + vec2(i as f32 * 0.02, if i.is_multiple_of(2) { 0.0 } else { 3.0 });
+    h.input_mut().events.extend((1..=12_000).map(|i| Event::PointerMoved(to(i))));
+    h.run();
+    let end = a + vec2(300.0, 100.0);
+    h.hover_at(end);
+    h.run();
+    h.event(button(end, false, Modifiers::NONE));
+    h.run();
+    let p = points(&asks(&mut h)[0]["placed"]);
+    assert!(p.len() <= 2000, "{}", p.len());
+    let last = at(&h, p[p.len() - 1][0], p[p.len() - 1][1]);
+    assert!(last.distance(end) < 2.0, "{last:?} {end:?}");
+}
+
+#[test]
+fn rooms_come_first_in_what_is_in_a_shape() {
+    let mut h = furnished();
+    take(&mut h, "box");
+    let ends = [at(&h, -500.0, -700.0), at(&h, 8500.0, 6500.0)];
+    let ask = drawn(&mut h, &ends);
+    let got = on(&ask["placed"]);
+    assert_eq!(got.iter().find(|(how, _)| how == "in").unwrap().1, "room", "{got:?}");
+}
+
+#[test]
+fn a_stroke_on_a_sheet_s_guid_is_the_placed_view_s_wherever_its_number_stands() {
+    let mut h = hosted();
+    let sheet = the(&h, "sheet");
+    open(&mut h, Sheet::Paper(sheet));
+    take(&mut h, "box");
+    // Its upper right is off the view.
+    let ends = [at(&h, 330.0, 250.0), at(&h, 700.0, 500.0)];
+    let ask = drawn(&mut h, &ends);
+    let place = &ask["placed"];
+    let level = h.state().session.model.guid(ids(&h, "level")[0]).to_string();
+    assert_eq!((&place["guid"], &place["on"][0]["guid"]), (&json!(level), &json!(level)), "{place}");
+}
+
+/// Whether what is under the pointer is lit: painted in the hover's colour on a sheet, else the view's hovered element,
+/// whose tint a 3D view's picture holds.
+fn lit(h: &Harness<BimApp>) -> bool {
+    if matches!(h.state().sheet, Sheet::Paper(_)) {
+        let hover = format!("{:?}", crate::style::canvas_pal().hover);
+        return h.output().shapes.iter().any(|c| format!("{:?}", c.shape).contains(&hover));
+    }
+    h.state().canvas.hovered.is_some()
+}
+
+#[test]
+fn nothing_under_the_pointer_is_lit_with_a_tool_in_hand() {
+    let mut h = hosted();
+    let plan = Sheet::Plan(ids(&h, "level")[0]);
+    let views = [plan, Sheet::Section(the(&h, "section")), Sheet::Paper(the(&h, "sheet")), Sheet::View3D];
+    for view in views {
+        h.state_mut().set_comment_tool("null").unwrap();
+        open(&mut h, view);
+        let pos = match view {
+            Sheet::View3D => h.state().screen3([4000.0, 0.0, 1500.0]),
+            Sheet::Section(_) => at(&h, 1000.0, 1500.0),
+            Sheet::Paper(_) => at(&h, 400.0, 300.0),
+            _ => at(&h, 4000.0, 0.0),
+        };
+        h.hover_at(pos);
+        h.run();
+        assert!(lit(&h), "{view:?}: lit with no tool");
+        take(&mut h, "line");
+        h.hover_at(pos);
+        h.run();
+        assert!(!lit(&h), "{view:?}");
+    }
 }
