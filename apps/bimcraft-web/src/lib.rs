@@ -91,6 +91,14 @@
 //! app.on_render(ask => openRender(JSON.parse(ask)));  // {view: name ("{3D}" for the default), id, guid (null for a {3D} not
 //!                                                     //  made yet), camera: whether it is a camera's}
 //! ```
+//!
+//! The page's comments on the model are pins over the plans and the 3D view; the page keeps them and shows their threads:
+//!
+//! ```js
+//! app.set_comments(json);        // {pins: [{id, number, colour: [r, g, b], level: name or null (3D only), at: [x, y, z]}], chosen}
+//! app.set_commenting(true);      // the next click on a view says where a comment goes, and picks nothing
+//! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {place: {at, level, guid}} or {cancel: true} (Esc)
+//! ```
 #![cfg(target_arch = "wasm32")]
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -129,6 +137,8 @@ struct Host {
     on_waive: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with `{view, id, guid, camera}` when the person asks to render a 3D view.
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
+    /// Called with what the person did with the page's comments.
+    on_comment: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with `({id, path, job}, bytes)` to read a PDF apart, in the page's worker.
     on_pdf: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with `({key}, bytes)` to read a DWG apart, in the page's worker.
@@ -284,6 +294,9 @@ impl eframe::App for Host {
             let ask = serde_json::json!({"view": r.view, "id": r.id, "guid": r.guid, "camera": r.camera});
             later_with(self.on_render.borrow().clone(), JsValue::from_str(&ask.to_string()));
         }
+        for ask in self.app.take_comment_asks() {
+            later_with(self.on_comment.borrow().clone(), JsValue::from_str(&ask.to_string()));
+        }
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -379,6 +392,8 @@ pub struct WebApp {
     on_waive: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page hears when the person asks to render a 3D view.
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
+    /// What the page hears of its comments: a pin clicked, a place for a new one.
+    on_comment: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page is asked to read a PDF apart with.
     on_pdf: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page is asked to read a DWG apart with.
@@ -406,6 +421,7 @@ impl WebApp {
             on_rule: Rc::new(RefCell::new(None)),
             on_waive: Rc::new(RefCell::new(None)),
             on_render: Rc::new(RefCell::new(None)),
+            on_comment: Rc::new(RefCell::new(None)),
             on_pdf: Rc::new(RefCell::new(None)),
             on_dwg: Rc::new(RefCell::new(None)),
         }
@@ -446,6 +462,7 @@ impl WebApp {
             on_rule: Rc::clone(&self.on_rule),
             on_waive: Rc::clone(&self.on_waive),
             on_render: Rc::clone(&self.on_render),
+            on_comment: Rc::clone(&self.on_comment),
             on_pdf: Rc::clone(&self.on_pdf),
             on_dwg: Rc::clone(&self.on_dwg),
         };
@@ -752,6 +769,29 @@ impl WebApp {
     /// default `{3D}` not made yet), once the frame is over. The page opens its Render dialog for that view.
     pub fn on_render(&self, on_render: Option<js_sys::Function>) {
         *self.on_render.borrow_mut() = on_render;
+    }
+
+    /// The page's comments, drawn as numbered pins on their level's plan and in the 3D view: `{"pins": [{"id", "number",
+    /// "colour": [r, g, b], "level": a level's name, or null for one placed in 3D, "at": [x, y, z]}], "chosen": id or null}`, in
+    /// millimetres, in place of those given before. After the start.
+    pub fn set_comments(&self, comments: &str) -> Result<(), JsValue> {
+        self.host()?.app.set_comments(comments).map_err(err)?;
+        self.repaint();
+        Ok(())
+    }
+
+    /// Comment mode, on or off: a click on a plan or the 3D view then says where a comment goes (`on_comment`) and picks nothing.
+    pub fn set_commenting(&self, on: bool) -> Result<(), JsValue> {
+        self.host()?.app.set_commenting(on);
+        self.repaint();
+        Ok(())
+    }
+
+    /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin clicked,
+    /// `{"place": {"at": [x, y, z], "level": name or null, "guid": GUID or null}}` for a place clicked in comment mode, and
+    /// `{"cancel": true}` when Esc left it.
+    pub fn on_comment(&self, on_comment: Option<js_sys::Function>) {
+        *self.on_comment.borrow_mut() = on_comment;
     }
 
     /// The page could not make or take back the waiver of `rule`: `why` (its server's reason), shown under the check.
