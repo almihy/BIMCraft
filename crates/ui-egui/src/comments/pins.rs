@@ -1,5 +1,5 @@
-//! What every view draws of the comments: their pins, each with its state, the draft's dot, and in comment mode the click
-//! that says where the next one goes.
+//! What every view draws of the comments: their pins, each with its state, the draft's dot, and with the pin in hand the
+//! click that says where the next one goes. Their drawings are `draw.rs`'s.
 
 use serde_json::json;
 
@@ -10,7 +10,8 @@ use bimcraft_core::render::View;
 use bimcraft_core::view3d::P3;
 use egui::{Align2, Color32, CursorIcon, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};
 
-use super::{CameraAt, Comment, Kind, On, Place, PlaceView, State, ViewKey};
+use super::draw::camera_at;
+use super::{Comment, Hand, Kind, On, Place, PlaceView, State, ViewKey};
 use crate::style::pal;
 use crate::{BimApp, Sheet};
 
@@ -28,35 +29,65 @@ pub(crate) trait Scene {
     fn to_screen(&self, at: P3) -> Option<Pos2>;
     /// The point of the view's own terms at a point of the screen; none where there is nothing to place on.
     fn to_view(&self, at: Pos2) -> Option<P3>;
+    /// The elements at a point of the screen, the one picked first.
+    fn under_all(&self, at: Pos2) -> Vec<Id>;
     /// The element at a point of the screen.
-    fn under(&self, at: Pos2) -> Option<Id>;
+    fn under(&self, at: Pos2) -> Option<Id> {
+        self.under_all(at).first().copied()
+    }
+    /// The point of the view's own terms a drawing takes at a point of the screen, wherever it is: in 3D, on the plane
+    /// through the camera's target.
+    fn draw_at(&self, at: Pos2) -> P3;
+    /// The point at a point of the screen on the plane through `origin` facing the camera; a flat view has one plane.
+    fn on_plane(&self, at: Pos2, origin: P3) -> Option<P3> {
+        let _ = origin;
+        Some(self.draw_at(at))
+    }
+    /// What the view's drawing holds in the box from `a` to `b` on screen: wholly inside, or with `crossing` any of it. None
+    /// for a view with no drawing to box.
+    fn in_box(&self, a: Pos2, b: Pos2, crossing: bool) -> Option<Vec<Id>> {
+        let _ = (a, b, crossing);
+        None
+    }
 }
 
+/// What a flat view's drawing holds in a box of the screen.
+pub(crate) type Boxed<'a> = Box<dyn Fn(Pos2, Pos2, bool) -> Vec<Id> + 'a>;
+
 /// A flat view: a plan, a section, an elevation or a sheet, with its upper left at `origin`.
-pub(crate) struct Flat<F: Fn(Pos2) -> Option<Id>> {
+pub(crate) struct Flat<'a, F: Fn(Pos2) -> Vec<Id>> {
     pub view: View,
     pub origin: Pos2,
     /// A plan's level's height; else 0.
     pub z: f64,
     pub under: F,
+    pub boxed: Boxed<'a>,
 }
 
 /// What a section's or a sheet's drawing leaves its view to do: the comments over it, then whether to draw the navigation bar.
-pub(crate) type Seen<F> = (Flat<F>, bool);
+pub(crate) type Seen<F> = (Flat<'static, F>, bool);
 
-impl<F: Fn(Pos2) -> Option<Id>> Scene for Flat<F> {
+impl<F: Fn(Pos2) -> Vec<Id>> Scene for Flat<'_, F> {
     fn to_screen(&self, at: P3) -> Option<Pos2> {
         let (x, y) = self.view.px(P2(at[0], at[1]));
         Some(self.origin + vec2(x, y))
     }
 
     fn to_view(&self, at: Pos2) -> Option<P3> {
-        let P2(x, y) = self.view.mm((at.x - self.origin.x, at.y - self.origin.y));
-        Some([x, y, self.z])
+        Some(self.draw_at(at))
     }
 
-    fn under(&self, at: Pos2) -> Option<Id> {
+    fn under_all(&self, at: Pos2) -> Vec<Id> {
         (self.under)(at)
+    }
+
+    fn draw_at(&self, at: Pos2) -> P3 {
+        let P2(x, y) = self.view.mm((at.x - self.origin.x, at.y - self.origin.y));
+        [x, y, self.z]
+    }
+
+    fn in_box(&self, a: Pos2, b: Pos2, crossing: bool) -> Option<Vec<Id>> {
+        Some((self.boxed)(a, b, crossing))
     }
 }
 
@@ -75,23 +106,26 @@ pub(super) fn shows(key: &ViewKey, comment: &Comment) -> bool {
 }
 
 impl BimApp {
-    /// The comments over a view, which every view calls once, after it has drawn: the pins of those on it, and in comment
-    /// mode a click on it. `response` is the view's own.
+    /// The comments over a view, which every view calls once, after it has drawn: the drawings and pins of those on it, and
+    /// with a tool in hand what the hand does there. `response` is the view's own.
     pub(crate) fn comments_over(&mut self, ui: &Ui, response: &Response, view: &ViewKey, scene: &dyn Scene) {
         let rect = response.rect;
         if !self.passive {
             self.bring_on_screen(ui, rect, view, scene);
         }
-        if self.comments.placing && !self.passive {
+        if let Some(hand) = self.comments.tool.filter(|_| !self.passive) {
             if response.hovered() {
-                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+                ui.ctx().set_cursor_icon(if hand == Hand::Text { CursorIcon::Text } else { CursorIcon::Crosshair });
             }
-            if let Some(pos) = response.clicked().then(|| response.interact_pointer_pos()).flatten()
+            self.comment_strokes(ui, response, view, scene);
+            if hand == Hand::Pin
+                && let Some(pos) = response.clicked().then(|| response.interact_pointer_pos()).flatten()
                 && let Some(at) = scene.to_view(pos)
             {
                 self.comment_placed(ui, view, pos, at, scene.under(pos));
             }
         }
+        self.comment_drawings(ui, response, view, scene);
         self.comment_pins(ui, rect, view, scene);
     }
 
@@ -124,13 +158,7 @@ impl BimApp {
             .into_iter()
             .map(|n| On { guid: Some(n.guid.to_string()), category: n.category.to_string(), name: n.name, how: "in".into() })
             .collect();
-        let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(|c| CameraAt {
-            azimuth: c.azimuth,
-            elevation: c.elevation,
-            target: c.target.map(f64::round),
-            span: f64::from(c.width) / c.scale,
-            lens: c.lens,
-        });
+        let camera = self.orbit.camera.filter(|_| view.kind == Kind::ThreeD).map(camera_at);
         let place = Place { view: PlaceView::of(view), at, guid: on.first().and_then(|o| o.guid.clone()), on, camera, items: Vec::new() };
         let zoom = ui.ctx().zoom_factor();
         self.comments.asks.push(json!({"placed": place, "screen": [pos.x * zoom, pos.y * zoom, 0.0, 0.0]}));

@@ -92,12 +92,14 @@
 //!                                                     //  made yet), camera: whether it is a camera's}
 //! ```
 //!
-//! The page's comments on the model are pins over the views they are on; the page keeps them and shows their threads:
+//! The page's comments on the model are drawings and pins over the views they are on; the page keeps them and shows their
+//! threads:
 //!
 //! ```js
 //! app.set_comments(json);        // {comments: [{id, number or null, colour: [r, g, b], state, place}], chosen}
-//! app.set_commenting(true);      // the next click on a view says where a comment goes, and picks nothing
-//! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {placed: place, screen: [x, y, 0, 0]} or {cancel: true} (Esc)
+//! app.set_comment_tool(json);    // {tool: "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", colour: [r, g, b]} or null
+//! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {placed: place, screen: [left, top, width, height]},
+//!                                                 // {tool: name}, {undo: true} or {cancel: true} (Esc)
 //! ```
 #![cfg(target_arch = "wasm32")]
 use std::cell::{Cell, RefCell};
@@ -780,16 +782,18 @@ impl WebApp {
         Ok(())
     }
 
-    /// Comment mode, on or off: a click on a view then says where a comment goes (`on_comment`) and picks nothing.
-    pub fn set_commenting(&self, on: bool) -> Result<(), JsValue> {
-        self.host()?.app.set_commenting(on);
+    /// The comment tool in hand: `{"tool": "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", "colour": [r, g, b]}`,
+    /// or `null` for none. With one, a view picks and moves nothing: the hand places and draws comments (`on_comment`).
+    pub fn set_comment_tool(&self, tool: &str) -> Result<(), JsValue> {
+        self.host()?.app.set_comment_tool(tool).map_err(err)?;
         self.repaint();
         Ok(())
     }
 
-    /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin clicked,
-    /// `{"placed": place, "screen": [x, y, 0, 0]}` for a place clicked in comment mode (`screen` in the canvas's CSS pixels),
-    /// and `{"cancel": true}` when Esc left it.
+    /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin or a
+    /// drawing clicked, `{"placed": place, "screen": [left, top, width, height]}` for a place clicked or a stroke drawn
+    /// (`screen` in the canvas's CSS pixels), `{"tool": name}` for a tool's letter ("select" among them), `{"undo": true}`
+    /// for Ctrl+Z with a draft, and `{"cancel": true}` when Esc put the tool down.
     pub fn on_comment(&self, on_comment: Option<js_sys::Function>) {
         *self.on_comment.borrow_mut() = on_comment;
     }

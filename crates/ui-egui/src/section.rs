@@ -223,6 +223,29 @@ fn pick_in(d: &render::Drawing, image: Option<&Image>, offset: (f32, f32), k: f3
     d.pick((x, y), PICK / k).or_else(|| image?.pick(f64::from(x) * ppp[0], f64::from(y) * ppp[1]))
 }
 
+/// In the box from `a` to `b` of the view, as [`pick_in`] has it: what's drawn over the picture has there, and what the
+/// picture shows.
+#[allow(clippy::too_many_arguments)]
+fn box_in(
+    d: &render::Drawing,
+    image: Option<&Image>,
+    offset: (f32, f32),
+    k: f32,
+    ppp: [f64; 2],
+    a: (f32, f32),
+    b: (f32, f32),
+    crossing: bool,
+) -> Vec<Id> {
+    let unproject = |(x, y): (f32, f32)| ((x - offset.0) / k, (y - offset.1) / k);
+    let scaled = |q: (f32, f32)| (f64::from(q.0) * ppp[0], f64::from(q.1) * ppp[1]);
+    let (a, b) = (unproject(a), unproject(b));
+    let mut found = d.in_box(a, b, crossing);
+    found.extend(image.map(|i| i.in_box(scaled(a), scaled(b), crossing)).unwrap_or_default());
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
 impl BimApp {
     /// Section or elevation `id`, filling `ui`.
     pub(crate) fn section_view(&mut self, ui: &mut Ui, id: Id) {
@@ -249,7 +272,7 @@ impl BimApp {
         own: &egui::Response,
         response: &egui::Response,
         id: Id,
-    ) -> Option<Seen<impl Fn(Pos2) -> Option<Id> + use<>>> {
+    ) -> Option<Seen<impl Fn(Pos2) -> Vec<Id> + use<>>> {
         let model = self.view_model();
         let ground = color(render::PAPER);
         let grid_background = self.background_grid().shown();
@@ -327,7 +350,6 @@ impl BimApp {
         let k = (view.scale / source.scale) as f32;
         let offset = view.px(source.mm((0.0, 0.0)));
         let place = Place { origin: rect.min + egui::vec2(offset.0, offset.1), k, hide: self.writing(), ..Place::at(rect.min) };
-        let unproject = |(x, y): (f32, f32)| ((x - offset.0) / k, (y - offset.1) / k);
         // Under the cursor: what's drawn over the picture, else what the picture shows.
         let pick = |cut: &Cut, d: &render::Drawing, q: (f32, f32)| {
             pick_in(d, cut.image.as_deref().filter(|_| displaying), offset, k, source_ppp, q)
@@ -416,7 +438,20 @@ impl BimApp {
             z: 0.0,
             under: {
                 let (d, image) = (Arc::clone(&d), self.cut.image.clone().filter(|_| displaying));
-                move |at: Pos2| pick_in(&d, image.as_deref(), offset, k, source_ppp, (at.x - rect.min.x, at.y - rect.min.y))
+                move |at: Pos2| {
+                    let q = (at.x - rect.min.x, at.y - rect.min.y);
+                    let mut found = d.pick_all(((q.0 - offset.0) / k, (q.1 - offset.1) / k), PICK / k);
+                    let shown = pick_in(&d, image.as_deref(), offset, k, source_ppp, q);
+                    found.extend(shown.filter(|id| !found.contains(id)));
+                    found
+                }
+            },
+            boxed: {
+                let (d, image) = (Arc::clone(&d), self.cut.image.clone().filter(|_| displaying));
+                Box::new(move |a: Pos2, b: Pos2, crossing| {
+                    let local = |q: Pos2| (q.x - rect.min.x, q.y - rect.min.y);
+                    box_in(&d, image.as_deref(), offset, k, source_ppp, local(a), local(b), crossing)
+                })
             },
         };
         // While a note is written here, the pointer is its editor's.
@@ -431,15 +466,7 @@ impl BimApp {
         // what the picture shows.
         let held = self.cut.image.take();
         let image = held.as_ref().filter(|_| displaying);
-        let inside = |a: (f32, f32), b: (f32, f32), crossing: bool| {
-            let (a, b) = (unproject(a), unproject(b));
-            let scaled = |q: (f32, f32)| (f64::from(q.0) * source_ppp[0], f64::from(q.1) * source_ppp[1]);
-            let mut found = d.in_box(a, b, crossing);
-            found.extend(image.map(|i| i.in_box(scaled(a), scaled(b), crossing)).unwrap_or_default());
-            found.sort_unstable();
-            found.dedup();
-            found
-        };
+        let inside = |a, b, crossing| box_in(&d, image.map(Arc::as_ref), offset, k, source_ppp, a, b, crossing);
         let boxed = self.drag_box(ui, response, rect, inside);
         self.cut.image = held;
         p.extend(boxed);

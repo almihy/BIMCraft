@@ -2831,6 +2831,10 @@ impl BimApp {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
+        // A comment tool's letters are its own, but while the view flies, whose letters they are then.
+        if !flight {
+            self.comment_keys(ctx);
+        }
         // Ctrl+C and Ctrl+V: the clipboard of the model's elements.
         self.clipboard_keys(ctx);
         if pressed(Modifiers::COMMAND, Key::D) {

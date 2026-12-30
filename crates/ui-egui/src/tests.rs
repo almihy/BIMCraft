@@ -8248,6 +8248,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod comments;
+mod comments_draw;
 mod control;
 mod coordinates;
 mod curtain;

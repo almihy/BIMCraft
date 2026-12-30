@@ -9,7 +9,7 @@ elevation {"at": [4000,-3000], "facing": "north"}
 sheet {}
 place {"sheet": "A101", "view": "Level 1", "at": [400, 300]}"#;
 
-fn hosted() -> Harness<'static, BimApp> {
+pub(super) fn hosted() -> Harness<'static, BimApp> {
     let mut s = Session::new();
     s.script(VIEWS).unwrap();
     let mut h = Harness::builder()
@@ -21,52 +21,52 @@ fn hosted() -> Harness<'static, BimApp> {
     h
 }
 
-fn the(h: &Harness<BimApp>, category: &str) -> Id {
+pub(super) fn the(h: &Harness<BimApp>, category: &str) -> Id {
     ids(h, category)[0]
 }
 
-fn guid_of(h: &Harness<BimApp>, category: &str) -> String {
+pub(super) fn guid_of(h: &Harness<BimApp>, category: &str) -> String {
     h.state().session.model.guid(the(h, category)).to_string()
 }
 
-fn level_name(h: &Harness<BimApp>, i: usize) -> String {
+pub(super) fn level_name(h: &Harness<BimApp>, i: usize) -> String {
     h.state().session.model.view_name(ids(h, "level")[i]).unwrap().to_string()
 }
 
 /// The `view` of a place on a plan of the first level.
-fn plan_of(h: &Harness<BimApp>, kind: &str) -> Value {
+pub(super) fn plan_of(h: &Harness<BimApp>, kind: &str) -> Value {
     json!({"kind": kind, "guid": null, "name": level_name(h, 0), "level": level_name(h, 0)})
 }
 
 /// The `view` of a place on the view that is the project's only `category`.
-fn view_of(h: &Harness<BimApp>, kind: &str, category: &str) -> Value {
+pub(super) fn view_of(h: &Harness<BimApp>, kind: &str, category: &str) -> Value {
     json!({"kind": kind, "guid": guid_of(h, category), "name": "a view", "level": null})
 }
 
-fn three_d() -> Value {
+pub(super) fn three_d() -> Value {
     json!({"kind": "3d", "guid": null, "name": "{3D}", "level": null})
 }
 
-fn comment(number: u32, view: Value, at: [f64; 3]) -> Value {
+pub(super) fn comment(number: u32, view: Value, at: [f64; 3]) -> Value {
     json!({"id": format!("mk_{number}"), "number": number, "colour": [229, 72, 77], "state": "",
         "place": {"view": view, "at": at}})
 }
 
-fn give(h: &mut Harness<BimApp>, comments: Vec<Value>) {
+pub(super) fn give(h: &mut Harness<BimApp>, comments: Vec<Value>) {
     h.state_mut().set_comments(&json!({"comments": comments, "chosen": null}).to_string()).unwrap();
 }
 
-fn open(h: &mut Harness<BimApp>, sheet: Sheet) {
+pub(super) fn open(h: &mut Harness<BimApp>, sheet: Sheet) {
     h.state_mut().open_sheet(sheet);
     h.run();
 }
 
 fn commenting(h: &mut Harness<BimApp>) {
-    h.state_mut().set_commenting(true);
+    h.state_mut().set_comment_tool(r#"{"tool": "pin", "colour": [229, 72, 77]}"#).unwrap();
     h.run();
 }
 
-fn asks(h: &mut Harness<BimApp>) -> Vec<Value> {
+pub(super) fn asks(h: &mut Harness<BimApp>) -> Vec<Value> {
     h.state_mut().take_comment_asks()
 }
 

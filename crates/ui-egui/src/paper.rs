@@ -53,7 +53,7 @@ impl BimApp {
         own: &egui::Response,
         response: &egui::Response,
         id: Id,
-    ) -> Option<Seen<impl Fn(Pos2) -> Option<Id> + use<>>> {
+    ) -> Option<Seen<impl Fn(Pos2) -> Vec<Id> + use<>>> {
         let model = Arc::clone(&self.session.model);
         let size = model.sheet(id).and_then(|s| paper(&s.size))?;
         // The whole paper, 24 points clear of the edges.
@@ -124,7 +124,12 @@ impl BimApp {
             z: 0.0,
             under: {
                 let d = Arc::clone(&d);
-                move |q: Pos2| d.pick(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k), PICK / at.k)
+                move |q: Pos2| d.pick_all(((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k), PICK / at.k)
+            },
+            boxed: {
+                let d = Arc::clone(&d);
+                let drawn = move |q: Pos2| ((q.x - at.origin.x) / at.k, (q.y - at.origin.y) / at.k);
+                Box::new(move |a, b, crossing| d.in_box(drawn(a), drawn(b), crossing))
             },
         };
         // While a note is written here, the pointer is its editor's.

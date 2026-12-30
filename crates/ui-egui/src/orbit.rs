@@ -1540,8 +1540,18 @@ impl crate::comments::Scene for Seen3<'_> {
         self.surface(at).map(|(_, p)| p)
     }
 
-    fn under(&self, at: Pos2) -> Option<Id> {
-        self.surface(at).map(|(id, _)| id)
+    fn under_all(&self, at: Pos2) -> Vec<Id> {
+        self.surface(at).map(|(id, _)| id).into_iter().collect()
+    }
+
+    fn draw_at(&self, at: Pos2) -> P3 {
+        let px = (at - self.rect.min) * self.ppp;
+        self.cam.unproject((f64::from(px.x), f64::from(px.y)))
+    }
+
+    fn on_plane(&self, at: Pos2, origin: P3) -> Option<P3> {
+        let px = (at - self.rect.min) * self.ppp;
+        self.cam.on((f64::from(px.x), f64::from(px.y)), origin, self.cam.axes().0)
     }
 }
 
@@ -1676,7 +1686,7 @@ impl BimApp {
         // which in comment mode senses nothing.
         let (rect, own) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let response = self.view_hand(ui, &own);
-        let commenting = self.comments.placing;
+        let commenting = self.commenting();
         // Taken before the view acts, which may open another.
         let commented = self.comment_view();
         self.canvas.track(ui, &own);
@@ -2557,7 +2567,7 @@ impl BimApp {
         // A click on a grip picks nothing behind it.
         let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
         // In comment mode a click places a comment (`comments_over`) and picks nothing.
-        let click = click.filter(|_| !self.comments.placing);
+        let click = click.filter(|_| !commenting);
         let click = click.filter(|at| !boxed.is_some_and(|b| modify && crate::section_box::grip_at(b, *at, screen).is_some()));
         let click = click.filter(|at| handle_at(&cam, *at).is_none());
         let patched = click.is_some_and(|at| on_patch(&o.picker, at));

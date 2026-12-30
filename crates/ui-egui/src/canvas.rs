@@ -1860,7 +1860,7 @@ impl BimApp {
     pub(crate) fn clicked_at(&self, response: &Response) -> Option<Pos2> {
         // A view drawn as it is takes no clicks: the first makes it the active view. A click on a control is the control's.
         // In comment mode a click places a comment and does nothing else.
-        if self.passive || self.comments.placing || self.canvas.controls.pressed() {
+        if self.passive || self.commenting() || self.canvas.controls.pressed() {
             return None;
         }
         if response.clicked() {
@@ -2994,8 +2994,10 @@ impl BimApp {
         Self::keep_arrows(ui, &own);
         if let Some(key) = commented {
             let z = model.level(level).map_or(0.0, |l| l.elevation);
-            let under = |at: Pos2| d.pick((at.x - rect.min.x, at.y - rect.min.y), PICK);
-            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under });
+            let local = |at: Pos2| (at.x - rect.min.x, at.y - rect.min.y);
+            let under = |at: Pos2| d.pick_all(local(at), PICK);
+            let boxed: crate::comments::Boxed = Box::new(|a, b, crossing| d.in_box(local(a), local(b), crossing));
+            self.comments_over(ui, &own, &key, &crate::comments::Flat { view, origin: rect.min, z, under, boxed });
         }
         self.nav_bar(ui, rect, key);
         // A ring that is filling needs the next frame, even when the pointer is still.

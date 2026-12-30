@@ -53,13 +53,19 @@ ID with its zoom, the Project Browser's open): no command runs and the model doe
 the editor takes while its canvas has the keyboard, and the web app keeps the browser from acting on them (Tab, Space, Backspace, Delete, arrows, Home/End/Page Up/Down, Ctrl+A,
 D, K, O, P, S, Y, Z, F1 to F4 and F6 to F10; never F5, F11, F12, or Ctrl+C, V, X, whose browser events carry the clipboard).
 
-A hosting page's comments are pins over the views they are on (`comments/`, `tests/comments.rs`): plans, ceiling plans,
+A hosting page's comments are drawings and pins over the views they are on (`comments/`, `tests/comments.rs`,
+`tests/comments_draw.rs`): plans, ceiling plans,
 sections, elevations, sheets and 3D views (every 3D view shows the 3D ones and the plans' bare pins, not the plans' drawings).
 The page gives them (`set_comments`), a click on one asks the page to open it, and
 `show_comment` brings one's place on screen, staying in a view that shows its pin and putting back a 3D comment's camera,
-kept as the width of the model it showed (`span`) so another window shows the same. In comment mode (`set_commenting`) a view's hand senses nothing (`view_hand`), so a
-click says where the next one goes and on what element and picks or moves nothing; the wheel and the middle button still move the
-view. The model holds nothing of them.
+kept as the width of the model it showed (`span`) so another window shows the same. With a comment tool in hand
+(`set_comment_tool`) a view's hand senses nothing (`view_hand`), so it picks or moves nothing; the wheel and the middle button
+still move the view. The pin's click says where the next comment goes; pen, line, arrow, box, ellipse, cloud and text draw
+(`draw.rs`), Shift holding a line straight and a box square, and a finished stroke asks the page for its place, what it is on
+(`under.rs`: elements, rooms, and on a sheet the views placed there) included, and stays on show until the page gives it back.
+The tools' letters and, with a draft, Ctrl+Z are then the page's to hear. A drawing's points are its view's own: a plan's
+model millimetres, a section's along and up, a sheet's paper, and in 3D points on one plane through the first of the model the
+stroke met, facing the camera. The model holds nothing of them.
 
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render
 opens its dialog: a hosted window's Project Browser has Render… on every 3D view and camera (the default `{3D}` too, made or

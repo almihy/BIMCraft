@@ -1,9 +1,11 @@
-//! The hosting page's comments (`host.rs`): the page gives them ([`BimApp::set_comments`]) and the window draws a numbered
-//! pin for each on the views it is on (`pins.rs`), says which was clicked and, in comment mode
-//! ([`BimApp::set_commenting`]), where the next one goes ([`BimApp::take_comment_asks`]), and shows a comment's place
-//! ([`BimApp::show_comment`]). They are the page's: nothing of them is in the model.
+//! The hosting page's comments (`host.rs`): the page gives them ([`BimApp::set_comments`]) and the window draws each one's
+//! drawings (`draw.rs`) and numbered pin (`pins.rs`) on the views it is on, says which was clicked and, with a comment tool
+//! in hand ([`BimApp::set_comment_tool`]), where the next one goes and on what (`under.rs`) ([`BimApp::take_comment_asks`]),
+//! and shows a comment's place ([`BimApp::show_comment`]). They are the page's: nothing of them is in the model.
 
+mod draw;
 mod pins;
+mod under;
 
 use std::collections::HashSet;
 
@@ -14,11 +16,11 @@ use bimcraft_core::geom::MAX_COORD;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::model::{Element, Id};
 use bimcraft_core::view3d::{Camera, MAX_LENS, MIN_LENS, P3};
-use egui::{Rect, Response, Sense, Ui};
+use egui::{Context, Event, Key, Rect, Response, Sense, Ui};
 
 use crate::{BimApp, SCHEDULES, Sheet};
 
-pub(crate) use pins::{Flat, Scene, Seen};
+pub(crate) use pins::{Boxed, Flat, Scene, Seen};
 
 /// How many comments the page may give, and what one may hold.
 const MAX_COMMENTS: usize = 2000;
@@ -37,6 +39,49 @@ fn cut(text: &str) -> &str {
 fn shorten(text: &mut String) {
     text.truncate(cut(text).len());
 }
+
+/// The tool in the person's hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Hand {
+    Pin,
+    Pen,
+    Line,
+    Arrow,
+    Box,
+    Ellipse,
+    Cloud,
+    Text,
+}
+
+impl Hand {
+    /// Its name, as the page says a tool and a drawing's shape.
+    fn name(self) -> &'static str {
+        match self {
+            Hand::Pin => "pin",
+            Hand::Pen => "pen",
+            Hand::Line => "line",
+            Hand::Arrow => "arrow",
+            Hand::Box => "box",
+            Hand::Ellipse => "ellipse",
+            Hand::Cloud => "cloud",
+            Hand::Text => "text",
+        }
+    }
+}
+
+/// The letters that take a tool while one is in hand; V is Select, which is none.
+const LETTERS: [(Key, &str); 9] = [
+    (Key::V, "select"),
+    (Key::P, "pin"),
+    (Key::D, "pen"),
+    (Key::L, "line"),
+    (Key::A, "arrow"),
+    (Key::B, "box"),
+    (Key::E, "ellipse"),
+    (Key::C, "cloud"),
+    (Key::T, "text"),
+];
 
 /// The kind of view a comment is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,8 +260,14 @@ struct Comment {
 pub(crate) struct Comments {
     list: Vec<Comment>,
     chosen: Option<String>,
-    /// Comment mode: a click on a view places a comment.
-    pub(crate) placing: bool,
+    /// The tool in hand, which is comment mode: a view's own hand is then still.
+    tool: Option<Hand>,
+    /// What the tool draws in.
+    colour: [u8; 3],
+    /// The stroke being drawn.
+    pencil: Option<draw::Pencil>,
+    /// The stroke last finished, drawn until the page gives its comments again or until the time given.
+    kept: Option<(Comment, f64)>,
     asks: Vec<Value>,
     /// The comment whose place is to be shown, until its view is drawn.
     show: Option<Comment>,
@@ -249,17 +300,40 @@ impl BimApp {
             })
             .collect();
         self.comments.chosen = chosen;
+        self.comments.kept = None;
         Ok(())
     }
 
-    /// Comment mode, on or off: the next click on a view says where a comment goes, and picks nothing.
-    pub fn set_commenting(&mut self, on: bool) {
-        self.comments.placing = on;
+    /// The tool in hand: `{"tool": "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", "colour": [r, g, b]}`, or
+    /// `null` for none. With one, a view's own hand is still: the pin's click says where a comment goes and the others draw.
+    pub fn set_comment_tool(&mut self, json: &str) -> Result<(), String> {
+        #[derive(Deserialize)]
+        struct Given {
+            tool: Hand,
+            #[serde(default)]
+            colour: [u8; 3],
+        }
+        let given: Option<Given> = serde_json::from_str(json).map_err(|e| format!("this is not a comment tool: {e}"))?;
+        let tool = given.as_ref().map(|g| g.tool);
+        if tool != self.comments.tool {
+            self.comments.pencil = None;
+        }
+        self.comments.tool = tool;
+        self.comments.colour = given.map_or_else(Default::default, |g| g.colour);
+        // A letter typed before a tool was taken begins no shortcut after it.
+        self.typed.clear();
+        Ok(())
     }
 
-    /// What the person did with the comments since the last call, in order: `{"open": id}` a pin clicked; `{"placed": Place,
-    /// "screen": [x, y, 0, 0]}` a place clicked in comment mode, and where on the canvas, in the page's pixels;
-    /// `{"cancel": true}` Esc in comment mode, which it leaves.
+    /// Whether a comment tool is in hand.
+    pub(crate) fn commenting(&self) -> bool {
+        self.comments.tool.is_some()
+    }
+
+    /// What the person did with the comments since the last call, in order: `{"open": id}` a pin or a drawing clicked;
+    /// `{"placed": Place, "screen": [left, top, width, height]}` a place clicked with the pin or a stroke finished, and where
+    /// on the canvas, in the page's pixels; `{"tool": name}` a tool's letter; `{"undo": true}` Ctrl+Z with a draft;
+    /// `{"cancel": true}` Esc with a tool in hand, which is put down.
     pub fn take_comment_asks(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.comments.asks)
     }
@@ -346,14 +420,14 @@ impl BimApp {
     /// acts, as what it does may open another.
     pub(crate) fn comment_view(&self) -> Option<ViewKey> {
         let c = &self.comments;
-        (c.show.is_some() || c.placing || !c.list.is_empty()).then(|| self.view_key()).flatten()
+        (c.show.is_some() || c.tool.is_some() || c.kept.is_some() || !c.list.is_empty()).then(|| self.view_key()).flatten()
     }
 
     /// What a view's own hand goes by: `response`, or in comment mode one that senses nothing, so that no drag or double
     /// click on the view picks, boxes, moves or opens anything. The wheel and the middle button, which go by `response`
     /// itself, still move the view.
     pub(crate) fn view_hand(&self, ui: &Ui, response: &Response) -> Response {
-        if !self.comments.placing || self.passive {
+        if !self.commenting() || self.passive {
             return response.clone();
         }
         ui.interact(Rect::NOTHING, response.id.with("commenting"), Sense::hover())
@@ -361,7 +435,7 @@ impl BimApp {
 
     /// What a control over a view senses: in comment mode it is only hovered, so that nothing is dragged or opened by it.
     pub(crate) fn hand_sense(&self, sense: Sense) -> Sense {
-        if self.comments.placing { Sense::hover() } else { sense }
+        if self.commenting() { Sense::hover() } else { sense }
     }
 
     /// The camera of the comment being shown on the 3D view `key` names, for the picture as `now` has it; none when there
@@ -377,9 +451,54 @@ impl BimApp {
         })
     }
 
-    /// Esc in comment mode: it is left, and the page hears it. False when the mode was not on, and Esc is another's.
+    /// With a tool in hand, the tools' letters and, while there is a draft, Ctrl+Z are the comments': the page hears them and
+    /// no shortcut of the editor's does.
+    pub(crate) fn comment_keys(&mut self, ctx: &Context) {
+        if !self.commenting() {
+            return;
+        }
+        let draft = self.comments.kept.is_some() || self.comments.list.iter().any(|c| c.number.is_none());
+        // A browser sends a letter as a key and as text: the key is heard, and the text alone where there is none.
+        let (mut keys, mut text, mut undo) = (Vec::new(), Vec::new(), false);
+        ctx.input_mut(|i| {
+            let plain = !(i.modifiers.command || i.modifiers.ctrl || i.modifiers.alt || i.modifiers.shift);
+            i.events.retain_mut(|e| match e {
+                Event::Key { key: Key::Z, pressed, modifiers, .. } if draft && modifiers.command && !modifiers.shift && !modifiers.alt => {
+                    undo |= *pressed;
+                    false
+                }
+                Event::Key { key, pressed, repeat, modifiers, .. } if modifiers.is_none() => {
+                    let Some((_, name)) = LETTERS.iter().find(|(k, _)| k == key) else { return true };
+                    if *pressed && !*repeat {
+                        keys.push(*name);
+                    }
+                    false
+                }
+                Event::Text(typed) if plain => {
+                    typed.retain(|ch| {
+                        let letter = LETTERS.iter().find(|(k, _)| k.name().eq_ignore_ascii_case(ch.encode_utf8(&mut [0; 4])));
+                        text.extend(letter.map(|(_, name)| *name));
+                        letter.is_none()
+                    });
+                    !typed.is_empty()
+                }
+                _ => true,
+            });
+        });
+        let heard = if keys.is_empty() { text } else { keys };
+        self.comments.asks.extend(heard.into_iter().map(|name| json!({"tool": name})));
+        if undo {
+            self.comments.asks.push(json!({"undo": true}));
+        }
+    }
+
+    /// Esc with a tool in hand: the stroke being drawn is dropped, else the tool is put down and the page hears it. False when
+    /// there was neither, and Esc is another's.
     pub(crate) fn leave_commenting(&mut self) -> bool {
-        let on = std::mem::take(&mut self.comments.placing);
+        if self.comments.pencil.take().is_some() {
+            return true;
+        }
+        let on = self.comments.tool.take().is_some();
         if on {
             self.comments.asks.push(json!({"cancel": true}));
         }
