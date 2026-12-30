@@ -579,7 +579,7 @@ fn a_stroke_on_a_sheet_is_on_the_view_placed_there() {
     let place = &ask["placed"];
     let level = h.state().session.model.guid(ids(&h, "level")[0]).to_string();
     assert_eq!(place["view"]["guid"], json!(guid_of(&h, "sheet")));
-    assert_eq!(place["on"], json!([{"guid": level, "category": "level", "name": level_name(&h, 0), "how": "in"}]));
+    assert_eq!(place["on"], json!([{"guid": level, "category": "view", "name": level_name(&h, 0), "how": "in"}]));
     let p = points(place);
     assert!((p[0][0] - 380.0).abs() < 3.0 && (p[1][1] - 320.0).abs() < 3.0, "{p:?}");
     // No length on paper.
@@ -1424,4 +1424,25 @@ fn a_double_click_on_a_line_opens_the_comment_only() {
     }
     h.run();
     assert_ne!(h.state().sheet, sheet);
+}
+
+#[test]
+fn a_familys_element_is_named_by_its_family_and_type() {
+    let mut h = furnished();
+    h.state_mut().session.execute("component", &json!({"family": "Table", "type": "1200 x 800", "at": [4000, 3000]})).unwrap();
+    h.run();
+    take(&mut h, "arrow");
+    // From the table's edge to the wall beside it.
+    let (from, to) = (at(&h, 4600.0, 3000.0), at(&h, 8000.0, 3000.0));
+    let ask = drawn(&mut h, &[from, to]);
+    let on = &ask["placed"]["on"];
+    assert_eq!((&on[0]["category"], &on[0]["name"]), (&json!("component"), &json!("Table: 1200 x 800")));
+    // A wall is a system family's: its type alone, as is a door of a type with no family.
+    let wall = element_json(&h.state().session.model, the(&h, "wall"));
+    assert_eq!((&on[1]["category"], &on[1]["name"]), (&json!("wall"), &wall["type"]));
+    let (from, to) = (at(&h, 2000.0, 0.0), at(&h, 6000.0, 0.0));
+    let ask = drawn(&mut h, &[from, to]);
+    let door = element_json(&h.state().session.model, the(&h, "door"));
+    assert!(door["family"].is_null());
+    assert_eq!(ask["placed"]["on"][0]["name"], door["type"]);
 }

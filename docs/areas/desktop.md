@@ -66,7 +66,8 @@ a pin takes the click alone, and a drag that starts
 on one moves nothing. The line's click is decided before the view acts (`view_hand`), and not while something else waits
 for a click (a tool for its elements, a sketch, a dialog's pick). Two fingers draw nothing. The pin's click says where the next comment goes; pen, line, arrow, box, ellipse, cloud and text draw
 (`draw.rs`), Shift holding a line straight and a box square, and a finished stroke asks the page for its place, what it is on
-(`under.rs`: elements, rooms, and on a sheet the views placed there) included, and stays on show until the page gives it back.
+(`under.rs`: elements, rooms, and on a sheet the views placed there, category `view`; an element of a family by family and
+type, "Table: 1200 x 800") included, and stays on show until the page gives it back.
 The tools' letters and, with a draft, Ctrl+Z are then the page's to hear. A drawing's points are its view's own: a plan's
 model millimetres, a section's along and up, a sheet's paper, and in 3D points on one plane through the first of the model the
 stroke met, facing the camera. The model holds nothing of them.
@@ -80,9 +81,10 @@ it for a moment; a comment whose element has gone into a grouped row shows on th
 
 The page asks for a picture of a comment (`comment_picture`, `comments/picture.rs`, `tests/comments_picture.rs`): from the ask
 until the window's screenshot arrives, every frame draws that comment's drawings and pin at full strength and no other, with no
-row or line lit and without the navigation bar, the view control bar and the view tabs (a browser takes the frame after the one
-that asks, the desktop that one). The screenshot is cropped round it (a third of its larger side around it, at least 480 by 320
-points, within the view), held to 1600 pixels and 3 MB, and made a PNG; a new ask answers the old one with none, and so does a
+row or line lit and without the navigation bar, the 3D triad, the view control bar and the view tabs (a browser takes the frame after the one
+that asks, the desktop that one). A window resized or a view panned or zoomed while it is on its way has it asked for again, within
+the same two seconds. The screenshot is cropped round it (a third of its larger side around it, at least 480 by 320
+points, within the view; a pin's head with its point), held to 1600 pixels and 3 MB, and made a PNG; a new ask answers the old one with none, and so does a
 wait of two seconds.
 
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render

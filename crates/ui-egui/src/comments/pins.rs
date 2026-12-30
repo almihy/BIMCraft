@@ -230,7 +230,12 @@ impl BimApp {
             .collect();
         // The one open is drawn last, over the others.
         shown.sort_by_key(|(.., chosen)| *chosen);
-        let mark = pictured.and(shown.first()).map(|(_, at, _)| Rect::from_min_size(*at, vec2(0.0, 0.0)));
+        // What its pin marks, with the head where it has one.
+        let mark = pictured.and(shown.first()).map(|(comment, at, _)| {
+            let point = Rect::from_min_size(*at, vec2(0.0, 0.0));
+            let head = Rect::from_center_size(*at - vec2(0.0, RISE), vec2(RADIUS, RADIUS) * 2.0);
+            if comment.number.is_some() { point.union(head) } else { point }
+        });
         let mut opened = Vec::new();
         for (comment, at, chosen) in shown {
             let Some(number) = comment.number else {
@@ -249,7 +254,7 @@ impl BimApp {
         }
         self.comments.asks.append(&mut opened);
         if let Some(mark) = mark {
-            self.frame_picture(rect, mark);
+            self.frame_picture(ui.ctx(), rect, mark);
         }
     }
 }

@@ -2781,7 +2781,9 @@ impl BimApp {
         }
         self.nav_bar3d(ui, &p, rect);
         // The navigation triad, over the picture whichever painter made it; Alt and a click on it sets the work plane.
-        self.orbit.triad_draw(&p, rect, self.nav_corner(rect), &cam);
+        if !self.photographing() {
+            self.orbit.triad_draw(&p, rect, self.nav_corner(rect), &cam);
+        }
         match asked {
             Some(Ask::Plane(end)) => self.triad_plane(end, cam.target),
             Some(Ask::Level) => self.triad_level(),

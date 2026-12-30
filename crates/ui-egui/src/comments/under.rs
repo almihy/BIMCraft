@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use bimcraft_core::element_json_bare;
 use bimcraft_core::geom::{self, P2};
 use bimcraft_core::graphics::Look;
 use bimcraft_core::inquiry;
@@ -42,21 +43,36 @@ pub(super) fn one(m: &Model, kind: Kind, id: Id) -> Option<On> {
 /// Element `id` as a drawing on a view of `kind` names what it is on.
 fn named(m: &Model, kind: Kind, how: How, id: Id) -> Option<On> {
     // On a sheet it is the view placed, which its own name says.
-    let id = match m.elements.get(id) {
-        Some(Element::Viewport(v)) => m.elements.id(v.view)?,
-        _ => id,
+    let (id, placed) = match m.elements.get(id) {
+        Some(Element::Viewport(v)) => (m.elements.id(v.view)?, true),
+        _ => (id, false),
     };
     // An element of a link is the linked file's: it has no GUID here.
     m.elements.guid(id)?;
     let n = inquiry::names(m, id)?;
-    let name = if kind == Kind::Sheet { m.view_name(id).map_or(n.name, String::from) } else { n.name };
+    let name = if kind == Kind::Sheet {
+        m.view_name(id).map_or_else(|| family_and_type(m, id, n.name), String::from)
+    } else {
+        family_and_type(m, id, n.name)
+    };
+    let category = if placed { "view".into() } else { n.category };
     let how = match how {
         How::From => "from",
         How::To => "to",
         How::In => "in",
         How::Touches => "touches",
     };
-    Some(On { guid: Some(n.guid.to_string()), category: n.category, name, how: how.into() })
+    Some(On { guid: Some(n.guid.to_string()), category, name, how: how.into() })
+}
+
+/// An element of a family by its family and type, as a type's name alone says little: "Bed Double: 2000 x 900". Any other by
+/// `name`.
+fn family_and_type(m: &Model, id: Id, name: String) -> String {
+    let json = element_json_bare(m, id);
+    match (json["family"].as_str(), json["type"].as_str()) {
+        (Some(family), Some(ty)) if !family.is_empty() && !ty.is_empty() => format!("{family}: {ty}"),
+        _ => name,
+    }
 }
 
 /// A view as a drawing on it is looked under.

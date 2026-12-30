@@ -196,7 +196,7 @@ impl BimApp {
         }
         self.comments.asks.append(&mut opened);
         if let Some(row) = marked {
-            self.frame_picture(ui.clip_rect(), row);
+            self.frame_picture(ui.ctx(), ui.clip_rect(), row);
         }
     }
 }

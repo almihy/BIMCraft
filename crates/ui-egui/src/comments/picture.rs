@@ -6,6 +6,7 @@ use egui::{ColorImage, Context, Event, Popup, Pos2, Rect, UserData, Vec2, Viewpo
 
 use bimcraft_core::raster::rgb_png;
 
+use super::ViewKey;
 use crate::BimApp;
 
 /// The least of the canvas a picture shows, in points.
@@ -20,6 +21,17 @@ const WAIT: f64 = 2.0;
 /// What a screenshot asked of the window is known by.
 struct Shot(u64);
 
+/// Where a frame drew the comment being photographed, which its photograph is cropped by.
+#[derive(Clone, Debug, PartialEq)]
+struct Framed {
+    /// The view, what of it the comment takes, and the canvas, in points.
+    view: Rect,
+    around: Rect,
+    screen: Vec2,
+    pixels_per_point: f32,
+    key: ViewKey,
+}
+
 /// The picture asked for.
 #[derive(Clone, Debug)]
 pub(super) struct Asked {
@@ -28,14 +40,21 @@ pub(super) struct Asked {
     ticket: u64,
     /// When it is given up, from its first frame on.
     until: Option<f64>,
-    /// The view the last frame drew it on, and what of the screen it took.
-    framed: Option<(Rect, Rect)>,
+    /// The screenshot asked of the window and not yet come.
+    shot: Option<u64>,
+    /// Where the frame being drawn has it.
+    framed: Option<Framed>,
+    /// Where the first frame after the screenshot was asked for had it, once drawn, and whether a later one had it elsewhere.
+    first: Option<Option<Framed>>,
+    moved: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Pictures {
     asked: Option<Asked>,
     tickets: u64,
+    /// The screenshots asked of the window so far.
+    shots: u64,
     answers: Vec<(u64, Option<Vec<u8>>)>,
 }
 
@@ -115,7 +134,7 @@ impl BimApp {
         pictures.tickets += 1;
         let ticket = pictures.tickets;
         if on_view {
-            pictures.asked = Some(Asked { id: id.to_string(), ticket, until: None, framed: None });
+            pictures.asked = Some(Asked { id: id.to_string(), ticket, until: None, shot: None, framed: None, first: None, moved: false });
         } else {
             pictures.answers.push((ticket, None));
         }
@@ -145,42 +164,75 @@ impl BimApp {
     }
 
     /// Takes down where the comment being photographed was drawn: `around`, on the view in `view`.
-    pub(super) fn frame_picture(&mut self, view: Rect, around: Rect) {
-        if let Some(asked) = self.comments.pictures.asked.as_mut().filter(|_| !self.passive) {
-            let around = asked.framed.filter(|(v, _)| *v == view).map_or(around, |(_, a)| a.union(around));
-            asked.framed = Some((view, around));
+    pub(super) fn frame_picture(&mut self, ctx: &Context, view: Rect, around: Rect) {
+        let (Some(key), false) = (self.view_key(), self.passive) else { return };
+        if let Some(asked) = &mut self.comments.pictures.asked {
+            let around = asked.framed.as_ref().filter(|f| f.view == view).map_or(around, |f| f.around.union(around));
+            let screen = ctx.viewport_rect().max.to_vec2();
+            asked.framed = Some(Framed { view, around, screen, pixels_per_point: ctx.pixels_per_point(), key });
         }
     }
 
-    /// Before a frame draws: asks the window for the photograph, or makes the picture of the one that came, which shows what
-    /// the last frame drew.
+    /// Before a frame draws: asks the window for the photograph, or makes the picture of the one that came. It is cropped by
+    /// where the frames since it was asked for drew the comment, which must be one place, still there: else it is asked for
+    /// again.
     pub(crate) fn picture_frame(&mut self, ctx: &Context) {
-        let Some(asked) = self.comments.pictures.asked.as_mut() else { return };
-        let ticket = asked.ticket;
+        let key = self.view_key();
+        let pictures = &mut self.comments.pictures;
+        let Some(asked) = &mut pictures.asked else { return };
+        // A pass drawn again in the same frame replaces what the one before it drew.
+        if ctx.current_pass_index() > 0 {
+            asked.framed = None;
+            return;
+        }
+        let drawn = asked.framed.take();
+        if asked.shot.is_some() {
+            match &asked.first {
+                None => asked.first = Some(drawn),
+                Some(first) => asked.moved |= *first != drawn,
+            }
+        }
         let image = ctx.input(|i| {
             i.events.iter().find_map(|e| match e {
                 Event::Screenshot { user_data, image, .. } => {
                     let shot = user_data.data.as_ref()?.downcast_ref::<Shot>()?;
-                    (shot.0 == ticket).then(|| image.clone())
+                    (Some(shot.0) == asked.shot).then(|| image.clone())
                 }
                 _ => None,
             })
         });
         if let Some(image) = image {
+            asked.shot = None;
             let screen = ctx.viewport_rect().max.to_vec2();
-            let png = asked.framed.and_then(|(view, around)| picture(&image, screen, view, around));
-            return self.comments.pictures.answer(png);
+            match asked.first.take().flatten() {
+                Some(f)
+                    if !asked.moved
+                        && f.screen == screen
+                        && f.pixels_per_point == ctx.pixels_per_point()
+                        && Some(&f.key) == key.as_ref() =>
+                {
+                    let png = picture(&image, screen, f.view, f.around);
+                    return pictures.answer(png);
+                }
+                // Not on the view in sight, which held still.
+                None if !asked.moved => return pictures.answer(None),
+                _ => {}
+            }
         }
         let now = ctx.input(|i| i.time);
         if asked.until.is_none() {
             // A menu left open would be over the view.
             Popup::close_all(ctx);
-            ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(Shot(ticket))));
         }
         if now >= *asked.until.get_or_insert(now + WAIT) {
-            return self.comments.pictures.answer(None);
+            return pictures.answer(None);
         }
-        asked.framed = None;
+        if asked.shot.is_none() {
+            pictures.shots += 1;
+            asked.shot = Some(pictures.shots);
+            (asked.first, asked.moved) = (None, false);
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(Shot(pictures.shots))));
+        }
         ctx.request_repaint();
     }
 }

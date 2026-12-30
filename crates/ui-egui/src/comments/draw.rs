@@ -683,7 +683,7 @@ impl BimApp {
             self.comments.lines = Lines { pass: ui.ctx().cumulative_pass_nr(), rect: Some(rect), of: hit };
         }
         if let Some(drawn) = drawn {
-            self.frame_picture(rect, drawn);
+            self.frame_picture(ui.ctx(), rect, drawn);
         }
     }
 }

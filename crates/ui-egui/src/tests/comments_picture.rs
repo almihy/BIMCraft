@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use egui::{Color32, ColorImage, Pos2, Rect, Shape, Vec2};
+use egui::{Color32, ColorImage, Event, Pos2, Rect, Shape, UserData, Vec2, ViewportCommand, ViewportId};
 
 use super::comments::{comment, give, open, plan_of, three_d, view_of};
 use super::*;
@@ -100,8 +100,64 @@ impl egui_kittest::TestRenderer for Shots {
         }
         self.frames.lock().unwrap().push(output.shapes.iter().map(|c| c.shape.clone()).collect());
         let size = ctx.content_rect().size() * ctx.pixels_per_point();
-        Ok(image::RgbaImage::from_pixel(size.x as u32, size.y as u32, image::Rgba([200, 200, 200, 255])))
+        let mut image = image::RgbaImage::from_pixel(size.x as u32, size.y as u32, image::Rgba([200, 200, 200, 255]));
+        mark_lines(&mut image, &output.shapes.iter().map(|c| c.shape.clone()).collect::<Vec<_>>());
+        Ok(image)
     }
+}
+
+/// Marks on `image` where the drawings' lines of `shapes` run, in their colours, at a pixel a point.
+fn mark_lines(image: &mut image::RgbaImage, shapes: &[Shape]) {
+    for shape in shapes {
+        match shape {
+            Shape::Vec(v) => mark_lines(image, v),
+            Shape::Path(p) if p.stroke.width == 2.5 => {
+                let egui::epaint::ColorMode::Solid(colour) = p.stroke.color else { continue };
+                for (a, b) in p.points.iter().zip(p.points.iter().skip(1)) {
+                    for i in 0..=200 {
+                        let at = a.lerp(*b, i as f32 / 200.0);
+                        for (dx, dy) in (0..9).map(|n| (n % 3, n / 3)) {
+                            let (x, y) = (at.x as u32 + dx - 1, at.y as u32 + dy - 1);
+                            if let Some(pixel) = image.get_pixel_mut_checked(x, y) {
+                                *pixel = image::Rgba(colour.to_array());
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Where the middle of [`lined`]'s line at `y` is in its picture: 480 by 320 points round its line and its pin's head.
+fn middle_in_picture(h: &Harness<BimApp>, y: f64) -> (u32, u32) {
+    let (from, to) = (h.state().screen(P2(2000.0, y)), h.state().screen(P2(3000.0, y)));
+    let around = rect(from.x - 11.0, from.y - 28.0, to.x, from.y);
+    let at = from.lerp(to, 0.5) - (around.center() - vec2(240.0, 160.0));
+    (at.x.round() as u32, at.y.round() as u32)
+}
+
+fn red_at(png: &[u8], (x, y): (u32, u32)) -> bool {
+    read(png).get_pixel(x, y).0 == [229, 72, 77]
+}
+
+/// The screenshot the frame just drawn asked the window for.
+fn asked_of_window(h: &Harness<BimApp>) -> Option<UserData> {
+    h.output().viewport_output.get(&ViewportId::ROOT)?.commands.iter().find_map(|c| match c {
+        ViewportCommand::Screenshot(user_data) => Some(user_data.clone()),
+        _ => None,
+    })
+}
+
+/// The window's answer to `asked`, a plain photograph of its canvas with the lines marked as the last frame has them.
+fn photograph(h: &mut Harness<BimApp>, asked: UserData, lines: &[Shape]) {
+    let size = h.ctx.viewport_rect().size();
+    let mut image = image::RgbaImage::from_pixel(size.x as u32, size.y as u32, image::Rgba([200, 200, 200, 255]));
+    mark_lines(&mut image, lines);
+    let size = [image.width() as usize, image.height() as usize];
+    let image = Arc::new(ColorImage::from_rgba_unmultiplied(size, image.as_raw()));
+    h.event(Event::Screenshot { viewport_id: ViewportId::ROOT, user_data: asked, image });
 }
 
 fn filming(shots: &Shots, script: &str) -> Harness<'static, BimApp> {
@@ -190,6 +246,7 @@ fn a_picture_is_taken_with_that_comment_alone_and_the_view_is_as_before_after() 
     assert_eq!(got[0].0, ticket);
     let png = read(got[0].1.as_ref().expect("a picture"));
     assert_eq!(png.dimensions(), (480, 320));
+    assert!(red_at(got[0].1.as_ref().unwrap(), middle_in_picture(&h, 2000.0)), "its line is where it is in the view");
 
     let frames = shots.frames.lock().unwrap();
     assert_eq!(frames.len(), 1);
@@ -288,4 +345,100 @@ fn a_schedule_rows_picture_is_the_row_and_those_about_it() {
     assert!(png.width() > 480 && png.height() > 320, "the whole row and about it: {:?}", png.dimensions());
     let ticket = h.state_mut().comment_picture("mk_2");
     assert_eq!(answers(&mut h, 4), vec![(ticket, None)], "no row lists its element");
+}
+
+#[test]
+fn a_window_resized_before_the_photograph_came_is_photographed_again() {
+    let shots = Shots::default();
+    let mut h = filming(&shots, BOX);
+    let mine = lined(&h, 1, RED, 2000.0);
+    give(&mut h, vec![mine]);
+    h.run();
+    let ticket = h.state_mut().comment_picture("mk_1");
+    h.step();
+    h.set_size(vec2(1100.0, 700.0));
+    let got = answers(&mut h, 6);
+    assert_eq!(shots.frames.lock().unwrap().len(), 2, "asked for again");
+    assert_eq!((got.len(), got[0].0), (1, ticket));
+    assert!(red_at(got[0].1.as_ref().expect("a picture"), middle_in_picture(&h, 2000.0)), "cropped by the second");
+}
+
+#[test]
+fn a_view_panned_before_the_photograph_came_is_photographed_again() {
+    // The test answers for the window, so as to answer a frame late, as a browser does.
+    let shots = Shots { deaf: true, ..Shots::default() };
+    let mut h = filming(&shots, BOX);
+    let mine = lined(&h, 1, RED, 2000.0);
+    give(&mut h, vec![mine]);
+    h.run();
+    let ticket = h.state_mut().comment_picture("mk_1");
+    h.step();
+    let first = asked_of_window(&h).expect("a screenshot asked for");
+    let level = ids(&h, "level")[0];
+    let scale = h.state().canvas.view(level).unwrap().scale;
+    // The pixel 60 right of and 40 below the middle one comes to the middle.
+    let view = h.state().canvas.view(level).unwrap();
+    let size = h.state().view_rect.size();
+    let centre = view.mm((size.x / 2.0 + 60.0, size.y / 2.0 + 40.0));
+    h.state_mut().canvas.set_view(level, centre.0, centre.1, scale);
+    h.step();
+    let lines = output(&h);
+    photograph(&mut h, first, &lines);
+    h.step();
+    assert_eq!(h.state_mut().take_comment_pictures(), Vec::new(), "the view moved");
+    let again = asked_of_window(&h).expect("asked for again");
+    h.step();
+    let lines = output(&h);
+    photograph(&mut h, again, &lines);
+    h.step();
+    let got = h.state_mut().take_comment_pictures();
+    assert_eq!((got.len(), got[0].0), (1, ticket));
+    assert!(red_at(got[0].1.as_ref().expect("a picture"), middle_in_picture(&h, 2000.0)), "cropped where it now is");
+}
+
+#[test]
+fn a_view_that_never_holds_still_gives_no_picture() {
+    let shots = Shots::default();
+    let mut h = filming(&shots, BOX);
+    let mine = lined(&h, 1, RED, 2000.0);
+    give(&mut h, vec![mine]);
+    h.run();
+    let ticket = h.state_mut().comment_picture("mk_1");
+    let mut got = Vec::new();
+    for i in 0..60 {
+        h.set_size(vec2(1100.0 + (i % 2) as f32 * 50.0, 700.0));
+        got.extend(answers(&mut h, 1));
+    }
+    assert_eq!(got, vec![(ticket, None)]);
+}
+
+#[test]
+fn a_pin_just_outside_the_view_whose_head_shows_is_photographed() {
+    let shots = Shots::default();
+    let mut h = filming(&shots, BOX);
+    let (zero, up) = (h.state().screen(P2(0.0, 0.0)), h.state().screen(P2(0.0, 1000.0)));
+    // Its point 8 below the view's foot.
+    let y = f64::from((zero.y - (h.state().view_rect.bottom() + 8.0)) / (zero.y - up.y)) * 1000.0;
+    let pin = comment(1, plan_of(&h, "plan"), [4000.0, y, 0.0]);
+    give(&mut h, vec![pin]);
+    h.run();
+    let ticket = h.state_mut().comment_picture("mk_1");
+    let got = answers(&mut h, 4);
+    assert_eq!(got[0].0, ticket);
+    assert!(got[0].1.is_some());
+}
+
+#[test]
+fn the_3d_views_triad_is_not_in_the_picture() {
+    let shots = Shots::default();
+    let mut h = filming(&shots, BOX);
+    open(&mut h, Sheet::View3D);
+    h.run();
+    let mine = comment(1, three_d(), [0.0; 3]);
+    give(&mut h, vec![mine]);
+    h.run();
+    assert!(written(&output(&h), "Z") > 0, "the triad's letters");
+    h.state_mut().comment_picture("mk_1");
+    answers(&mut h, 4);
+    assert_eq!(written(&shots.frames.lock().unwrap()[0], "Z"), 0);
 }
