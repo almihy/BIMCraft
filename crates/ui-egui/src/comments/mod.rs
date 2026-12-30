@@ -5,6 +5,7 @@
 //! them is in the model.
 
 mod draw;
+pub(crate) mod picture;
 mod pins;
 mod rows;
 mod under;
@@ -306,6 +307,8 @@ pub(crate) struct Comments {
     show: Option<Comment>,
     /// The comment whose row of a schedule is lit, and until when.
     lit: Option<(String, f64)>,
+    /// The pictures of comments the page asks for.
+    pictures: picture::Pictures,
 }
 
 impl BimApp {

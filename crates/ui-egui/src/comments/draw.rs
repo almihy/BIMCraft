@@ -599,10 +599,13 @@ impl BimApp {
         if let Some((_, until)) = &self.comments.kept {
             ui.ctx().request_repaint_after(web_time::Duration::from_secs_f64((until - now).max(0.0)));
         }
+        // Being photographed, its comment is drawn alone, at full strength.
+        let pictured = self.pictured();
         let chosen = self.comments.chosen.as_deref();
         let is_chosen = |c: &Comment| chosen == Some(c.id.as_str());
         let mut shown: Vec<&Comment> =
             self.comments.list.iter().chain(self.comments.kept.iter().map(|(c, _)| c)).filter(|c| shows(view, c)).collect();
+        shown.retain(|c| pictured.is_none_or(|id| c.id == id));
         // The chosen one over the others, the draft over all.
         shown.sort_by_key(|c| (c.number.is_none(), is_chosen(c)));
         let units = self.session.model.units;
@@ -619,10 +622,11 @@ impl BimApp {
             }
         };
         let mut hit = Vec::new();
+        let mut drawn: Option<Rect> = None;
         for comment in shown {
             let ink = Color32::from_rgb(comment.colour[0], comment.colour[1], comment.colour[2]);
             let ink = match () {
-                _ if comment.number.is_none() || is_chosen(comment) => ink,
+                _ if pictured.is_some() || comment.number.is_none() || is_chosen(comment) => ink,
                 _ if comment.state == State::Ready => ink.gamma_multiply(0.2),
                 _ if chosen.is_some() => ink.gamma_multiply(0.35),
                 _ => ink,
@@ -643,6 +647,13 @@ impl BimApp {
                         continue;
                     }
                     paint(&painter, hand, path, text, ink);
+                    if pictured.is_some() {
+                        let took = match line_of(&painter, hand, path, text) {
+                            Line::Words(words) => words,
+                            Line::Along(points, _) => Rect::from_points(&points),
+                        };
+                        drawn = Some(drawn.map_or(took, |d| d.union(took)));
+                    }
                     if comment.number.is_none() {
                         if matches!(hand, Hand::Line | Hand::Arrow) {
                             say(path, length(&points));
@@ -653,7 +664,8 @@ impl BimApp {
                 }
             }
         }
-        if let Some(pencil) = self.comments.pencil.as_ref().filter(|p| p.view == *view && !self.passive && p.travel >= TRAVEL) {
+        let pencil = self.comments.pencil.as_ref().filter(|_| pictured.is_none());
+        if let Some(pencil) = pencil.filter(|p| p.view == *view && !self.passive && p.travel >= TRAVEL) {
             let shift = ui.input(|i| i.modifiers.shift);
             let drawn = pencil.on_screen(scene, shift, rect);
             let points: Vec<P3> = drawn.iter().map(|p| scene.draw_at(*p)).collect();
@@ -669,6 +681,9 @@ impl BimApp {
         }
         if !self.passive {
             self.comments.lines = Lines { pass: ui.ctx().cumulative_pass_nr(), rect: Some(rect), of: hit };
+        }
+        if let Some(drawn) = drawn {
+            self.frame_picture(rect, drawn);
         }
     }
 }

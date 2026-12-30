@@ -468,6 +468,11 @@ fn encode(l: &Level) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// `rgb`, three bytes a pixel row by row, as a PNG made quickly.
+pub fn rgb_png(w: u32, h: u32, rgb: &[u8]) -> Result<Vec<u8>, String> {
+    encode(&Level { w, h, ch: 3, px: rgb.to_vec() })
+}
+
 /// A PNG's pixels, in its channels (grey, RGB or RGBA: other kinds as RGBA).
 fn unpng(png: &[u8]) -> Option<Level> {
     let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?;

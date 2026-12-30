@@ -2417,6 +2417,7 @@ impl BimApp {
         #[cfg(feature = "plugins")]
         self.poll_plugins(&ctx);
         self.poll_autosave(&ctx);
+        self.picture_frame(&ctx);
         self.keys(&ctx);
         self.family_keys(&ctx);
         self.os_requests(&ctx);
@@ -2533,10 +2534,13 @@ impl BimApp {
                 // it, so they are over it for the hand too.
                 let pane = ui.available_rect_before_wrap();
                 ui.scope_builder(UiBuilder::new().max_rect(pane), |ui| self.view_pane(ui, front));
-                let card = style::card([true, false, true, false]).inner_margin(Margin::same(2));
-                // A child that takes no room of the pane's: over the view, not after it.
-                let mut over = ui.new_child(UiBuilder::new().id_salt("view-tabs").max_rect(pane));
-                self.tabs_foot = card.show(&mut over, |ui| self.view_tabs(ui, false)).response.rect.bottom();
+                // Nor are its tabs.
+                if !self.photographing() {
+                    let card = style::card([true, false, true, false]).inner_margin(Margin::same(2));
+                    // A child that takes no room of the pane's: over the view, not after it.
+                    let mut over = ui.new_child(UiBuilder::new().id_salt("view-tabs").max_rect(pane));
+                    self.tabs_foot = card.show(&mut over, |ui| self.view_tabs(ui, false)).response.rect.bottom();
+                }
             }
             self.work = self.pane.with_min_y(self.pane.top().max(self.tabs_foot));
         });
@@ -2616,7 +2620,8 @@ impl BimApp {
             // A family document's views are its own (`family_central`).
             Sheet::Family(..) => {}
         }
-        if floating {
+        // The floating bar is not part of a comment's picture.
+        if floating && !self.photographing() {
             self.view_control_bar(ui);
         }
         self.temp_frame(ui);

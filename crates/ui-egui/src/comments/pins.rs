@@ -215,18 +215,22 @@ impl BimApp {
 
     fn comment_pins(&mut self, ui: &Ui, rect: Rect, view: &ViewKey, scene: &dyn Scene) {
         let painter = ui.painter_at(rect);
+        // Being photographed, its pin alone, as none is open.
+        let pictured = self.pictured();
+        let chosen_id = self.comments.chosen.as_deref().filter(|_| pictured.is_none());
         let mut shown: Vec<(&Comment, Pos2, bool)> = self
             .comments
             .list
             .iter()
-            .filter(|c| shows(view, c))
+            .filter(|c| shows(view, c) && pictured.is_none_or(|id| c.id == id))
             .filter_map(|c| {
                 let at = scene.to_screen(c.place.at).filter(|at| rect.expand(RADIUS * 2.0).contains(*at))?;
-                Some((c, at, self.comments.chosen.as_deref() == Some(c.id.as_str())))
+                Some((c, at, chosen_id == Some(c.id.as_str())))
             })
             .collect();
         // The one open is drawn last, over the others.
         shown.sort_by_key(|(.., chosen)| *chosen);
+        let mark = pictured.and(shown.first()).map(|(_, at, _)| Rect::from_min_size(*at, vec2(0.0, 0.0)));
         let mut opened = Vec::new();
         for (comment, at, chosen) in shown {
             let Some(number) = comment.number else {
@@ -244,6 +248,9 @@ impl BimApp {
             }
         }
         self.comments.asks.append(&mut opened);
+        if let Some(mark) = mark {
+            self.frame_picture(rect, mark);
+        }
     }
 }
 

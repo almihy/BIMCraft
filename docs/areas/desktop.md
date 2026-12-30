@@ -78,6 +78,13 @@ table's start, there only while the schedule has comments or a tool is in hand; 
 every project has is the same to a comment before and after the project changes it. `show_comment` scrolls to the row and lights
 it for a moment; a comment whose element has gone into a grouped row shows on that row.
 
+The page asks for a picture of a comment (`comment_picture`, `comments/picture.rs`, `tests/comments_picture.rs`): from the ask
+until the window's screenshot arrives, every frame draws that comment's drawings and pin at full strength and no other, with no
+row or line lit and without the navigation bar, the view control bar and the view tabs (a browser takes the frame after the one
+that asks, the desktop that one). The screenshot is cropped round it (a third of its larger side around it, at least 480 by 320
+points, within the view), held to 1600 pixels and 3 MB, and made a PNG; a new ask answers the old one with none, and so does a
+wait of two seconds.
+
 A hosting page renders, with its own renderer (Arqiflow's Render dialog, through Arqina), as Revit's View > Presentation > Render
 opens its dialog: a hosted window's Project Browser has Render… on every 3D view and camera (the default `{3D}` too, made or
 not), and its View tab a Presentation panel with Render, enabled while a 3D view is in front. Each asks the page to render that

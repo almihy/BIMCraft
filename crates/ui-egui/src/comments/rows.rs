@@ -110,6 +110,8 @@ impl BimApp {
         if let Some(shown) = shown {
             self.comments.lit = Some((shown.id, now + MOMENT));
         }
+        // Being photographed, no row is lit and its comment's pin is the only one.
+        let pictured = self.pictured().map(String::from);
         if let Some((id, until)) = &self.comments.lit
             && now < *until
         {
@@ -119,7 +121,9 @@ impl BimApp {
                     // Its start, where its pin is.
                     ui.scroll_to_rect(Rect::from_min_size(row.min, vec2(WIDE, row.height())), Some(egui::Align::Center));
                 }
-                light(ui, row);
+                if pictured.is_none() {
+                    light(ui, row);
+                }
                 ui.ctx().request_repaint_after(web_time::Duration::from_secs_f64(*until - now));
             }
         }
@@ -135,7 +139,7 @@ impl BimApp {
             };
             if let Some(at) = response.hover_pos() {
                 ui.ctx().set_cursor_icon(if hand == Hand::Text { CursorIcon::Text } else { CursorIcon::Crosshair });
-                if let Some((row, _)) = one(at) {
+                if let Some((row, _)) = one(at).filter(|_| pictured.is_none()) {
                     light(ui, row);
                 }
             }
@@ -156,9 +160,12 @@ impl BimApp {
         }
         let painter = ui.painter().clone();
         let mut opened = Vec::new();
+        let mut marked = None;
         for (&r, pins) in &on {
             let Some(row) = of_row(r) else { continue };
-            let chosen = |i: usize| self.comments.list.get(i).is_some_and(|c| self.comments.chosen.as_deref() == Some(c.id.as_str()));
+            let chosen = |i: usize| {
+                pictured.is_none() && self.comments.list.get(i).is_some_and(|c| self.comments.chosen.as_deref() == Some(c.id.as_str()))
+            };
             // The one open is drawn last, over the others. Those after it are drawn from the far end, so that each of them
             // leaves its right side free and each before it its left.
             let mut order: Vec<usize> = (0..pins.len()).collect();
@@ -169,6 +176,14 @@ impl BimApp {
             for n in order {
                 let Some(comment) = pins.get(n).and_then(|&i| self.comments.list.get(i)) else { continue };
                 let middle = pos2(table.left() + n as f32 * step(pins.len()) + RADIUS + 4.0, row.center().y);
+                if pictured.as_ref().is_some_and(|id| *id != comment.id) {
+                    continue;
+                }
+                // What of its row is in sight.
+                let seen = row.intersect(ui.clip_rect());
+                if pictured.is_some() && seen.is_positive() {
+                    marked = Some(seen);
+                }
                 let Some(number) = comment.number else {
                     pins::dot(&painter, middle, comment);
                     continue;
@@ -180,5 +195,8 @@ impl BimApp {
             }
         }
         self.comments.asks.append(&mut opened);
+        if let Some(row) = marked {
+            self.frame_picture(ui.clip_rect(), row);
+        }
     }
 }

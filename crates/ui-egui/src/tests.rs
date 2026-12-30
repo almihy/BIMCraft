@@ -8249,6 +8249,7 @@ mod clouds;
 mod codes;
 mod comments;
 mod comments_draw;
+mod comments_picture;
 mod control;
 mod coordinates;
 mod curtain;

@@ -92,14 +92,17 @@
 //!                                                     //  made yet), camera: whether it is a camera's}
 //! ```
 //!
-//! The page's comments on the model are drawings and pins over the views they are on; the page keeps them and shows their
-//! threads:
+//! The page's comments on the model are drawings and pins over the views they are on; the page keeps them, shows their
+//! threads and asks for a picture of one as it is added:
 //!
 //! ```js
 //! app.set_comments(json);        // {comments: [{id, number or null, colour: [r, g, b], state, place}], chosen}
 //! app.set_comment_tool(json);    // {tool: "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", colour: [r, g, b]} or null
 //! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {placed: place, screen: [left, top, width, height]},
 //!                                                 // {tool: name}, {undo: true} or {cancel: true} (Esc)
+//! app.show_comment(id);                           // true: its place is brought on screen, its view opened
+//! app.comment_picture(id, png => keep(png));      // the view as drawn with that comment alone, cropped round it (a
+//!                                                 // Uint8Array), or undefined; give the comment to set_comments first
 //! ```
 #![cfg(target_arch = "wasm32")]
 use std::cell::{Cell, RefCell};
@@ -141,6 +144,8 @@ struct Host {
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with what the person did with the page's comments.
     on_comment: Rc<RefCell<Option<js_sys::Function>>>,
+    /// The pictures of comments asked for and not yet answered.
+    pictures: Pictures,
     /// Called with `({id, path, job}, bytes)` to read a PDF apart, in the page's worker.
     on_pdf: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with `({key}, bytes)` to read a DWG apart, in the page's worker.
@@ -246,6 +251,31 @@ impl Host {
     }
 }
 
+impl Host {
+    /// After a frame: hands the page the pictures of comments that are answered.
+    fn tell_pictures(&mut self) {
+        for (ticket, png) in self.app.take_comment_pictures() {
+            answer(&self.pictures, ticket, png);
+        }
+    }
+}
+
+/// The pictures asked for, each by the window's ticket with what the page hears it by.
+type Pictures = Rc<RefCell<Vec<(u64, js_sys::Function)>>>;
+
+/// How long a picture is waited for, in milliseconds.
+const PICTURE_WAIT: i32 = 2000;
+
+/// Calls what waits for picture `ticket`, if anything still does, with its PNG or undefined.
+fn answer(pictures: &Pictures, ticket: u64, png: Option<Vec<u8>>) {
+    let asked = {
+        let mut waiting = pictures.borrow_mut();
+        waiting.iter().position(|(t, _)| *t == ticket).map(|at| waiting.remove(at))
+    };
+    let png = png.map_or(JsValue::UNDEFINED, |b| js_sys::Uint8Array::from(b.as_slice()).into());
+    later_with(asked.map(|(_, f)| f), png);
+}
+
 /// Where the browser keeps the window's settings.
 const SETTINGS_KEY: &str = "bimcraft.settings";
 
@@ -299,6 +329,7 @@ impl eframe::App for Host {
         for ask in self.app.take_comment_asks() {
             later_with(self.on_comment.borrow().clone(), JsValue::from_str(&ask.to_string()));
         }
+        self.tell_pictures();
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -396,6 +427,8 @@ pub struct WebApp {
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page hears of its comments: a pin clicked, a place for a new one.
     on_comment: Rc<RefCell<Option<js_sys::Function>>>,
+    /// The pictures of comments the page waits for.
+    pictures: Pictures,
     /// What the page is asked to read a PDF apart with.
     on_pdf: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page is asked to read a DWG apart with.
@@ -424,6 +457,7 @@ impl WebApp {
             on_waive: Rc::new(RefCell::new(None)),
             on_render: Rc::new(RefCell::new(None)),
             on_comment: Rc::new(RefCell::new(None)),
+            pictures: Pictures::default(),
             on_pdf: Rc::new(RefCell::new(None)),
             on_dwg: Rc::new(RefCell::new(None)),
         }
@@ -465,6 +499,7 @@ impl WebApp {
             on_waive: Rc::clone(&self.on_waive),
             on_render: Rc::clone(&self.on_render),
             on_comment: Rc::clone(&self.on_comment),
+            pictures: Rc::clone(&self.pictures),
             on_pdf: Rc::clone(&self.on_pdf),
             on_dwg: Rc::clone(&self.on_dwg),
         };
@@ -783,9 +818,9 @@ impl WebApp {
     }
 
     /// The comment tool in hand: `{"tool": "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", "colour": [r, g, b]}`,
-    /// or `null` for none. With one, a view picks and moves nothing: the hand places and draws comments (`on_comment`).
-    pub fn set_comment_tool(&self, tool: &str) -> Result<(), JsValue> {
-        self.host()?.app.set_comment_tool(tool).map_err(err)?;
+    /// or undefined for none. With one, a view picks and moves nothing: the hand places and draws comments (`on_comment`).
+    pub fn set_comment_tool(&self, tool: Option<String>) -> Result<(), JsValue> {
+        self.host()?.app.set_comment_tool(tool.as_deref().unwrap_or("null")).map_err(err)?;
         self.repaint();
         Ok(())
     }
@@ -796,6 +831,40 @@ impl WebApp {
     /// for Ctrl+Z with a draft, and `{"cancel": true}` when Esc put the tool down.
     pub fn on_comment(&self, on_comment: Option<js_sys::Function>) {
         *self.on_comment.borrow_mut() = on_comment;
+    }
+
+    /// Shows where comment `id` is, opening its view if need be. False when there is no such comment or its view is gone.
+    pub fn show_comment(&self, id: &str) -> Result<bool, JsValue> {
+        let shown = self.host()?.app.show_comment(id);
+        self.repaint();
+        Ok(shown)
+    }
+
+    /// A picture of comment `id` on the view shown: `on_png(png)`, once, with a PNG (a Uint8Array) of the view as drawn with
+    /// that comment and no other, cropped round it; or undefined when there is none such or it is not on the view, when
+    /// another is asked for before it is taken, and when no frame is drawn within two seconds (a hidden tab).
+    pub fn comment_picture(&self, id: &str, on_png: js_sys::Function) -> Result<(), JsValue> {
+        let ticket = {
+            let mut host = self.host()?;
+            let ticket = host.app.comment_picture(id);
+            self.pictures.borrow_mut().push((ticket, on_png));
+            host.tell_pictures();
+            ticket
+        };
+        // A hidden tab draws no frame to give it up in, so a timer of the page's does.
+        let (runner, pictures) = (self.runner.clone(), Rc::clone(&self.pictures));
+        let give_up = Closure::once_into_js(move || {
+            if let Some(mut host) = runner.app_mut::<Host>() {
+                host.app.give_up_comment_picture(ticket);
+                host.tell_pictures();
+            }
+            // Still waiting: the interface stopped or crashed since.
+            answer(&pictures, ticket, None);
+        });
+        let window = web_sys::window().ok_or_else(|| err("there is no window"))?;
+        window.set_timeout_with_callback_and_timeout_and_arguments_0(give_up.unchecked_ref(), PICTURE_WAIT)?;
+        self.repaint();
+        Ok(())
     }
 
     /// The page could not make or take back the waiver of `rule`: `why` (its server's reason), shown under the check.
