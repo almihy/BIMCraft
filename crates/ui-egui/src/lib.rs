@@ -1283,6 +1283,8 @@ pub struct BimApp {
     render_asked: Option<host::RenderRequest>,
     /// The 3D view as it will look, by the page's renderer of light (`realistic.rs`).
     realistic: realistic::Realistic,
+    /// The page has Visualise, where a shot is framed ([`BimApp::visualise_here`]).
+    visualise: bool,
     /// File > Export…, while it is open.
     export_dialog: Option<export::Dialog>,
     /// Print Sets, while it is open.
@@ -2120,6 +2122,7 @@ impl BimApp {
             save_asked: false,
             render_asked: None,
             realistic: realistic::Realistic::default(),
+            visualise: false,
         }
     }
 
@@ -2777,7 +2780,7 @@ impl BimApp {
         // typing WA still places a wall whenever the view isn't flying.
         // Every other shortcut (Ctrl+S, Ctrl+Z, Delete…) works while it flies; only the letters typed are the flight's.
         let flight = self.sheet == Sheet::View3D && !ctx.egui_wants_keyboard_input() && (self.orbit.fly.is_some() || self.orbit.walk);
-        if self.sheet == Sheet::View3D && !ctx.egui_wants_keyboard_input() {
+        if self.sheet == Sheet::View3D && !self.visualise && !ctx.egui_wants_keyboard_input() {
             // Shift+W pressed afresh (a held key's repeats are none): while the right button flies, Shift and W are the flight's
             // (forward, faster), so it toggles Walk only when the view isn't flying that way.
             let fresh = ctx.input(|i| {

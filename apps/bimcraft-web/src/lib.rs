@@ -782,6 +782,14 @@ impl WebApp {
         Ok(())
     }
 
+    /// The page has Visualise, where a shot is framed: with `true` a camera view shows none of its own ways of doing that (its bar's
+    /// buttons, Shift+W, Shift+F, flying by the right button, the lens, the exposure, the perspective's correction).
+    pub fn visualise_here(&self, here: bool) -> Result<(), JsValue> {
+        self.host()?.app.visualise_here(here);
+        self.repaint();
+        Ok(())
+    }
+
     /// The eye the 3D view wants a picture by (JSON: `BimApp::realistic_eye`), while it shows and is Realistic; else undefined.
     pub fn realistic_eye(&self) -> Result<Option<String>, JsValue> {
         Ok(self.host()?.app.realistic_eye().map(|e| e.to_string()))

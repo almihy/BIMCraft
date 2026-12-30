@@ -137,9 +137,8 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
         Some(bimcraft_core::model::Element::View3D(v)) => (v.azimuth, v.elevation),
         _ => (AZIMUTH, ELEVATION),
     };
-    let fitted = job
-        .fit
-        .then(|| scene.fit_from(Camera { lens: job.lens, ..scene.fit_in(azimuth, elevation, job.width, job.height, &look) }, &look));
+    let fitted =
+        job.fit.then(|| scene.fit_from(Camera { lens: job.lens, ..scene.fit_in(azimuth, elevation, job.width, job.height, &look) }, &look));
     if cancel.cancelled() {
         return None;
     }
@@ -1223,7 +1222,8 @@ impl Orbit {
             }
         }
         // (While that mesh is made the last picture stays too: nothing is drawn on the processor in its place.)
-        let meshed = !self.light_first || !card || (self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) && self.mesh_view == view);
+        let meshed =
+            !self.light_first || !card || (self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)) && self.mesh_view == view);
         meshed && self.camera.is_some() && self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model))
     }
 
@@ -1818,7 +1818,7 @@ impl BimApp {
         let thirds = self.orbit.thirds;
         // Flying: the right button held over a camera view in perspective, or its Walk on: what the keys and the pointer do
         // there is the flight's (`fly.rs`), and the wheel sets its speed.
-        let can_fly = stored.is_some() && lens.is_some() && !self.passive && self.sketch.is_none();
+        let can_fly = stored.is_some() && lens.is_some() && !self.passive && !self.visualise && self.sketch.is_none();
         let (secondary, secondary_pressed) = ui.input(|i| (i.pointer.secondary_down(), i.pointer.secondary_pressed()));
         if can_fly && secondary_pressed && hover.is_some() {
             self.orbit.fly = Some(false);

@@ -103,6 +103,17 @@ impl BimApp {
         }
     }
 
+    /// The page has Visualise, where a shot is framed: a camera view's own ways of doing that (Walk, flying, the thirds, the lens, the
+    /// exposure and the perspective's correction) are not shown, and it is moved as the default 3D view is. Its frame stays, and
+    /// what a camera has set stays set.
+    pub fn visualise_here(&mut self, here: bool) {
+        self.visualise = here;
+        if here {
+            (self.orbit.walk, self.orbit.fly, self.orbit.thirds, self.orbit.safe_frame) = (false, None, false, true);
+        }
+        self.orbit.redraw();
+    }
+
     pub(crate) fn set_realistic(&mut self, on: bool) {
         self.realistic.turn(on && self.realistic.offered);
         if !self.realistic.on {

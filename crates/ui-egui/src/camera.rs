@@ -238,7 +238,7 @@ impl BimApp {
                 }
             });
         }
-        if self.rollout(ui, PHYSICAL) {
+        if !self.visualise && self.rollout(ui, PHYSICAL) {
             crate::properties::grid(ui, "camera-physical", |ui| {
                 let presets: Vec<&str> = FILM_PRESETS.iter().map(|(n, _)| *n).chain(["Custom"]).collect();
                 let at = presets.iter().position(|n| *n == ph.film_preset()).unwrap_or(presets.len() - 1);
@@ -277,7 +277,7 @@ impl BimApp {
                 }
             });
         }
-        if self.rollout(ui, EXPOSURE_GROUP) {
+        if !self.visualise && self.rollout(ui, EXPOSURE_GROUP) {
             crate::properties::grid(ui, "camera-exposure", |ui| {
                 if let Some(k) = choose(ui, "Exposure Gain", "camera.exposure", &EXPOSURE, usize::from(ph.iso.is_some())) {
                     put("exposure", json!(if k == 0 { "target" } else { "manual" }));
@@ -310,7 +310,7 @@ impl BimApp {
                 }
             });
         }
-        if self.rollout(ui, PERSPECTIVE_CONTROL) {
+        if !self.visualise && self.rollout(ui, PERSPECTIVE_CONTROL) {
             crate::properties::grid(ui, "camera-perspective", |ui| {
                 for (k, (name, key)) in
                     [("Lens Shift Horizontal", "camera.shift_h"), ("Lens Shift Vertical", "camera.shift_v")].into_iter().enumerate()

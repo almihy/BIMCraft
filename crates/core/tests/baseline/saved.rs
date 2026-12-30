@@ -269,6 +269,10 @@ const EAVES: [(&str, f64); 11] = [
     ("mesh/wall/area", 4053.340),
 ];
 
+/// What the site's commands make otherwise, by design: a road is paved in asphalt, a floor type and a material of its own, where it
+/// was laid in the block paving the site has.
+const ASPHALT: [(&str, f64); 2] = [("library/material", 26.0), ("library/type:floor", 7.0)];
+
 /// The scenes run through today's commands hold what the saved project of today's engine holds.
 #[test]
 fn the_scenes_still_make_what_they_made() {
@@ -279,6 +283,9 @@ fn the_scenes_still_make_what_they_made() {
         ["counts", "library", "figures", "mesh"].iter().for_each(|k| flat(k, &side[*k], &mut was));
         if name == "building" {
             was.extend(EAVES.iter().map(|(k, x)| (k.to_string(), *x)));
+        }
+        if name == "site" {
+            was.extend(ASPHALT.iter().map(|(k, x)| (k.to_string(), *x)));
         }
         let differ: Vec<String> = (was.keys().chain(now.keys()).collect::<BTreeSet<_>>().into_iter())
             .filter(|k| !OTHERWISE.contains(&k.as_str()))
