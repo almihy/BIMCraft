@@ -595,6 +595,8 @@ impl BimApp {
             return;
         }
         let (mut edit, mut assign, mut set) = (false, false, None::<(&str, Value)>);
+        // Realistic picked, or a style of the project's in its place.
+        let mut live = None;
         // The id the scale's field edits under: the view's own, which the 3D view's has no field for.
         let own_id = match self.sheet {
             Sheet::Plan(id) | Sheet::Ceiling(id) | Sheet::Section(id) => Some(id),
@@ -666,8 +668,17 @@ impl BimApp {
                 let label = ui.label(t("Visual Style"));
                 let label = if let Some(n) = &note { label.on_hover_text(n) } else { label };
                 ui.add_enabled_ui(note.is_none(), |ui| {
-                    if let Some(v) = style_combo(ui, "visual-style", label.id, shown.style) {
-                        set = Some(("visual_style", json!({"view": view, "style": v.name()})));
+                    // As the view shows now: Realistic is the window's own, over the style the project keeps.
+                    let realistic = t(msg!("Realistic")).to_string();
+                    let mut names: Vec<String> = VisualStyle::ALL.iter().map(|v| t(v.name()).to_string()).collect();
+                    names.extend(self.realistic.offered.then(|| realistic.clone()));
+                    let now = if self.realistic.on { realistic.as_str() } else { t(shown.style.name()) };
+                    if let Some(picked) = crate::properties::combo(ui, (0, "visual-style"), label.id, now, &names) {
+                        let kept = VisualStyle::ALL.into_iter().find(|v| t(v.name()) == picked);
+                        live = Some(kept.is_none());
+                        if let Some(v) = kept.filter(|v| *v != shown.style) {
+                            set = Some(("visual_style", json!({"view": view, "style": v.name()})));
+                        }
                     }
                 });
                 ui.end_row();
@@ -752,6 +763,9 @@ impl BimApp {
             edit |= r.clicked();
             ui.end_row();
         });
+        if let Some(on) = live {
+            self.set_realistic(on);
+        }
         if let Some((command, p)) = set {
             self.run(command, p);
         }

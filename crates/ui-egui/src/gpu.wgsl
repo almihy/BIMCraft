@@ -39,7 +39,7 @@ struct Globals {
     // in front of the eye.
     lens: vec4<f32>,
     // The view's Graphic Display Options: x 1 where it shows its edges, y a silhouette's width (px, 0 for none), z 1 where it
-    // shows ambient shadows.
+    // shows ambient shadows; w 1 where only what is tinted is drawn (`Gpu::tinted_only`).
     display: vec4<f32>,
     // The section box from the mesh's origin: its least corner (w: 1 where there is one) and its greatest.
     cut_lo: vec4<f32>,
@@ -510,6 +510,13 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let differs = (x + 1 < size.x && right.x != DOT_PLANE && right.x != here.x) || (y + 1 < size.y && below.x != DOT_PLANE && below.x != here.x);
     let edge = !on_dot && (((g.display.x > 0.5 || lines) && (differs || sliver(x, y, here.x))) || outlined(x, y));
     var rgb = select(g.ground.xyz, vec3<f32>(255.0), lines);
+    // Over a picture made elsewhere (`Gpu::tinted_only`): what is tinted alone, its edges whole and its faces through them.
+    var tint = vec3<f32>(0.0);
+    var cover = 0.0;
+    if here.y != 0u && tinted(owners[here.y - 1u]) {
+        tint = owners[here.y - 1u].tint.xyz;
+        cover = select(0.3, 1.0, edge);
+    }
     if edge {
         // In the tint where the pixel's own element is tinted, else in the edge colour of the first element of it, the pixel
         // to its right and the one below it that shows one.
@@ -562,6 +569,10 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         if panel_edge {
             let owner = owners[first - 1u];
             rgb = select(owner.edge.xyz, owner.tint.xyz, tinted(owner));
+            if tinted(owner) {
+                tint = owner.tint.xyz;
+                cover = 1.0;
+            }
         } else if clear != 0u {
             let owner = owners[clear - 1u];
             var s = bytes(textureLoad(clear_color, vec2<i32>(x, y), 0));
@@ -569,9 +580,16 @@ fn fs_post(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             if tinted(owner) {
                 s = floor((s + owner.tint.xyz) / 2.0);
                 weight = max(weight, 0.35);
+                if cover < 0.3 {
+                    tint = owner.tint.xyz;
+                    cover = 0.3;
+                }
             }
             rgb = floor(rgb + (s - rgb) * weight + vec3<f32>(0.5));
         }
+    }
+    if g.display.w > 0.5 {
+        return vec4<f32>(tint / 255.0 * cover, cover);
     }
     return vec4<f32>(inked(rgb) / 255.0, 1.0);
 }

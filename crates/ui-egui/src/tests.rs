@@ -1867,6 +1867,51 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
     assert_eq!(style(&h), VisualStyle::Wireframe);
 }
 
+#[test]
+fn realistic_is_the_last_style_where_the_page_has_a_renderer_and_is_not_kept_in_the_project() {
+    use bimcraft_core::graphics::{Look, VisualStyle};
+    let mut h = app(BOX);
+    let style = |h: &Harness<BimApp>| Look::of_3d(&h.state().session.model).style();
+    press(&mut h, "Default 3D View");
+    pick(&mut h, Role::Button, "Visual Style");
+    assert!(h.query_by_label("Wireframe").is_some() && h.query_by_label("Realistic").is_none(), "no renderer, no style");
+    press(&mut h, "Wireframe");
+    let steps = h.state().session.history().len();
+    h.state_mut().offer_realistic(true);
+    h.run();
+    pick(&mut h, Role::Button, "Visual Style");
+    let foot = |h: &Harness<BimApp>, label: &str| h.get_by_label(label).rect().bottom();
+    assert!(["Shaded", "Hidden Line"].iter().all(|l| foot(&h, l) < foot(&h, "Realistic")));
+    press(&mut h, "Realistic");
+    assert_eq!(h.state_mut().take_realistic_turned(), Some(true));
+    assert!(painted_text(&h).contains(&"Realistic".to_string()));
+    // The window's own: the project has no step of it, and the view keeps the style it had.
+    assert_eq!((style(&h), h.state().session.history().len()), (VisualStyle::Wireframe, steps));
+    // Properties says what is on screen, and offers the same.
+    assert_eq!(combo_value(&h, "Visual Style"), "Realistic");
+    choose(&mut h, "Visual Style", "Wireframe");
+    assert_eq!((combo_value(&h, "Visual Style").as_str(), h.state_mut().take_realistic_turned()), ("Wireframe", Some(false)));
+    choose(&mut h, "Visual Style", "Realistic");
+    assert_eq!((h.state_mut().take_realistic_turned(), h.state().session.history().len()), (Some(true), steps));
+    let eye = h.state().realistic_eye().expect("the 3D view says the eye it wants a picture by");
+    assert!(eye["n"].as_u64() >= Some(1) && eye["size"][0].as_u64() > Some(0), "{eye}");
+    // On a plan nobody looks; back on the 3D view it is as it was left.
+    h.state_mut().open_sheet(Sheet::Plan(100000));
+    h.run();
+    assert_eq!(h.state().realistic_eye(), None);
+    press(&mut h, "Default 3D View");
+    assert!(h.state().realistic_eye().is_some());
+    // Any of the project's styles takes its place, by the letters too; and a page whose renderer went takes it away.
+    shortcut(&mut h, "SD");
+    assert_eq!((style(&h), h.state_mut().take_realistic_turned(), h.state().realistic_eye()), (VisualStyle::Shaded, Some(false), None));
+    pick(&mut h, Role::Button, "Visual Style");
+    press(&mut h, "Realistic");
+    assert_eq!(h.state_mut().take_realistic_turned(), Some(true));
+    h.state_mut().offer_realistic(false);
+    h.run();
+    assert_eq!((h.state_mut().take_realistic_turned(), h.state().realistic_eye()), (Some(false), None));
+}
+
 /// What the drop-down named `label` shows, as a screen reader reads it.
 fn combo_value(h: &Harness<BimApp>, label: &str) -> String {
     h.get_by_role_and_label(Role::ComboBox, label).value().unwrap_or_default()

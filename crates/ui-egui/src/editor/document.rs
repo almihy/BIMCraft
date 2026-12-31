@@ -2103,7 +2103,7 @@ impl BimApp {
         }
         if !ed.orbit.prepare(ui.ctx(), &model, None, (w, h), None, card_ready) {
             let error = ed.orbit.loading_error.clone();
-            ed.orbit.wait(ui.ctx(), &p, &self.card, pane, error.as_deref().unwrap_or(t("Building 3D view…")), error.is_some());
+            ed.orbit.wait(ui.ctx(), &p, &self.card, pane, error.as_deref().unwrap_or(t("Building 3D view…")), error.is_some(), None);
             return;
         }
         if let Some(error) = ed.orbit.prepare_fit(ui.ctx(), &model, None) {
@@ -2172,7 +2172,7 @@ impl BimApp {
         let plane_marks = ed.marks_3d(&cam);
         let mesh = match ed.orbit.card_mesh(ui.ctx(), &mut self.card, card_ready) {
             crate::orbit::OnCard::Loading => {
-                ed.orbit.wait(ui.ctx(), &p, &self.card, pane, t("Loading 3D view onto the card…"), false);
+                ed.orbit.wait(ui.ctx(), &p, &self.card, pane, t("Loading 3D view onto the card…"), false, None);
                 return;
             }
             crate::orbit::OnCard::Ready(mesh, failed) => {
@@ -2191,6 +2191,7 @@ impl BimApp {
             dragged: None,
             cut: None,
             caps: None,
+            live: None,
         };
         if let Some(status) = ed.orbit.paint(ui.ctx(), &p, &mut self.card, mesh.as_ref(), shot) {
             self.status = status;

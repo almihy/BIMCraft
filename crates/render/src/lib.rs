@@ -5,7 +5,7 @@
 
 // The crates under it, by the paths its modules have always named them by (`crate::model`, `crate::geom`).
 pub use bimcraft_model::{
-    adaptive, boundary, bounds, cad, camera, carpark, cloud, component_geometry, coordinates, csg, curtain, curves, derived, dims, dxf,
+    adaptive, appearance, boundary, bounds, cad, camera, carpark, cloud, component_geometry, coordinates, csg, curtain, curves, derived, dims, dxf,
     electrical, elevation_mark, export, family, files, fills, font, geom, graphics, ground, groups, hosting, ids, json, language, lines,
     link, massing, masterplan, memory, model, paint, panel_schedule, pen, prim, progress, raster, rebar, rooms, runs, schedule, selfcheck,
     shared, site, sketch, solid, solids, spots, stairs, standards, styles, text, texture, titleblock, units, walls, workplane,
@@ -14,6 +14,7 @@ pub use bimcraft_model::{
 pub mod dims3d;
 pub mod dxf_out;
 pub mod family_views;
+pub mod feed;
 pub mod gltf;
 pub mod inquiry;
 pub mod pdf;

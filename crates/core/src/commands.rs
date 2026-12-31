@@ -853,7 +853,8 @@ other_files(
         &[],
         "{path: [[x,y] or [x,y,bulge],…], host?, level?, width?, use?: road|lane|footpath|promenade, lanes?, lane_width?, kerb?, \
          median?, oneway?, pavement?, heads?: {start?, end?: {shape: round|hammerhead|…, radius?, arm?, side?}}, markings?, \
-         corner_radius?, name?, replace?: id} a road from its centre line: its carriageway (Asphalt, at the ground), pavements \
+         surface?: asphalt|block_paving|concrete|gravel|stone|resin|grass_pavers, corner_radius?, name?, replace?: id} a road from \
+         its centre line: its carriageway (Asphalt unless `surface` says otherwise, at the ground), pavements \
          (Paving, 150 up) and median (Grass, 150 up) worked out as the masterplan's lanes were, each a sub-division of the \
          toposolid under it (or `host`; partly off it, clipped at its edge as Revit clips a sub-division; off every toposolid, a \
          flat toposolid is made under it on `level`, as Revit has no sub-division without one); another use is one sub-division \
@@ -5076,6 +5077,12 @@ fn save(s: &mut Session, p: &Value) -> R {
         let out = crate::gltf::export(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
         s.files.write(&path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
         return Ok(json!({"path": path, "format": "glTF 2.0", "elements": out.nodes, "triangles": out.triangles}));
+    }
+    if format == "feed" {
+        // The model as a renderer of light takes it (`feed.rs`): the realistic view's, not a file a person asks for.
+        let out = crate::feed::feed(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
+        s.files.write(&path, out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        return Ok(json!({"path": path, "format": "feed", "elements": out.items, "shapes": out.shapes, "triangles": out.triangles}));
     }
     if format == "pdf" {
         // Every sheet that can be drawn, a page each on its own paper, in the order of their numbers.
@@ -14206,6 +14213,10 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, connected(m, at, part, room, "its outline is the room's boundary at the walls' faces")));
     }
     let Some((r, lines)) = sketched(c, p, "", &now)? else {
+        // (An outline given another way was answered with the one it has, as if it had been taken.)
+        if !absent(p.get("boundary")) {
+            return Err(bad(c, "give the outline as `sketch`, its lines [[[x,y],[x,y]],…]"));
+        }
         return Ok(json!({"id": id, "sketch": now}));
     };
     let area = m2(r.area());

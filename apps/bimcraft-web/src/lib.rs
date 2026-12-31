@@ -92,6 +92,15 @@
 //!                                                     //  made yet), camera: whether it is a camera's}
 //! ```
 //!
+//! A page with a renderer of light offers Realistic among the 3D view's visual styles, and makes its pictures while it is on:
+//!
+//! ```js
+//! app.on_realistic(on => on ? start() : stop());      // null: the style is offered no more
+//! const feed = app.light_feed(true);                  // what to draw; with false, what changed since
+//! const eye = JSON.parse(app.realistic_eye());        // {n, view, size, eye, ahead, up, focal, flat, shift}, each refresh
+//! app.realistic_picture(eye.n, bitmap);               // the picture made by it, copied before this returns
+//! ```
+//!
 //! The page's comments on the model are drawings and pins over the views they are on; the page keeps them, shows their
 //! threads and asks for a picture of one as it is added:
 //!
@@ -122,6 +131,7 @@ use bimcraft_ui_egui::host::{Controls, HostLook, Skin, Waive, editor_takes_key};
 use bimcraft_ui_egui::hostview::ContextKey;
 /// The engine on its own, with no window (crates/web): what a page's model worker and the server run, from this same file.
 pub use bimcraft_web::{Engine, add_font, has_font, project_text};
+use eframe::wgpu;
 use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -145,6 +155,8 @@ struct Host {
     on_waive: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with `{view, id, guid, camera}` when the person asks to render a 3D view.
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
+    /// Called with whether the 3D view is to be Realistic, as the person turns it on and off.
+    on_realistic: Rc<RefCell<Option<js_sys::Function>>>,
     /// Called with what the person did with the page's comments.
     on_comment: Rc<RefCell<Option<js_sys::Function>>>,
     /// The pictures of comments asked for and not yet answered.
@@ -329,6 +341,9 @@ impl eframe::App for Host {
             let ask = serde_json::json!({"view": r.view, "id": r.id, "guid": r.guid, "camera": r.camera});
             later_with(self.on_render.borrow().clone(), JsValue::from_str(&ask.to_string()));
         }
+        if let Some(on) = self.app.take_realistic_turned() {
+            later_with(self.on_realistic.borrow().clone(), JsValue::from_bool(on));
+        }
         for ask in self.app.take_comment_asks() {
             later_with(self.on_comment.borrow().clone(), JsValue::from_str(&ask.to_string()));
         }
@@ -428,6 +443,7 @@ pub struct WebApp {
     on_waive: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page hears when the person asks to render a 3D view.
     on_render: Rc<RefCell<Option<js_sys::Function>>>,
+    on_realistic: Rc<RefCell<Option<js_sys::Function>>>,
     /// What the page hears of its comments: a pin clicked, a place for a new one.
     on_comment: Rc<RefCell<Option<js_sys::Function>>>,
     /// The pictures of comments the page waits for.
@@ -459,6 +475,7 @@ impl WebApp {
             on_rule: Rc::new(RefCell::new(None)),
             on_waive: Rc::new(RefCell::new(None)),
             on_render: Rc::new(RefCell::new(None)),
+            on_realistic: Rc::new(RefCell::new(None)),
             on_comment: Rc::new(RefCell::new(None)),
             pictures: Pictures::default(),
             on_pdf: Rc::new(RefCell::new(None)),
@@ -501,6 +518,7 @@ impl WebApp {
             on_rule: Rc::clone(&self.on_rule),
             on_waive: Rc::clone(&self.on_waive),
             on_render: Rc::clone(&self.on_render),
+            on_realistic: Rc::clone(&self.on_realistic),
             on_comment: Rc::clone(&self.on_comment),
             pictures: Rc::clone(&self.pictures),
             on_pdf: Rc::clone(&self.on_pdf),
@@ -811,11 +829,29 @@ impl WebApp {
         *self.on_render.borrow_mut() = on_render;
     }
 
+    /// The page has a renderer of light: Realistic is among the 3D view's visual styles, and `on_realistic(on)` is called as the
+    /// person turns it on and off, once the frame is over. With none, the page has no renderer: the style goes, and is off.
+    pub fn on_realistic(&self, on_realistic: Option<js_sys::Function>) -> Result<(), JsValue> {
+        let offered = on_realistic.is_some();
+        *self.on_realistic.borrow_mut() = on_realistic;
+        self.host()?.app.offer_realistic(offered);
+        self.repaint();
+        Ok(())
+    }
+
     /// The page's comments, drawn as numbered pins on the views they are on: `{"comments": [{"id", "number" (null for the
     /// draft), "colour": [r, g, b], "state": ""|"working"|"ready"|"question", "place"}], "chosen": id or null}`, in place of
     /// those given before. After the start.
     pub fn set_comments(&self, comments: &str) -> Result<(), JsValue> {
         self.host()?.app.set_comments(comments).map_err(err)?;
+        self.repaint();
+        Ok(())
+    }
+
+    /// The page has Visualise, where a shot is framed: with `true` a camera view shows none of its own ways of doing that (its bar's
+    /// buttons, Shift+W, Shift+F, flying by the right button, the lens, the exposure, the perspective's correction).
+    pub fn visualise_here(&self, here: bool) -> Result<(), JsValue> {
+        self.host()?.app.visualise_here(here);
         self.repaint();
         Ok(())
     }
@@ -826,6 +862,39 @@ impl WebApp {
         self.host()?.app.set_comment_tool(tool.as_deref().unwrap_or("null")).map_err(err)?;
         self.repaint();
         Ok(())
+    }
+
+    /// The eye the 3D view wants a picture by (JSON: `BimApp::realistic_eye`), while it shows and is Realistic; else undefined.
+    pub fn realistic_eye(&self) -> Result<Option<String>, JsValue> {
+        Ok(self.host()?.app.realistic_eye().map(|e| e.to_string()))
+    }
+
+    /// The picture made by eye `n`, shown in place of the view's own from the next frame. It is on the window's card before this
+    /// returns, and the page's to close. False where the window has no use for it.
+    pub fn realistic_picture(&self, n: u32, picture: web_sys::ImageBitmap) -> Result<bool, JsValue> {
+        let (width, height) = (picture.width(), picture.height());
+        let shown = self.host()?.app.realistic_picture(n, (width, height), |queue, texture| {
+            queue.copy_external_image_to_texture(
+                &wgpu::CopyExternalImageSourceInfo {
+                    source: wgpu::ExternalImageSource::ImageBitmap(picture),
+                    origin: wgpu::Origin2d::ZERO,
+                    flip_y: false,
+                },
+                wgpu::CopyExternalImageDestInfo {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                    color_space: wgpu::PredefinedColorSpace::Srgb,
+                    premultiplied_alpha: false,
+                },
+                wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            );
+        });
+        if shown {
+            self.repaint();
+        }
+        Ok(shown)
     }
 
     /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin or a
@@ -1028,6 +1097,13 @@ impl WebApp {
         let reply = self.host()?.app.host_open_view(view, ceiling).map_err(err);
         self.repaint();
         reply.map(|v| v.to_string())
+    }
+
+    /// What the 3D view shows, as a renderer of light takes it (`bimcraft_core::feed`): everything with `whole` or the first
+    /// time, else what changed since this was last called. Undefined while the 3D view has no scene of the model as it is, and
+    /// where nothing changed.
+    pub fn light_feed(&self, whole: bool) -> Result<Option<Vec<u8>>, JsValue> {
+        self.host()?.app.light_feed(whole).map_err(err)
     }
 
     /// Whether the interface crashed: the page then starts it again from the last saved model.

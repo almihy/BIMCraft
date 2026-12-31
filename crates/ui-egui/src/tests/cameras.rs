@@ -211,6 +211,74 @@ fn walk_toggles_with_shift_w_and_the_safe_frame_with_shift_f() {
     assert!(!h.state().orbit.walk);
 }
 
+/// What is there for framing a shot in the view itself, which a page with Visualise has there instead.
+const FRAMING: [&str; 9] = [
+    "Safe Frame",
+    "Two-Point Perspective",
+    "Walk",
+    "Keep Eye Height",
+    "Film/Sensor",
+    "Field of View",
+    "Aperture",
+    "Exposure Gain",
+    "Auto Vertical Tilt Correction",
+];
+
+#[test]
+fn where_the_page_has_visualise_a_camera_view_is_moved_as_the_default_3d_view_and_shows_none_of_its_own_framing() {
+    let (mut h, id) = placed();
+    let shows = |h: &Harness<BimApp>, label: &str| h.query_all_by_label(label).next().is_some();
+    for label in FRAMING {
+        assert!(shows(&h, label), "as it comes {label} is there");
+    }
+    let before = cam(&h, id);
+    // Walking as the page says it: it stops.
+    h.key_press_modifiers(Modifiers::SHIFT, Key::W);
+    h.run();
+    assert!(h.state().orbit.walk);
+    h.state_mut().visualise_here(true);
+    h.run();
+    assert!(!h.state().orbit.walk);
+    for label in FRAMING {
+        assert!(!shows(&h, label), "{label} is not shown");
+    }
+    for label in ["Projection Mode", "Eye Elevation", "Target Distance", "Clip Manually", "Lock Image Aspect"] {
+        assert!(shows(&h, label), "Properties shows {label} still");
+    }
+    h.key_press_modifiers(Modifiers::SHIFT, Key::F);
+    h.run();
+    h.key_press_modifiers(Modifiers::SHIFT, Key::W);
+    h.run();
+    assert!(h.state().orbit.safe_frame && !h.state().orbit.walk, "the frame stays, and nothing walks");
+    key(&mut h, Key::Escape);
+    // The right button held and dragged, W with it: no flight, and nothing moves, as in the default 3D view.
+    let middle = h.state().orbit.rect.center();
+    let eye = |h: &Harness<BimApp>| h.state().orbit.camera.unwrap().eye();
+    let stood = eye(&h);
+    h.hover_at(middle);
+    h.run();
+    right_button(&mut h, middle, true);
+    h.run();
+    key_event(&mut h, Key::W, true, false, Modifiers::NONE);
+    h.hover_at(middle + vec2(40.0, 0.0));
+    h.step();
+    key_event(&mut h, Key::W, false, false, Modifiers::NONE);
+    right_button(&mut h, middle + vec2(40.0, 0.0), false);
+    h.run();
+    assert!(h.state().orbit.fly.is_none() && eye(&h) == stood);
+    key(&mut h, Key::Escape);
+    // The primary button orbits.
+    drag_screen(&mut h, middle, middle + vec2(60.0, 0.0), PointerButton::Primary);
+    assert!(eye(&h) != stood, "it orbits");
+    assert_eq!(cam(&h, id).physical, before.physical, "what the camera has set stays set");
+    // Off again: all of it is back.
+    h.state_mut().visualise_here(false);
+    h.run();
+    for label in FRAMING {
+        assert!(shows(&h, label), "{label} is back");
+    }
+}
+
 #[test]
 fn every_3d_view_keeps_where_it_is_left_and_navigating_makes_no_undo_step() {
     let mut h = app(BOX);

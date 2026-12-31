@@ -518,6 +518,11 @@ picked there), as Revit does: `render::draw` draws no cameras, and the canvas dr
 ones over the plan (`Shown::marks`, picked first). A selected camera shows its cone on the plan (`camgrips.rs`): grips at the eye (moves it, the target staying), the target (aims it; a Free camera has none), the far line's
 middle (Clip Manually on, the far plane there) and each side's middle (the field of view), one `camera` when let go.
 
+Where the page has Visualise (`BimApp::visualise_here`, the web app's `visualise_here(true)`) a shot is framed there, and none of the
+next paragraph is shown: no buttons on the view bar, no Shift+W and Shift+F, no flying (the right button does what it does in the
+default 3D view: a menu, and nothing on a drag; the primary button orbits), and no Physical Camera, Exposure and Perspective Control in
+Properties. The safe frame stays, and so does all a camera has set.
+
 Framing a shot (`fly.rs`). In a camera view in perspective, holding the right button flies as Enscape does: the pointer looks
 about the eye (`Camera::look`), W and S go forward and back, A and D sideways, Q and E down and up (`Camera::walk`), Shift four
 times as fast, the wheel the speed; letting go after a flight opens no menu. Walk (Shift+W, Revit's SteeringWheels shortcut, or

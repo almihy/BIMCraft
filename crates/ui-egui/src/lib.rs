@@ -52,8 +52,10 @@ mod flip;
 mod fly;
 mod footer;
 mod gpu;
+mod light;
 mod printsets;
 mod publisher;
+mod realistic;
 mod stairgrips;
 mod stairtype;
 pub use gpu::limits_for;
@@ -1280,6 +1282,10 @@ pub struct BimApp {
     /// A 3D view the person asked to render while hosted: the page takes it and opens its Render dialog
     /// ([`BimApp::take_render_request`]).
     render_asked: Option<host::RenderRequest>,
+    /// The 3D view as it will look, by the page's renderer of light (`realistic.rs`).
+    realistic: realistic::Realistic,
+    /// The page has Visualise, where a shot is framed ([`BimApp::visualise_here`]).
+    visualise: bool,
     /// The hosting page's comments, drawn as pins over the views (`comments/`).
     comments: comments::Comments,
     /// File > Export…, while it is open.
@@ -2118,6 +2124,8 @@ impl BimApp {
             skin: style::Skin::default(),
             save_asked: false,
             render_asked: None,
+            realistic: realistic::Realistic::default(),
+            visualise: false,
             comments: comments::Comments::default(),
         }
     }
@@ -2782,7 +2790,7 @@ impl BimApp {
         // typing WA still places a wall whenever the view isn't flying.
         // Every other shortcut (Ctrl+S, Ctrl+Z, Delete…) works while it flies; only the letters typed are the flight's.
         let flight = self.sheet == Sheet::View3D && !ctx.egui_wants_keyboard_input() && (self.orbit.fly.is_some() || self.orbit.walk);
-        if self.sheet == Sheet::View3D && !ctx.egui_wants_keyboard_input() {
+        if self.sheet == Sheet::View3D && !self.visualise && !ctx.egui_wants_keyboard_input() {
             // Shift+W pressed afresh (a held key's repeats are none): while the right button flies, Shift and W are the flight's
             // (forward, faster), so it toggles Walk only when the view isn't flying that way.
             let fresh = ctx.input(|i| {

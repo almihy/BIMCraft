@@ -178,13 +178,13 @@ impl Scene {
                 if let Some(copy) = copies.get(&at.start) {
                     out.placements.push((start, **copy));
                 }
-                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds });
+                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds, made: span.made });
                 continue;
             }
             let end = out.tris.len();
             if end > start {
                 let bounds = bounds(out.tris[start..end].iter().flat_map(|t| t.p)).unwrap_or_default();
-                out.spans.push(Span { id: *id, at: start..end, bounds });
+                out.spans.push(Span { id: *id, at: start..end, bounds, made: super::Making::next() });
             }
         }
         let (masses, levels, scans) = whole_model(after, &out.spans);

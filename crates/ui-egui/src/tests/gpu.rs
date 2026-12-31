@@ -175,10 +175,12 @@ fn a_view_being_made_keeps_the_last_picture_quietly_then_faded_with_its_bar_and_
     assert!(matches!(h.state().orbit.waiting, Some(Waiting::Quiet | Waiting::Faded)), "the last picture stays");
     let moment = web_time::Duration::from_millis(50);
     let long = web_time::Duration::from_secs(1);
-    assert_eq!(Waiting::after(moment, true, false), Waiting::Quiet, "a moment: as it was");
-    assert_eq!(Waiting::after(long, true, false), Waiting::Faded);
-    assert_eq!(Waiting::after(moment, true, true), Waiting::Faded, "something wrong is said at once");
-    assert_eq!(Waiting::after(moment, false, false), Waiting::Bare, "with no picture, the words at once");
+    let quiet = web_time::Duration::from_millis(200);
+    assert_eq!(Waiting::after(moment, quiet, true, false), Waiting::Quiet, "a moment: as it was");
+    assert_eq!(Waiting::after(long, quiet, true, false), Waiting::Faded);
+    assert_eq!(Waiting::after(moment, quiet, true, true), Waiting::Faded, "something wrong is said at once");
+    assert_eq!(Waiting::after(moment, quiet, false, false), Waiting::Bare, "with no picture, the words at once");
+    assert_eq!(Waiting::after(long, long * 2, true, false), Waiting::Quiet, "over a renderer's picture it stays longer as it was");
     assert!(h.query_by_label("Zoom to Fit").is_some(), "its bar stays");
     // Longer: faded, and it says so.
     h.state_mut().orbit.waiting_since = web_time::Instant::now().checked_sub(long);

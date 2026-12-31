@@ -16,7 +16,7 @@ pub use bimcraft_model::{
     type_data, wallchain, walls, warnings, workplane,
 };
 use bimcraft_model::{constraints, sync_settings, timber};
-pub use bimcraft_render::{dims3d, dxf_out, gltf, inquiry, pdf, render, sheet, snap, triad, view3d};
+pub use bimcraft_render::{dims3d, dxf_out, feed, gltf, inquiry, pdf, render, sheet, snap, triad, view3d};
 // What only the tests here name by its old path.
 #[cfg(test)]
 use bimcraft_model::{component_geometry, fixtures};

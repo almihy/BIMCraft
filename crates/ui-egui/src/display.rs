@@ -3,7 +3,6 @@
 //! Style menu, in both looks of the window; OK and Apply run `graphic_display_options` on the view the 3D tab shows, which both
 //! painters (the processor's and the card's) draw as it says.
 
-use bimcraft_core::graphics::VisualStyle;
 use bimcraft_core::model::Element;
 use bimcraft_core::view3d::{DisplayOptions, MAX_SILHOUETTE};
 use egui::{Align, Checkbox, Context, Id as UiId, Layout, RichText};
@@ -47,7 +46,7 @@ impl BimApp {
 
     pub(crate) fn display_window(&mut self, ctx: &Context) {
         // Hidden Line and Wireframe draw their edges whatever the view says, as Revit's do.
-        let shaded = self.graphics_shown().style == VisualStyle::Shaded;
+        let shaded = self.graphics_shown().style.lit();
         let Some(d) = self.display_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close) = (false, false, false);
         let r = Modal::new(UiId::new("graphic-display-options"), t("Graphic Display Options")).width(420.0).show(ctx, |ui| {

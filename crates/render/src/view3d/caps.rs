@@ -289,7 +289,7 @@ impl Image {
         if caps.is_empty() || self.depth.len() != w * h || look.style() == VisualStyle::Wireframe {
             return;
         }
-        let flat = look.style() != VisualStyle::Shaded;
+        let flat = !look.style().lit();
         let (back, right, up) = cam.axes();
         let eye = cam.eye();
         let light = unit(add(add(mul(right, -0.35), mul(up, 0.55)), mul(back, 0.75)));
