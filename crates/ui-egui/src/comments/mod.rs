@@ -284,6 +284,9 @@ struct Comment {
     place: Place,
 }
 
+/// Where the view is on the canvas, in the page's pixels, and what kind it is.
+type Told = ([f32; 4], Option<Kind>);
+
 /// The page's comments, the one it has open, and what the person did that the page is to hear.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Comments {
@@ -315,31 +318,30 @@ pub(crate) struct Comments {
     lit: Option<(String, f64)>,
     /// The pictures of comments the page asks for.
     pictures: picture::Pictures,
-    /// Where the page was last told the view is, once it asked to be ([`BimApp::tell_comment_view`]).
-    view_told: Option<Option<[f32; 4]>>,
+    /// Where the page was last told the view is and what kind of view, once it asked to be
+    /// ([`BimApp::tell_comment_view`]).
+    view_told: Option<Option<Told>>,
 }
 
 impl BimApp {
     /// The page's comments: `{"comments": [{"id", "number" or null, "colour": [r, g, b], "state": ""|"working"|"ready"|
-    /// "question", "place": Place}], "chosen": id or null}`.
+    /// "question", "place": Place}], "chosen": id or null}`. One that is not a comment, or holds more than one may, is left
+    /// out, and past [`MAX_COMMENTS`] the first are kept.
     pub fn set_comments(&mut self, json: &str) -> Result<(), String> {
         #[derive(Deserialize)]
         struct Given {
-            comments: Vec<Comment>,
+            comments: Vec<Value>,
             #[serde(default)]
             chosen: Option<String>,
         }
         let Given { comments, chosen } = serde_json::from_str(json).map_err(|e| format!("these are not comments: {e}"))?;
-        if comments.len() > MAX_COMMENTS {
-            return Err(format!("{} comments are more than the {MAX_COMMENTS} a view shows", comments.len()));
-        }
-        if let Some(c) = comments.iter().find(|c| c.id.chars().count() > MAX_NAME || c.place.too_much()) {
-            return Err(format!("comment {} holds more than a comment may", cut(&c.id)));
-        }
         let mut seen = HashSet::new();
         self.comments.list = comments
             .into_iter()
+            .filter_map(|c| serde_json::from_value::<Comment>(c).ok())
+            .filter(|c| c.id.chars().count() <= MAX_NAME && !c.place.too_much())
             .filter(|c| c.place.at.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD) && seen.insert(c.id.clone()))
+            .take(MAX_COMMENTS)
             .map(|mut c| {
                 c.place.hold();
                 c
@@ -371,8 +373,8 @@ impl BimApp {
         Ok(())
     }
 
-    /// From now on the page is told where the view is (`{"view"}`, [`BimApp::take_comment_asks`]): at the next frame, and
-    /// whenever it changes.
+    /// From now on the page is told where the view is and its kind (`{"view", "kind"}`, [`BimApp::take_comment_asks`]):
+    /// at the next frame, and whenever either changes.
     pub fn tell_comment_view(&mut self) {
         self.comments.view_told = Some(None);
     }
@@ -383,10 +385,11 @@ impl BimApp {
         let Some(told) = self.comments.view_told else { return };
         let zoom = ctx.zoom_factor();
         let r = self.work;
-        let now = [r.left(), r.top(), r.width(), r.height()].map(|v| (v * zoom).round());
-        if told != Some(now) && r.is_positive() {
-            self.comments.view_told = Some(Some(now));
-            self.comments.asks.push(json!({"view": now}));
+        let at = [r.left(), r.top(), r.width(), r.height()].map(|v| (v * zoom).round());
+        let kind = self.view_key().map(|key| key.kind);
+        if told != Some((at, kind)) && r.is_positive() {
+            self.comments.view_told = Some(Some((at, kind)));
+            self.comments.asks.push(json!({"view": at, "kind": kind}));
         }
     }
 
@@ -404,8 +407,8 @@ impl BimApp {
     /// What the person did with the comments since the last call, in order: `{"open": id}` a pin or a drawing clicked;
     /// `{"placed": Place, "screen": [left, top, width, height]}` a place clicked with the pin or a stroke finished, and where
     /// on the canvas, in the page's pixels; `{"tool": name}` a tool's letter; `{"undo": true}` Ctrl+Z with a draft;
-    /// `{"cancel": true}` Esc with a tool in hand, which is put down; `{"view": [left, top, width, height]}` where the view
-    /// is, as `screen`.
+    /// `{"cancel": true}` Esc with a tool in hand, which is put down; `{"view": [left, top, width, height], "kind": kind}`
+    /// where the view is, as `screen`, and its kind as a place's view says it.
     pub fn take_comment_asks(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.comments.asks)
     }

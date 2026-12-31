@@ -100,8 +100,9 @@
 //! app.set_comment_tool(json);    // {tool: "pin"|"pen"|"line"|"arrow"|"box"|"ellipse"|"cloud"|"text", colour: [r, g, b]} or null
 //! app.on_comment(ask => heard(JSON.parse(ask)));  // {open: id}, {placed: place, screen: [left, top, width, height]},
 //!                                                 // {tool: name}, {undo: true}, {cancel: true} (Esc), or
-//!                                                 // {view: [left, top, width, height]}: where the view is, in the canvas's
-//!                                                 // CSS pixels, at once and whenever it changes
+//!                                                 // {view: [left, top, width, height], kind: "plan"|"ceiling"|"section"|
+//!                                                 // "elevation"|"sheet"|"schedule"|"3d"|null}: where the view is, in the
+//!                                                 // canvas's CSS pixels, and its kind, at once and whenever either changes
 //! app.show_comment(id);                           // true: its place is brought on screen, its view opened
 //! app.comment_picture(id, png => keep(png));      // the view as drawn with that comment alone, cropped round it (a
 //!                                                 // Uint8Array), or undefined; give the comment to set_comments first
@@ -830,7 +831,7 @@ impl WebApp {
     /// What the page hears of its comments, once the frame is over: `on_comment(askJson)`, `{"open": id}` for a pin or a
     /// drawing clicked, `{"placed": place, "screen": [left, top, width, height]}` for a place clicked or a stroke drawn
     /// (`screen` in the canvas's CSS pixels), `{"tool": name}` for a tool's letter ("select" among them), `{"undo": true}`
-    /// for Ctrl+Z with a draft, `{"cancel": true}` when Esc put the tool down, and `{"view": [left, top, width, height]}`
+    /// for Ctrl+Z with a draft, `{"cancel": true}` when Esc put the tool down, and `{"view": [left, top, width, height], "kind": kind}`
     /// for the part of the canvas the views are in, under their tabs and clear of the palettes: once, and as it changes.
     pub fn on_comment(&self, on_comment: Option<js_sys::Function>) {
         let listens = on_comment.is_some();

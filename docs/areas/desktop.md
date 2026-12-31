@@ -56,7 +56,7 @@ D, K, O, P, S, Y, Z, F1 to F4 and F6 to F10; never F5, F11, F12, or Ctrl+C, V, X
 A hosting page's comments are drawings and pins over the views they are on (`comments/`, `tests/comments.rs`,
 `tests/comments_draw.rs`): plans, ceiling plans,
 sections, elevations, sheets and 3D views (every 3D view shows the 3D ones and the plans' bare pins, not the plans' drawings).
-The page gives them (`set_comments`), a click on one asks the page to open it, and
+The page gives them (`set_comments`; one that cannot be taken is left out, and past 2,000 the first are kept), is told where the view is and its kind, a click on one asks the page to open it, and
 `show_comment` brings one's place on screen, staying in a view that shows its pin and putting back a 3D comment's camera,
 kept as the width of the model it showed (`span`) so another window shows the same. With a comment tool in hand
 (`set_comment_tool`) a view's hand senses nothing (`view_hand`), so it picks or moves nothing; the wheel and the middle button

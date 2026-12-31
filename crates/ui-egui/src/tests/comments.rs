@@ -211,7 +211,9 @@ fn a_working_pin_asks_for_frames_and_a_ready_one_does_not() {
     give(&mut h, vec![c.clone()]);
     h.run_steps(5);
     assert!(h.query_by_label("Comment 1, working").is_some());
-    assert!(frames(&h) < std::time::Duration::from_secs(1), "{:?}", frames(&h));
+    // The next frame in a tenth of a second, less the step egui takes off it.
+    let wait = frames(&h);
+    assert!(wait > std::time::Duration::from_millis(40) && wait < std::time::Duration::from_millis(101), "{wait:?}");
     c["state"] = json!("ready");
     give(&mut h, vec![c]);
     h.run();
@@ -549,10 +551,29 @@ fn what_is_not_comments_is_refused() {
     let mut h = hosted();
     assert!(h.state_mut().set_comments("[]").is_err());
     assert!(h.state_mut().set_comments("{").is_err());
-    let mut c = comment(1, three_d(), [0.0, 0.0, 0.0]);
+}
+
+#[test]
+fn one_bad_comment_is_left_out_and_the_rest_kept() {
+    let mut h = hosted();
+    let mut too_much = comment(1, plan_of(&h, "plan"), [2000.0, 3000.0, 0.0]);
     let on = json!({"guid": null, "category": "wall", "name": "a", "how": "in"});
-    c["place"]["on"] = Value::Array(vec![on; 21]);
-    assert!(h.state_mut().set_comments(&json!({"comments": [c]}).to_string()).is_err());
+    too_much["place"]["on"] = Value::Array(vec![on; 21]);
+    let mut no_state = comment(2, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0]);
+    no_state["state"] = json!("dreaming");
+    let good = comment(3, plan_of(&h, "plan"), [6000.0, 3000.0, 0.0]);
+    give(&mut h, vec![too_much, no_state, good]);
+    h.run();
+    assert_eq!(shown(&h), [3]);
+}
+
+#[test]
+fn past_the_most_a_view_shows_the_first_are_kept() {
+    let mut h = hosted();
+    let given: Vec<Value> = (1..=2001).map(|n| comment(n, plan_of(&h, "plan"), [4000.0, 3000.0, 0.0])).collect();
+    give(&mut h, given);
+    assert!(h.state_mut().show_comment("mk_2000"));
+    assert!(!h.state_mut().show_comment("mk_2001"));
 }
 
 /// A window of `size`, at `ppp` pixels a point, with `VIEWS` hosted.
@@ -639,7 +660,9 @@ fn what_the_page_sends_is_held_to_its_size() {
     let refused = |h: &mut Harness<BimApp>, change: &dyn Fn(&mut Value)| {
         let mut c = comment(1, plan_of(h, "plan"), [0.0, 0.0, 0.0]);
         change(&mut c);
-        h.state_mut().set_comments(&json!({"comments": [c]}).to_string()).is_err()
+        let id = c["id"].as_str().unwrap_or_default().to_string();
+        give(h, vec![c]);
+        !h.state_mut().show_comment(&id)
     };
     assert!(refused(&mut h, &|c| c["id"] = json!(long)));
     for points in [json!([[1.0]]), json!([[1.0, 2.0, 3.0, 4.0]])] {
@@ -655,6 +678,19 @@ fn what_the_page_sends_is_held_to_its_size() {
     give(&mut h, vec![named, twin]);
     h.run();
     assert_eq!(shown(&h), [1]);
+}
+
+#[test]
+fn a_working_pin_just_off_the_view_asks_for_no_frames() {
+    let mut h = hosted();
+    let (left, right) = (h.state().screen(P2(0.0, 3000.0)), h.state().screen(P2(1000.0, 3000.0)));
+    // Past the view's right edge by more than its head is wide.
+    let x = f64::from((h.state().view_rect.right() + 16.0 - left.x) / (right.x - left.x)) * 1000.0;
+    let mut c = comment(1, plan_of(&h, "plan"), [x, 3000.0, 0.0]);
+    c["state"] = json!("working");
+    give(&mut h, vec![c]);
+    h.run();
+    assert!(h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay > std::time::Duration::from_secs(1));
 }
 
 #[test]
@@ -1105,6 +1141,33 @@ fn a_right_click_beside_the_table_opens_no_menu_with_a_tool_in_hand() {
 fn told(asks: &[Value]) -> [f64; 4] {
     assert_eq!(asks.len(), 1, "{asks:?}");
     std::array::from_fn(|i| asks[0]["view"][i].as_f64().unwrap())
+}
+
+#[test]
+fn the_page_is_told_the_kind_of_the_view_and_again_when_only_that_changes() {
+    let mut h = hosted();
+    h.state_mut().tell_comment_view();
+    h.run();
+    let first = asks(&mut h);
+    assert_eq!(first[0]["kind"], "plan", "{first:?}");
+    let level = ids(&h, "level")[0];
+    open(&mut h, Sheet::Ceiling(level));
+    let ceiling = asks(&mut h);
+    assert_eq!(ceiling.len(), 1, "{ceiling:?}");
+    assert_eq!((&ceiling[0]["kind"], &ceiling[0]["view"]), (&json!("ceiling"), &first[0]["view"]));
+    let views = [
+        (Sheet::Section(the(&h, "section")), "section"),
+        (Sheet::Section(the(&h, "elevation")), "elevation"),
+        (Sheet::Paper(the(&h, "sheet")), "sheet"),
+        (Sheet::View3D, "3d"),
+        (Sheet::Schedule(crate::SCHEDULES[0].0), "schedule"),
+        (Sheet::Plan(level), "plan"),
+    ];
+    for (sheet, kind) in views {
+        open(&mut h, sheet);
+        let got = asks(&mut h);
+        assert_eq!(got.last().map(|a| &a["kind"]), Some(&json!(kind)), "{sheet:?} {got:?}");
+    }
 }
 
 #[test]

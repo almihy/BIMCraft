@@ -332,14 +332,16 @@ fn state_mark(ui: &Ui, painter: &egui::Painter, state: State, middle: Pos2, out:
             badge(QUESTION);
             painter.text(corner, Align2::CENTER_CENTER, "?", FontId::proportional(9.5), Color32::WHITE);
         }
-        State::Working => {
+        // Out of sight it turns for nobody, and asks for no frames.
+        State::Working if painter.clip_rect().intersects(Rect::from_center_size(middle, vec2(out, out) * 2.0)) => {
             // Once round in a second and a half, three quarters of a ring.
             let turn = ui.input(|i| (i.time / 1.5).fract()) as f32 * std::f32::consts::TAU;
             let arc = (0..=24)
                 .map(|i| middle + egui::Vec2::angled(turn + i as f32 / 24.0 * 0.75 * std::f32::consts::TAU) * (out + 2.5))
                 .collect();
             painter.add(Shape::line(arc, Stroke::new(2.0, pal().accent)));
-            ui.ctx().request_repaint_after(web_time::Duration::from_millis(33));
+            ui.ctx().request_repaint_after(web_time::Duration::from_millis(100));
         }
+        State::Working => {}
     }
 }
